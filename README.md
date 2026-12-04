@@ -174,6 +174,9 @@ Each target names its `model_name`, `hardware` and `engine`, so the reports grou
   and writes each ledger out readable as `stats/<target>.md`: every run, newest first, with all it measured.
 - `STATS.pdf` is typeset (`harness/pdf.py`, standard library only): an overview table, then a page or more a target.
 - `python3 -m harness stats` adds every finished run under `runs/` (or the folders you name) and renders.
+- `python3 -m harness site [--out _site] [--serve 8765]` builds the interactive static telemetry dashboard
+  (`harness/site.py`, standard library only) from `stats/*.json`, `targets/*.toml`, and `stats/notes.md`. Every push to
+  `main` deploys it to GitHub Pages (`https://bobclawblaw.github.io/recipe-harness/`).
 - The reports open with an overview (one row per model and hardware: one stream, the most streams measured, first
   token, the suite's headline scores), then each target's latest ruler, engine rounds, suite and checks, then its
   history.

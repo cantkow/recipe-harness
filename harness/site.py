@@ -1,0 +1,1047 @@
+"""Static GitHub Pages dashboard generator for recipe-harness (Python 3.11+ stdlib only).
+
+Reads ``stats/*.json``, ``targets/*.toml``, and ``stats/notes.md`` to build a self-contained static web
+application (HTML, CSS, JS, and compact JSON data bundles) documenting every measured model, hardware
+platform, quantization variant, speculative drafter, OCR, speech, and agentic benchmark run.
+"""
+
+from __future__ import annotations
+
+import functools
+import http.server
+import json
+import re
+import shutil
+import time
+import tomllib
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from . import stats as ledger
+
+ROOT = Path(__file__).resolve().parent.parent
+ASSETS = Path(__file__).resolve().parent / "site_assets"
+PHASES = ledger.PHASES
+
+# Benchmarks included in the general LLM composite quality score (each weighted equally when present).
+COMPOSITE_BENCHMARKS = ("gsm8k", "humaneval", "ifeval", "mmlu", "math500", "tools", "json", "vision")
+CORE_SUITE_ORDER = (
+    "gsm8k", "humaneval", "ifeval", "mmlu", "math500", "mgsm", "gpqa",
+    "tools", "json", "json-guided", "vision", "vision-concurrent",
+    "long-context", "long-tasks", "soak", "drafts", "concurrent",
+    "streaming", "multiturn", "stop", "thinking", "copy", "max-tokens",
+    "repetition", "snapshot", "docvision", "chartqa", "docvqa", "behaviour",
+)
+
+# Curated quantization, drafting, and cross-hardware comparison groups.
+QUANT_GROUPS = [
+    {
+        "id": "qwen38-27b-5090-quants",
+        "title": "Qwen3.8-27B Quantization Showdown (RTX 5090)",
+        "subtitle": "EXL3 4.00/5.00 bpw vs MLX 4/5/6-bit vs NVFP4, all with DFlash2 speculative decoding on 1x RTX 5090 (32 GB).",
+        "category": "quantization",
+        "baseline": "qwen38-27b-5090-mlx4",
+        "targets": [
+            "qwen38-27b-5090",
+            "qwen38-27b-5090-exl3-5",
+            "qwen38-27b-5090-mlx4",
+            "qwen38-27b-5090-bf16prompt",
+            "qwen38-27b-5090-mlx5",
+            "qwen38-27b-5090-mlx6",
+            "qwen38-27b-5090-nvfp4",
+        ],
+    },
+    {
+        "id": "nanbeige43-33b-m5",
+        "title": "Nanbeige4.3-33B Formats & Drafters (M5 Ultra)",
+        "subtitle": "bf16, QAT INT4 g32, MLX 4/8-bit, affine 4/8-bit, and speculative drafting with Nanbeige4.1-3B (up to 4.92 tok/round).",
+        "category": "drafting",
+        "baseline": "nanbeige43-33b-m5",
+        "targets": [
+            "nanbeige43-33b-m5",
+            "nanbeige43-33b-bf16draft-m5",
+            "nanbeige43-33b-draft-m5",
+            "nanbeige43-33b-mlxdraft-m5",
+            "nanbeige43-33b-int4-m5",
+            "nanbeige43-33b-int4draft-m5",
+            "nanbeige43-33b-mlx4-m5",
+            "nanbeige43-33b-mlx8-m5",
+            "nanbeige43-33b-4bit-m5",
+            "nanbeige43-33b-8bit-m5",
+        ],
+    },
+    {
+        "id": "ripple-65b-m5",
+        "title": "Ripple-65B-Preview: bf16 vs NVFP4 & DFlash2 (M5 Ultra)",
+        "subtitle": "2x2 ablation of precision (bf16 vs NVFP4 MLPs) and speculative DFlash2 drafting scaling up to 7 streams.",
+        "category": "drafting",
+        "baseline": "ripple-65b-m5",
+        "targets": [
+            "ripple-65b-m5",
+            "ripple-65b-dflash2-m5",
+            "ripple-65b-nvfp4-m5",
+            "ripple-65b-nvfp4-dflash2-m5",
+        ],
+    },
+    {
+        "id": "minimax-m31-quants",
+        "title": "MiniMax-M3.1-Flash Across Formats & Platforms",
+        "subtitle": "EXL3 3.06 bpw, MLX mixed 3/4-bit, and NVFP4 + 3-bit refit on 1x Apple M5 Ultra vs 2x NVIDIA DGX Spark (TP=2).",
+        "category": "quantization",
+        "baseline": "minimax-m31-exl3-m5",
+        "targets": [
+            "minimax-m31-exl3-m5",
+            "minimax-m31-mix256k-m5",
+            "minimax-m31-mix34-m5",
+            "minimax-m31-exl3-gb10x2",
+            "minimax-m31-nvfp4mix-gb10x2",
+            "minimax-m31-nvfp4mix-dense4-gb10x2",
+        ],
+    },
+    {
+        "id": "ornith-15-122b-m5",
+        "title": "Ornith-1.5-122B: 4-bit vs 8-bit & YaRN 1M (M5 Ultra)",
+        "subtitle": "MLX affine 4-bit vs 8-bit and YaRN x4 1M-context scaling up to 871.1 tok/s aggregate at 4 streams.",
+        "category": "quantization",
+        "baseline": "ornith-15-122b-native-m5",
+        "targets": [
+            "ornith-15-122b-native-m5",
+            "ornith-15-122b-8bit-native-m5",
+            "ornith-15-122b-yarn1m-native-m5",
+            "ornith-15-122b-m5",
+        ],
+    },
+    {
+        "id": "glm53-fleet",
+        "title": "GLM-5.3 Fleet: M5 Ultra (256/512 GB) vs 2x DGX Spark",
+        "subtitle": "MLX 4-bit, EXL3 4bpw DERISKED 1M context on M5 Ultra 512 GB, and TP=2 RoCE serving on 2x DGX Spark.",
+        "category": "hardware",
+        "baseline": "glm53-m5",
+        "targets": [
+            "glm53-m5",
+            "glm53-derisked-exl3-m5",
+            "glm53-exl3-sparks",
+            "glm53-exl3-gb10-best",
+            "glm53-exl3-gb10-dflash2",
+            "glm53-exl3-gb10-many",
+            "glm53-exl3-gb10-many-mtp",
+            "glm53-exl3-gb10-port16",
+        ],
+    },
+    {
+        "id": "gemma4-m5",
+        "title": "Gemma 4 (12B & 31B): MLX 4-bit vs oQ8e 8-bit (M5 Ultra)",
+        "subtitle": "4-bit MLX vs oQ8e 8-bit with MTP assistant (12B) and DFlash drafter (31B) on TensorFold native Metal.",
+        "category": "quantization",
+        "baseline": "gemma4-12b-m5",
+        "targets": [
+            "gemma4-12b-m5",
+            "gemma4-12b-oq8e-m5",
+            "gemma4-31b-m5",
+            "gemma4-31b-oq8e-m5",
+        ],
+    },
+    {
+        "id": "spark-x26-4b-hw",
+        "title": "Spark-X2.6-4B Cross-Hardware Comparison",
+        "subtitle": "Same compact 4B model measured across RTX 5090, RTX 4090, and Apple M5 Ultra (bf16 & 8-bit).",
+        "category": "hardware",
+        "baseline": "spark-x26-4b-8bit-m5",
+        "targets": [
+            "spark-x26-4b-5090",
+            "spark-x26-4b-4090",
+            "spark-x26-4b-8bit-m5",
+            "spark-x26-4b-m5",
+        ],
+    },
+    {
+        "id": "qwen38-flashnext-hw",
+        "title": "Qwen3.8-Flash-Next: 2x DGX Spark TP=2 vs M5 Ultra",
+        "subtitle": "INT4-Mixed at 16 streams over RoCE vs MLX 6-bit (text & vision) on 1x Apple M5 Ultra.",
+        "category": "hardware",
+        "baseline": "qwen38-int4mixed",
+        "targets": [
+            "qwen38-int4mixed",
+            "qwen38-flashnext-mlx6bit-m5",
+            "qwen38-flashnext-vision-m5",
+        ],
+    },
+]
+
+
+def _read_json(p: Path):
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def _target_toml(name: str, root: Path = ROOT) -> dict:
+    p = root / "targets" / f"{name}.toml"
+    if not p.is_file():
+        return {}
+    try:
+        return tomllib.loads(p.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _fmt_date(stamp: str | None) -> str:
+    if not stamp or len(stamp) < 8:
+        return ""
+    if len(stamp) >= 13 and stamp[8] == "-":
+        return f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}"
+    return f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]}"
+
+
+def _day(stamp: str | None) -> str:
+    if not stamp or len(stamp) < 8 or not stamp[:8].isdigit():
+        return ""
+    return f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]}"
+
+
+def _infer_hardware(target: str, hw: str, runs: list[dict]) -> tuple[str, str, str]:
+    """Return (full_hardware, hw_key, hw_short)."""
+    raw = (hw or "").strip()
+    if not raw or raw == "?":
+        # Infer from target name or nvidia-smi memory readout in early experiment snapshots
+        mem_text = " ".join(
+            str((r.get("checks") or {}).get("memory-idle", {}).get("summary", ""))
+            for r in runs[-3:]
+        )
+        if "5090" in target or "32607 MiB" in mem_text or target.startswith("q27-"):
+            raw = "1x NVIDIA RTX 5090 (32 GB)"
+        elif "-m5" in target:
+            raw = "1x Apple M5 Ultra (256 GB unified), macOS"
+        elif "4090" in target:
+            raw = "1x NVIDIA RTX 4090 (24 GB)"
+        elif "4080" in target:
+            raw = "1x NVIDIA RTX 4080 SUPER (16 GB)"
+        elif "gb10" in target or "spark" in target:
+            raw = "2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE"
+        else:
+            raw = "Unlabeled hardware"
+
+    low = raw.lower()
+    if "m5 ultra" in low and "512" in low:
+        return raw, "m5-512", "M5 Ultra 512 GB"
+    if "m5 ultra" in low:
+        return raw, "m5-256", "M5 Ultra 256 GB"
+    if "5090" in low:
+        return raw, "rtx-5090", "RTX 5090 32 GB"
+    if "2x" in low and ("dgx spark" in low or "gb10" in low):
+        return raw, "dgx-spark-x2", "2x DGX Spark"
+    if "4090" in low:
+        return raw, "rtx-4090", "RTX 4090 24 GB"
+    if "4080" in low:
+        return raw, "rtx-4080", "RTX 4080 SUPER"
+    if "gb10" in low:
+        return raw, "gb10-1x", "1x GB10 128 GB"
+    return raw, "other", raw[:24]
+
+
+def _engine_short(eng: str, hw_key: str) -> str:
+    low = (eng or "").lower()
+    if "vllm-mlx" in low:
+        return "vllm-mlx"
+    if "python" in low or "0.6." in low:
+        return "TensorFold Python"
+    if "metal" in low:
+        return "TensorFold Metal"
+    if "cuda" in low:
+        return "TensorFold CUDA"
+    if hw_key.startswith("m5"):
+        return "TensorFold Metal"
+    if hw_key in ("rtx-5090", "rtx-4090", "rtx-4080", "dgx-spark-x2", "gb10-1x"):
+        return "TensorFold CUDA"
+    return eng[:24] if eng else "TensorFold"
+
+
+def _infer_family(target: str, model_name: str) -> str:
+    s = f"{target} {model_name}".lower()
+    rules = [
+        ("zonos3", "ZONOS3 Mini"),
+        ("unlimited-ocr", "Unlimited-OCR-2"),
+        ("cyber-frost", "Cyber-Frost-35B"),
+        ("qwen38-27b", "Qwen3.8-27B"),
+        ("qwen38-cybersec", "Qwen3.8-27B"),
+        ("q27-", "Qwen3.8-27B"),
+        ("qwen38-flash", "Qwen3.8-Flash-Next"),
+        ("qwen38-int4", "Qwen3.8-Flash-Next"),
+        ("glm53", "GLM-5.3"),
+        ("glm-5.3", "GLM-5.3"),
+        ("minimax-m31", "MiniMax-M3.1-Flash"),
+        ("nanbeige43", "Nanbeige4.3-33B"),
+        ("ornith-15", "Ornith-1.5-122B"),
+        ("deepseek-v41", "DeepSeek-V4.1-Flash"),
+        ("dsv41", "DeepSeek-V4.1-Flash"),
+        ("ripple-65b", "Ripple-65B-Preview"),
+        ("gemma4", "Gemma 4"),
+        ("spark-x26", "Spark-X2.6-4B"),
+        ("nemotron-bolt", "Nemotron 3.5 Bolt"),
+        ("step5", "Step-5-Preview"),
+        ("flint-40b", "Flint 40B"),
+        ("bimo-7b", "Bimo-7B"),
+    ]
+    for needle, label in rules:
+        if needle in s:
+            return label
+    return model_name.split(",")[0].strip() if model_name else target
+
+
+def _parse_served_model(runs: list[dict]) -> dict:
+    """Extract context_length, capabilities, reasoning efforts, and input_types from identity.served_model."""
+    for r in reversed(runs):
+        ident = r.get("identity") or {}
+        raw = ident.get("served_model")
+        if not raw:
+            # Some early targets stored /v1/models under target name key
+            for v in ident.values():
+                if isinstance(v, str) and '"object": "list"' in v:
+                    raw = v
+                    break
+        if not isinstance(raw, str):
+            continue
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            continue
+        items = obj.get("data") if isinstance(obj, dict) else None
+        if not items or not isinstance(items[0], dict):
+            continue
+        m = items[0]
+        caps = m.get("capabilities") or {}
+        limits = caps.get("limits") or {}
+        ctx = m.get("context_length") or m.get("max_model_len") or limits.get("context_window")
+        return {
+            "id": m.get("id"),
+            "context_length": ctx,
+            "vision": bool(caps.get("vision")) or ("image" in (m.get("input_types") or [])),
+            "speech": bool(caps.get("speech")),
+            "reasoning": bool(caps.get("reasoning")) or bool(m.get("reasoning")),
+            "structures": bool(caps.get("structures")),
+            "prompt_cache": bool(caps.get("prompt_cache")),
+            "tools": bool(limits.get("tools")),
+            "greedy_only": bool(caps.get("greedy_only")),
+            "input_types": m.get("input_types") or [],
+        }
+    return {}
+
+
+def _pick_ruler(r: dict) -> tuple[str | None, list[dict] | None]:
+    rulers = r.get("rulers") or {}
+    if not rulers:
+        return None, None
+    for k in ("ruler-fresh", "ruler"):
+        if k in rulers and rulers[k]:
+            return k, rulers[k]
+    plain = {
+        k: v for k, v in rulers.items()
+        if v and not any(w in k for w in ("sampled", "old", "before", "vllm", "repeat"))
+    }
+    pool = plain or {k: v for k, v in rulers.items() if v}
+    if not pool:
+        return None, None
+    best_k = max(pool, key=lambda k: (len({x["c"] for x in pool[k]}), len(pool[k])))
+    return best_k, pool[best_k]
+
+
+def _summarize_ruler(cells: list[dict]) -> dict:
+    by_c: dict[int, dict[str, dict]] = defaultdict(dict)
+    for x in cells:
+        by_c[int(x["c"])][x["phase"]] = x
+
+    scaling = []
+    for c in sorted(by_c):
+        ph = by_c[c]
+        row = {"c": c}
+        agg_vals = []
+        ps_vals = []
+        ttfts = []
+        has_std = any(p in ph for p in PHASES)
+        if has_std:
+            for p in PHASES:
+                cell = ph.get(p)
+                if cell and cell.get("agg") is not None:
+                    row[p] = round(float(cell["agg"]), 1)
+                    agg_vals.append(float(cell["agg"]))
+                if cell and cell.get("per_stream") is not None:
+                    row[f"{p}_ps"] = round(float(cell["per_stream"]), 1)
+                    ps_vals.append(float(cell["per_stream"]))
+                if cell and cell.get("ttft") is not None:
+                    ttfts.append(float(cell["ttft"]))
+        else:
+            # Named-prompt benchmark (e.g. bench_openai-64tok)
+            for cell in ph.values():
+                if cell.get("agg") is not None:
+                    agg_vals.append(float(cell["agg"]))
+                if cell.get("per_stream") is not None:
+                    ps_vals.append(float(cell["per_stream"]))
+                if cell.get("ttft") is not None:
+                    ttfts.append(float(cell["ttft"]))
+            if agg_vals:
+                med = sorted(agg_vals)[len(agg_vals) // 2]
+                row["median_prompt"] = round(med, 1)
+                row["prompt_count"] = len(agg_vals)
+        row["avg"] = round(sum(agg_vals) / len(agg_vals), 1) if agg_vals else None
+        row["per_stream_avg"] = round(sum(ps_vals) / len(ps_vals), 1) if ps_vals else None
+        row["max_agg"] = round(max(agg_vals), 1) if agg_vals else None
+        row["ttft_min"] = round(min(ttfts), 3) if ttfts else None
+        row["ttft_max"] = round(max(ttfts), 3) if ttfts else None
+        scaling.append(row)
+
+    c1 = next((row for row in scaling if row["c"] == 1), None)
+    top_c = max(scaling, key=lambda row: row["c"]) if scaling else None
+    peak_agg_row = max(
+        (row for row in scaling if row.get("max_agg") is not None),
+        key=lambda row: row["max_agg"],
+        default=None,
+    )
+    return {
+        "c1": c1,
+        "top": top_c,
+        "peak_agg": peak_agg_row.get("max_agg") if peak_agg_row else None,
+        "peak_c": peak_agg_row.get("c") if peak_agg_row else None,
+        "max_streams": top_c["c"] if top_c else None,
+        "scaling": scaling,
+    }
+
+
+def _parse_prefill(summary: str) -> list[dict]:
+    pts = []
+    for tok, tps, sec in re.findall(r"(\d+)\s+tokens\s+([\d.]+)\s+tok/s\s+\(([\d.]+)\s*s\)", summary or ""):
+        pts.append({"tokens": int(tok), "tps": round(float(tps), 1), "seconds": round(float(sec), 3)})
+    pts.sort(key=lambda x: x["tokens"])
+    return pts
+
+
+def _parse_ocr(summary: str) -> dict:
+    s = summary or ""
+    out: dict = {"raw": s}
+    if m := re.search(r"(\d+)/(\d+)\s+cases answered", s):
+        out["answered"], out["cases"] = int(m.group(1)), int(m.group(2))
+    if m := re.search(r"decode\s+([\d.]+)-([\d.]+)\s+tok/s", s):
+        out["decode_min"], out["decode_max"] = float(m.group(1)), float(m.group(2))
+    if m := re.search(r"first token\s+([\d.]+)-([\d.]+)\s*s", s):
+        out["ttft_min"], out["ttft_max"] = float(m.group(1)), float(m.group(2))
+    if m := re.search(r"(\d+)\s+at once\s+([\d.]+)-([\d.]+)\s+tok/s", s):
+        out["conc_streams"] = int(m.group(1))
+        out["conc_min"], out["conc_max"] = float(m.group(2)), float(m.group(3))
+    if m := re.search(r"identical\s+(\d+)/(\d+),\s+similarity\s+([\d.]+)-([\d.]+)", s):
+        out["exact_match"], out["ref_cases"] = int(m.group(1)), int(m.group(2))
+        out["sim_min"], out["sim_max"] = float(m.group(3)), float(m.group(4))
+    if m := re.search(r"text without boxes identical\s+(\d+)/(\d+)", s):
+        out["text_exact"], out["text_cases"] = int(m.group(1)), int(m.group(2))
+    if m := re.search(r"box coords moved\s+(\d+)/(\d+)\s+\(at most\s+(\d+)\)", s):
+        out["box_moved"], out["box_total"], out["box_max_drift"] = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    return out
+
+
+def _parse_speech(summary: str, is_edit: bool = False) -> dict:
+    s = summary or ""
+    out: dict = {"raw": s, "is_edit": is_edit}
+    if not is_edit:
+        if m := re.search(r"(\d+)/(\d+)\s+cases spoken", s):
+            out["passed"], out["cases"] = int(m.group(1)), int(m.group(2))
+        if m := re.search(r"([\d.]+)-([\d.]+)\s+times real time\s+\(([\d.]+)\s*s of audio\)", s):
+            out["rt_min"], out["rt_max"], out["audio_s"] = float(m.group(1)), float(m.group(2)), float(m.group(3))
+        if m := re.search(r"streamed first byte\s+([\d.]+)-([\d.]+)\s*s", s):
+            out["ttfb_min"], out["ttfb_max"] = float(m.group(1)), float(m.group(2))
+        if m := re.search(r"WER\s+([\d.]+)-([\d.]+)", s):
+            out["wer_min"], out["wer_max"] = float(m.group(1)), float(m.group(2))
+        if m := re.search(r"at once:\s+(\d+)/(\d+)\s+equal to alone(?:[^,;]*,\s*([\d.]+)-([\d.]+)\s+times real time in total)?", s):
+            out["conc_eq_passed"], out["conc_eq_total"] = int(m.group(1)), int(m.group(2))
+            if m.group(3) and m.group(4):
+                out["conc_rt_min"], out["conc_rt_max"] = float(m.group(3)), float(m.group(4))
+        if m := re.search(r"same audio\s+(\d+)/(\d+)", s):
+            out["same_audio"] = f"{m.group(1)}/{m.group(2)}"
+        if m := re.search(r"refusals\s+(\d+)/(\d+)", s):
+            out["refusals"] = f"{m.group(1)}/{m.group(2)}"
+    else:
+        if m := re.search(r"(\d+)/(\d+)\s+edits made in\s+([\d.]+)-([\d.]+)\s*s each\s+\((\d+)\s+regions\)", s):
+            out["passed"], out["cases"] = int(m.group(1)), int(m.group(2))
+            out["edit_s_min"], out["edit_s_max"] = float(m.group(3)), float(m.group(4))
+            out["regions"] = int(m.group(5))
+        if m := re.search(r"WER against the target\s+([\d.]+)-([\d.]+)", s):
+            out["wer_min"], out["wer_max"] = float(m.group(1)), float(m.group(2))
+        if m := re.search(r"aligned\s+(\d+)\s+words in\s+(\d+)\s+clips\s+\(([\d.]+)\s*s\)", s):
+            out["aligned_words"], out["aligned_clips"], out["align_s"] = int(m.group(1)), int(m.group(2)), float(m.group(3))
+        if m := re.search(r"at once:\s+(\d+)/(\d+)\s+equal to alone", s):
+            out["conc_eq_passed"], out["conc_eq_total"] = int(m.group(1)), int(m.group(2))
+        if m := re.search(r"refusals\s+(\d+)/(\d+)", s):
+            out["refusals"] = f"{m.group(1)}/{m.group(2)}"
+    return out
+
+
+def _parse_agentic(summary: str) -> dict:
+    s = summary or ""
+    out: dict = {"raw": s}
+    if m := re.search(r"(\d+)\s+replies", s):
+        out["replies"] = int(m.group(1))
+    if m := re.search(r"(\d+)/(\d+)\s+trail modules read", s):
+        out["modules_read"], out["modules_total"] = int(m.group(1)), int(m.group(2))
+    if m := re.search(r"(\d+)\s+repeat reads", s):
+        out["repeat_reads"] = int(m.group(1))
+    if m := re.search(r"peak prompt\s+(\d+)\s+tokens", s):
+        out["peak_prompt"] = int(m.group(1))
+    if m := re.search(r"([\d.]+)\s*s\s*$", s):
+        out["seconds"] = float(m.group(1))
+    return out
+
+
+def _parse_notes(path: Path) -> list[dict]:
+    """Parse stats/notes.md into structured sections (title, paragraphs, markdown tables)."""
+    if not path.is_file():
+        return []
+    sections: list[dict] = []
+    cur: dict | None = None
+    lines = path.read_text().splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i].rstrip()
+        if line.startswith("## "):
+            cur = {"title": line[3:].strip(), "blocks": []}
+            sections.append(cur)
+            i += 1
+            continue
+        if cur is None:
+            i += 1
+            continue
+        if not line.strip():
+            i += 1
+            continue
+        if line.startswith("|"):
+            tlines = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                tlines.append(lines[i].strip())
+                i += 1
+            if len(tlines) >= 2:
+                headers = [c.strip() for c in tlines[0].strip("|").split("|")]
+                rows = []
+                for row_line in tlines[2:]:
+                    cells = [c.strip() for c in row_line.strip("|").split("|")]
+                    rows.append(cells)
+                cur["blocks"].append({"type": "table", "headers": headers, "rows": rows})
+            continue
+        para = []
+        while i < len(lines) and lines[i].strip() and not lines[i].startswith(("#", "|")):
+            para.append(lines[i].strip())
+            i += 1
+        if para:
+            cur["blocks"].append({"type": "text", "text": " ".join(para)})
+    return sections
+
+
+def _extract_commit(r: dict) -> str:
+    ident = r.get("identity") or {}
+    for k in ("engine_commit", "recipe_commit", "patch", "image"):
+        v = ident.get(k)
+        if v:
+            return str(v).strip().splitlines()[0][:12]
+    return ""
+
+
+def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
+    """Compile (summary_record, full_detail_record) for one target ledger."""
+    target = book["target"]
+    runs = book.get("runs") or []
+    tf = _target_toml(target, root)
+    last = runs[-1] if runs else {}
+
+    model_name = tf.get("model_name") or last.get("model_name") or last.get("model") or target
+    hw_raw = tf.get("hardware") or last.get("hardware") or ""
+    hardware, hw_key, hw_short = _infer_hardware(target, hw_raw, runs)
+    engine_raw = tf.get("engine") or last.get("engine") or ""
+    engine_short = _engine_short(engine_raw, hw_key)
+    description = tf.get("description") or last.get("description") or ""
+    experimental = not bool(tf) and (not hw_raw or hw_raw == "?")
+    family = _infer_family(target, model_name)
+    served = _parse_served_model(runs)
+
+    # Determine modality and collect check inventory
+    all_checks: set[str] = set()
+    for r in runs:
+        all_checks.update((r.get("checks") or {}).keys())
+
+    has_rulers = any(r.get("rulers") for r in runs)
+    has_suite = any(r.get("suite") for r in runs)
+    has_rounds = any(r.get("rounds") for r in runs)
+    has_ocr = "ocr" in all_checks
+    has_speech = "speech" in all_checks or "speech-edit" in all_checks
+    has_agentic = bool({"agentic-off", "agentic-thinking"} & all_checks)
+
+    if has_speech:
+        modality = "speech"
+    elif has_ocr:
+        modality = "ocr"
+    elif has_agentic and not has_rulers:
+        modality = "agentic"
+    elif not has_rulers and not has_suite and any("prefill" in c for c in all_checks):
+        modality = "prefill"
+    else:
+        modality = "llm"
+
+    # Latest ruler run & engine rounds
+    latest_ruler_run = None
+    latest_ruler_name = None
+    ruler_summary = None
+    rounds_latest = None
+    for r in reversed(runs):
+        rname, cells = _pick_ruler(r)
+        if cells:
+            latest_ruler_run = r["run"]
+            latest_ruler_name = rname
+            ruler_summary = _summarize_ruler(cells)
+            if rname and rname in (r.get("rounds") or {}):
+                rounds_latest = r["rounds"][rname]
+            break
+
+    # If the latest ruler run had no rounds, fall back to the most recent run that had rounds
+    if rounds_latest is None:
+        for r in reversed(runs):
+            if r.get("rounds"):
+                rname, _ = _pick_ruler(r)
+                if rname and rname in r["rounds"]:
+                    rounds_latest = r["rounds"][rname]
+                else:
+                    rounds_latest = next(iter(r["rounds"].values()))
+                break
+
+    rounds_c1 = None
+    if rounds_latest:
+        r1 = rounds_latest.get("1") or rounds_latest.get(1)
+        if r1 and r1.get("tokens_a_round") is not None:
+            rounds_c1 = r1
+
+    # Merge suite scores (thinking off vs thinking on), keeping the highest-case/latest run per benchmark
+    suite_off: dict[str, dict] = {}
+    suite_thinking: dict[str, dict] = {}
+    for r in runs:
+        for sname, sc in (r.get("suite") or {}).items():
+            dest = suite_thinking if "thinking" in sname else suite_off
+            for bench, val in sc.items():
+                cases = val.get("cases") or 0
+                passed = val.get("passed")
+                if not cases or passed is None:
+                    continue
+                prev = dest.get(bench)
+                # Prefer equal-or-larger case count so a 50-case mini run doesn't overwrite a full 250-case run
+                if prev is None or cases >= prev["cases"]:
+                    dest[bench] = {
+                        "passed": int(passed),
+                        "cases": int(cases),
+                        "pct": round(100.0 * passed / cases, 1),
+                        "run": r["run"],
+                        "date": _day(r.get("started")),
+                    }
+
+    # Composite quality across core general benchmarks (ignoring vision 0/6 on text-only models)
+    comp_vals = []
+    for bk in COMPOSITE_BENCHMARKS:
+        if bk in suite_off:
+            if bk == "vision" and suite_off[bk]["passed"] == 0 and not served.get("vision"):
+                continue
+            comp_vals.append(suite_off[bk]["pct"])
+    composite_quality = round(sum(comp_vals) / len(comp_vals), 1) if comp_vals else None
+
+    # Latest prefill curves (off & thinking)
+    prefill_off = []
+    prefill_thinking = []
+    for r in reversed(runs):
+        cks = r.get("checks") or {}
+        if not prefill_off:
+            for k in ("prefill-off", "prefill-245k", "prefill"):
+                if k in cks and cks[k].get("summary"):
+                    pts = _parse_prefill(cks[k]["summary"])
+                    if pts:
+                        prefill_off = pts
+                        break
+        if not prefill_thinking and "prefill-thinking" in cks and cks["prefill-thinking"].get("summary"):
+            pts = _parse_prefill(cks["prefill-thinking"]["summary"])
+            if pts:
+                prefill_thinking = pts
+        if prefill_off and prefill_thinking:
+            break
+
+    # OCR summary & timeline
+    ocr_latest = None
+    ocr_trend = []
+    if has_ocr:
+        for r in runs:
+            ck = (r.get("checks") or {}).get("ocr")
+            if ck and ck.get("summary"):
+                parsed = _parse_ocr(ck["summary"])
+                parsed["ok"] = ck.get("ok")
+                parsed["run"] = r["run"]
+                parsed["plan"] = r.get("plan")
+                parsed["date"] = _fmt_date(r.get("started"))
+                parsed["commit"] = _extract_commit(r)
+                ocr_trend.append(parsed)
+        if ocr_trend:
+            # Prefer latest standard 'ocr' plan if present for headline conc metrics, else latest
+            ocr_latest = ocr_trend[-1]
+            # Merge conc_min/max from most recent run that measured 2-at-once
+            if "conc_max" not in ocr_latest:
+                for item in reversed(ocr_trend):
+                    if "conc_max" in item:
+                        ocr_latest = {**ocr_latest, "conc_streams": item.get("conc_streams"), "conc_min": item.get("conc_min"), "conc_max": item.get("conc_max")}
+                        break
+
+    # Speech summary by plan & timeline
+    speech_plans: dict[str, dict] = {}
+    speech_trend = []
+    if has_speech:
+        for r in runs:
+            cks = r.get("checks") or {}
+            pl = r.get("plan") or "speech"
+            if "speech-edit" in cks:
+                ck = cks["speech-edit"]
+                parsed = _parse_speech(ck.get("summary") or "", is_edit=True)
+                parsed.update({"ok": ck.get("ok"), "run": r["run"], "plan": pl, "date": _fmt_date(r.get("started")), "commit": _extract_commit(r)})
+                speech_plans[pl] = parsed
+                speech_trend.append(parsed)
+            elif "speech" in cks:
+                ck = cks["speech"]
+                parsed = _parse_speech(ck.get("summary") or "", is_edit=False)
+                parsed.update({"ok": ck.get("ok"), "run": r["run"], "plan": pl, "date": _fmt_date(r.get("started")), "commit": _extract_commit(r)})
+                speech_plans[pl] = parsed
+                speech_trend.append(parsed)
+
+    # Agentic runs
+    agentic_runs = []
+    if has_agentic:
+        for r in runs:
+            cks = r.get("checks") or {}
+            for mode_key, mode_label in (("agentic-off", "thinking-off"), ("agentic-thinking", "thinking-on")):
+                if mode_key in cks:
+                    ck = cks[mode_key]
+                    parsed = _parse_agentic(ck.get("summary") or "")
+                    parsed.update({
+                        "mode": mode_label,
+                        "ok": ck.get("ok"),
+                        "run": r["run"],
+                        "plan": r.get("plan"),
+                        "date": _fmt_date(r.get("started")),
+                        "commit": _extract_commit(r),
+                    })
+                    agentic_runs.append(parsed)
+
+    # Latest non-ruler/non-suite checks status
+    latest_checks: dict[str, dict] = {}
+    for r in runs:
+        for ck_name, ck_val in (r.get("checks") or {}).items():
+            if ck_name.startswith(("ruler", "suite", "memory")):
+                continue
+            latest_checks[ck_name] = {
+                "ok": ck_val.get("ok"),
+                "summary": ck_val.get("summary") or "",
+                "run": r["run"],
+                "date": _day(r.get("started")),
+            }
+
+    # Longitudinal performance trend for this target (across all runs)
+    trend = []
+    for r in runs:
+        dt = _fmt_date(r.get("started"))
+        commit = _extract_commit(r)
+        if has_ocr and "ocr" in (r.get("checks") or {}):
+            po = _parse_ocr(r["checks"]["ocr"].get("summary") or "")
+            if po.get("decode_max"):
+                trend.append({
+                    "run": r["run"], "date": dt, "plan": r.get("plan"), "commit": commit,
+                    "val": po["decode_max"], "val_min": po.get("decode_min"), "unit": "tok/s",
+                    "ok": r["checks"]["ocr"].get("ok"),
+                })
+        elif has_speech and "speech" in (r.get("checks") or {}):
+            ps = _parse_speech(r["checks"]["speech"].get("summary") or "", is_edit=False)
+            if ps.get("rt_max"):
+                trend.append({
+                    "run": r["run"], "date": dt, "plan": r.get("plan"), "commit": commit,
+                    "val": ps["rt_max"], "conc_val": ps.get("conc_rt_max"), "unit": "x RT",
+                    "ok": r["checks"]["speech"].get("ok"),
+                })
+        else:
+            _, cells = _pick_ruler(r)
+            if cells:
+                rs = _summarize_ruler(cells)
+                c1 = rs.get("c1") or {}
+                v = c1.get("code") or c1.get("avg") or rs.get("peak_agg")
+                if v is not None:
+                    trend.append({
+                        "run": r["run"], "date": dt, "plan": r.get("plan"), "commit": commit,
+                        "val": v, "prose": c1.get("prose"), "peak": rs.get("peak_agg"),
+                        "unit": "tok/s", "status": r.get("status"),
+                    })
+
+    # Compact headline speech metrics
+    speech_summary = None
+    if speech_plans:
+        rt_vals = [p["rt_max"] for p in speech_plans.values() if p.get("rt_max") is not None]
+        conc_vals = [p["conc_rt_max"] for p in speech_plans.values() if p.get("conc_rt_max") is not None]
+        ttfb_vals = [p["ttfb_min"] for p in speech_plans.values() if p.get("ttfb_min") is not None]
+        speech_summary = {
+            "plans": speech_plans,
+            "plans_passed": sum(1 for p in speech_plans.values() if p.get("ok") is True),
+            "plans_total": len(speech_plans),
+            "peak_rt": max(rt_vals) if rt_vals else None,
+            "peak_conc_rt": max(conc_vals) if conc_vals else None,
+            "best_ttfb": min(ttfb_vals) if ttfb_vals else None,
+        }
+
+    # Check pass/fail tally across latest checks
+    checks_pass = sum(1 for v in latest_checks.values() if v.get("ok") is True)
+    checks_fail = sum(1 for v in latest_checks.values() if v.get("ok") is False)
+
+    # Dates
+    started_days = [d for r in runs if (d := _day(r.get("started")))]
+    first_date = min(started_days) if started_days else ""
+    last_date = max(started_days) if started_days else ""
+
+    summary = {
+        "target": target,
+        "model_name": model_name,
+        "served_model": last.get("model") or "",
+        "family": family,
+        "hardware": hardware,
+        "hw_key": hw_key,
+        "hw_short": hw_short,
+        "engine": engine_raw or engine_short,
+        "engine_short": engine_short,
+        "description": description,
+        "experimental": experimental,
+        "modality": modality,
+        "runs_count": len(runs),
+        "first_date": first_date,
+        "last_date": last_date,
+        "last_run": last.get("run") or "",
+        "last_plan": last.get("plan") or "",
+        "last_status": last.get("status") or "",
+        "served": served,
+        "features": tf.get("features") or {},
+        "ruler": ruler_summary,
+        "ruler_name": latest_ruler_name,
+        "ruler_run": latest_ruler_run,
+        "rounds_c1": rounds_c1,
+        "rounds": rounds_latest,
+        "suite_off": suite_off,
+        "suite_thinking": suite_thinking,
+        "composite_quality": composite_quality,
+        "composite_n": len(comp_vals),
+        "prefill_off": prefill_off,
+        "prefill_thinking": prefill_thinking,
+        "ocr": ocr_latest,
+        "speech": speech_summary,
+        "agentic": agentic_runs,
+        "latest_checks": latest_checks,
+        "checks_pass": checks_pass,
+        "checks_fail": checks_fail,
+        "trend": trend,
+    }
+
+    # Full detail bundle for lazy loading on Target Dossier page
+    compact_runs = []
+    for r in reversed(runs):
+        ident = {}
+        for k, v in (r.get("identity") or {}).items():
+            if not v:
+                continue
+            sv = str(v).strip()
+            if k == "served_model" and len(sv) > 200:
+                ident[k] = "(OpenAI /v1/models payload parsed in header)"
+            else:
+                ident[k] = sv[:240]
+        compact_runs.append({
+            "run": r.get("run"),
+            "plan": r.get("plan"),
+            "started": _fmt_date(r.get("started")),
+            "finished": _fmt_date(r.get("finished")),
+            "status": r.get("status"),
+            "model": r.get("model"),
+            "source": r.get("source"),
+            "identity": ident,
+            "rulers": r.get("rulers") or {},
+            "rounds": r.get("rounds") or {},
+            "suite": r.get("suite") or {},
+            "checks": r.get("checks") or {},
+        })
+
+    detail = {
+        "target": target,
+        "summary": summary,
+        "ocr_trend": ocr_trend,
+        "speech_trend": speech_trend,
+        "runs": compact_runs,
+    }
+    return summary, detail
+
+
+def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
+    """Compile the complete summary payload and per-target detail payloads from the ledger."""
+    ledger_dir = root / "stats"
+    books = [
+        b for b in (_read_json(p) for p in sorted(ledger_dir.glob("*.json")))
+        if isinstance(b, dict) and b.get("runs")
+    ]
+
+    targets: list[dict] = []
+    details: dict[str, dict] = {}
+    activity_by_day: dict[str, Counter] = defaultdict(Counter)
+    hw_counts: Counter = Counter()
+    modality_counts: Counter = Counter()
+    family_counts: Counter = Counter()
+    total_runs = 0
+    all_days = []
+
+    for book in books:
+        s, d = _build_target(book, root)
+        targets.append(s)
+        details[s["target"]] = d
+        total_runs += s["runs_count"]
+        hw_counts[s["hw_key"]] += 1
+        modality_counts[s["modality"]] += 1
+        family_counts[s["family"]] += 1
+        for r in book["runs"]:
+            day = _day(r.get("started"))
+            if day:
+                activity_by_day[day][s["hw_key"]] += 1
+                all_days.append(day)
+
+    activity = [
+        {"date": day, "total": sum(cnt.values()), "by_hw": dict(cnt)}
+        for day, cnt in sorted(activity_by_day.items())
+    ]
+
+    # Headline records
+    llm_with_c1 = [t for t in targets if t["ruler"] and t["ruler"].get("c1") and (t["ruler"]["c1"].get("code") or t["ruler"]["c1"].get("avg"))]
+    peak_c1_t = max(llm_with_c1, key=lambda t: t["ruler"]["c1"].get("code") or t["ruler"]["c1"].get("avg") or 0, default=None)
+    peak_agg_t = max((t for t in targets if t["ruler"] and t["ruler"].get("peak_agg")), key=lambda t: t["ruler"]["peak_agg"], default=None)
+    peak_prefill_t = max(
+        (t for t in targets if t["prefill_off"]),
+        key=lambda t: max(p["tps"] for p in t["prefill_off"]),
+        default=None,
+    )
+    peak_ocr_t = max((t for t in targets if t["ocr"] and t["ocr"].get("decode_max")), key=lambda t: t["ocr"]["decode_max"], default=None)
+    peak_speech_t = max(
+        (t for t in targets if t["speech"] and (t["speech"].get("peak_conc_rt") or t["speech"].get("peak_rt"))),
+        key=lambda t: t["speech"].get("peak_conc_rt") or t["speech"].get("peak_rt") or 0,
+        default=None,
+    )
+    peak_draft_t = max(
+        (t for t in targets if t["rounds_c1"] and t["rounds_c1"].get("tokens_a_round")),
+        key=lambda t: t["rounds_c1"]["tokens_a_round"],
+        default=None,
+    )
+
+    # Filter curated quant groups to existing targets
+    by_id = {t["target"]: t for t in targets}
+    quant_groups = []
+    for g in QUANT_GROUPS:
+        members = [tid for tid in g["targets"] if tid in by_id]
+        if len(members) >= 2:
+            quant_groups.append({**g, "targets": members})
+
+    # Notes & methodology from stats/notes.md
+    notes_sections = _parse_notes(ledger_dir / "notes.md")
+
+    summary_payload = {
+        "generated_utc": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "repo": "BobClawblaw/recipe-harness",
+        "repo_url": "https://github.com/BobClawblaw/recipe-harness",
+        "meta": {
+            "total_targets": len(targets),
+            "total_runs": total_runs,
+            "date_min": min(all_days) if all_days else "",
+            "date_max": max(all_days) if all_days else "",
+            "hw_counts": dict(hw_counts),
+            "modality_counts": dict(modality_counts),
+            "family_count": len(family_counts),
+            "suite_order": list(CORE_SUITE_ORDER),
+            "records": {
+                "peak_c1": {
+                    "value": round(peak_c1_t["ruler"]["c1"].get("code") or peak_c1_t["ruler"]["c1"].get("avg"), 1),
+                    "target": peak_c1_t["target"],
+                    "model": peak_c1_t["model_name"],
+                    "hw": peak_c1_t["hw_short"],
+                } if peak_c1_t else None,
+                "peak_agg": {
+                    "value": peak_agg_t["ruler"]["peak_agg"],
+                    "streams": peak_agg_t["ruler"]["peak_c"],
+                    "target": peak_agg_t["target"],
+                    "model": peak_agg_t["model_name"],
+                    "hw": peak_agg_t["hw_short"],
+                } if peak_agg_t else None,
+                "peak_prefill": {
+                    "value": max(p["tps"] for p in peak_prefill_t["prefill_off"]),
+                    "target": peak_prefill_t["target"],
+                    "model": peak_prefill_t["model_name"],
+                    "hw": peak_prefill_t["hw_short"],
+                } if peak_prefill_t else None,
+                "peak_ocr": {
+                    "value": peak_ocr_t["ocr"]["decode_max"],
+                    "target": peak_ocr_t["target"],
+                    "model": peak_ocr_t["model_name"],
+                    "hw": peak_ocr_t["hw_short"],
+                } if peak_ocr_t else None,
+                "peak_speech": {
+                    "value": peak_speech_t["speech"].get("peak_conc_rt") or peak_speech_t["speech"].get("peak_rt"),
+                    "single_rt": peak_speech_t["speech"].get("peak_rt"),
+                    "target": peak_speech_t["target"],
+                    "model": peak_speech_t["model_name"],
+                    "hw": peak_speech_t["hw_short"],
+                } if peak_speech_t else None,
+                "peak_draft": {
+                    "value": peak_draft_t["rounds_c1"]["tokens_a_round"],
+                    "accept_rate": peak_draft_t["rounds_c1"].get("accept_rate"),
+                    "target": peak_draft_t["target"],
+                    "model": peak_draft_t["model_name"],
+                    "hw": peak_draft_t["hw_short"],
+                } if peak_draft_t else None,
+            },
+        },
+        "activity": activity,
+        "quant_groups": quant_groups,
+        "notes_sections": notes_sections,
+        "targets": targets,
+    }
+    return summary_payload, details
+
+
+def build(out_dir: Path, root: Path = ROOT) -> Path:
+    """Build the full static site into ``out_dir``."""
+    out_dir = Path(out_dir)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Copy static frontend assets
+    for src in sorted(ASSETS.iterdir()):
+        if src.is_file():
+            shutil.copy2(src, out_dir / src.name)
+
+    # Mark nojekyll for GitHub Pages compatibility
+    (out_dir / ".nojekyll").write_text("")
+
+    # Write compiled JSON bundles
+    data_dir = out_dir / "data"
+    targets_dir = data_dir / "targets"
+    targets_dir.mkdir(parents=True, exist_ok=True)
+
+    summary_payload, details = compile_data(root)
+    (data_dir / "summary.json").write_text(json.dumps(summary_payload, separators=(",", ":")))
+    for tid, detail in details.items():
+        (targets_dir / f"{tid}.json").write_text(json.dumps(detail, separators=(",", ":")))
+
+    return out_dir
+
+
+def serve(out_dir: Path, port: int = 8765) -> None:
+    """Serve ``out_dir`` over local HTTP for previewing."""
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(out_dir))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+    print(f"Serving recipe-harness Pages at http://127.0.0.1:{port}/ (Ctrl-C to stop)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()

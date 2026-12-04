@@ -1,6 +1,60 @@
 # Bimo-7B-CyberAgent, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `bimo-7b-tools-m5`: Bimo-7B-CyberAgent bf16 as released with the base model's tool-rendering template, TensorFold native Metal (llama family, Qwen2) on one M5 Ultra (32768-token window, 2 streams). Engine: TensorFold native, Metal. Rendered from `stats/bimo-7b-tools-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `bimo-7b-tools-m5`: Bimo-7B-CyberAgent bf16 as released with the base model's tool-rendering template, TensorFold native Metal (llama family, Qwen2) on one M5 Ultra (32768-token window, 2 streams). Engine: TensorFold native, Metal. Rendered from `stats/bimo-7b-tools-m5.json` (3 runs); aggregate tok/s, total (a stream).
+
+## 2026-11-24 15:48: run `20261124-154833-quick`
+
+Plan quick, done; served as `bimo`.
+
+Serving: engine_commit `19382dafb`; binary_sha256 `116ded8b5e5ecb7020263bc2ed6f750db56e60213b8c7ceed35101de1e6f72af`; served_model `{"object": "list", "data": [{"id": "bimo", "object": "model", "created": 1795556921, "owne`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 52.6 (52.6) | 54.1 (54.1) | 55.6 (55.6) | 55.7 (55.7) | 0.07-0.08 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.004 | 0.0 |  | 18.42 | 12 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 54.8 (54.8) | 54.5 (54.5) | 53.8 (53.8) | 41.4 (41.4) | 0.07-0.08 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.004 | 0.0 |  | 19.65 | 13 |
+
+### suite
+
+| check | passed |
+|---|---:|
+| soak | 60/60 |
+| drafts | 12/12 |
+| concurrent | 12/12 |
+| streaming | 4/4 |
+| multiturn | 8/8 |
+| stop | 3/3 |
+| thinking | 0/10 |
+| copy | 2/2 |
+| max-tokens | 2/3 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 87%; total = 8192.00M  us |
+| structured | pass: 18/18 obey; a bad regex -> 400 |
+| tools | FAIL: 4/5 tool cases right; failed auto (finish stop) |
+| sampling | pass: 9/9 seeded replies equal on repeat; 0 errors |
+| turns | pass: resumed == again: True; cold (after a restart): True; cached 5493 of 5583; ttft resumed 0.098s, cold 0.968s |
 
 ## 2026-11-13 19:10: run `20261113-191009-agentic-both`
 

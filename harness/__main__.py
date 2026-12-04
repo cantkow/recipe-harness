@@ -1,4 +1,4 @@
-"""python3 -m harness run|compare|export|leaderboard|scrub|tables|targets|plans|check|stats"""
+"""python3 -m harness run|compare|export|leaderboard|scrub|tables|targets|plans|check|stats|site"""
 
 from __future__ import annotations
 
@@ -52,6 +52,9 @@ def main(argv=None) -> int:
     st.add_argument("--model-name", help="the report's model column")
     st.add_argument("--hardware", help="the report's hardware column")
     st.add_argument("--engine", help="the report's engine (e.g. 'TensorFold native, CUDA')")
+    si = sub.add_parser("site", help="build the static GitHub Pages telemetry site from stats/")
+    si.add_argument("--out", type=Path, default=ROOT / "_site", help="output directory (default: _site)")
+    si.add_argument("--serve", nargs="?", const=8765, type=int, metavar="PORT", help="also serve the built site locally (default port 8765)")
     a = ap.parse_args(argv)
     try:
         return COMMANDS[a.cmd](a)
@@ -170,9 +173,18 @@ def cmd_check(a) -> int:
     return 0 if ok else 1
 
 
+def cmd_site(a) -> int:
+    from . import site
+    out = site.build(a.out)
+    print(f"site: built {out} (summary + {len(list((out / 'data' / 'targets').glob('*.json')))} target bundles)")
+    if a.serve:
+        site.serve(out, port=a.serve)
+    return 0
+
+
 COMMANDS = {
     "run": cmd_run, "stats": cmd_stats, "compare": cmd_compare, "export": cmd_export, "leaderboard": cmd_leaderboard,
-    "tables": cmd_tables, "scrub": cmd_scrub, "targets": cmd_targets, "plans": cmd_plans, "check": cmd_check}
+    "tables": cmd_tables, "scrub": cmd_scrub, "targets": cmd_targets, "plans": cmd_plans, "check": cmd_check, "site": cmd_site}
 
 if __name__ == "__main__":
     sys.exit(main())

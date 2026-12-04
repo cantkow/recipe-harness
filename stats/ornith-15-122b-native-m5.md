@@ -1,6 +1,86 @@
 # Ornith-1.5-122B, 4-bit MLX affine (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ornith-15-122b-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/ornith-15-122b-native-m5.json` (74 runs); aggregate tok/s, total (a stream).
+Target `ornith-15-122b-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/ornith-15-122b-native-m5.json` (78 runs); aggregate tok/s, total (a stream).
+
+## 2026-11-11 17:55: run `20261111-175543-mlx-speed`
+
+Plan mlx-speed, done; served as `Ornith-1.5-122B`.
+
+Serving: engine_commit `93a2e93e`; binary_sha256 `769879027d36a7536dcf368eaef651b6ca8f9e76fe6ae72a14c135bce10609a1`; served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179444`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### ruler-streams
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 93.9 (93.9) | 94.5 (94.5) | 94.9 (94.9) | 94.1 (94.1) | 0.05-0.07 s |
+| 2 | 94.2 (47.1) | 24.9 (12.5) | 150.6 (75.3) | 152.8 (76.4) | 0.08-0.23 s |
+| 4 | 214.1 (53.5) | 216.1 (54.0) | 218.6 (54.6) | 223.8 (55.8) | 0.12-0.16 s |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 57%; total = 13312.00M  u |
+
+## 2026-11-11 17:52: run `20261111-175259-mlx-speed`
+
+Plan mlx-speed, done; served as `Ornith-1.5-122B`.
+
+Serving: engine_commit `93a2e93e`; binary_sha256 `769879027d36a7536dcf368eaef651b6ca8f9e76fe6ae72a14c135bce10609a1`; served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179444`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### ruler-streams
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 63.7 (63.7) | 190.4 (190.4) | 162.0 (162.0) | 196.9 (196.9) | 0.05-0.09 s |
+| 2 | 173.6 (86.8) | 295.5 (147.8) | 117.3 (58.7) | 160.6 (80.3) | 0.09-0.14 s |
+| 4 | 212.0 (44.8) | 341.4 (72.3) | 242.0 (57.0) | 179.7 (41.1) | 0.14-0.21 s |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 50%; total = 13312.00M  u |
+
+## 2026-11-11 17:50: run `20261111-175033-mlx-speed`
+
+Plan mlx-speed, done; served as `Ornith-1.5-122B`.
+
+Serving: engine_commit `93a2e93e`; binary_sha256 `769879027d36a7536dcf368eaef651b6ca8f9e76fe6ae72a14c135bce10609a1`; served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179444`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### ruler-streams
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 68.3 (68.3) | 88.2 (88.2) | 77.5 (77.5) | 197.1 (197.1) | 0.05-0.10 s |
+| 2 | 176.8 (88.4) | 286.8 (143.4) | 222.5 (111.3) | 308.1 (154.1) | 0.07-0.13 s |
+| 4 | 226.7 (55.1) | 336.0 (82.1) | 297.5 (75.5) | 243.8 (62.7) | 0.13-0.16 s |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 56%; total = 13312.00M  u |
+
+## 2026-11-11 17:47: run `20261111-174757-mlx-speed`
+
+Plan mlx-speed, done; served as `Ornith-1.5-122B`.
+
+Serving: engine_commit `3b77807c`; binary_sha256 `ebc672b728188d9cde39044c6579b21606ea1e40a3f780de3ffa51d8f7346244`; served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179444`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### ruler-streams
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 133.4 (133.4) | 192.3 (192.3) | 161.0 (161.0) | 196.1 (196.1) | 0.05-0.07 s |
+| 2 | 184.5 (92.3) | 281.8 (140.9) | 224.4 (112.2) | 303.5 (151.7) | 0.07-0.10 s |
+| 4 | 228.9 (51.3) | 354.7 (88.5) | 288.9 (65.1) | 360.4 (80.1) | 0.12-0.16 s |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 55%; total = 13312.00M  u |
 
 ## 2026-10-31 20:11: run `20261031-201115-prefill`
 

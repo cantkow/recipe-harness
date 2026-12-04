@@ -1,6 +1,19 @@
 # ricursiveAI Ripple-65B-Preview (bf16) + DFlash2 drafter on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ripple-65b-dflash2-m5`: ricursiveAI Ripple-65B-Preview (bf16 release) + its DFlash2 drafter (bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/ripple-65b-dflash2-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `ripple-65b-dflash2-m5`: ricursiveAI Ripple-65B-Preview (bf16 release) + its DFlash2 drafter (bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/ripple-65b-dflash2-m5.json` (3 runs); aggregate tok/s, total (a stream).
+
+## 2026-11-10 10:52: run `20261110-105238-structured`
+
+Plan structured, done; served as `ripple`.
+
+Serving: engine_commit `25d92c5e5`; binary_sha256 `779ab73c9981a7ed6188feee9fbf45dd72b78fa3897b813304869ca6ffd8167e`; served_model `{"object": "list", "data": [{"id": "ripple", "object": "model", "created": 1794329558, "ow`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### checks
+
+| check | result |
+|---|---|
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
 
 ## 2026-11-06 05:15: run `20261106-051500-speed`
 

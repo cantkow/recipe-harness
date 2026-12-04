@@ -1,6 +1,6 @@
 # Unlimited-OCR-2, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `unlimited-ocr-2-m5`: Unlimited-OCR-2 bf16 as released, TensorFold native Metal (unlimited-ocr) on one M5 Ultra (131072-token window, one stream). Engine: TensorFold native, Metal. Rendered from `stats/unlimited-ocr-2-m5.json` (15 runs); aggregate tok/s, total (a stream).
+Target `unlimited-ocr-2-m5`: Unlimited-OCR-2 bf16 as released, TensorFold native Metal (unlimited-ocr) on one M5 Ultra (131072-token window, one stream). Engine: TensorFold native, Metal. Rendered from `stats/unlimited-ocr-2-m5.json` (16 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-06 10:42: run `20261106-104202-ocr`
 
@@ -70,6 +70,20 @@ Serving: engine_commit `11b03ae68`; binary_sha256 `f593da3bce9279449fa79d7fdcb22
 |---|---|
 | memory-idle | measured: mac: System-wide memory free percentage: 44% |
 | ocr | pass: 6/6 cases answered; decode 216-255 tok/s, first token 0.82-3.93 s; 2 at once 101-230 tok/s in all; vs reference: identical 2/6, similarity 0.9973-1.0000, text without boxes identical 6/6, box coords moved 10/288 (at most 10) |
+| memory-after | measured: mac: System-wide memory free percentage: 38% |
+
+## 2026-11-04 09:39: run `20261104-093946-ocr-match`
+
+Plan ocr-match, done; served as `Unlimited-OCR-2`.
+
+Serving: engine_commit `029369d16`; binary_sha256 `ef43dba301fad186bf63df670745bac6c2f70fde7585f5e6ae5e6e96721bd0f9`; served_model `{"object": "list", "data": [{"id": "Unlimited-OCR-2", "object": "model", "created": 179380`; chip `Apple M5 Ultra; 274877906944`
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 44% |
+| ocr | pass: 7/7 cases answered; decode 94-264 tok/s, first token 0.79-33.81 s; vs reference: identical 1/6, similarity 0.9850-1.0000, text without boxes identical 5/6, box coords moved 113/284 (at most 824) |
 | memory-after | measured: mac: System-wide memory free percentage: 38% |
 
 ## 2026-11-04 05:28: run `20261104-052806-ocr`

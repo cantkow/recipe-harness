@@ -1,6 +1,115 @@
 # Bimo-7B-CyberAgent, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `bimo-7b-m5`: Bimo-7B-CyberAgent bf16 as released, TensorFold native Metal (llama family, Qwen2) on one M5 Ultra (32768-token window, 2 streams). Engine: TensorFold native, Metal. Rendered from `stats/bimo-7b-m5.json` (6 runs); aggregate tok/s, total (a stream).
+Target `bimo-7b-m5`: Bimo-7B-CyberAgent bf16 as released, TensorFold native Metal (llama family, Qwen2) on one M5 Ultra (32768-token window, 2 streams). Engine: TensorFold native, Metal. Rendered from `stats/bimo-7b-m5.json` (9 runs); aggregate tok/s, total (a stream).
+
+## 2026-11-24 15:48: run `20261124-154814-prefill-32k`
+
+Plan prefill-32k, done; served as `bimo`.
+
+Serving: engine_commit `19382dafb`; binary_sha256 `116ded8b5e5ecb7020263bc2ed6f750db56e60213b8c7ceed35101de1e6f72af`; served_model `{"object": "list", "data": [{"id": "bimo", "object": "model", "created": 1795556902, "owne`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 87%; total = 8192.00M  us |
+| prefill-off | FAIL: 2270 tokens 5820.5 tok/s (0.39 s), 8834 tokens 6079.8 tok/s (1.453 s), 17587 tokens 5618.8 tok/s (3.13 s); not cold or failed: ['30720'] |
+| prefill-thinking | FAIL: 2273 tokens 6093.8 tok/s (0.373 s), 8812 tokens 6094.1 tok/s (1.446 s), 17583 tokens 5590.8 tok/s (3.145 s); not cold or failed: ['30720'] |
+| memory-busy | measured: mac: System-wide memory free percentage: 86%; total = 8192.00M  us |
+
+## 2026-11-24 15:45: run `20261124-154508-speed`
+
+Plan speed, done; served as `bimo`.
+
+Serving: engine_commit `19382dafb`; binary_sha256 `116ded8b5e5ecb7020263bc2ed6f750db56e60213b8c7ceed35101de1e6f72af`; served_model `{"object": "list", "data": [{"id": "bimo", "object": "model", "created": 1795556716, "owne`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 55.9 (55.9) | 55.3 (55.3) | 55.6 (55.6) | 55.0 (55.0) | 0.07-0.08 s |
+| 2 | 111.3 (55.7) | 103.1 (51.6) | 111.1 (55.6) | 114.1 (57.0) | 0.11-0.11 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.004 | 0.0 |  | 18.11 | 12 |
+| 2 | 1.005 | 0.0 |  | 18.28 | 25 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 55.9 (55.9) | 55.1 (55.1) | 54.3 (54.3) | 55.2 (55.2) | 0.07-0.07 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.004 | 0.0 |  | 18.22 | 13 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 87%; total = 8192.00M  us |
+| turns | pass: resumed == again: True; cold (after a restart): True; cached 5493 of 5583; ttft resumed 0.098s, cold 0.978s |
+| memory-busy | measured: mac: System-wide memory free percentage: 87%; total = 8192.00M  us |
+
+## 2026-11-24 15:34: run `20261124-153410-quick`
+
+Plan quick, done; served as `bimo`.
+
+Serving: engine_commit `19382dafb`; binary_sha256 `116ded8b5e5ecb7020263bc2ed6f750db56e60213b8c7ceed35101de1e6f72af`; served_model `{"object": "list", "data": [{"id": "bimo", "object": "model", "created": 1795556058, "owne`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 36.0 (36.0) | 34.9 (34.9) | 29.7 (29.7) | 32.4 (32.4) | 0.08-0.09 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.004 | 0.0 |  | 30.21 | 12 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 56.3 (56.3) | 55.6 (55.6) | 55.8 (55.8) | 55.8 (55.8) | 0.07-0.07 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.004 | 0.0 |  | 17.98 | 13 |
+
+### suite
+
+| check | passed |
+|---|---:|
+| soak | 60/60 |
+| drafts | 12/12 |
+| concurrent | 12/12 |
+| streaming | 4/4 |
+| multiturn | 8/8 |
+| stop | 3/3 |
+| thinking | 0/10 |
+| copy | 2/2 |
+| max-tokens | 2/3 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 87%; total = 8192.00M  us |
+| structured | pass: 18/18 obey; a bad regex -> 400 |
+| tools | FAIL: 4/5 tool cases right; failed auto (finish stop) |
+| sampling | pass: 9/9 seeded replies equal on repeat; 0 errors |
+| turns | pass: resumed == again: True; cold (after a restart): True; cached 5493 of 5583; ttft resumed 0.098s, cold 0.979s |
 
 ## 2026-11-10 22:29: run `20261110-222925-humaneval-long-32k-off`
 

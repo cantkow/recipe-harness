@@ -1,0 +1,2424 @@
+/* recipe-harness Telemetry Ledger - Interactive SPA */
+
+(function () {
+  "use strict";
+
+  const C = window.HarnessCharts;
+  const esc = C.esc;
+  const fmt = C.fmtNum;
+
+  const state = {
+    data: null,
+    byId: {},
+    detailCache: {},
+    compareIds: [],
+    // Leaderboard controls
+    lbQuery: "",
+    lbHw: "all",
+    lbModality: "all",
+    lbCap: "all",
+    lbPhase: "code",
+    lbShowExp: false,
+    lbSortKey: "c1",
+    lbSortDir: "desc",
+    // Overview Pareto controls
+    paretoX: "c1_code",
+    paretoY: "composite",
+    paretoHwHidden: new Set(),
+    // Charts Studio controls
+    scalePreset: "m5-heavy",
+    scaleMetric: "agg",
+    scalePhase: "code",
+    prefillMode: "off",
+    prefillHw: "all",
+    heatmapSort: "composite",
+    // Quant controls
+    quantCat: "all",
+    quantMetric: "c1_code",
+    // Compare controls
+    cmpPhaseMode: "c1",
+  };
+
+  /* Helpers */
+
+  function hwBadge(t) {
+    const col = C.hwColor(t.hw_key);
+    return `<span class="hw-badge hw-${esc(t.hw_key)}"><span class="hw-dot" style="background:${col}"></span>${esc(t.hw_short)}</span>`;
+  }
+
+  function ctxFmt(n) {
+    if (!n) return "";
+    if (n >= 1000000) return Math.round(n / 1048576 * 10) / 10 + "M ctx";
+    if (n >= 1024) return Math.round(n / 1024) + "k ctx";
+    return n + " ctx";
+  }
+
+  function getPhaseVal(row, phase) {
+    if (!row) return null;
+    if (phase === "avg") return row.avg ?? row.median_prompt ?? null;
+    return row[phase] ?? row.avg ?? row.median_prompt ?? null;
+  }
+
+  function primarySpeed(t, phase) {
+    if (t.ruler && t.ruler.c1) return getPhaseVal(t.ruler.c1, phase || "code");
+    if (t.ocr && t.ocr.decode_max) return t.ocr.decode_max;
+    return null;
+  }
+
+  function peakAggSpeed(t, phase) {
+    if (!t.ruler) return null;
+    if (phase && phase !== "max" && t.ruler.top) {
+      return getPhaseVal(t.ruler.top, phase) ?? t.ruler.peak_agg;
+    }
+    return t.ruler.peak_agg ?? null;
+  }
+
+  function qualityVal(t, key) {
+    if (key === "composite") return t.composite_quality;
+    const s = (t.suite_off || {})[key];
+    return s ? s.pct : null;
+  }
+
+  function navigate(hash) {
+    window.location.hash = hash;
+  }
+
+  function openTarget(id) {
+    navigate("#/target/" + encodeURIComponent(id));
+  }
+
+  /* Compare Tray */
+
+  function toggleCompare(id, force) {
+    const idx = state.compareIds.indexOf(id);
+    const shouldAdd = force !== undefined ? force : idx === -1;
+    if (shouldAdd && idx === -1) {
+      if (state.compareIds.length >= 4) {
+        state.compareIds.shift();
+      }
+      state.compareIds.push(id);
+    } else if (!shouldAdd && idx !== -1) {
+      state.compareIds.splice(idx, 1);
+    }
+    syncCompareUI();
+  }
+
+  function syncCompareUI() {
+    const badge = document.getElementById("compare-count");
+    const tray = document.getElementById("compare-tray");
+    const chips = document.getElementById("compare-tray-chips");
+    if (!badge || !tray || !chips) return;
+
+    const n = state.compareIds.length;
+    badge.textContent = String(n);
+    badge.hidden = n === 0;
+
+    const route = currentRoute().name;
+    tray.hidden = n === 0 || route === "compare";
+
+    chips.innerHTML = state.compareIds
+      .map((id) => {
+        const t = state.byId[id];
+        const lbl = t ? t.target : id;
+        return `<span class="tray-chip">${esc(lbl)}<button type="button" data-rm="${esc(id)}" aria-label="Remove">&times;</button></span>`;
+      })
+      .join("");
+
+    chips.querySelectorAll("[data-rm]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        toggleCompare(btn.dataset.rm, false);
+        // Update any visible checkbox
+        document.querySelectorAll(`.cmp-check[data-tid="${CSS.escape(btn.dataset.rm)}"]`).forEach((cb) => {
+          cb.checked = false;
+        });
+      });
+    });
+  }
+
+  /* Theme */
+
+  function initTheme() {
+    const saved = localStorage.getItem("rh-theme");
+    const theme = saved === "light" || saved === "dark" ? saved : "dark";
+    document.documentElement.setAttribute("data-theme", theme);
+    const btn = document.getElementById("theme-toggle");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme");
+        const next = cur === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        localStorage.setItem("rh-theme", next);
+      });
+    }
+  }
+
+  /* Search Command Palette */
+
+  function initSearchModal() {
+    const modal = document.getElementById("search-modal");
+    const input = document.getElementById("search-modal-input");
+    const list = document.getElementById("search-modal-results");
+    const openBtn = document.getElementById("open-search");
+    let activeIdx = 0;
+    let currentMatches = [];
+
+    function open() {
+      modal.hidden = false;
+      input.value = "";
+      activeIdx = 0;
+      renderResults("");
+      setTimeout(() => input.focus(), 10);
+    }
+
+    function close() {
+      modal.hidden = true;
+    }
+
+    function renderResults(q) {
+      if (!state.data) return;
+      const needle = q.trim().toLowerCase();
+      currentMatches = state.data.targets
+        .filter((t) => {
+          if (!needle) return !t.experimental;
+          const hay = `${t.target} ${t.model_name} ${t.hardware} ${t.family} ${t.engine} ${t.modality}`.toLowerCase();
+          return hay.includes(needle);
+        })
+        .sort((a, b) => (b.last_date || "").localeCompare(a.last_date || "") || b.runs_count - a.runs_count)
+        .slice(0, 14);
+
+      if (activeIdx >= currentMatches.length) activeIdx = 0;
+      if (!currentMatches.length) {
+        list.innerHTML = `<div style="padding:18px;text-align:center;color:var(--ink-muted);font-size:13px">No matching targets.</div>`;
+        return;
+      }
+
+      list.innerHTML = currentMatches
+        .map((t, i) => {
+          const sp = primarySpeed(t, "code");
+          const right =
+            t.modality === "speech" && t.speech && t.speech.peak_rt
+              ? `${fmt(t.speech.peak_rt, 1)}x RT`
+              : t.modality === "ocr" && t.ocr && t.ocr.decode_max
+              ? `${fmt(t.ocr.decode_max, 0)} tok/s OCR`
+              : sp
+              ? `${fmt(sp, 1)} tok/s`
+              : `${t.runs_count} runs`;
+          return `<div class="search-result-row ${i === activeIdx ? "active" : ""}" data-idx="${i}">
+            <div>
+              <div style="font-weight:600;font-size:13.5px">${esc(t.model_name)}</div>
+              <div style="font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)">${esc(t.target)} &middot; ${esc(t.hw_short)}</div>
+            </div>
+            <span class="pill">${esc(right)}</span>
+          </div>`;
+        })
+        .join("");
+
+      list.querySelectorAll(".search-result-row").forEach((row) => {
+        row.addEventListener("click", () => {
+          const t = currentMatches[Number(row.dataset.idx)];
+          close();
+          if (t) openTarget(t.target);
+        });
+      });
+    }
+
+    openBtn.addEventListener("click", open);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) close();
+    });
+    input.addEventListener("input", () => {
+      activeIdx = 0;
+      renderResults(input.value);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        close();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        activeIdx = (activeIdx + 1) % Math.max(1, currentMatches.length);
+        renderResults(input.value);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        activeIdx = (activeIdx - 1 + Math.max(1, currentMatches.length)) % Math.max(1, currentMatches.length);
+        renderResults(input.value);
+      } else if (e.key === "Enter" && currentMatches[activeIdx]) {
+        e.preventDefault();
+        const t = currentMatches[activeIdx];
+        close();
+        openTarget(t.target);
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (modal.hidden) open();
+        else close();
+      } else if (e.key === "/" && !modal.hidden === false) {
+        const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+        if (tag !== "input" && tag !== "textarea" && tag !== "select") {
+          e.preventDefault();
+          open();
+        }
+      } else if (e.key === "Escape" && !modal.hidden) {
+        close();
+      }
+    });
+  }
+
+  /* Routing */
+
+  function currentRoute() {
+    const raw = (window.location.hash || "#/overview").replace(/^#\/?/, "");
+    const [pathPart, queryPart] = raw.split("?");
+    const parts = pathPart.split("/").filter(Boolean);
+    const params = new URLSearchParams(queryPart || "");
+    const name = parts[0] || "overview";
+    return { name, arg: parts[1] ? decodeURIComponent(parts[1]) : null, params };
+  }
+
+  function updateActiveNav(name) {
+    document.querySelectorAll("#nav-links a, #mobile-nav a").forEach((a) => {
+      a.classList.toggle("active", a.dataset.route === name);
+    });
+  }
+
+  /* VIEW 1: OVERVIEW */
+
+  function renderOverview(app) {
+    const d = state.data;
+    const m = d.meta;
+    const rec = m.records;
+
+    // Pick compelling spotlights from actual ledger data
+    const spotDefs = [
+      {
+        id: "cyber-frost-35b-nvfp4-5090",
+        tag: "Newest Full Run",
+        accent: "var(--c-5090)",
+        metric: (t) => `${fmt(primarySpeed(t, "code"), 1)} tok/s`,
+        desc: (t) => `Code decode (1 stream) on RTX 5090 with MTP drafts (2.38 tok/round, 64% accept). GSM8K 246/250, HumanEval 153/164, Vision 12/12.`,
+      },
+      {
+        id: "glm53-derisked-exl3-m5",
+        tag: "1M Context Metal",
+        accent: "var(--c-m5-512)",
+        metric: (t) => `${fmt(primarySpeed(t, "code"), 1)} tok/s`,
+        desc: () => `GLM-5.3-DERISKED-Cyber EXL3 4bpw + DFlash2 at 1M context on M5 Ultra 512 GB. GSM8K 243/250, MMLU 295/342, Tools 58/60.`,
+      },
+      {
+        id: "qwen38-27b-5090-mlx4",
+        tag: "Peak 1-Stream Decode",
+        accent: "var(--c-5090)",
+        metric: (t) => `${fmt(primarySpeed(t, "code"), 1)} tok/s`,
+        desc: () => `Fastest single-stream code decode in the ledger: Qwen3.8-27B MLX 4-bit + DFlash2 on 1x RTX 5090 across 81 tracked runs.`,
+      },
+      {
+        id: "ornith-15-122b-yarn1m-native-m5",
+        tag: "Peak Aggregate",
+        accent: "var(--c-m5)",
+        metric: (t) => `${fmt(peakAggSpeed(t, "max"), 1)} tok/s`,
+        desc: () => `Ornith-1.5-122B 4-bit MLX affine with YaRN x4 to 1M context hitting 871.1 tok/s total across 4 concurrent streams on M5 Ultra.`,
+      },
+      {
+        id: "zonos3-mini-5090",
+        tag: "Speech & Editing",
+        accent: "var(--c-draft)",
+        metric: (t) => `${fmt(t.speech && (t.speech.peak_conc_rt || t.speech.peak_rt), 1)}x RT`,
+        desc: () => `ZONOS3 Mini TTS & /v1/audio/edit: 60.6x real-time across 4 concurrent requests, 0.03 s first byte, 7/7 speech plans passing.`,
+      },
+      {
+        id: "unlimited-ocr-2-5090",
+        tag: "Document OCR",
+        accent: "var(--c-spark)",
+        metric: (t) => `${fmt(t.ocr && t.ocr.decode_max, 0)} tok/s`,
+        desc: () => `Unlimited-OCR-2 bf16 benchmarked across 4 GPUs (RTX 5090 518 tok/s, M5 Ultra 308 tok/s, RTX 4080S 244 tok/s, GB10 117 tok/s).`,
+      },
+    ].filter((s) => state.byId[s.id]);
+
+    const hwSummaryRows = Object.entries(m.hw_counts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([hk, cnt]) => {
+        const runsForHw = d.targets.filter((t) => t.hw_key === hk).reduce((s, t) => s + t.runs_count, 0);
+        return {
+          label: C.hwLabel(hk),
+          value: runsForHw,
+          valueText: `${runsForHw} ${runsForHw === 1 ? "run" : "runs"}`,
+          deltaText: `${cnt} ${cnt === 1 ? "target" : "targets"}`,
+          hw_key: hk,
+          tooltip: `<div class="tt-title">${esc(C.hwLabel(hk))}</div>
+                    <div class="tt-row"><span>Targets</span><strong>${cnt}</strong></div>
+                    <div class="tt-row"><span>Recorded runs</span><strong>${runsForHw}</strong></div>`,
+        };
+      });
+
+    app.innerHTML = `<div class="view-enter">
+      <section class="hero">
+        <div class="hero-top">
+          <span class="hero-eyebrow"><span class="live-dot"></span> Live Ledger &middot; ${esc(m.date_min)} to ${esc(m.date_max)}</span>
+          <span class="hero-meta">Rendered ${esc(d.generated_utc)} &middot; ${m.total_targets} targets &middot; ${m.total_runs} runs</span>
+        </div>
+        <h1>Measured Local Inference, Across Every Recipe and Machine.</h1>
+        <p class="hero-lead">
+          Every decode ruler, cold prefill curve, speculative drafting round, quality benchmark suite, OCR page check,
+          speech synthesis test, and 262k-token agentic session recorded by <code>recipe-harness</code> across
+          Apple M5 Ultra, NVIDIA RTX 5090, 2x DGX Spark (TP=2), and desktop GPUs.
+        </p>
+        <div class="hero-actions">
+          <a href="#/leaderboard" class="btn btn-primary">Explore Master Leaderboard</a>
+          <a href="#/quant" class="btn">Quantization &amp; Drafting Showdowns</a>
+          <a href="#/charts" class="btn">Scaling &amp; Prefill Charts</a>
+          <a href="#/modalities" class="btn">Speech, OCR &amp; Agentic</a>
+        </div>
+      </section>
+
+      <section class="kpi-grid">
+        <div class="kpi-card clickable" onclick="location.hash='#/leaderboard'">
+          <span class="kpi-label">Tracked Fleet</span>
+          <span class="kpi-value">${m.total_targets}<span class="kpi-unit">targets</span></span>
+          <span class="kpi-sub">${m.total_runs} runs across ${m.family_count} model families</span>
+        </div>
+        <div class="kpi-card clickable" data-go="${esc(rec.peak_c1 ? rec.peak_c1.target : "")}">
+          <span class="kpi-label">Peak 1-Stream Decode</span>
+          <span class="kpi-value" style="color:var(--c-5090)">${rec.peak_c1 ? fmt(rec.peak_c1.value, 1) : "-"}<span class="kpi-unit">tok/s</span></span>
+          <span class="kpi-sub">${esc(rec.peak_c1 ? rec.peak_c1.model : "")}</span>
+        </div>
+        <div class="kpi-card clickable" data-go="${esc(rec.peak_agg ? rec.peak_agg.target : "")}">
+          <span class="kpi-label">Peak Aggregate</span>
+          <span class="kpi-value" style="color:var(--c-m5)">${rec.peak_agg ? fmt(rec.peak_agg.value, 1) : "-"}<span class="kpi-unit">tok/s</span></span>
+          <span class="kpi-sub">${rec.peak_agg ? `c=${rec.peak_agg.streams} &middot; ${esc(rec.peak_agg.model)}` : ""}</span>
+        </div>
+        <div class="kpi-card clickable" data-go="${esc(rec.peak_prefill ? rec.peak_prefill.target : "")}">
+          <span class="kpi-label">Peak Cold Prefill</span>
+          <span class="kpi-value" style="color:var(--c-spark)">${rec.peak_prefill ? fmt(rec.peak_prefill.value, 0) : "-"}<span class="kpi-unit">tok/s</span></span>
+          <span class="kpi-sub">${esc(rec.peak_prefill ? rec.peak_prefill.model : "")}</span>
+        </div>
+        <div class="kpi-card clickable" data-go="${esc(rec.peak_draft ? rec.peak_draft.target : "")}">
+          <span class="kpi-label">Peak Speculative Gain</span>
+          <span class="kpi-value" style="color:var(--c-draft)">${rec.peak_draft ? fmt(rec.peak_draft.value, 2) : "-"}<span class="kpi-unit">tok/rnd</span></span>
+          <span class="kpi-sub">${rec.peak_draft ? `${Math.round((rec.peak_draft.accept_rate || 0) * 100)}% accept &middot; ${esc(rec.peak_draft.target)}` : ""}</span>
+        </div>
+        <div class="kpi-card clickable" data-go="${esc(rec.peak_speech ? rec.peak_speech.target : "")}">
+          <span class="kpi-label">Peak Speech / OCR</span>
+          <span class="kpi-value" style="color:var(--c-4090)">${rec.peak_speech ? fmt(rec.peak_speech.value, 1) : "-"}<span class="kpi-unit">x RT</span></span>
+          <span class="kpi-sub">OCR peak ${rec.peak_ocr ? fmt(rec.peak_ocr.value, 0) + " tok/s" : ""} (RTX 5090)</span>
+        </div>
+      </section>
+
+      <div class="section-head">
+        <div>
+          <h2>Featured Milestones &amp; Flagship Targets</h2>
+          <p>Click any spotlight card to inspect full rulers, speculative rounds, quality suites, and run history.</p>
+        </div>
+        <a href="#/leaderboard" class="btn btn-sm">View all ${m.total_targets} targets &rarr;</a>
+      </div>
+
+      <section class="grid-3" style="margin-bottom:24px">
+        ${spotDefs
+          .map((s) => {
+            const t = state.byId[s.id];
+            return `<article class="spotlight-card" style="--spot-accent:${s.accent}" data-go="${esc(t.target)}">
+              <div class="spot-top">
+                <span class="spot-tag">${esc(s.tag)}</span>
+                ${hwBadge(t)}
+              </div>
+              <h3 class="spot-title">${esc(t.model_name)}</h3>
+              <div class="spot-metric">${esc(s.metric(t))}</div>
+              <p class="spot-desc">${esc(s.desc(t))}</p>
+            </article>`;
+          })
+          .join("")}
+      </section>
+
+      <section class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Speed vs Quality Pareto Frontier</h3>
+              <p class="card-sub">Targets with both decode rulers and quality suite scores. Dashed line traces the Pareto frontier; click any point to inspect.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <select class="select" id="pareto-x" aria-label="Speed metric">
+                <option value="c1_code" ${state.paretoX === "c1_code" ? "selected" : ""}>1-Stream Code (tok/s)</option>
+                <option value="c1_avg" ${state.paretoX === "c1_avg" ? "selected" : ""}>1-Stream Avg (tok/s)</option>
+                <option value="peak_agg" ${state.paretoX === "peak_agg" ? "selected" : ""}>Peak Aggregate (tok/s)</option>
+              </select>
+              <select class="select" id="pareto-y" aria-label="Quality metric">
+                <option value="composite" ${state.paretoY === "composite" ? "selected" : ""}>Composite Quality (%)</option>
+                <option value="gsm8k" ${state.paretoY === "gsm8k" ? "selected" : ""}>GSM8K (%)</option>
+                <option value="humaneval" ${state.paretoY === "humaneval" ? "selected" : ""}>HumanEval (%)</option>
+                <option value="ifeval" ${state.paretoY === "ifeval" ? "selected" : ""}>IFEval (%)</option>
+                <option value="mmlu" ${state.paretoY === "mmlu" ? "selected" : ""}>MMLU (%)</option>
+                <option value="math500" ${state.paretoY === "math500" ? "selected" : ""}>MATH-500 (%)</option>
+              </select>
+            </div>
+          </div>
+          <div class="chart-box" id="pareto-chart"></div>
+          <div class="chart-legend" id="pareto-legend"></div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:18px">
+          <div class="card" style="margin-bottom:0">
+            <div class="card-header" style="margin-bottom:10px">
+              <div>
+                <h3 class="card-title">Ledger Run Cadence</h3>
+                <p class="card-sub">${m.total_runs} recorded runs across ${d.activity.length} active benchmark days, stacked by hardware platform.</p>
+              </div>
+            </div>
+            <div class="chart-box" id="activity-chart"></div>
+          </div>
+
+          <div class="card" style="margin-bottom:0">
+            <div class="card-header" style="margin-bottom:8px">
+              <div>
+                <h3 class="card-title">Hardware Fleet Distribution</h3>
+                <p class="card-sub">Total harness runs and distinct targets per machine class.</p>
+              </div>
+            </div>
+            <div class="chart-box" id="fleet-bars"></div>
+          </div>
+        </div>
+      </section>
+    </div>`;
+
+    app.querySelectorAll("[data-go]").forEach((el) => {
+      if (!el.dataset.go) return;
+      el.addEventListener("click", () => openTarget(el.dataset.go));
+    });
+
+    C.activityTimeline(document.getElementById("activity-chart"), d.activity);
+    C.horizontalBars(document.getElementById("fleet-bars"), hwSummaryRows, {
+      labelW: 165,
+      rightW: 150,
+      rowH: 28,
+      width: 640,
+      ariaLabel: "Runs by hardware platform",
+    });
+
+    function redrawPareto() {
+      const xLabels = {
+        c1_code: ["1-Stream Code Decode (tok/s)", "1-Stream Code"],
+        c1_avg: ["1-Stream Phase Average (tok/s)", "1-Stream Avg"],
+        peak_agg: ["Peak Aggregate Decode (tok/s)", "Peak Aggregate"],
+      };
+      const yLabels = {
+        composite: ["Composite Quality Score (%)", "Composite"],
+        gsm8k: ["GSM8K Accuracy (%)", "GSM8K"],
+        humaneval: ["HumanEval Pass@1 (%)", "HumanEval"],
+        ifeval: ["IFEval Strict (%)", "IFEval"],
+        mmlu: ["MMLU Accuracy (%)", "MMLU"],
+        math500: ["MATH-500 Accuracy (%)", "MATH-500"],
+      };
+
+      const pts = [];
+      const hwPresent = new Set();
+      for (const t of d.targets) {
+        if (t.experimental || t.modality !== "llm") continue;
+        let x = null;
+        if (state.paretoX === "c1_code") x = primarySpeed(t, "code");
+        else if (state.paretoX === "c1_avg") x = primarySpeed(t, "avg");
+        else x = peakAggSpeed(t, "max");
+        const y = qualityVal(t, state.paretoY);
+        if (x === null || y === null) continue;
+        hwPresent.add(t.hw_key);
+        if (state.paretoHwHidden.has(t.hw_key)) continue;
+        const sc = state.paretoY === "composite" ? `${t.composite_n} suites` : `${t.suite_off[state.paretoY].passed}/${t.suite_off[state.paretoY].cases}`;
+        pts.push({
+          target: t.target,
+          label: t.model_name,
+          shortLabel: t.target,
+          hw_key: t.hw_key,
+          hw_short: t.hw_short,
+          x,
+          y,
+          yDetail: sc,
+        });
+      }
+
+      C.paretoScatter(document.getElementById("pareto-chart"), pts, {
+        xLabel: xLabels[state.paretoX][0],
+        xShort: xLabels[state.paretoX][1],
+        yLabel: yLabels[state.paretoY][0],
+        yShort: yLabels[state.paretoY][1],
+        onSelect: openTarget,
+      });
+
+      const leg = document.getElementById("pareto-legend");
+      leg.innerHTML = Array.from(hwPresent)
+        .map((hk) => {
+          const dim = state.paretoHwHidden.has(hk);
+          return `<span class="legend-item ${dim ? "dimmed" : ""}" data-hk="${esc(hk)}">
+            <span class="legend-swatch" style="background:${C.hwColor(hk)}"></span>${esc(C.hwLabel(hk))}
+          </span>`;
+        })
+        .join("");
+      leg.querySelectorAll("[data-hk]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const hk = el.dataset.hk;
+          if (state.paretoHwHidden.has(hk)) state.paretoHwHidden.delete(hk);
+          else state.paretoHwHidden.add(hk);
+          redrawPareto();
+        });
+      });
+    }
+
+    document.getElementById("pareto-x").addEventListener("change", (e) => {
+      state.paretoX = e.target.value;
+      redrawPareto();
+    });
+    document.getElementById("pareto-y").addEventListener("change", (e) => {
+      state.paretoY = e.target.value;
+      redrawPareto();
+    });
+    redrawPareto();
+  }
+
+  /* VIEW 2: MASTER LEADERBOARD */
+
+  function renderLeaderboard(app) {
+    const d = state.data;
+    const hwOpts = [
+      ["all", "All Hardware"],
+      ["m5", "Apple M5 Ultra"],
+      ["rtx-5090", "RTX 5090"],
+      ["dgx-spark-x2", "2x DGX Spark"],
+      ["other-gpu", "4090 / 4080S / GB10"],
+    ];
+    const modOpts = [
+      ["all", "All Modalities"],
+      ["llm", "LLM / Vision"],
+      ["ocr", "OCR"],
+      ["speech", "Speech"],
+      ["agentic", "Agentic"],
+      ["prefill", "Prefill"],
+    ];
+
+    app.innerHTML = `<div class="view-enter">
+      <div class="section-head" style="margin-top:0">
+        <div>
+          <h2>Master Benchmark Leaderboard</h2>
+          <p>Every model and hardware target tracked in <code>stats/*.json</code>. Check up to 4 rows to compare side-by-side, or click any row for its full dossier.</p>
+        </div>
+        <span class="pill" id="lb-count-pill"></span>
+      </div>
+
+      <div class="card" style="padding:16px 18px;margin-bottom:16px">
+        <div class="control-bar" style="margin-bottom:10px">
+          <input type="search" class="input input-search" id="lb-q" placeholder="Filter by model, target ID, engine, quant, or hardware..." value="${esc(state.lbQuery)}">
+          <select class="select" id="lb-cap" aria-label="Capability filter">
+            <option value="all" ${state.lbCap === "all" ? "selected" : ""}>All Capabilities</option>
+            <option value="suite" ${state.lbCap === "suite" ? "selected" : ""}>Has Quality Suite</option>
+            <option value="drafts" ${state.lbCap === "drafts" ? "selected" : ""}>Has Speculative Rounds</option>
+            <option value="prefill" ${state.lbCap === "prefill" ? "selected" : ""}>Has Prefill Curve</option>
+            <option value="vision" ${state.lbCap === "vision" ? "selected" : ""}>Vision Enabled</option>
+          </select>
+          <select class="select" id="lb-phase" aria-label="Ruler phase">
+            <option value="code" ${state.lbPhase === "code" ? "selected" : ""}>Phase: Code</option>
+            <option value="avg" ${state.lbPhase === "avg" ? "selected" : ""}>Phase: 4-Phase Avg</option>
+            <option value="prose" ${state.lbPhase === "prose" ? "selected" : ""}>Phase: Prose</option>
+            <option value="structured" ${state.lbPhase === "structured" ? "selected" : ""}>Phase: Structured</option>
+            <option value="list" ${state.lbPhase === "list" ? "selected" : ""}>Phase: List</option>
+          </select>
+          <label class="check-toggle">
+            <input type="checkbox" id="lb-exp" ${state.lbShowExp ? "checked" : ""}>
+            Show early experiment snapshots (5)
+          </label>
+        </div>
+        <div class="control-bar" style="margin-bottom:0">
+          <div class="seg-group" id="lb-hw-group">
+            ${hwOpts.map(([k, l]) => `<button type="button" class="seg-btn ${state.lbHw === k ? "active" : ""}" data-hw="${k}">${l}</button>`).join("")}
+          </div>
+          <div class="seg-group" id="lb-mod-group">
+            ${modOpts.map(([k, l]) => `<button type="button" class="seg-btn ${state.lbModality === k ? "active" : ""}" data-mod="${k}">${l}</button>`).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap" id="lb-table-wrap"></div>
+    </div>`;
+
+    function filteredRows() {
+      const q = state.lbQuery.trim().toLowerCase();
+      return d.targets.filter((t) => {
+        if (!state.lbShowExp && t.experimental) return false;
+        if (state.lbHw === "m5" && !t.hw_key.startsWith("m5")) return false;
+        if (state.lbHw === "rtx-5090" && t.hw_key !== "rtx-5090") return false;
+        if (state.lbHw === "dgx-spark-x2" && t.hw_key !== "dgx-spark-x2") return false;
+        if (state.lbHw === "other-gpu" && !["rtx-4090", "rtx-4080", "gb10-1x"].includes(t.hw_key)) return false;
+        if (state.lbModality !== "all" && t.modality !== state.lbModality) return false;
+        if (state.lbCap === "suite" && Object.keys(t.suite_off || {}).length === 0) return false;
+        if (state.lbCap === "drafts" && !t.rounds_c1) return false;
+        if (state.lbCap === "prefill" && !(t.prefill_off && t.prefill_off.length)) return false;
+        if (state.lbCap === "vision" && !(t.served && t.served.vision) && !(t.suite_off && t.suite_off.vision && t.suite_off.vision.passed > 0)) return false;
+        if (q) {
+          const hay = `${t.target} ${t.model_name} ${t.hardware} ${t.engine} ${t.family} ${t.description}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function sortVal(t, key) {
+      switch (key) {
+        case "model": return (t.model_name || "").toLowerCase();
+        case "hw": return (t.hw_short || "").toLowerCase();
+        case "c1": return primarySpeed(t, state.lbPhase) ?? (t.speech && t.speech.peak_rt ? t.speech.peak_rt : -1);
+        case "agg": return peakAggSpeed(t, state.lbPhase) ?? (t.speech && t.speech.peak_conc_rt ? t.speech.peak_conc_rt : -1);
+        case "ttft": return t.ruler && t.ruler.c1 && t.ruler.c1.ttft_min !== null ? t.ruler.c1.ttft_min : 999;
+        case "draft": return t.rounds_c1 ? (t.rounds_c1.tokens_a_round || 0) : -1;
+        case "quality": return t.composite_quality ?? -1;
+        case "runs": return t.runs_count;
+        case "date": return t.last_date || "";
+        default: return 0;
+      }
+    }
+
+    function drawTable() {
+      const rows = filteredRows();
+      const dir = state.lbSortDir === "asc" ? 1 : -1;
+      rows.sort((a, b) => {
+        const av = sortVal(a, state.lbSortKey);
+        const bv = sortVal(b, state.lbSortKey);
+        if (typeof av === "string") return av.localeCompare(bv) * dir;
+        return (av - bv) * dir;
+      });
+
+      document.getElementById("lb-count-pill").textContent = `${rows.length} of ${d.targets.length} targets`;
+
+      const maxC1 = Math.max(...rows.map((t) => primarySpeed(t, state.lbPhase) || 0), 1);
+      const maxAgg = Math.max(...rows.map((t) => peakAggSpeed(t, state.lbPhase) || 0), 1);
+
+      const th = (key, label, isNum) => {
+        const sorted = state.lbSortKey === key;
+        const arrow = sorted ? (state.lbSortDir === "asc" ? " &uarr;" : " &darr;") : "";
+        return `<th class="sortable ${isNum ? "num" : ""} ${sorted ? "sorted" : ""}" data-sort="${key}">${label}${arrow}</th>`;
+      };
+
+      const body = rows
+        .map((t) => {
+          const checked = state.compareIds.includes(t.target) ? "checked" : "";
+          const c1 = primarySpeed(t, state.lbPhase);
+          const agg = peakAggSpeed(t, state.lbPhase);
+          const topC = t.ruler ? t.ruler.max_streams : null;
+          const ttft1 = t.ruler && t.ruler.c1 && t.ruler.c1.ttft_min !== null ? t.ruler.c1.ttft_min : null;
+          const ctx = ctxFmt(t.served && t.served.context_length);
+
+          // Special display for Speech / OCR / Agentic cells
+          let c1Cell = `<span class="delta-neu">-</span>`;
+          let aggCell = `<span class="delta-neu">-</span>`;
+          let ttftCell = `<span class="delta-neu">-</span>`;
+
+          if (t.modality === "speech" && t.speech) {
+            c1Cell = `<span class="mono" style="color:var(--c-draft);font-weight:600">${fmt(t.speech.peak_rt, 1)}x RT</span>`;
+            aggCell = t.speech.peak_conc_rt
+              ? `<span class="mono" style="font-weight:600">${fmt(t.speech.peak_conc_rt, 1)}x RT</span> <span class="pill">4x</span>`
+              : `<span class="delta-neu">-</span>`;
+            ttftCell = t.speech.best_ttfb !== null ? `${fmt(t.speech.best_ttfb, 2)} s` : "-";
+          } else if (t.modality === "ocr" && t.ocr) {
+            const pct = Math.min(100, (t.ocr.decode_max / maxC1) * 100);
+            c1Cell = `<div class="inline-bar-cell">
+              <span>${fmt(t.ocr.decode_max, 0)} <span style="color:var(--ink-muted);font-size:11px">tok/s</span></span>
+              <div class="inline-bar-track"><div class="inline-bar-fill" style="width:${pct}%;background:${C.hwColor(t.hw_key)}"></div></div>
+            </div>`;
+            aggCell = t.ocr.conc_max ? `${fmt(t.ocr.conc_max, 0)} <span class="pill">2x</span>` : `<span class="delta-neu">-</span>`;
+            ttftCell = t.ocr.ttft_min !== null ? `${fmt(t.ocr.ttft_min, 2)} s` : "-";
+          } else if (t.modality === "agentic" && t.agentic && t.agentic.length) {
+            const best = t.agentic[t.agentic.length - 1];
+            c1Cell = `<span class="pill pill-pass">${best.peak_prompt ? Math.round(best.peak_prompt / 1000) + "k ctx" : "agentic"}</span>`;
+            aggCell = best.seconds ? `${fmt(best.seconds, 0)} s` : "-";
+          } else if (t.modality === "prefill" && t.prefill_off && t.prefill_off.length) {
+            const pk = Math.max(...t.prefill_off.map((p) => p.tps));
+            c1Cell = `<span class="pill pill-info">${fmt(pk, 0)} prefill</span>`;
+          } else {
+            if (c1 !== null) {
+              const pct = Math.min(100, (c1 / maxC1) * 100);
+              c1Cell = `<div class="inline-bar-cell">
+                <span>${fmt(c1, 1)}</span>
+                <div class="inline-bar-track"><div class="inline-bar-fill" style="width:${pct}%;background:${C.hwColor(t.hw_key)}"></div></div>
+              </div>`;
+            }
+            if (agg !== null && topC && topC > 1) {
+              const pct = Math.min(100, (agg / maxAgg) * 100);
+              aggCell = `<div class="inline-bar-cell">
+                <span>${fmt(agg, 1)} <span class="pill">c=${topC}</span></span>
+                <div class="inline-bar-track"><div class="inline-bar-fill" style="width:${pct}%;background:${C.hwColor(t.hw_key)}"></div></div>
+              </div>`;
+            }
+            if (ttft1 !== null) ttftCell = `${fmt(ttft1, 2)} s`;
+          }
+
+          // Speculative rounds cell
+          let draftCell = `<span class="delta-neu">-</span>`;
+          if (t.rounds_c1 && t.rounds_c1.tokens_a_round) {
+            const acc = t.rounds_c1.accept_rate !== null && t.rounds_c1.accept_rate !== undefined
+              ? `${Math.round(t.rounds_c1.accept_rate * 100)}%`
+              : "";
+            draftCell = `<span class="pill pill-draft">${fmt(t.rounds_c1.tokens_a_round, 2)}/rnd${acc ? " &middot; " + acc : ""}</span>`;
+          }
+
+          // Quality / Modality headline pills
+          let qualCell = "";
+          if (t.modality === "speech" && t.speech) {
+            qualCell = `<span class="pill pill-pass">${t.speech.plans_passed}/${t.speech.plans_total} speech plans</span>`;
+          } else if (t.modality === "ocr" && t.ocr) {
+            qualCell = `<div class="suite-pills">
+              ${t.ocr.sim_min ? `<span class="pill pill-pass">sim ${t.ocr.sim_min.toFixed(3)}-${t.ocr.sim_max.toFixed(3)}</span>` : ""}
+              ${t.ocr.text_exact !== undefined ? `<span class="pill">text ${t.ocr.text_exact}/${t.ocr.text_cases}</span>` : ""}
+            </div>`;
+          } else if (t.modality === "agentic" && t.agentic && t.agentic.length) {
+            const passed = t.agentic.filter((a) => a.ok).length;
+            qualCell = `<span class="pill ${passed === t.agentic.length ? "pill-pass" : "pill-warn"}">${passed}/${t.agentic.length} sessions pass</span>`;
+          } else {
+            const sc = t.suite_off || {};
+            const pills = [];
+            if (t.composite_quality !== null) {
+              pills.push(`<span class="pill pill-pass" title="Average across ${t.composite_n} core benchmarks">avg ${fmt(t.composite_quality, 1)}%</span>`);
+            }
+            for (const bk of ["gsm8k", "humaneval", "ifeval", "math500", "tools"]) {
+              if (sc[bk]) {
+                pills.push(`<span class="pill">${bk} ${sc[bk].passed}/${sc[bk].cases}</span>`);
+              }
+            }
+            qualCell = pills.length ? `<div class="suite-pills">${pills.slice(0, 4).join("")}</div>` : `<span class="delta-neu">-</span>`;
+          }
+
+          return `<tr class="row-clickable" data-tid="${esc(t.target)}">
+            <td style="width:32px" onclick="event.stopPropagation()">
+              <input type="checkbox" class="cmp-check" data-tid="${esc(t.target)}" ${checked} aria-label="Select ${esc(t.target)} for comparison">
+            </td>
+            <td>
+              <div class="model-cell">
+                <span class="model-cell-title">${esc(t.model_name)}</span>
+                <span class="model-cell-id">
+                  <span>${esc(t.target)}</span>
+                  ${ctx ? `<span class="pill">${esc(ctx)}</span>` : ""}
+                  ${t.modality !== "llm" ? `<span class="pill pill-info">${esc(t.modality)}</span>` : ""}
+                  ${t.experimental ? `<span class="pill pill-warn">exp</span>` : ""}
+                </span>
+              </div>
+            </td>
+            <td>${hwBadge(t)}</td>
+            <td class="num">${c1Cell}</td>
+            <td class="num">${aggCell}</td>
+            <td class="num">${ttftCell}</td>
+            <td class="num">${draftCell}</td>
+            <td>${qualCell}</td>
+            <td class="num">${t.runs_count}</td>
+            <td class="num" style="color:var(--ink-muted)">${esc(t.last_date)}</td>
+          </tr>`;
+        })
+        .join("");
+
+      const wrap = document.getElementById("lb-table-wrap");
+      wrap.innerHTML = `<table class="data-table">
+        <thead>
+          <tr>
+            <th title="Compare">&#9744;</th>
+            ${th("model", "Model &amp; Target", false)}
+            ${th("hw", "Hardware", false)}
+            ${th("c1", `1-Stream (${esc(state.lbPhase)})`, true)}
+            ${th("agg", "Peak Aggregate", true)}
+            ${th("ttft", "TTFT", true)}
+            ${th("draft", "Speculative", true)}
+            ${th("quality", "Quality &amp; Suite", false)}
+            ${th("runs", "Runs", true)}
+            ${th("date", "Measured", true)}
+          </tr>
+        </thead>
+        <tbody>${body || `<tr><td colspan="10" style="text-align:center;padding:32px;color:var(--ink-muted)">No targets match the active filters.</td></tr>`}</tbody>
+      </table>`;
+
+      wrap.querySelectorAll("th.sortable").forEach((el) => {
+        el.addEventListener("click", () => {
+          const k = el.dataset.sort;
+          if (state.lbSortKey === k) {
+            state.lbSortDir = state.lbSortDir === "desc" ? "asc" : "desc";
+          } else {
+            state.lbSortKey = k;
+            state.lbSortDir = k === "model" || k === "hw" || k === "ttft" ? "asc" : "desc";
+          }
+          drawTable();
+        });
+      });
+
+      wrap.querySelectorAll("tr.row-clickable").forEach((tr) => {
+        tr.addEventListener("click", () => openTarget(tr.dataset.tid));
+      });
+
+      wrap.querySelectorAll(".cmp-check").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          toggleCompare(cb.dataset.tid, cb.checked);
+        });
+      });
+    }
+
+    document.getElementById("lb-q").addEventListener("input", (e) => {
+      state.lbQuery = e.target.value;
+      drawTable();
+    });
+    document.getElementById("lb-cap").addEventListener("change", (e) => {
+      state.lbCap = e.target.value;
+      drawTable();
+    });
+    document.getElementById("lb-phase").addEventListener("change", (e) => {
+      state.lbPhase = e.target.value;
+      drawTable();
+    });
+    document.getElementById("lb-exp").addEventListener("change", (e) => {
+      state.lbShowExp = e.target.checked;
+      drawTable();
+    });
+    document.querySelectorAll("#lb-hw-group .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.lbHw = btn.dataset.hw;
+        document.querySelectorAll("#lb-hw-group .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        drawTable();
+      });
+    });
+    document.querySelectorAll("#lb-mod-group .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.lbModality = btn.dataset.mod;
+        document.querySelectorAll("#lb-mod-group .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        drawTable();
+      });
+    });
+
+    drawTable();
+  }
+
+  /* VIEW 3: CHARTS STUDIO */
+
+  function renderCharts(app) {
+    const d = state.data;
+
+    const scalePresets = {
+      "m5-heavy": {
+        label: "M5 Ultra Multi-Stream",
+        ids: ["ornith-15-122b-yarn1m-native-m5", "ornith-15-122b-native-m5", "qwen38-flashnext-mlx6bit-m5", "glm53-m5", "flint-40b-native-m5", "deepseek-v41-m5"],
+      },
+      "spark-16": {
+        label: "2x DGX Spark (to c=16)",
+        ids: ["qwen38-int4mixed", "glm53-exl3-sparks", "glm53-exl3-gb10-best", "glm53-exl3-gb10-port16", "minimax-m31-nvfp4mix-dense4-gb10x2", "minimax-m31-exl3-gb10x2"],
+      },
+      "ripple": {
+        label: "Ripple-65B (to c=7)",
+        ids: ["ripple-65b-m5", "ripple-65b-dflash2-m5", "ripple-65b-nvfp4-m5", "ripple-65b-nvfp4-dflash2-m5"],
+      },
+      "spark4b": {
+        label: "Spark-X2.6-4B Cross-HW",
+        ids: ["spark-x26-4b-5090", "spark-x26-4b-4090", "spark-x26-4b-8bit-m5", "spark-x26-4b-m5"],
+      },
+      "minimax": {
+        label: "MiniMax-M3.1 Fleet",
+        ids: ["minimax-m31-exl3-m5", "minimax-m31-mix256k-m5", "minimax-m31-mix34-m5", "minimax-m31-exl3-gb10x2", "minimax-m31-nvfp4mix-dense4-gb10x2"],
+      },
+    };
+
+    app.innerHTML = `<div class="view-enter">
+      <div class="section-head" style="margin-top:0">
+        <div>
+          <h2>Performance &amp; Scaling Charts Studio</h2>
+          <p>Deep interactive visualizations for multi-stream decode scaling, long-context cold prefill, speculative drafting rounds, and quality benchmarks.</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Multi-Stream Concurrency Scaling</h3>
+              <p class="card-sub">Aggregate throughput, per-stream decode speed, and TTFT as concurrent streams scale up.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <select class="select" id="sc-preset">
+                ${Object.entries(scalePresets).map(([k, v]) => `<option value="${k}" ${state.scalePreset === k ? "selected" : ""}>${esc(v.label)}</option>`).join("")}
+              </select>
+              <select class="select" id="sc-metric">
+                <option value="agg" ${state.scaleMetric === "agg" ? "selected" : ""}>Aggregate tok/s</option>
+                <option value="per_stream" ${state.scaleMetric === "per_stream" ? "selected" : ""}>Per-Stream tok/s</option>
+                <option value="ttft" ${state.scaleMetric === "ttft" ? "selected" : ""}>Max TTFT (s)</option>
+              </select>
+              <select class="select" id="sc-phase">
+                <option value="code" ${state.scalePhase === "code" ? "selected" : ""}>Code</option>
+                <option value="avg" ${state.scalePhase === "avg" ? "selected" : ""}>4-Phase Avg</option>
+                <option value="prose" ${state.scalePhase === "prose" ? "selected" : ""}>Prose</option>
+                <option value="list" ${state.scalePhase === "list" ? "selected" : ""}>List</option>
+              </select>
+            </div>
+          </div>
+          <div class="chart-box" id="scaling-chart"></div>
+          <div class="chart-legend" id="scaling-legend"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Cold Prefill Throughput (2k to 245k Tokens)</h3>
+              <p class="card-sub">Prompt ingestion throughput across log-spaced context lengths with zero prompt-cache reuse.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <div class="seg-group" id="pf-mode">
+                <button type="button" class="seg-btn ${state.prefillMode === "off" ? "active" : ""}" data-m="off">Thinking Off</button>
+                <button type="button" class="seg-btn ${state.prefillMode === "thinking" ? "active" : ""}" data-m="thinking">Thinking On</button>
+              </div>
+              <select class="select" id="pf-hw">
+                <option value="all" ${state.prefillHw === "all" ? "selected" : ""}>Top 10 Targets</option>
+                <option value="m5" ${state.prefillHw === "m5" ? "selected" : ""}>M5 Ultra Only</option>
+                <option value="gpu" ${state.prefillHw === "gpu" ? "selected" : ""}>NVIDIA GPUs</option>
+              </select>
+            </div>
+          </div>
+          <div class="chart-box" id="prefill-chart"></div>
+          <div class="chart-legend" id="prefill-legend"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Speculative Decoding Efficiency Lab</h3>
+            <p class="card-sub">Engine-recorded round telemetry at 1 stream: draft acceptance rate vs tokens emitted per round. Bubble size scales with 1-stream decode tok/s.</p>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="chart-box" id="spec-scatter"></div>
+          <div class="chart-box" id="spec-bars"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Quality Suite Benchmark Matrix</h3>
+            <p class="card-sub">Thinking-off quality suite scores across every measured target. Click any benchmark column header to sort; click a model name to inspect.</p>
+          </div>
+        </div>
+        <div class="heatmap-wrap" id="quality-heatmap"></div>
+      </div>
+    </div>`;
+
+    /* Draw Scaling */
+    function drawScaling() {
+      const preset = scalePresets[state.scalePreset] || scalePresets["m5-heavy"];
+      const series = [];
+      preset.ids.forEach((id, idx) => {
+        const t = state.byId[id];
+        if (!t || !t.ruler || !t.ruler.scaling) return;
+        const pts = t.ruler.scaling
+          .map((row) => {
+            let y = null;
+            if (state.scaleMetric === "agg") y = getPhaseVal(row, state.scalePhase);
+            else if (state.scaleMetric === "per_stream") {
+              y = state.scalePhase === "avg" ? row.per_stream_avg : (row[state.scalePhase + "_ps"] ?? row.per_stream_avg);
+            } else {
+              y = row.ttft_max ?? row.ttft_min;
+            }
+            return { c: row.c, y, extra: row.ttft_max ? `TTFT ${fmt(row.ttft_min, 2)}-${fmt(row.ttft_max, 2)}s` : "" };
+          })
+          .filter((p) => p.y !== null && p.y !== undefined);
+        if (pts.length) {
+          series.push({
+            target: t.target,
+            label: t.target,
+            color: C.SERIES_PALETTE[idx % C.SERIES_PALETTE.length],
+            points: pts,
+          });
+        }
+      });
+
+      const yMeta = {
+        agg: ["Aggregate Throughput (tok/s)", "tok/s", 0],
+        per_stream: ["Per-Stream Decode (tok/s)", "tok/s", 1],
+        ttft: ["Time to First Token (s)", "s", 2],
+      }[state.scaleMetric];
+
+      C.scalingCurves(document.getElementById("scaling-chart"), series, {
+        yLabel: yMeta[0],
+        unit: yMeta[1],
+        dec: yMeta[2],
+        onSelect: openTarget,
+      });
+
+      document.getElementById("scaling-legend").innerHTML = series
+        .map((s) => `<span class="legend-item" data-go="${esc(s.target)}"><span class="legend-swatch" style="background:${s.color}"></span>${esc(s.label)}</span>`)
+        .join("");
+      document.querySelectorAll("#scaling-legend [data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+    }
+
+    /* Draw Prefill */
+    function drawPrefill() {
+      const key = state.prefillMode === "thinking" ? "prefill_thinking" : "prefill_off";
+      let list = d.targets.filter((t) => t[key] && t[key].length >= 1);
+      if (state.prefillHw === "m5") list = list.filter((t) => t.hw_key.startsWith("m5"));
+      else if (state.prefillHw === "gpu") list = list.filter((t) => !t.hw_key.startsWith("m5"));
+
+      list.sort((a, b) => Math.max(...b[key].map((p) => p.tps)) - Math.max(...a[key].map((p) => p.tps)));
+      const shown = list.slice(0, 10);
+      const series = shown.map((t, idx) => ({
+        target: t.target,
+        label: `${t.target} (${t.hw_short})`,
+        color: C.SERIES_PALETTE[idx % C.SERIES_PALETTE.length],
+        points: t[key],
+      }));
+
+      C.prefillCurves(document.getElementById("prefill-chart"), series, { onSelect: openTarget });
+      document.getElementById("prefill-legend").innerHTML = series
+        .map((s) => `<span class="legend-item" data-go="${esc(s.target)}"><span class="legend-swatch" style="background:${s.color}"></span>${esc(s.target)}</span>`)
+        .join("");
+      document.querySelectorAll("#prefill-legend [data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+    }
+
+    /* Draw Speculative Lab */
+    const specItems = d.targets
+      .filter((t) => t.rounds_c1 && t.rounds_c1.tokens_a_round && t.rounds_c1.accept_rate !== null && t.rounds_c1.accept_rate !== undefined)
+      .map((t) => ({
+        target: t.target,
+        label: t.model_name,
+        shortLabel: t.target,
+        hw_key: t.hw_key,
+        hw_short: t.hw_short,
+        tokens_a_round: t.rounds_c1.tokens_a_round,
+        drafts_a_round: t.rounds_c1.drafts_a_round,
+        accept_pct: t.rounds_c1.accept_rate * 100,
+        ms_a_round: t.rounds_c1.ms_a_round,
+        c1_tps: primarySpeed(t, "code"),
+      }))
+      .sort((a, b) => b.tokens_a_round - a.tokens_a_round);
+
+    C.speculativeScatter(document.getElementById("spec-scatter"), specItems, { onSelect: openTarget });
+    C.horizontalBars(
+      document.getElementById("spec-bars"),
+      specItems.slice(0, 12).map((s) => ({
+        target: s.target,
+        label: s.shortLabel,
+        value: s.tokens_a_round,
+        valueText: `${fmt(s.tokens_a_round, 2)} tok/rnd`,
+        deltaText: `${Math.round(s.accept_pct)}% acc`,
+        deltaColor: "var(--c-draft)",
+        hw_key: s.hw_key,
+        tooltip: `<div class="tt-title">${esc(s.label)}</div>
+                  <div class="tt-row"><span>Tokens / round</span><strong>${fmt(s.tokens_a_round, 2)}</strong></div>
+                  <div class="tt-row"><span>Accept rate</span><strong>${fmt(s.accept_pct, 1)}%</strong></div>
+                  <div class="tt-row"><span>ms / round</span><strong>${fmt(s.ms_a_round, 1)} ms</strong></div>`,
+      })),
+      { labelW: 195, rightW: 150, rowH: 27, width: 650, onSelect: openTarget }
+    );
+
+    /* Draw Quality Heatmap */
+    const hmCols = ["gsm8k", "humaneval", "ifeval", "mmlu", "math500", "tools", "json", "vision", "long-context", "soak"];
+    function hmCellStyle(pct) {
+      if (pct >= 95) return "background:rgba(16,185,129,0.28);color:var(--c-pass)";
+      if (pct >= 85) return "background:rgba(56,189,248,0.22);color:var(--c-m5)";
+      if (pct >= 70) return "background:rgba(251,191,36,0.20);color:var(--c-spark)";
+      return "background:rgba(244,63,94,0.20);color:var(--c-fail)";
+    }
+
+    function drawHeatmap() {
+      const candidates = d.targets.filter((t) => {
+        if (t.experimental) return false;
+        const sc = t.suite_off || {};
+        return hmCols.some((c) => sc[c]);
+      });
+
+      candidates.sort((a, b) => {
+        const av = state.heatmapSort === "composite" ? (a.composite_quality ?? -1) : ((a.suite_off[state.heatmapSort] || {}).pct ?? -1);
+        const bv = state.heatmapSort === "composite" ? (b.composite_quality ?? -1) : ((b.suite_off[state.heatmapSort] || {}).pct ?? -1);
+        return bv - av;
+      });
+
+      const hmEl = document.getElementById("quality-heatmap");
+      hmEl.innerHTML = `<table class="heatmap">
+        <thead>
+          <tr>
+            <th style="text-align:left;padding-left:12px">Target</th>
+            <th>HW</th>
+            <th class="sortable ${state.heatmapSort === "composite" ? "sorted" : ""}" data-hm="composite" style="cursor:pointer">Avg %</th>
+            ${hmCols.map((c) => `<th class="sortable ${state.heatmapSort === c ? "sorted" : ""}" data-hm="${c}" style="cursor:pointer">${c}</th>`).join("")}
+          </tr>
+        </thead>
+        <tbody>
+          ${candidates
+            .map((t) => {
+              const sc = t.suite_off || {};
+              return `<tr>
+                <td class="hm-model" data-go="${esc(t.target)}" title="${esc(t.model_name)}">${esc(t.target)}</td>
+                <td><span class="hw-dot" style="display:inline-block;background:${C.hwColor(t.hw_key)}" title="${esc(t.hw_short)}"></span></td>
+                <td>${t.composite_quality !== null ? `<span class="hm-cell" style="${hmCellStyle(t.composite_quality)}">${fmt(t.composite_quality, 1)}%</span>` : `<span class="delta-neu">-</span>`}</td>
+                ${hmCols
+                  .map((c) => {
+                    const v = sc[c];
+                    if (!v) return `<td class="delta-neu">-</td>`;
+                    return `<td title="${esc(t.model_name)}: ${c} ${v.passed}/${v.cases} (${v.pct}%)"><span class="hm-cell" style="${hmCellStyle(v.pct)}">${v.passed}/${v.cases}</span></td>`;
+                  })
+                  .join("")}
+              </tr>`;
+            })
+            .join("")}
+        </tbody>
+      </table>`;
+
+      hmEl.querySelectorAll("[data-hm]").forEach((th) => {
+        th.addEventListener("click", () => {
+          state.heatmapSort = th.dataset.hm;
+          drawHeatmap();
+        });
+      });
+      hmEl.querySelectorAll("[data-go]").forEach((el) => {
+        el.addEventListener("click", () => openTarget(el.dataset.go));
+      });
+    }
+
+    document.getElementById("sc-preset").addEventListener("change", (e) => { state.scalePreset = e.target.value; drawScaling(); });
+    document.getElementById("sc-metric").addEventListener("change", (e) => { state.scaleMetric = e.target.value; drawScaling(); });
+    document.getElementById("sc-phase").addEventListener("change", (e) => { state.scalePhase = e.target.value; drawScaling(); });
+    document.querySelectorAll("#pf-mode .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.prefillMode = btn.dataset.m;
+        document.querySelectorAll("#pf-mode .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        drawPrefill();
+      });
+    });
+    document.getElementById("pf-hw").addEventListener("change", (e) => { state.prefillHw = e.target.value; drawPrefill(); });
+
+    drawScaling();
+    drawPrefill();
+    drawHeatmap();
+  }
+
+  /* VIEW 4: QUANTIZATION & VARIANT SHOWDOWNS */
+
+  function renderQuant(app) {
+    const d = state.data;
+    const groups = d.quant_groups.filter((g) => state.quantCat === "all" || g.category === state.quantCat);
+
+    app.innerHTML = `<div class="view-enter">
+      <div class="section-head" style="margin-top:0">
+        <div>
+          <h2>Quantization, Drafting &amp; Hardware Showdowns</h2>
+          <p>Controlled comparisons across precision formats (EXL3, MLX 4/5/6/8-bit, NVFP4, QAT INT4, bf16), speculative drafters, and hardware platforms.</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <div class="seg-group" id="q-cat">
+            <button type="button" class="seg-btn ${state.quantCat === "all" ? "active" : ""}" data-cat="all">All (${d.quant_groups.length})</button>
+            <button type="button" class="seg-btn ${state.quantCat === "quantization" ? "active" : ""}" data-cat="quantization">Quantization</button>
+            <button type="button" class="seg-btn ${state.quantCat === "drafting" ? "active" : ""}" data-cat="drafting">Drafting</button>
+            <button type="button" class="seg-btn ${state.quantCat === "hardware" ? "active" : ""}" data-cat="hardware">Cross-Hardware</button>
+          </div>
+          <select class="select" id="q-metric">
+            <option value="c1_code" ${state.quantMetric === "c1_code" ? "selected" : ""}>1-Stream Code (tok/s)</option>
+            <option value="c1_avg" ${state.quantMetric === "c1_avg" ? "selected" : ""}>1-Stream Avg (tok/s)</option>
+            <option value="peak_agg" ${state.quantMetric === "peak_agg" ? "selected" : ""}>Peak Aggregate (tok/s)</option>
+            <option value="composite" ${state.quantMetric === "composite" ? "selected" : ""}>Composite Quality (%)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="quant-cards"></div>
+    </div>`;
+
+    const host = document.getElementById("quant-cards");
+    host.innerHTML = groups
+      .map((g) => {
+        const members = g.targets.map((id) => state.byId[id]).filter(Boolean);
+        return `<section class="card">
+          <div class="card-header">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                <span class="pill pill-info">${esc(g.category)}</span>
+                <span class="pill">${members.length} variants</span>
+              </div>
+              <h3 class="card-title">${esc(g.title)}</h3>
+              <p class="card-sub">${esc(g.subtitle)}</p>
+            </div>
+            <button type="button" class="btn btn-sm" data-cmp-group="${esc(g.id)}">Open Top 4 in Comparator</button>
+          </div>
+          <div class="chart-box" id="qb-${esc(g.id)}" style="margin-bottom:16px"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Target &amp; Format</th>
+                  <th>Hardware</th>
+                  <th class="num">1s Code</th>
+                  <th class="num">1s Prose</th>
+                  <th class="num">Peak Agg</th>
+                  <th class="num">Drafting</th>
+                  <th class="num">GSM8K</th>
+                  <th class="num">HumanEval</th>
+                  <th class="num">IFEval</th>
+                  <th class="num">MMLU</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${members
+                  .map((t) => {
+                    const c1 = t.ruler && t.ruler.c1 ? t.ruler.c1 : {};
+                    const sc = t.suite_off || {};
+                    const cellSc = (k) => (sc[k] ? `${sc[k].passed}/${sc[k].cases}` : "-");
+                    const isBase = t.target === g.baseline;
+                    return `<tr class="row-clickable" data-go="${esc(t.target)}">
+                      <td>
+                        <div style="font-weight:600">${esc(t.model_name)} ${isBase ? `<span class="pill">baseline</span>` : ""}</div>
+                        <div class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(t.target)}</div>
+                      </td>
+                      <td>${hwBadge(t)}</td>
+                      <td class="num">${c1.code ? fmt(c1.code, 1) : "-"}</td>
+                      <td class="num">${c1.prose ? fmt(c1.prose, 1) : "-"}</td>
+                      <td class="num">${t.ruler && t.ruler.peak_agg ? `${fmt(t.ruler.peak_agg, 1)} <span class="pill">c=${t.ruler.peak_c}</span>` : "-"}</td>
+                      <td class="num">${t.rounds_c1 ? `${fmt(t.rounds_c1.tokens_a_round, 2)}/rnd` : "-"}</td>
+                      <td class="num">${cellSc("gsm8k")}</td>
+                      <td class="num">${cellSc("humaneval")}</td>
+                      <td class="num">${cellSc("ifeval")}</td>
+                      <td class="num">${cellSc("mmlu")}</td>
+                    </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>`;
+      })
+      .join("");
+
+    function getMetric(t) {
+      if (state.quantMetric === "c1_code") return primarySpeed(t, "code");
+      if (state.quantMetric === "c1_avg") return primarySpeed(t, "avg");
+      if (state.quantMetric === "peak_agg") return peakAggSpeed(t, "max");
+      return t.composite_quality;
+    }
+
+    groups.forEach((g) => {
+      const members = g.targets.map((id) => state.byId[id]).filter(Boolean);
+      const baseT = state.byId[g.baseline] || members[0];
+      const baseV = baseT ? getMetric(baseT) : null;
+      const isPct = state.quantMetric === "composite";
+
+      const rows = members
+        .map((t) => {
+          const val = getMetric(t);
+          if (val === null || val === undefined) return null;
+          let deltaText = "";
+          let deltaColor = "var(--ink-muted)";
+          if (t.target === baseT.target) {
+            deltaText = "baseline";
+          } else if (baseV && baseV > 0) {
+            if (isPct) {
+              const diff = val - baseV;
+              deltaText = `${diff >= 0 ? "+" : ""}${fmt(diff, 1)} pts`;
+              deltaColor = diff >= 0 ? "var(--c-pass)" : "var(--c-fail)";
+            } else {
+              const mult = val / baseV;
+              deltaText = `${fmt(mult, 2)}x`;
+              deltaColor = mult >= 1 ? "var(--c-pass)" : "var(--c-fail)";
+            }
+          }
+          return {
+            target: t.target,
+            label: t.target,
+            value: val,
+            valueText: isPct ? `${fmt(val, 1)}%` : `${fmt(val, 1)} tok/s`,
+            deltaText,
+            deltaColor,
+            hw_key: t.hw_key,
+            tooltip: `<div class="tt-title">${esc(t.model_name)}</div>
+                      <div class="tt-row"><span>Hardware</span><strong>${esc(t.hw_short)}</strong></div>
+                      <div class="tt-row"><span>Value</span><strong>${isPct ? fmt(val, 1) + "%" : fmt(val, 1) + " tok/s"}</strong></div>
+                      ${deltaText ? `<div class="tt-row"><span>vs baseline</span><strong>${esc(deltaText)}</strong></div>` : ""}`,
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.value - a.value);
+
+      C.horizontalBars(document.getElementById("qb-" + g.id), rows, {
+        labelW: 225,
+        rightW: 165,
+        rowH: 30,
+        width: 820,
+        onSelect: openTarget,
+      });
+    });
+
+    host.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+    host.querySelectorAll("[data-cmp-group]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const g = d.quant_groups.find((x) => x.id === btn.dataset.cmpGroup);
+        if (!g) return;
+        state.compareIds = g.targets.slice(0, 4);
+        syncCompareUI();
+        navigate("#/compare?t=" + encodeURIComponent(state.compareIds.join(",")));
+      });
+    });
+    document.querySelectorAll("#q-cat .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.quantCat = btn.dataset.cat;
+        renderQuant(app);
+      });
+    });
+    document.getElementById("q-metric").addEventListener("change", (e) => {
+      state.quantMetric = e.target.value;
+      renderQuant(app);
+    });
+  }
+
+  /* VIEW 5: SPECIALIZED MODALITIES HUB (SPEECH, OCR, AGENTIC) */
+
+  function renderModalities(app) {
+    const d = state.data;
+    const speechTargets = d.targets.filter((t) => t.modality === "speech");
+    const ocrTargets = d.targets
+      .filter((t) => t.modality === "ocr")
+      .sort((a, b) => ((b.ocr && b.ocr.decode_max) || 0) - ((a.ocr && a.ocr.decode_max) || 0));
+    const agenticTargets = d.targets.filter((t) => t.agentic && t.agentic.length);
+
+    const speechPlansOrder = [
+      "speech",
+      "speech-normalize",
+      "speech-controls",
+      "speech-concurrent",
+      "speech-steer",
+      "speech-laci",
+      "speech-edit",
+    ];
+    const s5090 = state.byId["zonos3-mini-5090"];
+    const sm5 = state.byId["zonos3-mini-m5"];
+
+    app.innerHTML = `<div class="view-enter">
+      <div class="section-head" style="margin-top:0">
+        <div>
+          <h2>Specialized Modalities Hub</h2>
+          <p>Beyond standard text decoding: real-time speech synthesis &amp; audio editing (ZONOS3 Mini), multi-GPU document OCR (Unlimited-OCR-2), and 262k-token agentic tool sessions.</p>
+        </div>
+      </div>
+
+      <!-- SPEECH SECTION -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div style="display:flex;gap:8px;margin-bottom:4px">
+              <span class="pill pill-draft">Speech TTS &amp; Audio Editing</span>
+              <span class="pill">ZONOS3 Mini</span>
+              <span class="pill">${speechTargets.reduce((s, t) => s + t.runs_count, 0)} runs</span>
+            </div>
+            <h3 class="card-title">ZONOS3 Mini: RTX 5090 (CUDA) vs Apple M5 Ultra (Metal)</h3>
+            <p class="card-sub">Tests /v1/audio/speech and /v1/audio/edit across cloning, text normalization, speaker/decoder controls, 4-way concurrency determinism (18/18 equal to alone), steering, LACI durations, and region editing.</p>
+          </div>
+          <div style="display:flex;gap:8px">
+            ${s5090 ? `<button type="button" class="btn btn-sm" data-go="zonos3-mini-5090">5090 Dossier (${s5090.runs_count} runs)</button>` : ""}
+            ${sm5 ? `<button type="button" class="btn btn-sm" data-go="zonos3-mini-m5">M5 Dossier (${sm5.runs_count} runs)</button>` : ""}
+          </div>
+        </div>
+
+        <div class="grid-4" style="margin-bottom:18px">
+          <div class="kpi-card">
+            <span class="kpi-label">RTX 5090 Single / 4x Conc</span>
+            <span class="kpi-value" style="color:var(--c-5090)">${s5090 && s5090.speech ? fmt(s5090.speech.peak_rt, 1) : "-"}x <span class="kpi-unit">/ ${s5090 && s5090.speech ? fmt(s5090.speech.peak_conc_rt, 1) : "-"}x RT</span></span>
+            <span class="kpi-sub">First byte: ${s5090 && s5090.speech ? fmt(s5090.speech.best_ttfb, 2) : "-"} s &middot; cuBLAS decoder</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">M5 Ultra Single / 4x Conc</span>
+            <span class="kpi-value" style="color:var(--c-m5)">${sm5 && sm5.speech ? fmt(sm5.speech.peak_rt, 1) : "-"}x <span class="kpi-unit">/ ${sm5 && sm5.speech ? fmt(sm5.speech.peak_conc_rt, 1) : "-"}x RT</span></span>
+            <span class="kpi-sub">First byte: ${sm5 && sm5.speech ? fmt(sm5.speech.best_ttfb, 2) : "-"} s &middot; TensorFold Metal</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Concurrency Determinism</span>
+            <span class="kpi-value" style="color:var(--c-pass)">18 / 18</span>
+            <span class="kpi-sub">4 requests at once byte-identical to alone (5 mixes)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Speech Plan Coverage</span>
+            <span class="kpi-value">${s5090 && s5090.speech ? s5090.speech.plans_passed : 0} / ${s5090 && s5090.speech ? s5090.speech.plans_total : 7}</span>
+            <span class="kpi-sub">All 7 speech plans passing on both CUDA and Metal</span>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:18px">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Speech Plan</th>
+                <th>RTX 5090 (CUDA) Latest</th>
+                <th>Apple M5 Ultra (Metal) Latest</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${speechPlansOrder
+                .map((pl) => {
+                  const p5 = s5090 && s5090.speech ? s5090.speech.plans[pl] : null;
+                  const pm = sm5 && sm5.speech ? sm5.speech.plans[pl] : null;
+                  const renderCell = (p) => {
+                    if (!p) return `<span class="delta-neu">-</span>`;
+                    const badge = p.ok ? `<span class="pill pill-pass">PASS</span>` : `<span class="pill pill-fail">FAIL</span>`;
+                    const stat = p.is_edit
+                      ? `${p.passed}/${p.cases} edits (${fmt(p.edit_s_min, 2)}-${fmt(p.edit_s_max, 2)} s), aligned ${p.aligned_words || 0} words in ${fmt(p.align_s, 2)} s, refusals ${p.refusals || "-"}`
+                      : `${p.passed}/${p.cases} spoken, ${fmt(p.rt_min, 1)}-${fmt(p.rt_max, 1)}x RT${p.conc_rt_max ? `, 4x conc ${fmt(p.conc_rt_max, 1)}x RT` : ""}, TTFB ${fmt(p.ttfb_min, 2)}-${fmt(p.ttfb_max, 2)} s${p.wer_max !== undefined ? `, WER ${p.wer_min.toFixed(3)}-${p.wer_max.toFixed(3)}` : ""}`;
+                    return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${badge}<span class="mono" style="font-size:11.5px;color:var(--ink-2)">${esc(stat)}</span></div>`;
+                  };
+                  return `<tr>
+                    <td class="mono" style="font-weight:600;white-space:nowrap">${esc(pl)}</td>
+                    <td>${renderCell(p5)}</td>
+                    <td>${renderCell(pm)}</td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="kpi-label" style="margin-bottom:8px">RTX 5090 Peak Real-Time Factor Progression (${s5090 ? s5090.trend.length : 0} runs)</div>
+            <div class="chart-box" id="speech-trend-5090"></div>
+          </div>
+          <div>
+            <div class="kpi-label" style="margin-bottom:8px">Apple M5 Ultra Peak Real-Time Factor Progression (${sm5 ? sm5.trend.length : 0} runs)</div>
+            <div class="chart-box" id="speech-trend-m5"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- OCR SECTION -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div style="display:flex;gap:8px;margin-bottom:4px">
+              <span class="pill pill-warn">Document OCR</span>
+              <span class="pill">Unlimited-OCR-2 (bf16)</span>
+              <span class="pill">${ocrTargets.reduce((s, t) => s + t.runs_count, 0)} runs across 4 platforms</span>
+            </div>
+            <h3 class="card-title">Unlimited-OCR-2 Cross-Hardware Benchmark</h3>
+            <p class="card-sub">Full-page PNG document extraction measuring decode tok/s, 2-stream concurrency, reference similarity, boxless text exactness, and bounding-box coordinate drift.</p>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:16px">
+          <div>
+            <div class="kpi-label" style="margin-bottom:8px">Single-Stream Peak OCR Decode (tok/s)</div>
+            <div class="chart-box" id="ocr-hw-bars"></div>
+          </div>
+          <div>
+            <div class="kpi-label" style="margin-bottom:8px">M5 Ultra Optimization Trend (225 to 309 tok/s across 16 runs)</div>
+            <div class="chart-box" id="ocr-trend-m5"></div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Target</th>
+                <th>Hardware</th>
+                <th class="num">Decode (tok/s)</th>
+                <th class="num">2x Conc (tok/s)</th>
+                <th class="num">First Token</th>
+                <th class="num">Similarity</th>
+                <th class="num">Text Exact (no box)</th>
+                <th class="num">Box Drift</th>
+                <th class="num">Runs</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${ocrTargets
+                .map((t) => {
+                  const o = t.ocr || {};
+                  return `<tr class="row-clickable" data-go="${esc(t.target)}">
+                    <td class="mono" style="font-weight:600">${esc(t.target)}</td>
+                    <td>${hwBadge(t)}</td>
+                    <td class="num" style="font-weight:600">${o.decode_min ? `${fmt(o.decode_min, 0)}-${fmt(o.decode_max, 0)}` : "-"}</td>
+                    <td class="num">${o.conc_min ? `${fmt(o.conc_min, 0)}-${fmt(o.conc_max, 0)}` : "-"}</td>
+                    <td class="num">${o.ttft_min ? `${fmt(o.ttft_min, 2)}-${fmt(o.ttft_max, 2)} s` : "-"}</td>
+                    <td class="num"><span class="pill pill-pass">${o.sim_min ? `${o.sim_min.toFixed(4)}-${o.sim_max.toFixed(4)}` : "-"}</span></td>
+                    <td class="num">${o.text_exact !== undefined ? `${o.text_exact}/${o.text_cases}` : "-"}</td>
+                    <td class="num">${o.box_moved !== undefined ? `${o.box_moved}/${o.box_total} (max ${o.box_max_drift})` : "-"}</td>
+                    <td class="num">${t.runs_count}</td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- AGENTIC SECTION -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div style="display:flex;gap:8px;margin-bottom:4px">
+              <span class="pill pill-info">Long-Context Agentic Tool Sessions</span>
+              <span class="pill">Up to 207,045-token live prompts</span>
+            </div>
+            <h3 class="card-title">Multi-Turn Tool Trails &amp; Prompt Cache Scaling</h3>
+            <p class="card-sub">Models follow a chain of repository modules via live tool calls to locate a buried configuration value across 128k to 262k context windows without looping or repeat reads.</p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Target</th>
+                <th>Run &amp; Date</th>
+                <th>Mode</th>
+                <th>Result</th>
+                <th class="num">Trail Modules</th>
+                <th class="num">Replies</th>
+                <th class="num">Repeat Reads</th>
+                <th class="num">Peak Prompt</th>
+                <th class="num">Wall Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${agenticTargets
+                .flatMap((t) =>
+                  t.agentic.map((a) => `<tr class="row-clickable" data-go="${esc(t.target)}">
+                    <td>
+                      <div style="font-weight:600">${esc(t.model_name)}</div>
+                      <div class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(t.target)}</div>
+                    </td>
+                    <td class="mono" style="font-size:11.5px">${esc(a.date)}<br><span style="color:var(--ink-muted)">${esc(a.run)}</span></td>
+                    <td><span class="pill">${esc(a.mode)}</span></td>
+                    <td>${a.ok ? `<span class="pill pill-pass">PASS</span>` : `<span class="pill pill-fail">FAIL</span>`}</td>
+                    <td class="num">${a.modules_read !== undefined ? `${a.modules_read}/${a.modules_total}` : "-"}</td>
+                    <td class="num">${a.replies ?? "-"}</td>
+                    <td class="num">${a.repeat_reads ?? "-"}</td>
+                    <td class="num" style="font-weight:600">${a.peak_prompt ? a.peak_prompt.toLocaleString() + " tok" : "-"}</td>
+                    <td class="num" style="font-weight:600">${a.seconds ? fmt(a.seconds, 1) + " s" : "-"}</td>
+                  </tr>`)
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+        <p class="card-sub" style="margin-top:12px">
+          Note: On <code>qwen38-27b-m5</code> at 262k context with thinking on, expanding the Metal prompt cache from 8 GiB to 32 GiB eliminated 6 full-prompt recomputations and cut end-to-end wall time by <strong>5.2x</strong> (from 1,590.0 s down to 307.8 s, holding 27.4 GiB of states).
+        </p>
+      </section>
+    </div>`;
+
+    if (s5090) C.targetTrend(document.getElementById("speech-trend-5090"), s5090.trend, { color: "var(--c-5090)" });
+    if (sm5) C.targetTrend(document.getElementById("speech-trend-m5"), sm5.trend, { color: "var(--c-m5)" });
+
+    C.horizontalBars(
+      document.getElementById("ocr-hw-bars"),
+      ocrTargets.map((t) => ({
+        target: t.target,
+        label: t.hw_short,
+        value: t.ocr ? t.ocr.decode_max : 0,
+        valueText: t.ocr ? `${fmt(t.ocr.decode_max, 0)} tok/s` : "-",
+        deltaText: t.ocr && t.ocr.conc_max ? `2x: ${fmt(t.ocr.conc_max, 0)}` : "",
+        hw_key: t.hw_key,
+        tooltip: `<div class="tt-title">${esc(t.target)} (${esc(t.hw_short)})</div>
+                  <div class="tt-row"><span>Single-stream decode</span><strong>${t.ocr ? `${t.ocr.decode_min}-${t.ocr.decode_max} tok/s` : "-"}</strong></div>
+                  <div class="tt-row"><span>Similarity</span><strong>${t.ocr && t.ocr.sim_min ? `${t.ocr.sim_min}-${t.ocr.sim_max}` : "-"}</strong></div>`,
+      })),
+      { labelW: 150, rightW: 155, rowH: 34, width: 640, onSelect: openTarget }
+    );
+
+    const ocrM5 = state.byId["unlimited-ocr-2-m5"];
+    if (ocrM5) C.targetTrend(document.getElementById("ocr-trend-m5"), ocrM5.trend, { color: "var(--c-m5)" });
+
+    app.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+  }
+
+  /* VIEW 6: SIDE-BY-SIDE COMPARATOR */
+
+  function renderCompare(app, params) {
+    const d = state.data;
+    if (params && params.get("t")) {
+      const ids = params.get("t").split(",").map((s) => s.trim()).filter((id) => state.byId[id]).slice(0, 4);
+      if (ids.length) {
+        state.compareIds = ids;
+        syncCompareUI();
+      }
+    }
+    if (state.compareIds.length < 2) {
+      state.compareIds = ["qwen38-27b-5090", "qwen38-27b-5090-mlx4", "cyber-frost-35b-nvfp4-5090"].filter((id) => state.byId[id]);
+      syncCompareUI();
+    }
+
+    const presets = [
+      { label: "RTX 5090 Quants (Qwen3.8-27B)", ids: ["qwen38-27b-5090", "qwen38-27b-5090-mlx4", "qwen38-27b-5090-mlx6", "qwen38-27b-5090-nvfp4"] },
+      { label: "RTX 5090 Flagships", ids: ["cyber-frost-35b-nvfp4-5090", "qwen38-27b-5090", "nemotron-bolt-5090", "spark-x26-4b-5090"] },
+      { label: "M5 Ultra Heavyweights", ids: ["ornith-15-122b-native-m5", "glm53-derisked-exl3-m5", "deepseek-v41-m5", "ripple-65b-nvfp4-dflash2-m5"] },
+      { label: "Ripple-65B 2x2 Ablation", ids: ["ripple-65b-m5", "ripple-65b-dflash2-m5", "ripple-65b-nvfp4-m5", "ripple-65b-nvfp4-dflash2-m5"] },
+      { label: "Unlimited-OCR-2 Across 4 GPUs", ids: ["unlimited-ocr-2-5090", "unlimited-ocr-2-m5", "unlimited-ocr-2-4080", "unlimited-ocr-2-gb10"] },
+      { label: "ZONOS3 Speech: 5090 vs M5", ids: ["zonos3-mini-5090", "zonos3-mini-m5"] },
+    ];
+
+    const selected = state.compareIds.map((id) => state.byId[id]).filter(Boolean);
+    const sortedTargets = [...d.targets].sort((a, b) => a.target.localeCompare(b.target));
+
+    const slotSelectors = [0, 1, 2, 3]
+      .map((slot) => {
+        const cur = state.compareIds[slot] || "";
+        return `<select class="select cmp-slot" data-slot="${slot}" aria-label="Target slot ${slot + 1}" style="flex:1 1 200px">
+          <option value="">(Slot ${slot + 1}: None)</option>
+          ${sortedTargets.map((t) => `<option value="${esc(t.target)}" ${cur === t.target ? "selected" : ""}>${esc(t.target)} (${esc(t.hw_short)})</option>`).join("")}
+        </select>`;
+      })
+      .join("");
+
+    // Collect union of all suite benchmarks & checks across selected targets
+    const allBenches = d.meta.suite_order.filter((bk) => selected.some((t) => t.suite_off && t.suite_off[bk]));
+    const allCheckKeys = Array.from(new Set(selected.flatMap((t) => Object.keys(t.latest_checks || {})))).sort();
+    const prefillSeries = selected
+      .map((t, idx) =>
+        t.prefill_off && t.prefill_off.length
+          ? { target: t.target, label: t.target, color: C.SERIES_PALETTE[idx % C.SERIES_PALETTE.length], points: t.prefill_off }
+          : null
+      )
+      .filter(Boolean);
+
+    app.innerHTML = `<div class="view-enter">
+      <div class="section-head" style="margin-top:0">
+        <div>
+          <h2>Side-by-Side Target Comparator</h2>
+          <p>Compare up to 4 targets across decode phases, prefill curves, speculative rounds, quality suites, and serving checks.</p>
+        </div>
+      </div>
+
+      <div class="card" style="padding:16px 18px">
+        <div class="control-bar" style="margin-bottom:10px">${slotSelectors}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+          <span style="font-size:12px;color:var(--ink-muted);margin-right:4px">Presets:</span>
+          ${presets.map((p, i) => `<button type="button" class="btn btn-sm cmp-preset" data-pi="${i}">${esc(p.label)}</button>`).join("")}
+        </div>
+      </div>
+
+      ${selected.length >= 2 ? `
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Decode Throughput by Phase</h3>
+                <p class="card-sub">Greedy 256-token ruler throughput across prose, code, structured, and list prompts.</p>
+              </div>
+              <div class="seg-group" id="cmp-phase-mode">
+                <button type="button" class="seg-btn ${state.cmpPhaseMode === "c1" ? "active" : ""}" data-m="c1">1 Stream</button>
+                <button type="button" class="seg-btn ${state.cmpPhaseMode === "peak" ? "active" : ""}" data-m="peak">Max Streams</button>
+              </div>
+            </div>
+            <div class="chart-box" id="cmp-phase-chart"></div>
+            <div class="chart-legend">
+              ${selected.map((t, i) => `<span class="legend-item" data-go="${esc(t.target)}"><span class="legend-swatch" style="background:${C.SERIES_PALETTE[i % C.SERIES_PALETTE.length]}"></span>${esc(t.target)}</span>`).join("")}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Cold Prefill Overlay</h3>
+                <p class="card-sub">Log-scale prompt ingestion throughput (thinking off) for selected targets with prefill telemetry.</p>
+              </div>
+            </div>
+            <div class="chart-box" id="cmp-prefill-chart"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Specs, Throughput &amp; Speculative Rounds</h3>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  ${selected.map((t, i) => `<th><span class="hw-dot" style="display:inline-block;margin-right:6px;background:${C.SERIES_PALETTE[i % C.SERIES_PALETTE.length]}"></span><a href="#/target/${encodeURIComponent(t.target)}">${esc(t.target)}</a></th>`).join("")}
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Model</td>${selected.map((t) => `<td style="font-weight:600">${esc(t.model_name)}</td>`).join("")}</tr>
+                <tr><td>Hardware</td>${selected.map((t) => `<td>${hwBadge(t)}</td>`).join("")}</tr>
+                <tr><td>Engine</td>${selected.map((t) => `<td class="mono" style="font-size:12px">${esc(t.engine_short)}</td>`).join("")}</tr>
+                <tr><td>Context Window</td>${selected.map((t) => `<td class="mono">${t.served && t.served.context_length ? t.served.context_length.toLocaleString() : "-"}</td>`).join("")}</tr>
+                <tr><td>1-Stream Code / Avg</td>${selected.map((t) => {
+                  const c = primarySpeed(t, "code");
+                  const a = primarySpeed(t, "avg");
+                  return `<td class="mono" style="font-weight:600">${c ? `${fmt(c, 1)} / ${fmt(a, 1)} tok/s` : (t.speech ? `${fmt(t.speech.peak_rt, 1)}x RT` : "-")}</td>`;
+                }).join("")}</tr>
+                <tr><td>Peak Aggregate</td>${selected.map((t) => {
+                  const p = peakAggSpeed(t, "max");
+                  return `<td class="mono">${p ? `${fmt(p, 1)} tok/s (c=${t.ruler.peak_c})` : (t.speech && t.speech.peak_conc_rt ? `${fmt(t.speech.peak_conc_rt, 1)}x RT` : "-")}</td>`;
+                }).join("")}</tr>
+                <tr><td>Speculative Rounds (c=1)</td>${selected.map((t) => {
+                  const r = t.rounds_c1;
+                  return `<td class="mono">${r ? `${fmt(r.tokens_a_round, 2)} tok/rnd (${Math.round((r.accept_rate || 0) * 100)}% acc, ${fmt(r.ms_a_round, 1)} ms)` : "-"}</td>`;
+                }).join("")}</tr>
+                <tr><td>Composite Quality</td>${selected.map((t) => `<td class="mono" style="font-weight:600">${t.composite_quality !== null ? `${fmt(t.composite_quality, 1)}% (${t.composite_n} suites)` : "-"}</td>`).join("")}</tr>
+                <tr><td>Runs / Last Measured</td>${selected.map((t) => `<td class="mono">${t.runs_count} &middot; ${esc(t.last_date)}</td>`).join("")}</tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        ${allBenches.length ? `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Quality Suite Breakdown (Thinking Off)</h3>
+                <p class="card-sub">Highest score per row is highlighted in green.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Benchmark</th>
+                    ${selected.map((t) => `<th class="num">${esc(t.target)}</th>`).join("")}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${allBenches
+                    .map((bk) => {
+                      const vals = selected.map((t) => (t.suite_off && t.suite_off[bk] ? t.suite_off[bk].pct : -1));
+                      const best = Math.max(...vals);
+                      return `<tr>
+                        <td class="mono" style="font-weight:600">${esc(bk)}</td>
+                        ${selected
+                          .map((t) => {
+                            const v = t.suite_off && t.suite_off[bk];
+                            if (!v) return `<td class="num delta-neu">-</td>`;
+                            const win = v.pct === best && vals.filter((x) => x >= 0).length > 1;
+                            return `<td class="num" style="${win ? "color:var(--c-pass);font-weight:700" : ""}">${v.passed}/${v.cases} <span style="color:var(--ink-muted);font-size:11px">(${fmt(v.pct, 1)}%)</span></td>`;
+                          })
+                          .join("")}
+                      </tr>`;
+                    })
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : ""}
+
+        ${allCheckKeys.length ? `
+          <div class="card">
+            <div class="card-header"><h3 class="card-title">Serving Verification Checks</h3></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Check</th>
+                    ${selected.map((t) => `<th>${esc(t.target)}</th>`).join("")}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${allCheckKeys
+                    .map((ck) => `<tr>
+                      <td class="mono" style="font-weight:600">${esc(ck)}</td>
+                      ${selected
+                        .map((t) => {
+                          const v = (t.latest_checks || {})[ck];
+                          if (!v) return `<td class="delta-neu">-</td>`;
+                          const cls = v.ok === true ? "pill-pass" : v.ok === false ? "pill-fail" : "pill-info";
+                          const lbl = v.ok === true ? "PASS" : v.ok === false ? "FAIL" : "MEASURED";
+                          return `<td title="${esc(v.summary)}"><span class="pill ${cls}">${lbl}</span> <span class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(v.summary.slice(0, 62))}${v.summary.length > 62 ? "..." : ""}</span></td>`;
+                        })
+                        .join("")}
+                    </tr>`)
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : ""}
+      ` : `<div class="card"><p class="card-sub">Select at least two targets above to compare.</p></div>`}
+    </div>`;
+
+    if (selected.length >= 2) {
+      C.comparePhaseBars(document.getElementById("cmp-phase-chart"), selected, { mode: state.cmpPhaseMode });
+      C.prefillCurves(document.getElementById("cmp-prefill-chart"), prefillSeries, { onSelect: openTarget });
+    }
+
+    app.querySelectorAll(".cmp-slot").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        const next = [];
+        app.querySelectorAll(".cmp-slot").forEach((s) => {
+          if (s.value && !next.includes(s.value)) next.push(s.value);
+        });
+        state.compareIds = next;
+        syncCompareUI();
+        navigate("#/compare?t=" + encodeURIComponent(next.join(",")));
+      });
+    });
+
+    app.querySelectorAll(".cmp-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = presets[Number(btn.dataset.pi)];
+        state.compareIds = p.ids.filter((id) => state.byId[id]);
+        syncCompareUI();
+        navigate("#/compare?t=" + encodeURIComponent(state.compareIds.join(",")));
+      });
+    });
+
+    app.querySelectorAll("#cmp-phase-mode .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.cmpPhaseMode = btn.dataset.m;
+        renderCompare(app);
+      });
+    });
+    app.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+  }
+
+  /* VIEW 7: TARGET DOSSIER */
+
+  async function renderTargetDossier(app, targetId) {
+    const t = state.byId[targetId];
+    if (!t) {
+      app.innerHTML = `<div class="card"><h3>Target not found: ${esc(targetId)}</h3><p><a href="#/leaderboard">&larr; Back to Leaderboard</a></p></div>`;
+      return;
+    }
+
+    app.innerHTML = `<div class="loading-shell"><div class="spinner"></div><p>Loading full run history for <code>${esc(targetId)}</code>...</p></div>`;
+
+    let detail = state.detailCache[targetId];
+    if (!detail) {
+      try {
+        const resp = await fetch(`data/targets/${encodeURIComponent(targetId)}.json`);
+        if (resp.ok) {
+          detail = await resp.json();
+          state.detailCache[targetId] = detail;
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    const runs = detail ? detail.runs : [];
+    const inCmp = state.compareIds.includes(targetId);
+
+    const caps = [];
+    if (t.served && t.served.context_length) caps.push(`<span class="pill pill-info">${t.served.context_length.toLocaleString()} ctx</span>`);
+    if (t.served && t.served.vision) caps.push(`<span class="pill pill-pass">vision</span>`);
+    if (t.served && t.served.speech) caps.push(`<span class="pill pill-draft">speech</span>`);
+    if (t.served && t.served.reasoning) caps.push(`<span class="pill">reasoning</span>`);
+    if (t.served && t.served.structures) caps.push(`<span class="pill">structured grammars</span>`);
+    if (t.served && t.served.prompt_cache) caps.push(`<span class="pill">prompt cache</span>`);
+    if (t.served && t.served.tools) caps.push(`<span class="pill">tools</span>`);
+    if (t.served && t.served.greedy_only) caps.push(`<span class="pill pill-warn">greedy only</span>`);
+
+    const c1 = t.ruler && t.ruler.c1 ? t.ruler.c1 : null;
+    const suiteOffKeys = Object.keys(t.suite_off || {}).sort(
+      (a, b) => (state.data.meta.suite_order.indexOf(a) + 1 || 99) - (state.data.meta.suite_order.indexOf(b) + 1 || 99)
+    );
+    const suiteThinkKeys = Object.keys(t.suite_thinking || {});
+
+    const renderScorecards = (scObj, keys) =>
+      `<div class="scorecard-grid">
+        ${keys
+          .map((k) => {
+            const v = scObj[k];
+            const barCol = v.pct >= 90 ? "var(--c-pass)" : v.pct >= 75 ? "var(--c-m5)" : v.pct >= 55 ? "var(--c-spark)" : "var(--c-fail)";
+            return `<div class="scorecard">
+              <div class="scorecard-top">
+                <span class="scorecard-name">${esc(k)}</span>
+                <span class="scorecard-pct">${fmt(v.pct, 1)}%</span>
+              </div>
+              <div class="scorecard-bar"><div class="scorecard-bar-fill" style="width:${Math.min(100, v.pct)}%;background:${barCol}"></div></div>
+              <div class="scorecard-sub"><span>${v.passed}/${v.cases}</span><span>${esc(v.date)}</span></div>
+            </div>`;
+          })
+          .join("")}
+      </div>`;
+
+    const checkEntries = Object.entries(t.latest_checks || {});
+
+    app.innerHTML = `<div class="view-enter">
+      <section class="dossier-hero">
+        <div class="breadcrumb">
+          <a href="#/leaderboard">Leaderboard</a> / <span class="mono">${esc(t.target)}</span>
+        </div>
+        <div class="dossier-title-row">
+          <div>
+            <h1>${esc(t.model_name)}</h1>
+            <p class="dossier-desc">${esc(t.description || `Measured target ${t.target} served as ${t.served_model || t.model_name}.`)}</p>
+            <div class="cap-row">
+              ${hwBadge(t)}
+              <span class="pill">${esc(t.engine)}</span>
+              ${t.served_model ? `<span class="pill">model: ${esc(t.served_model)}</span>` : ""}
+              ${caps.join("")}
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn ${inCmp ? "btn-primary" : ""}" id="dossier-cmp-btn">${inCmp ? "In Comparator" : "+ Add to Comparator"}</button>
+            <a href="https://github.com/BobClawblaw/recipe-harness/blob/main/stats/${encodeURIComponent(t.target)}.md" target="_blank" rel="noopener" class="btn">Raw Ledger (.md)</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">1-Stream Headline</span>
+          <span class="kpi-value" style="color:${C.hwColor(t.hw_key)}">${
+            t.modality === "speech" && t.speech ? fmt(t.speech.peak_rt, 1) + `<span class="kpi-unit">x RT</span>`
+            : t.modality === "ocr" && t.ocr ? fmt(t.ocr.decode_max, 0) + `<span class="kpi-unit">tok/s</span>`
+            : c1 ? fmt(c1.code || c1.avg || c1.median_prompt, 1) + `<span class="kpi-unit">tok/s</span>`
+            : "-"
+          }</span>
+          <span class="kpi-sub">${t.modality === "llm" && c1 && c1.prose ? `prose ${fmt(c1.prose, 1)} / list ${fmt(c1.list, 1)}` : esc(t.modality)}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Peak Aggregate</span>
+          <span class="kpi-value">${
+            t.modality === "speech" && t.speech && t.speech.peak_conc_rt ? fmt(t.speech.peak_conc_rt, 1) + `<span class="kpi-unit">x RT</span>`
+            : t.ruler && t.ruler.peak_agg ? fmt(t.ruler.peak_agg, 1) + `<span class="kpi-unit">tok/s</span>`
+            : "-"
+          }</span>
+          <span class="kpi-sub">${t.ruler && t.ruler.peak_c ? `at c=${t.ruler.peak_c} streams` : "single stream"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">First Token / Byte</span>
+          <span class="kpi-value">${
+            t.modality === "speech" && t.speech && t.speech.best_ttfb !== null ? fmt(t.speech.best_ttfb, 2) + `<span class="kpi-unit">s</span>`
+            : t.modality === "ocr" && t.ocr && t.ocr.ttft_min !== null ? fmt(t.ocr.ttft_min, 2) + `<span class="kpi-unit">s</span>`
+            : c1 && c1.ttft_min !== null ? fmt(c1.ttft_min, 2) + `<span class="kpi-unit">s</span>`
+            : "-"
+          }</span>
+          <span class="kpi-sub">${t.ruler && t.ruler.top && t.ruler.top.c > 1 && t.ruler.top.ttft_max ? `c=${t.ruler.top.c}: ${fmt(t.ruler.top.ttft_min, 2)}-${fmt(t.ruler.top.ttft_max, 2)} s` : "cold / steady"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Speculative Rounds</span>
+          <span class="kpi-value" style="color:var(--c-draft)">${t.rounds_c1 ? fmt(t.rounds_c1.tokens_a_round, 2) + `<span class="kpi-unit">tok/rnd</span>` : "-"}</span>
+          <span class="kpi-sub">${t.rounds_c1 ? `${Math.round((t.rounds_c1.accept_rate || 0) * 100)}% accept &middot; ${fmt(t.rounds_c1.ms_a_round, 1)} ms/rnd` : "no engine rounds logged"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Composite Quality</span>
+          <span class="kpi-value" style="color:var(--c-pass)">${t.composite_quality !== null ? fmt(t.composite_quality, 1) + `<span class="kpi-unit">%</span>` : "-"}</span>
+          <span class="kpi-sub">${t.composite_n ? `across ${t.composite_n} core suites` : "no core LLM suite"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Ledger History</span>
+          <span class="kpi-value">${t.runs_count}<span class="kpi-unit">runs</span></span>
+          <span class="kpi-sub">${esc(t.first_date)} to ${esc(t.last_date)}</span>
+        </div>
+      </section>
+
+      ${t.trend && t.trend.length >= 2 ? `
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Longitudinal Performance Trend</h3>
+              <p class="card-sub">Every measured run in chronological order (${t.trend.length} data points). Hover any dot for run ID, plan, and engine commit.</p>
+            </div>
+          </div>
+          <div class="chart-box" id="dossier-trend"></div>
+        </section>
+      ` : ""}
+
+      ${t.ruler && t.ruler.scaling && t.ruler.scaling.length ? `
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Latest Decode Ruler (${esc(t.ruler_name || "ruler")})</h3>
+              <p class="card-sub">From run <code>${esc(t.ruler_run)}</code>. Aggregate tok/s (per-stream in parentheses) and TTFT range across concurrency levels.</p>
+            </div>
+          </div>
+          <div class="grid-2" style="align-items:start">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="num">Streams</th>
+                    <th class="num">Prose</th>
+                    <th class="num">Code</th>
+                    <th class="num">Structured</th>
+                    <th class="num">List</th>
+                    <th class="num">TTFT (s)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${t.ruler.scaling
+                    .map((r) => {
+                      const fmtCell = (p) => {
+                        if (r[p] === undefined) return r.median_prompt && p === "prose" ? `${fmt(r.median_prompt, 1)} (med ${r.prompt_count})` : "-";
+                        return r.c > 1 && r[p + "_ps"] ? `${fmt(r[p], 1)} <span style="color:var(--ink-muted)">(${fmt(r[p + "_ps"], 1)})</span>` : fmt(r[p], 1);
+                      };
+                      return `<tr>
+                        <td class="num" style="font-weight:700">${r.c}</td>
+                        <td class="num">${fmtCell("prose")}</td>
+                        <td class="num" style="font-weight:600">${fmtCell("code")}</td>
+                        <td class="num">${fmtCell("structured")}</td>
+                        <td class="num">${fmtCell("list")}</td>
+                        <td class="num">${r.ttft_min !== null ? `${fmt(r.ttft_min, 2)}-${fmt(r.ttft_max, 2)}` : "-"}</td>
+                      </tr>`;
+                    })
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              ${t.ruler.scaling.length >= 2
+                ? `<div class="chart-box" id="dossier-scaling"></div>`
+                : `<div class="chart-box" id="dossier-c1-bars"></div>`}
+            </div>
+          </div>
+        </section>
+      ` : ""}
+
+      <div class="grid-2">
+        ${t.rounds && Object.keys(t.rounds).length ? `
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Engine Speculative Rounds</h3>
+                <p class="card-sub">Server-logged speculative drafting counters per concurrency level.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="num">Streams</th>
+                    <th class="num">Tok / Round</th>
+                    <th class="num">Drafts / Round</th>
+                    <th class="num">Accepted</th>
+                    <th class="num">ms / Round</th>
+                    <th class="num">Requests</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${Object.entries(t.rounds)
+                    .sort((a, b) => Number(a[0]) - Number(b[0]))
+                    .map(([c, lv]) => `<tr>
+                      <td class="num" style="font-weight:700">${esc(c)}</td>
+                      <td class="num" style="color:var(--c-draft);font-weight:600">${fmt(lv.tokens_a_round, 2)}</td>
+                      <td class="num">${fmt(lv.drafts_a_round, 2)}</td>
+                      <td class="num">${lv.accept_rate !== null && lv.accept_rate !== undefined ? Math.round(lv.accept_rate * 100) + "%" : "-"}</td>
+                      <td class="num">${fmt(lv.ms_a_round, 2)}</td>
+                      <td class="num">${lv.requests ?? "-"}</td>
+                    </tr>`)
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ` : ""}
+
+        ${(t.prefill_off && t.prefill_off.length) || (t.prefill_thinking && t.prefill_thinking.length) ? `
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Cold Prefill Curve</h3>
+                <p class="card-sub">Prompt ingestion tok/s vs prompt length (thinking off vs thinking on).</p>
+              </div>
+            </div>
+            <div class="chart-box" id="dossier-prefill"></div>
+          </section>
+        ` : ""}
+      </div>
+
+      ${suiteOffKeys.length ? `
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Quality Suite Scorecards (Thinking Off)</h3>
+              <p class="card-sub">Best / latest full-size evaluation recorded per benchmark across runs of this target.</p>
+            </div>
+          </div>
+          ${renderScorecards(t.suite_off, suiteOffKeys)}
+          ${suiteThinkKeys.length ? `
+            <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
+              <div class="kpi-label" style="margin-bottom:10px">Thinking-On Suite Scores</div>
+              ${renderScorecards(t.suite_thinking, suiteThinkKeys)}
+            </div>
+          ` : ""}
+        </section>
+      ` : ""}
+
+      ${checkEntries.length ? `
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Latest Verification Checks</h3>
+              <p class="card-sub">Most recent status for every functional, grammar, tool, sampling, speech, OCR, or agentic check.</p>
+            </div>
+          </div>
+          <div class="check-list">
+            ${checkEntries
+              .map(([ck, cv]) => {
+                const cls = cv.ok === true ? "pill-pass" : cv.ok === false ? "pill-fail" : "pill-info";
+                const lbl = cv.ok === true ? "PASS" : cv.ok === false ? "FAIL" : "MEASURED";
+                return `<div class="check-item">
+                  <span class="check-name">${esc(ck)}</span>
+                  <span><span class="pill ${cls}">${lbl}</span></span>
+                  <span class="check-summary">${esc(cv.summary)}</span>
+                </div>`;
+              })
+              .join("")}
+          </div>
+        </section>
+      ` : ""}
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Complete Run Ledger (${runs.length} ${runs.length === 1 ? "Run" : "Runs"}, Newest First)</h3>
+            <p class="card-sub">Expand any run to inspect its exact identity commits, rulers, suite scores, and raw check summaries.</p>
+          </div>
+        </div>
+        <div id="dossier-runs">
+          ${runs
+            .map((r, idx) => {
+              const stCls = r.status === "done" || r.status === "published" ? "pill-pass" : (r.status || "").startsWith("abort") ? "pill-fail" : "pill-warn";
+              const rNames = Object.keys(r.rulers || {});
+              const sNames = Object.keys(r.suite || {});
+              const cks = Object.entries(r.checks || {});
+              const identHtml = Object.entries(r.identity || {})
+                .map(([k, v]) => `<span class="pill"><strong>${esc(k)}</strong>: ${esc(String(v).slice(0, 70))}</span>`)
+                .join("");
+
+              return `<details class="run-item" ${idx === 0 ? "open" : ""}>
+                <summary>
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                    <span class="mono" style="font-weight:700">${esc(r.started || r.run)}</span>
+                    <span class="mono" style="color:var(--ink-muted)">${esc(r.run)}</span>
+                    <span class="pill">${esc(r.plan || "run")}</span>
+                    <span class="pill ${stCls}">${esc(r.status || "?")}</span>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    ${rNames.length ? `<span class="pill">${rNames.length} ${rNames.length === 1 ? "ruler" : "rulers"}</span>` : ""}
+                    ${sNames.length ? `<span class="pill">${sNames.length} ${sNames.length === 1 ? "suite" : "suites"}</span>` : ""}
+                    <span class="pill">${cks.length} ${cks.length === 1 ? "check" : "checks"}</span>
+                  </div>
+                </summary>
+                <div class="run-body">
+                  ${identHtml ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${identHtml}</div>` : ""}
+                  ${rNames
+                    .map((rn) => {
+                      const cells = r.rulers[rn] || [];
+                      return `<div>
+                        <div class="kpi-label" style="margin-bottom:6px">${esc(rn)}</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-2);line-height:1.6">
+                          ${cells.map((x) => `c=${x.c} ${esc(x.phase)}: <strong>${fmt(x.agg, 1)}</strong> (${fmt(x.per_stream, 1)}/s, ttft ${x.ttft ?? "-"}s)`).join(" &middot; ")}
+                        </div>
+                      </div>`;
+                    })
+                    .join("")}
+                  ${sNames
+                    .map((sn) => {
+                      const sc = r.suite[sn] || {};
+                      return `<div>
+                        <div class="kpi-label" style="margin-bottom:6px">${esc(sn)}</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:6px">
+                          ${Object.entries(sc).map(([k, v]) => `<span class="pill">${esc(k)}: <strong>${v.passed}/${v.cases}</strong></span>`).join("")}
+                        </div>
+                      </div>`;
+                    })
+                    .join("")}
+                  ${cks.length ? `
+                    <div class="check-list">
+                      ${cks
+                        .map(([k, v]) => {
+                          const cls = v.ok === true ? "pill-pass" : v.ok === false ? "pill-fail" : "pill-info";
+                          const lbl = v.ok === true ? "PASS" : v.ok === false ? "FAIL" : "MEASURED";
+                          return `<div class="check-item">
+                            <span class="check-name">${esc(k)}</span>
+                            <span><span class="pill ${cls}">${lbl}</span></span>
+                            <span class="check-summary">${esc(v.summary || "")}</span>
+                          </div>`;
+                        })
+                        .join("")}
+                    </div>
+                  ` : ""}
+                </div>
+              </details>`;
+            })
+            .join("")}
+        </div>
+      </section>
+    </div>`;
+
+    // Bind Compare toggle button
+    const cmpBtn = document.getElementById("dossier-cmp-btn");
+    cmpBtn.addEventListener("click", () => {
+      toggleCompare(targetId);
+      const nowIn = state.compareIds.includes(targetId);
+      cmpBtn.textContent = nowIn ? "In Comparator" : "+ Add to Comparator";
+      cmpBtn.classList.toggle("btn-primary", nowIn);
+    });
+
+    // Draw dossier charts
+    if (t.trend && t.trend.length >= 2) {
+      C.targetTrend(document.getElementById("dossier-trend"), t.trend, { color: C.hwColor(t.hw_key) });
+    }
+    if (t.ruler && t.ruler.scaling) {
+      if (t.ruler.scaling.length >= 2) {
+        const series = ["code", "prose", "structured", "list"]
+          .map((p, idx) => ({
+            label: p,
+            color: C.SERIES_PALETTE[idx],
+            points: t.ruler.scaling.filter((r) => r[p] !== undefined).map((r) => ({ c: r.c, y: r[p] })),
+          }))
+          .filter((s) => s.points.length);
+        C.scalingCurves(document.getElementById("dossier-scaling"), series, { yLabel: "Aggregate tok/s", unit: "tok/s", dec: 0 });
+      } else if (c1) {
+        const barRows = ["prose", "code", "structured", "list"]
+          .filter((p) => c1[p] !== undefined)
+          .map((p, idx) => ({
+            label: p,
+            value: c1[p],
+            valueText: `${fmt(c1[p], 1)} tok/s`,
+            color: C.SERIES_PALETTE[idx],
+          }));
+        C.horizontalBars(document.getElementById("dossier-c1-bars"), barRows, { labelW: 95, rightW: 110, rowH: 34, width: 520 });
+      }
+    }
+    if ((t.prefill_off && t.prefill_off.length) || (t.prefill_thinking && t.prefill_thinking.length)) {
+      const pfSeries = [];
+      if (t.prefill_off && t.prefill_off.length) pfSeries.push({ label: "Thinking Off", color: "var(--c-m5)", points: t.prefill_off });
+      if (t.prefill_thinking && t.prefill_thinking.length) pfSeries.push({ label: "Thinking On", color: "var(--c-draft)", points: t.prefill_thinking });
+      C.prefillCurves(document.getElementById("dossier-prefill"), pfSeries, {});
+    }
+  }
+
+  /* VIEW 8: METHODOLOGY & FIELD NOTES */
+
+  function linkifyProse(text) {
+    return esc(text)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/(github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/g, '<a href="https://$1" target="_blank" rel="noopener">$1</a>');
+  }
+
+  function renderNotes(app) {
+    const d = state.data;
+    const sections = d.notes_sections || [];
+
+    app.innerHTML = `<div class="view-enter">
+      <div class="section-head" style="margin-top:0">
+        <div>
+          <h2>Methodology, Grader Notes &amp; Off-Harness Records</h2>
+          <p>How <code>recipe-harness</code> measures models reproducibly, plus every note maintained in <code>stats/notes.md</code>.</p>
+        </div>
+        <div style="display:flex;gap:8px">
+          <a class="btn btn-sm" href="https://github.com/BobClawblaw/recipe-harness/blob/main/STATS.md" target="_blank" rel="noopener">STATS.md</a>
+          <a class="btn btn-sm" href="https://github.com/BobClawblaw/recipe-harness/blob/main/STATS.pdf" target="_blank" rel="noopener">STATS.pdf</a>
+          <a class="btn btn-sm" href="data/summary.json" download="recipe-harness-summary.json">Download JSON</a>
+        </div>
+      </div>
+
+      <section class="card notes-prose">
+        <div class="card-header"><h3 class="card-title">How Measurements Are Collected</h3></div>
+        <p>
+          Every kept measurement in the ledger comes from a locked, clean server restart driven by
+          <code>python3 -m harness run &lt;target&gt; --plan &lt;plan&gt;</code>. Before any check starts,
+          the harness verifies target identity (engine commit, binary SHA-256, recipe patch SHA, and served
+          <code>/v1/models</code> payload) and aborts rather than recording partial or unverified runs.
+        </p>
+        <div class="grid-3" style="margin-top:14px">
+          <div class="scorecard">
+            <div class="scorecard-name" style="margin-bottom:6px">Decode Rulers &amp; Engine Rounds</div>
+            <div style="font-size:12.5px;color:var(--ink-2)">Greedy 256-token replies across 4 prompt phases (prose, code, structured, list) at 1 to 16+ concurrent streams, paired with server-side round counters (tokens/round, draft acceptance, ms/round).</div>
+          </div>
+          <div class="scorecard">
+            <div class="scorecard-name" style="margin-bottom:6px">Quality Suites &amp; Grader Fix</div>
+            <div style="font-size:12.5px;color:var(--ink-2)">GSM8K, HumanEval, IFEval, MMLU, MATH-500, Tools, JSON, Vision, Long-Context, Soak, and Draft Determinism. Note: MATH-500 normalization was fixed on 2026-10-19 (compare pre/post scores with care).</div>
+          </div>
+          <div class="scorecard">
+            <div class="scorecard-name" style="margin-bottom:6px">OCR, Speech &amp; Agentic Checks</div>
+            <div style="font-size:12.5px;color:var(--ink-2)">OCR compares extracted text and bounding-box drift against references; Speech tests real-time factor, WER, cloning, steering, LACI, and /v1/audio/edit; Agentic runs multi-turn tool trails up to 262k context.</div>
+          </div>
+        </div>
+      </section>
+
+      ${sections
+        .map((sec) => `<section class="card notes-prose">
+          <div class="card-header"><h3 class="card-title">${esc(sec.title)}</h3></div>
+          ${sec.blocks
+            .map((b) => {
+              if (b.type === "text") return `<p>${linkifyProse(b.text)}</p>`;
+              if (b.type === "table") {
+                return `<div class="table-wrap" style="margin:12px 0">
+                  <table class="data-table">
+                    <thead><tr>${b.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+                    <tbody>
+                      ${b.rows.map((r) => `<tr>${r.map((cell) => `<td>${linkifyProse(cell)}</td>`).join("")}</tr>`).join("")}
+                    </tbody>
+                  </table>
+                </div>`;
+              }
+              return "";
+            })
+            .join("")}
+        </section>`)
+        .join("")}
+    </div>`;
+  }
+
+  /* Router Dispatch */
+
+  async function render() {
+    if (!state.data) return;
+    C.hideTooltip();
+    const { name, arg, params } = currentRoute();
+    const app = document.getElementById("app");
+    updateActiveNav(name === "target" ? "leaderboard" : name);
+    syncCompareUI();
+
+    window.scrollTo({ top: 0, behavior: "instant" });
+
+    switch (name) {
+      case "leaderboard":
+        renderLeaderboard(app);
+        break;
+      case "charts":
+        renderCharts(app);
+        break;
+      case "quant":
+        renderQuant(app);
+        break;
+      case "modalities":
+        renderModalities(app);
+        break;
+      case "compare":
+        renderCompare(app, params);
+        break;
+      case "target":
+        await renderTargetDossier(app, arg || "");
+        break;
+      case "notes":
+        renderNotes(app);
+        break;
+      case "overview":
+      default:
+        updateActiveNav("overview");
+        renderOverview(app);
+        break;
+    }
+  }
+
+  /* Bootstrap */
+
+  async function boot() {
+    initTheme();
+    initSearchModal();
+
+    document.getElementById("compare-clear").addEventListener("click", () => {
+      state.compareIds = [];
+      syncCompareUI();
+      document.querySelectorAll(".cmp-check").forEach((cb) => { cb.checked = false; });
+    });
+    document.getElementById("compare-go").addEventListener("click", () => {
+      navigate("#/compare?t=" + encodeURIComponent(state.compareIds.join(",")));
+    });
+
+    try {
+      const resp = await fetch("data/summary.json");
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      state.data = await resp.json();
+      state.byId = {};
+      state.data.targets.forEach((t) => { state.byId[t.target] = t; });
+      const stampEl = document.getElementById("footer-stamp");
+      if (stampEl) stampEl.textContent = "Updated " + state.data.generated_utc;
+      window.addEventListener("hashchange", render);
+      await render();
+    } catch (err) {
+      document.getElementById("app").innerHTML = `<div class="card">
+        <h3 class="card-title">Failed to load telemetry ledger</h3>
+        <p class="card-sub">${esc(err.message)}. Serve this folder over HTTP (for example <code>python3 -m harness site --serve</code>).</p>
+      </div>`;
+    }
+  }
+
+  boot();
+})();
