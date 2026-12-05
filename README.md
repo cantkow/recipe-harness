@@ -29,6 +29,8 @@ python3 -m harness run qwen38-int4mixed --plan quick --dry-run   # the commands 
 python3 -m harness run qwen38-int4mixed --plan quick             # ~25 min under the lock; results in runs/
 python3 -m harness run qwen38-int4mixed --plan full              # the release measurement, 2-3 hours
 python3 -m harness run qwen38-int4mixed --plan thinking          # thinking-on checks against the running server
+python3 -m harness logic qwen38-int4mixed                        # fast 10-question logic test (thinking off + on, logs full reasoning)
+python3 -m harness logic http://127.0.0.1:8000 --workers 2       # run directly against any OpenAI-compatible endpoint
 python3 -m harness check qwen38-int4mixed                        # is it healthy now
 ```
 
@@ -64,6 +66,7 @@ aborted or a check failed.
 | `urls` | a public HTTPS image, a loopback address, plain HTTP | 200 with an answer, 400, 400 |
 | `capacity` | N long prompts at once (`streams`, `tokens`), then a short request | the short request succeeds and no request is lost without a reply |
 | `thinking` | the harness's word problems with `enable_thinking: true` | answers right, reasoning in `reasoning_content`, no `<think>` leaks |
+| `logic` | the harness's 10-question logic and reasoning battery (premise faithfulness, syllogism, Knights & Knaves, constraint ordering, Bayes base-rate, state tracking, code trace, adversarial Pigeonhole, modular CRT, non-linear invariant), thinking off or on (`thinking = true`) | all 10 answers right, 0 errors, 0 truncated replies (plus reasoning present and no `<think>` leaks when `thinking = true`) |
 | `memory` | the target's `[[memory]]` commands (`free -b` read as GiB available) | measured |
 | `ocr` | page images (`$ocr_dir/pages/<page>.png`) as chat requests, each case once, again, and as `streams` at once | every reply ends, carries one `<PAGE>` per page, repeats and matches when concurrent; text against `$ocr_dir/refs/<case>.txt` (exact, similarity, text without boxes, box drift) is measured |
 | `agentic` | a long tool session: the model follows a trail of modules (about 6k tokens each) with `list_files`, `read_file` and `submit_answer`, no search, each superseded `RETRY_LIMIT` naming the module it moved to, until its prompt nears the target's `context` (its whole window; a plan's `context` caps it, and 131072 stands in when the target sets none); `thinking`, `temperature`, `max_tokens`, `file_tokens` and `seed` set the session, and `tool_choice = "required"` forces every reply to be a call (for a model that calls no tool unforced, as Bimo-7B does). A thinking-on session is skipped on a target with `features.thinking = false`. The task comes from `seed` alone, so a quantized checkpoint and its release get the same one. `agentic.json` keeps every reply's tokens, calls and fingerprint | the live value submitted, with no `loop` (3) identical replies in a row, no file read more than `max_reads` (3) times, and no more than `max_nudges` (3) replies without a tool call |

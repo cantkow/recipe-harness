@@ -50,6 +50,14 @@ class SiteBuildTest(unittest.TestCase):
             self.assertEqual(by_id["qwen38-27b-m5"]["modality"], "agentic")
             self.assertTrue(any(a["peak_prompt"] > 200000 for a in by_id["qwen38-27b-m5"]["agentic"]))
 
+            # Verify 10-question logic battery metadata and evaluated endpoints are exported
+            self.assertEqual(len(summary["logic_questions"]), 10)
+            for tid in ("cyber-frost-35b-nvfp4-5090", "ornith-15-122b-native-m5", "inkling-2-small-derisked-gb10", "dsv41-1017-gb10-sparks"):
+                self.assertIn(tid, by_id)
+                self.assertIsNotNone(by_id[tid]["logic"])
+                self.assertIn("off", by_id[tid]["logic"])
+                self.assertIn("thinking", by_id[tid]["logic"])
+
             # Verify per-target detail bundle exists for every target
             for tid in by_id:
                 dp = out / "data" / "targets" / f"{tid}.json"

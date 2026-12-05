@@ -18,6 +18,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import stats as ledger
+from .checks import logic as logic_check
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = Path(__file__).resolve().parent / "site_assets"
@@ -262,6 +263,7 @@ def _infer_family(target: str, model_name: str) -> str:
     rules = [
         ("zonos3", "ZONOS3 Mini"),
         ("unlimited-ocr", "Unlimited-OCR-2"),
+        ("inkling", "Inkling-2-Small"),
         ("cyber-frost", "Cyber-Frost-35B"),
         ("qwen38-27b", "Qwen3.8-27B"),
         ("qwen38-cybersec", "Qwen3.8-27B"),
@@ -788,6 +790,13 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             "best_ttfb": min(ttfb_vals) if ttfb_vals else None,
         }
 
+    # Latest logic assessment (thinking off vs thinking on)
+    logic_latest: dict[str, dict] = {}
+    for r in runs:
+        for lname, lm in (r.get("logic") or {}).items():
+            key = "thinking" if "thinking" in (lm.get("mode") or lname) and "off" not in (lm.get("mode") or lname) else "off"
+            logic_latest[key] = {**lm, "run": r["run"], "date": _day(r.get("started"))}
+
     # Check pass/fail tally across latest checks
     checks_pass = sum(1 for v in latest_checks.values() if v.get("ok") is True)
     checks_fail = sum(1 for v in latest_checks.values() if v.get("ok") is False)
@@ -832,6 +841,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "ocr": ocr_latest,
         "speech": speech_summary,
         "agentic": agentic_runs,
+        "logic": logic_latest or None,
         "latest_checks": latest_checks,
         "checks_pass": checks_pass,
         "checks_fail": checks_fail,
@@ -943,6 +953,18 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
     # Notes & methodology from stats/notes.md
     notes_sections = _parse_notes(ledger_dir / "notes.md")
 
+    # Export canonical 10-question logic battery metadata (single source of truth)
+    logic_questions = [
+        {
+            "id": q["id"],
+            "category": q["category"],
+            "prompt": q["prompt"],
+            "answer": q["answer"],
+            "reason": q["reason"],
+        }
+        for q in logic_check.QUESTIONS
+    ]
+
     summary_payload = {
         "generated_utc": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         "repo": "BobClawblaw/recipe-harness",
@@ -1000,6 +1022,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         },
         "activity": activity,
         "quant_groups": quant_groups,
+        "logic_questions": logic_questions,
         "notes_sections": notes_sections,
         "targets": targets,
     }

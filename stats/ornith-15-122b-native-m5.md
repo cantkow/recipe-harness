@@ -1,6 +1,26 @@
 # Ornith-1.5-122B, 4-bit MLX affine (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ornith-15-122b-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/ornith-15-122b-native-m5.json` (78 runs); aggregate tok/s, total (a stream).
+Target `ornith-15-122b-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/ornith-15-122b-native-m5.json` (79 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-05 16:40: run `20261205-164026-logic`
+
+Plan logic, done; served as `Ornith-1.5-122B`.
+
+Serving: served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179651`
+
+### logic
+
+| mode | score | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 4096 | 532.9 | 0.0 | 7.33 | state-tracking, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 50176 | 1034.6 | 2122.1 | 13.05 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: state-tracking, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2122 chars), 0 leaks |
 
 ## 2026-11-11 17:55: run `20261111-175543-mlx-speed`
 

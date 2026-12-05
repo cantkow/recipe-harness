@@ -366,6 +366,7 @@
         </p>
         <div class="hero-actions">
           <a href="#/leaderboard" class="btn btn-primary">Explore Master Leaderboard</a>
+          <a href="#/logic" class="btn">10-Question Logic Battery</a>
           <a href="#/quant" class="btn">Quantization &amp; Drafting Showdowns</a>
           <a href="#/charts" class="btn">Scaling &amp; Prefill Charts</a>
           <a href="#/modalities" class="btn">Speech, OCR &amp; Agentic</a>
@@ -771,6 +772,14 @@
           } else {
             const sc = t.suite_off || {};
             const pills = [];
+            if (t.logic && (t.logic.off || t.logic.thinking)) {
+              const lo = t.logic.off;
+              const lt = t.logic.thinking;
+              const txt = lo && lt
+                ? `logic ${lo.right}/${lo.n} -> ${lt.right}/${lt.n}`
+                : lt ? `logic think ${lt.right}/${lt.n}` : `logic off ${lo.right}/${lo.n}`;
+              pills.push(`<span class="pill pill-draft">${esc(txt)}</span>`);
+            }
             if (t.composite_quality !== null) {
               pills.push(`<span class="pill pill-pass" title="Average across ${t.composite_n} core benchmarks">avg ${fmt(t.composite_quality, 1)}%</span>`);
             }
@@ -2126,6 +2135,66 @@
         </section>
       ` : ""}
 
+      ${t.logic && (t.logic.off || t.logic.thinking) ? (() => {
+        const lo = t.logic.off;
+        const lt = t.logic.thinking;
+        const qids = Array.from(new Set([
+          ...Object.keys((lo && lo.per_question) || {}),
+          ...Object.keys((lt && lt.per_question) || {}),
+        ]));
+        return `<section class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">10-Question Logic Assessment (Thinking Off vs Thinking On)</h3>
+              <p class="card-sub">Accuracy, token budget, and reasoning trace telemetry across all 10 logic dimensions.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${lo ? `<span class="pill ${lo.right === lo.n ? "pill-pass" : "pill-warn"}">Off: ${lo.right}/${lo.n} (${fmt(lo.pct, 1)}%)</span>` : ""}
+              ${lt ? `<span class="pill ${lt.right === lt.n ? "pill-pass" : "pill-warn"}">Thinking: ${lt.right}/${lt.n} (${fmt(lt.pct, 1)}%)</span>` : ""}
+            </div>
+          </div>
+          <div class="table-wrap" style="margin-bottom:${qids.length ? "14px" : "0"}">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mode</th>
+                  <th class="num">Score</th>
+                  <th class="num">Budget (max_tokens)</th>
+                  <th class="num">Avg Tokens</th>
+                  <th class="num">Avg Thinking Chars</th>
+                  <th class="num">Avg Latency</th>
+                  <th class="num">Cut / Leaks</th>
+                  <th class="num">Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${[lo ? ["Thinking Off", lo] : null, lt ? ["Thinking On", lt] : null].filter(Boolean).map(([lbl, m]) => `<tr>
+                  <td style="font-weight:600">${esc(lbl)}</td>
+                  <td class="num" style="font-weight:700">${m.right}/${m.n} (${fmt(m.pct, 1)}%)</td>
+                  <td class="num">${m.max_tokens ? m.max_tokens.toLocaleString() : "-"}</td>
+                  <td class="num">${m.avg_tokens !== undefined ? fmt(m.avg_tokens, 1) : "-"}</td>
+                  <td class="num">${m.avg_reasoning_chars ? Math.round(m.avg_reasoning_chars).toLocaleString() : "-"}</td>
+                  <td class="num">${m.avg_s !== undefined ? fmt(m.avg_s, 2) + " s" : "-"}</td>
+                  <td class="num">${m.cut || 0} / ${m.leaks || 0}</td>
+                  <td class="num" style="color:var(--ink-muted)">${esc(m.date || "")}</td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+          ${qids.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">
+            ${qids.map((qid) => {
+              const po = lo && lo.per_question ? lo.per_question[qid] : null;
+              const pt = lt && lt.per_question ? lt.per_question[qid] : null;
+              const ok = pt !== null ? pt : po;
+              const tag = (po !== null && pt !== null)
+                ? `off:${po ? "ok" : "x"} / think:${pt ? "ok" : "x"}`
+                : (ok ? "PASS" : "FAIL");
+              return `<span class="pill ${ok ? "pill-pass" : "pill-fail"}">${esc(qid)}: ${tag}</span>`;
+            }).join("")}
+          </div>` : ""}
+        </section>`;
+      })() : ""}
+
       ${checkEntries.length ? `
         <section class="card">
           <div class="card-header">
@@ -2345,6 +2414,323 @@
     </div>`;
   }
 
+  /* VIEW: 10-QUESTION LOGIC ASSESSMENT */
+
+  function renderLogic(app) {
+    const d = state.data;
+    const qs = d.logic_questions || [];
+    const evaluated = d.targets
+      .filter((t) => t.logic && (t.logic.off || t.logic.thinking))
+      .sort((a, b) => {
+        const at = (a.logic.thinking && a.logic.thinking.pct) ?? (a.logic.off && a.logic.off.pct) ?? -1;
+        const bt = (b.logic.thinking && b.logic.thinking.pct) ?? (b.logic.off && b.logic.off.pct) ?? -1;
+        return bt - at || (b.last_date || "").localeCompare(a.last_date || "");
+      });
+
+    if (!state.logicSelected || !evaluated.some((t) => t.target === state.logicSelected)) {
+      state.logicSelected = evaluated.length ? evaluated[0].target : null;
+    }
+
+    const offPcts = evaluated.map((t) => t.logic.off && t.logic.off.pct).filter((v) => v !== null && v !== undefined);
+    const thPcts = evaluated.map((t) => t.logic.thinking && t.logic.thinking.pct).filter((v) => v !== null && v !== undefined);
+    const avgOff = offPcts.length ? offPcts.reduce((a, b) => a + b, 0) / offPcts.length : null;
+    const avgTh = thPcts.length ? thPcts.reduce((a, b) => a + b, 0) / thPcts.length : null;
+    const lift = avgOff !== null && avgTh !== null ? avgTh - avgOff : null;
+    const activeTarget = evaluated.find((t) => t.target === state.logicSelected) || null;
+
+    app.innerHTML = `<div class="view-enter">
+      <div class="section-head" style="margin-top:0">
+        <div>
+          <h2>10-Question Logic &amp; Reasoning Assessment</h2>
+          <p>Anti-memorization initial accuracy battery across 10 orthogonal logic dimensions, run in both Thinking-Off (4k budget) and Thinking-On (up to 50,176-token budget) modes with full thinking traces logged locally.</p>
+        </div>
+        <span class="pill pill-info"><code>python3 -m harness logic &lt;target-or-url&gt;</code></span>
+      </div>
+
+      <section class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+        <div class="kpi-card">
+          <span class="kpi-label">Evaluated Endpoints</span>
+          <span class="kpi-value">${evaluated.length}<span class="kpi-unit">${evaluated.length === 1 ? "target" : "targets"}</span></span>
+          <span class="kpi-sub">10 orthogonal logic questions per mode</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Avg Thinking Off</span>
+          <span class="kpi-value" style="color:var(--c-spark)">${avgOff !== null ? fmt(avgOff, 1) + `<span class="kpi-unit">%</span>` : "-"}</span>
+          <span class="kpi-sub">Greedy baseline (max_tokens up to 4,096)</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Avg Thinking On</span>
+          <span class="kpi-value" style="color:var(--c-pass)">${avgTh !== null ? fmt(avgTh, 1) + `<span class="kpi-unit">%</span>` : "-"}</span>
+          <span class="kpi-sub">Full reasoning (max_tokens up to 50,176)</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Thinking Accuracy Lift</span>
+          <span class="kpi-value" style="color:var(--c-draft)">${lift !== null ? `${lift >= 0 ? "+" : ""}${fmt(lift, 1)}<span class="kpi-unit">pts</span>` : "-"}</span>
+          <span class="kpi-sub">Measured gain from enabling thinking mode</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Evaluated Endpoints: Thinking Off vs Thinking On</h3>
+            <p class="card-sub">Click any row to inspect its per-question reasoning breakdown below, or open its full target dossier.</p>
+          </div>
+        </div>
+        ${evaluated.length ? `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Model &amp; Target</th>
+                  <th>Hardware</th>
+                  <th class="num">Thinking Off</th>
+                  <th class="num">Off Tok / Lat</th>
+                  <th class="num">Thinking On</th>
+                  <th class="num">On Tok / Think Chars</th>
+                  <th class="num">Lift</th>
+                  <th class="num">Cut / Leaks</th>
+                  <th class="num">Measured</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${evaluated.map((t) => {
+                  const lo = t.logic.off;
+                  const lt = t.logic.thinking;
+                  const diff = lo && lt ? lt.pct - lo.pct : null;
+                  const isSel = activeTarget && activeTarget.target === t.target;
+                  return `<tr class="row-clickable" data-logic-sel="${esc(t.target)}" style="${isSel ? "background:var(--accent-soft)" : ""}">
+                    <td>
+                      <div class="model-cell">
+                        <span class="model-cell-title">${esc(t.model_name)}</span>
+                        <span class="model-cell-id"><a href="#/target/${encodeURIComponent(t.target)}" onclick="event.stopPropagation()">${esc(t.target)}</a></span>
+                      </div>
+                    </td>
+                    <td>${hwBadge(t)}</td>
+                    <td class="num">${lo ? `<span class="pill ${lo.right === lo.n ? "pill-pass" : "pill-warn"}">${lo.right}/${lo.n} (${fmt(lo.pct, 0)}%)</span>` : "-"}</td>
+                    <td class="num" style="color:var(--ink-2)">${lo ? `${Math.round(lo.avg_tokens || 0)} tok &middot; ${fmt(lo.avg_s, 1)}s` : "-"}</td>
+                    <td class="num">${lt ? `<span class="pill ${lt.right === lt.n ? "pill-pass" : "pill-warn"}">${lt.right}/${lt.n} (${fmt(lt.pct, 0)}%)</span>` : "-"}</td>
+                    <td class="num" style="color:var(--ink-2)">${lt ? `${Math.round(lt.avg_tokens || 0)} tok &middot; ${Math.round(lt.avg_reasoning_chars || 0).toLocaleString()}c` : "-"}</td>
+                    <td class="num">${diff !== null ? `<span class="${diff > 0 ? "delta-pos" : diff < 0 ? "delta-neg" : "delta-neu"}">${diff > 0 ? "+" : ""}${fmt(diff, 0)} pts</span>` : "-"}</td>
+                    <td class="num">${(lo ? lo.cut || 0 : 0) + (lt ? lt.cut || 0 : 0)} / ${lt ? lt.leaks || 0 : 0}</td>
+                    <td class="num" style="color:var(--ink-muted)">${esc((lt && lt.date) || (lo && lo.date) || t.last_date)}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : `<p class="card-sub">No endpoints have recorded logic assessment runs yet. Run <code>python3 -m harness logic &lt;target&gt;</code> to add results.</p>`}
+      </section>
+
+      ${evaluated.length >= 2 ? `
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Cross-Endpoint Per-Question Matrix (Off / Thinking)</h3>
+              <p class="card-sub">Every question across all ${evaluated.length} evaluated endpoints. Purple highlight marks questions fixed by enabling thinking mode.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>Question</th>
+                  <th class="num">Want</th>
+                  ${evaluated.map((t) => `<th style="text-align:center"><a href="#/target/${encodeURIComponent(t.target)}">${esc(t.model_name.split(",")[0].split("(")[0].trim())}</a><div class="mono" style="font-size:10px;color:var(--ink-muted);text-transform:none;font-weight:400">${esc(t.hw_short)}</div></th>`).join("")}
+                </tr>
+              </thead>
+              <tbody>
+                ${qs.map((q, idx) => `<tr>
+                  <td class="num">${idx + 1}</td>
+                  <td>
+                    <div class="mono" style="font-weight:600">${esc(q.id)}</div>
+                    <div style="font-size:11px;color:var(--ink-muted)">${esc(q.category)}</div>
+                  </td>
+                  <td class="num" style="font-weight:700">${esc(q.answer)}</td>
+                  ${evaluated.map((t) => {
+                    const lo = t.logic.off;
+                    const lt = t.logic.thinking;
+                    const ro = ((lo && lo.questions) || []).find((x) => x.id === q.id);
+                    const rt = ((lt && lt.questions) || []).find((x) => x.id === q.id);
+                    const po = ro ? ro.ok : (lo && lo.per_question ? lo.per_question[q.id] : null);
+                    const pt = rt ? rt.ok : (lt && lt.per_question ? lt.per_question[q.id] : null);
+                    if (po === false && pt === true) {
+                      return `<td style="text-align:center"><span class="pill pill-draft" title="Thinking Off got ${esc(ro ? ro.got : "wrong")}, Thinking On fixed to ${esc(rt ? rt.got : q.answer)} (${rt ? rt.reasoning_chars.toLocaleString() + "c think" : ""})">${esc(ro ? ro.got : "x")} &rarr; ${esc(rt ? rt.got : q.answer)}</span></td>`;
+                    }
+                    if (po === true && pt === true) {
+                      return `<td style="text-align:center"><span class="pill pill-pass" title="Both passed (${rt ? rt.reasoning_chars.toLocaleString() + "c think" : ""})">PASS / PASS</span></td>`;
+                    }
+                    if (po === true && pt === false) {
+                      return `<td style="text-align:center"><span class="pill pill-fail">PASS &rarr; FAIL</span></td>`;
+                    }
+                    if (po === false && pt === false) {
+                      return `<td style="text-align:center"><span class="pill pill-fail">FAIL / FAIL</span></td>`;
+                    }
+                    return `<td style="text-align:center"><span class="delta-neu">-</span></td>`;
+                  }).join("")}
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ` : ""}
+
+      ${activeTarget ? (() => {
+        const lo = activeTarget.logic.off;
+        const lt = activeTarget.logic.thinking;
+        const offByQ = {};
+        const thByQ = {};
+        ((lo && lo.questions) || []).forEach((q) => { offByQ[q.id] = q; });
+        ((lt && lt.questions) || []).forEach((q) => { thByQ[q.id] = q; });
+        const fixed = qs.filter((q) => offByQ[q.id] && thByQ[q.id] && !offByQ[q.id].ok && thByQ[q.id].ok).map((q) => q.id);
+
+        return `<section class="card">
+          <div class="card-header">
+            <div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+                ${hwBadge(activeTarget)}
+                ${fixed.length ? `<span class="pill pill-draft">Thinking fixed ${fixed.length}: ${esc(fixed.join(", "))}</span>` : ""}
+              </div>
+              <h3 class="card-title">Per-Question Breakdown: ${esc(activeTarget.model_name)}</h3>
+              <p class="card-sub">Thinking effort (reasoning characters per question) and side-by-side accuracy, latency, and token usage.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              ${evaluated.length > 1 ? `<select class="select" id="logic-target-sel">
+                ${evaluated.map((t) => `<option value="${esc(t.target)}" ${t.target === activeTarget.target ? "selected" : ""}>${esc(t.target)}</option>`).join("")}
+              </select>` : ""}
+              <a class="btn btn-sm" href="#/target/${encodeURIComponent(activeTarget.target)}">Open Full Dossier</a>
+            </div>
+          </div>
+
+          <div style="margin-bottom:18px">
+            <div class="kpi-label" style="margin-bottom:8px">Reasoning Effort per Question (Thinking-On Characters Logged)</div>
+            <div class="chart-box" id="logic-think-bars"></div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>Question ID &amp; Dimension</th>
+                  <th class="num">Expected</th>
+                  <th>Thinking Off</th>
+                  <th>Thinking On</th>
+                  <th>Delta</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${qs.map((q, idx) => {
+                  const ro = offByQ[q.id];
+                  const rt = thByQ[q.id];
+                  const po = ro ? ro.ok : (lo && lo.per_question ? lo.per_question[q.id] : null);
+                  const pt = rt ? rt.ok : (lt && lt.per_question ? lt.per_question[q.id] : null);
+                  const fmtSide = (r, ok, showThink) => {
+                    if (ok === null || ok === undefined) return `<span class="delta-neu">-</span>`;
+                    const badge = ok ? `<span class="pill pill-pass">PASS</span>` : `<span class="pill pill-fail">FAIL</span>`;
+                    if (!r) return badge;
+                    const extra = showThink ? `, ${(r.reasoning_chars || 0).toLocaleString()}c think` : "";
+                    return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${badge}<span class="mono" style="font-size:11.5px;color:var(--ink-2)">got <strong>${esc(r.got)}</strong> (${fmt(r.s, 1)}s, ${r.tokens ?? "-"} tok${extra})</span></div>`;
+                  };
+                  let delta = `<span class="delta-neu">-</span>`;
+                  if (po !== null && po !== undefined && pt !== null && pt !== undefined) {
+                    if (!po && pt) delta = `<span class="pill pill-draft">+thinking fixed</span>`;
+                    else if (po && !pt) delta = `<span class="pill pill-fail">-thinking regressed</span>`;
+                    else if (po && pt) delta = `<span class="pill pill-pass">both pass</span>`;
+                    else delta = `<span class="pill pill-fail">both miss</span>`;
+                  }
+                  return `<tr>
+                    <td class="num">${idx + 1}</td>
+                    <td>
+                      <div class="mono" style="font-weight:600">${esc(q.id)}</div>
+                      <div style="font-size:11.5px;color:var(--ink-muted)">${esc(q.category)}</div>
+                    </td>
+                    <td class="num" style="font-weight:700">${esc(q.answer)}</td>
+                    <td>${fmtSide(ro, po, false)}</td>
+                    <td>${fmtSide(rt, pt, true)}</td>
+                    <td>${delta}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>`;
+      })() : ""}
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">The 10-Question Logic Battery Reference</h3>
+            <p class="card-sub">Every question is independently verified by exhaustive unit tests in <code>tests/test_logic.py</code> to guarantee a single provable answer.</p>
+          </div>
+        </div>
+        <div>
+          ${qs.map((q, idx) => `<details class="run-item" ${idx === 0 ? "open" : ""}>
+            <summary>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <span class="pill">${idx + 1}</span>
+                <span class="mono" style="font-weight:700">${esc(q.id)}</span>
+                <span style="color:var(--ink-2)">${esc(q.category)}</span>
+              </div>
+              <span class="pill pill-pass">Answer: ${esc(q.answer)}</span>
+            </summary>
+            <div class="run-body">
+              <div style="font-size:13px;color:var(--ink-2)"><strong>Why selected:</strong> ${esc(q.reason)}</div>
+              <pre class="mono" style="margin:0;padding:12px 14px;border-radius:10px;background:var(--bg-elev);border:1px solid var(--border);white-space:pre-wrap;font-size:12px;color:var(--ink)">${esc(q.prompt)}</pre>
+            </div>
+          </details>`).join("")}
+        </div>
+      </section>
+    </div>`;
+
+    if (activeTarget && activeTarget.logic.thinking && activeTarget.logic.thinking.questions) {
+      const lo = activeTarget.logic.off;
+      const offMap = {};
+      ((lo && lo.questions) || []).forEach((q) => { offMap[q.id] = q; });
+      const barRows = activeTarget.logic.thinking.questions
+        .map((q) => {
+          const wasFixed = offMap[q.id] && !offMap[q.id].ok && q.ok;
+          return {
+            label: q.id,
+            value: q.reasoning_chars || 0,
+            valueText: `${(q.reasoning_chars || 0).toLocaleString()} chars`,
+            deltaText: wasFixed ? "+thinking fixed" : (q.ok ? `${fmt(q.s, 1)}s` : "MISS"),
+            deltaColor: wasFixed ? "var(--c-draft)" : (q.ok ? "var(--c-pass)" : "var(--c-fail)"),
+            color: wasFixed ? "var(--c-draft)" : (q.ok ? C.hwColor(activeTarget.hw_key) : "var(--c-fail)"),
+            tooltip: `<div class="tt-title">${esc(q.id)}</div>
+                      <div class="tt-row"><span>Thinking chars</span><strong>${(q.reasoning_chars || 0).toLocaleString()}</strong></div>
+                      <div class="tt-row"><span>Completion tokens</span><strong>${q.tokens ?? "-"}</strong></div>
+                      <div class="tt-row"><span>Latency</span><strong>${fmt(q.s, 2)} s</strong></div>
+                      <div class="tt-row"><span>Result</span><strong>${q.ok ? "PASS" : "FAIL"} (got ${esc(q.got)}, want ${esc(q.want)})</strong></div>`,
+          };
+        })
+        .sort((a, b) => b.value - a.value);
+
+      C.horizontalBars(document.getElementById("logic-think-bars"), barRows, {
+        labelW: 190,
+        rightW: 215,
+        rowH: 29,
+        width: 820,
+        ariaLabel: "Reasoning effort per logic question",
+      });
+    }
+
+    app.querySelectorAll("[data-logic-sel]").forEach((tr) => {
+      tr.addEventListener("click", () => {
+        state.logicSelected = tr.dataset.logicSel;
+        renderLogic(app);
+      });
+    });
+    const sel = document.getElementById("logic-target-sel");
+    if (sel) {
+      sel.addEventListener("change", () => {
+        state.logicSelected = sel.value;
+        renderLogic(app);
+      });
+    }
+  }
+
   /* Router Dispatch */
 
   async function render() {
@@ -2366,6 +2752,9 @@
         break;
       case "quant":
         renderQuant(app);
+        break;
+      case "logic":
+        renderLogic(app);
         break;
       case "modalities":
         renderModalities(app);

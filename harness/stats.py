@@ -64,6 +64,27 @@ def entry(run: Path) -> dict | None:
                 e["rounds"][c["name"]] = {n: {k: _r(v, 3) for k, v in lv.items()} for n, lv in m["engine"].items()}
         if c.get("type") == "suite" and m.get("scores"):
             e["suite"][c["name"]] = {k: {"passed": v.get("passed"), "cases": v.get("cases")} for k, v in m["scores"].items()}
+        if c.get("type") == "logic" and m.get("n"):
+            rec = {
+                k: m[k] for k in ("mode", "right", "n", "pct", "missed", "per_question", "cut", "leaks",
+                                  "reasoned", "max_tokens", "avg_s", "avg_tokens", "avg_reasoning_chars") if k in m
+            }
+            raw_q = _json(run / f"{c['name']}.json")
+            if isinstance(raw_q, list):
+                rec["questions"] = [
+                    {
+                        "id": q.get("id"),
+                        "ok": bool(q.get("ok")),
+                        "got": q.get("got"),
+                        "want": q.get("want"),
+                        "s": _r(q.get("s"), 2),
+                        "tokens": q.get("tokens"),
+                        "reasoning_chars": q.get("reasoning_chars", 0),
+                        "finish": q.get("finish"),
+                    }
+                    for q in raw_q
+                ]
+            e.setdefault("logic", {})[c["name"]] = rec
     return e
 
 
@@ -198,8 +219,8 @@ def markdown() -> str:
 
 
 def _measured(r: dict) -> bool:
-    """A run the report shows: a ruler, a suite, or a model-specific measurement such as the ocr or speech check."""
-    return bool(r.get("rulers") or r.get("suite") or {"ocr", "speech"} & set(r.get("checks", {})))
+    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, or logic."""
+    return bool(r.get("rulers") or r.get("suite") or {"ocr", "speech", "logic", "logic-off", "logic-thinking"} & set(r.get("checks", {})))
 
 
 def _shown() -> list[dict]:
@@ -245,6 +266,17 @@ def _run_lines(r: dict, h: str) -> list[str]:
     for name, scores in r.get("suite", {}).items():
         out += [f"{h} {name}", "", "| check | passed |", "|---|---:|"]
         out += [f"| {k} | {v['passed']}/{v['cases']} |" for k, v in scores.items()] + [""]
+    if r.get("logic"):
+        out += [f"{h} logic", "", "| mode | score | budget | avg tok | avg think chars | avg s | missed |",
+                "|---|---:|---:|---:|---:|---:|---|"]
+        for cname, lm in r["logic"].items():
+            missed = ", ".join(lm.get("missed") or []) or "-"
+            out.append(
+                f"| {lm.get('mode') or cname} | {lm.get('right')}/{lm.get('n')} ({lm.get('pct')}%) | "
+                f"{lm.get('max_tokens', '')} | {lm.get('avg_tokens', '')} | {lm.get('avg_reasoning_chars', '')} | "
+                f"{lm.get('avg_s', '')} | {missed} |"
+            )
+        out.append("")
     other = {k: v for k, v in r.get("checks", {}).items() if not k.startswith(("ruler", "suite"))}
     if other:
         out += [f"{h} checks", "", "| check | result |", "|---|---|"]

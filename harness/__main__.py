@@ -1,4 +1,4 @@
-"""python3 -m harness run|compare|export|leaderboard|scrub|tables|targets|plans|check|stats|site"""
+"""python3 -m harness run|logic|compare|export|leaderboard|scrub|tables|targets|plans|check|stats|site"""
 
 from __future__ import annotations
 
@@ -55,6 +55,18 @@ def main(argv=None) -> int:
     si = sub.add_parser("site", help="build the static GitHub Pages telemetry site from stats/")
     si.add_argument("--out", type=Path, default=ROOT / "_site", help="output directory (default: _site)")
     si.add_argument("--serve", nargs="?", const=8765, type=int, metavar="PORT", help="also serve the built site locally (default port 8765)")
+    lg = sub.add_parser("logic", help="quickly run the 10-question logic battery (thinking off + on) against any target or OpenAI URL")
+    lg.add_argument("endpoint", help="configured target name or base URL (e.g. http://127.0.0.1:8000)")
+    lg.add_argument("--model", help="model ID override (auto-detected from /v1/models when endpoint is a URL)")
+    lg.add_argument("--mode", choices=("both", "off", "thinking"), default="both", help="which mode(s) to run (default: both)")
+    lg.add_argument("--thinking-tokens", type=int, default=50176, help="max_tokens budget for thinking on (default: 50176, auto-capped to server window)")
+    lg.add_argument("--off-tokens", type=int, default=4096, help="max_tokens budget for thinking off (default: 4096)")
+    lg.add_argument("--workers", type=int, help="parallel requests (default: min(4, max_concurrency) for targets, 1 for raw URLs)")
+    lg.add_argument("--ids", help="comma-separated subset of question IDs to run")
+    lg.add_argument("--out", type=Path, help="output folder (default: runs/<target>/<stamp>-logic)")
+    lg.add_argument("--target-name", help="target name to use when recording a raw URL run into stats/")
+    lg.add_argument("--record", action="store_true", help="record results into stats/<target>.json and re-render STATS.*")
+    lg.add_argument("--no-record", action="store_true", help="do not record results into stats/ (even for configured targets)")
     a = ap.parse_args(argv)
     try:
         return COMMANDS[a.cmd](a)
@@ -182,9 +194,45 @@ def cmd_site(a) -> int:
     return 0
 
 
+def cmd_logic(a) -> int:
+    from .checks import logic as logic_check
+    from .config import Target
+
+    is_url = a.endpoint.startswith(("http://", "https://"))
+    if is_url:
+        base = a.endpoint.rstrip("/")
+        if base.endswith("/v1"):
+            base = base[:-3]
+        tname = a.target_name or logic_check._slug(base)
+        target = Target(tname, {"url": base, "model": a.model or "default", "features": {"max_concurrency": 1}})
+    else:
+        target = load_target(a.endpoint)
+        if a.model:
+            target = Target(target.name, {**target.raw, "model": a.model}, target.vars)
+
+    ids = [x.strip() for x in a.ids.split(",") if x.strip()] if a.ids else None
+    run_dir, meta, report = logic_check.quick_run(
+        target,
+        mode=a.mode,
+        off_tokens=a.off_tokens,
+        thinking_tokens=a.thinking_tokens,
+        workers=a.workers,
+        ids=ids,
+        out_dir=a.out,
+    )
+    should_record = (not a.no_record) and (a.record or (not is_url))
+    if should_record and meta.get("status") == "done":
+        _record(run_dir)
+    if report:
+        print("\n" + report)
+    print(f"Saved logs, full thinking transcripts, and findings report in: {run_dir}")
+    return 0 if meta.get("status") == "done" and not any(c.get("ok") is False for c in meta.get("checks", [])) else 1
+
+
 COMMANDS = {
-    "run": cmd_run, "stats": cmd_stats, "compare": cmd_compare, "export": cmd_export, "leaderboard": cmd_leaderboard,
-    "tables": cmd_tables, "scrub": cmd_scrub, "targets": cmd_targets, "plans": cmd_plans, "check": cmd_check, "site": cmd_site}
+    "run": cmd_run, "logic": cmd_logic, "stats": cmd_stats, "compare": cmd_compare, "export": cmd_export,
+    "leaderboard": cmd_leaderboard, "tables": cmd_tables, "scrub": cmd_scrub, "targets": cmd_targets,
+    "plans": cmd_plans, "check": cmd_check, "site": cmd_site}
 
 if __name__ == "__main__":
     sys.exit(main())
