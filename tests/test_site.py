@@ -55,8 +55,15 @@ class SiteBuildTest(unittest.TestCase):
             for tid in ("cyber-frost-35b-nvfp4-5090", "ornith-15-122b-native-m5", "inkling-2-small-derisked-gb10", "dsv41-1017-gb10-sparks"):
                 self.assertIn(tid, by_id)
                 self.assertIsNotNone(by_id[tid]["logic"])
+                self.assertTrue(by_id[tid]["has_logic_transcripts"])
                 self.assertIn("off", by_id[tid]["logic"])
                 self.assertIn("thinking", by_id[tid]["logic"])
+                lp = out / "data" / "logic" / f"{tid}.json"
+                self.assertTrue(lp.is_file(), f"missing logic transcript bundle for {tid}")
+                lt = json.loads(lp.read_text())
+                self.assertEqual(len(lt["off"]["questions"]), 10)
+                self.assertEqual(len(lt["thinking"]["questions"]), 10)
+                self.assertTrue(all(q["reasoning"] for q in lt["thinking"]["questions"].values()))
 
             # Verify per-target detail bundle exists for every target
             for tid in by_id:

@@ -11,6 +11,9 @@
     data: null,
     byId: {},
     detailCache: {},
+    logicTranscriptCache: {},
+    logicSelected: null,
+    logicQuestionId: null,
     compareIds: [],
     // Leaderboard controls
     lbQuery: "",
@@ -2148,9 +2151,10 @@
               <h3 class="card-title">10-Question Logic Assessment (Thinking Off vs Thinking On)</h3>
               <p class="card-sub">Accuracy, token budget, and reasoning trace telemetry across all 10 logic dimensions.</p>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               ${lo ? `<span class="pill ${lo.right === lo.n ? "pill-pass" : "pill-warn"}">Off: ${lo.right}/${lo.n} (${fmt(lo.pct, 1)}%)</span>` : ""}
               ${lt ? `<span class="pill ${lt.right === lt.n ? "pill-pass" : "pill-warn"}">Thinking: ${lt.right}/${lt.n} (${fmt(lt.pct, 1)}%)</span>` : ""}
+              ${t.has_logic_transcripts ? `<a class="btn btn-sm btn-primary" href="#/logic?target=${encodeURIComponent(t.target)}">Before / After + Chain of Thought</a>` : ""}
             </div>
           </div>
           <div class="table-wrap" style="margin-bottom:${qids.length ? "14px" : "0"}">
@@ -2416,7 +2420,25 @@
 
   /* VIEW: 10-QUESTION LOGIC ASSESSMENT */
 
-  function renderLogic(app) {
+  async function fetchLogicTranscript(tid) {
+    if (!tid) return null;
+    if (state.logicTranscriptCache[tid] !== undefined) return state.logicTranscriptCache[tid];
+    try {
+      const resp = await fetch(`data/logic/${encodeURIComponent(tid)}.json`);
+      if (!resp.ok) {
+        state.logicTranscriptCache[tid] = null;
+        return null;
+      }
+      const data = await resp.json();
+      state.logicTranscriptCache[tid] = data;
+      return data;
+    } catch (e) {
+      state.logicTranscriptCache[tid] = null;
+      return null;
+    }
+  }
+
+  async function renderLogic(app, params) {
     const d = state.data;
     const qs = d.logic_questions || [];
     const evaluated = d.targets
@@ -2427,8 +2449,41 @@
         return bt - at || (b.last_date || "").localeCompare(a.last_date || "");
       });
 
+    // Collect all "+thinking fixed" highlights across all evaluated targets
+    const fixedCases = [];
+    evaluated.forEach((t) => {
+      const lo = t.logic.off;
+      const lt = t.logic.thinking;
+      if (!lo || !lt) return;
+      qs.forEach((q) => {
+        const ro = ((lo.questions) || []).find((x) => x.id === q.id);
+        const rt = ((lt.questions) || []).find((x) => x.id === q.id);
+        const po = ro ? ro.ok : (lo.per_question ? lo.per_question[q.id] : null);
+        const pt = rt ? rt.ok : (lt.per_question ? lt.per_question[q.id] : null);
+        if (po === false && pt === true) {
+          fixedCases.push({
+            target: t.target,
+            shortModel: t.model_name.split(",")[0].split("(")[0].trim(),
+            qid: q.id,
+            gotOff: ro ? ro.got : "x",
+            gotThink: rt ? rt.got : q.answer,
+          });
+        }
+      });
+    });
+
+    if (params && params.get("target") && evaluated.some((t) => t.target === params.get("target"))) {
+      state.logicSelected = params.get("target");
+    }
+    if (params && params.get("q") && qs.some((q) => q.id === params.get("q"))) {
+      state.logicQuestionId = params.get("q");
+    }
     if (!state.logicSelected || !evaluated.some((t) => t.target === state.logicSelected)) {
-      state.logicSelected = evaluated.length ? evaluated[0].target : null;
+      state.logicSelected = fixedCases.length ? fixedCases[0].target : (evaluated.length ? evaluated[0].target : null);
+    }
+    if (!state.logicQuestionId || !qs.some((q) => q.id === state.logicQuestionId)) {
+      const matchFix = fixedCases.find((f) => f.target === state.logicSelected);
+      state.logicQuestionId = matchFix ? matchFix.qid : (qs.length ? qs[0].id : null);
     }
 
     const offPcts = evaluated.map((t) => t.logic.off && t.logic.off.pct).filter((v) => v !== null && v !== undefined);
@@ -2437,6 +2492,7 @@
     const avgTh = thPcts.length ? thPcts.reduce((a, b) => a + b, 0) / thPcts.length : null;
     const lift = avgOff !== null && avgTh !== null ? avgTh - avgOff : null;
     const activeTarget = evaluated.find((t) => t.target === state.logicSelected) || null;
+    const activeTranscript = activeTarget && activeTarget.has_logic_transcripts ? await fetchLogicTranscript(activeTarget.target) : null;
 
     app.innerHTML = `<div class="view-enter">
       <div class="section-head" style="margin-top:0">
@@ -2527,7 +2583,7 @@
           <div class="card-header">
             <div>
               <h3 class="card-title">Cross-Endpoint Per-Question Matrix (Off / Thinking)</h3>
-              <p class="card-sub">Every question across all ${evaluated.length} evaluated endpoints. Purple highlight marks questions fixed by enabling thinking mode.</p>
+              <p class="card-sub">Every question across all ${evaluated.length} evaluated endpoints. Click any badge to inspect the full Before / After answers and Chain of Thought below.</p>
             </div>
           </div>
           <div class="table-wrap">
@@ -2555,17 +2611,18 @@
                     const rt = ((lt && lt.questions) || []).find((x) => x.id === q.id);
                     const po = ro ? ro.ok : (lo && lo.per_question ? lo.per_question[q.id] : null);
                     const pt = rt ? rt.ok : (lt && lt.per_question ? lt.per_question[q.id] : null);
+                    const wrapBtn = (pillHtml) => `<td style="text-align:center"><button type="button" class="cot-cell-btn" data-inspect-t="${esc(t.target)}" data-inspect-q="${esc(q.id)}">${pillHtml}</button></td>`;
                     if (po === false && pt === true) {
-                      return `<td style="text-align:center"><span class="pill pill-draft" title="Thinking Off got ${esc(ro ? ro.got : "wrong")}, Thinking On fixed to ${esc(rt ? rt.got : q.answer)} (${rt ? rt.reasoning_chars.toLocaleString() + "c think" : ""})">${esc(ro ? ro.got : "x")} &rarr; ${esc(rt ? rt.got : q.answer)}</span></td>`;
+                      return wrapBtn(`<span class="pill pill-draft" title="Click to view Before/After + Chain of Thought: Off got ${esc(ro ? ro.got : "wrong")}, Thinking fixed to ${esc(rt ? rt.got : q.answer)}">${esc(ro ? ro.got : "x")} &rarr; ${esc(rt ? rt.got : q.answer)}</span>`);
                     }
                     if (po === true && pt === true) {
-                      return `<td style="text-align:center"><span class="pill pill-pass" title="Both passed (${rt ? rt.reasoning_chars.toLocaleString() + "c think" : ""})">PASS / PASS</span></td>`;
+                      return wrapBtn(`<span class="pill pill-pass" title="Click to view Before/After + Chain of Thought (${rt ? rt.reasoning_chars.toLocaleString() + "c think" : ""})">PASS / PASS</span>`);
                     }
                     if (po === true && pt === false) {
-                      return `<td style="text-align:center"><span class="pill pill-fail">PASS &rarr; FAIL</span></td>`;
+                      return wrapBtn(`<span class="pill pill-fail">PASS &rarr; FAIL</span>`);
                     }
                     if (po === false && pt === false) {
-                      return `<td style="text-align:center"><span class="pill pill-fail">FAIL / FAIL</span></td>`;
+                      return wrapBtn(`<span class="pill pill-fail">FAIL / FAIL</span>`);
                     }
                     return `<td style="text-align:center"><span class="delta-neu">-</span></td>`;
                   }).join("")}
@@ -2575,6 +2632,96 @@
           </div>
         </section>
       ` : ""}
+
+      ${activeTarget ? (() => {
+        const curQ = qs.find((q) => q.id === state.logicQuestionId) || qs[0];
+        const qIdx = qs.findIndex((q) => q.id === curQ.id);
+        const offT = activeTranscript && activeTranscript.off && activeTranscript.off.questions ? activeTranscript.off.questions[curQ.id] : null;
+        const thT = activeTranscript && activeTranscript.thinking && activeTranscript.thinking.questions ? activeTranscript.thinking.questions[curQ.id] : null;
+        const wasFixed = offT && thT && !offT.ok && thT.ok;
+        const offPaneCls = offT ? (offT.ok ? "cot-pass" : "cot-fail") : "";
+        const thPaneCls = thT ? (wasFixed ? "cot-fixed" : (thT.ok ? "cot-pass" : "cot-fail")) : "";
+
+        return `<section class="card" id="logic-cot-inspector">
+          <div class="card-header">
+            <div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+                <span class="pill pill-draft">Before / After + Chain of Thought</span>
+                ${hwBadge(activeTarget)}
+                ${wasFixed ? `<span class="pill pill-draft">+thinking fixed (${esc(offT.got)} &rarr; ${esc(thT.got)})</span>` : ""}
+              </div>
+              <h3 class="card-title">Side-by-Side Answer &amp; Chain-of-Thought Inspector</h3>
+              <p class="card-sub">Compare the exact Thinking-Off reply on the left against the full Thinking-On Chain of Thought (<code>reasoning_content</code>) and final answer on the right.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <select class="select" id="cot-target-sel" aria-label="Select endpoint">
+                ${evaluated.map((t) => `<option value="${esc(t.target)}" ${t.target === activeTarget.target ? "selected" : ""}>${esc(t.model_name.split(",")[0].trim())} (${esc(t.hw_short)})</option>`).join("")}
+              </select>
+              <select class="select" id="cot-q-sel" aria-label="Select question">
+                ${qs.map((q, i) => `<option value="${esc(q.id)}" ${q.id === curQ.id ? "selected" : ""}>Q${i + 1}: ${esc(q.id)}</option>`).join("")}
+              </select>
+              <button type="button" class="btn btn-sm" id="cot-prev" title="Previous question">&larr;</button>
+              <button type="button" class="btn btn-sm" id="cot-next" title="Next question">&rarr;</button>
+            </div>
+          </div>
+
+          ${fixedCases.length ? `
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:14px">
+              <span style="font-size:12px;color:var(--ink-muted);margin-right:4px">Jump to thinking-fixed misses:</span>
+              ${fixedCases.map((fc) => {
+                const isAct = fc.target === activeTarget.target && fc.qid === curQ.id;
+                return `<button type="button" class="btn btn-sm ${isAct ? "btn-primary" : ""}" data-inspect-t="${esc(fc.target)}" data-inspect-q="${esc(fc.qid)}">${esc(fc.shortModel)}: ${esc(fc.qid)} (${esc(fc.gotOff)} &rarr; ${esc(fc.gotThink)})</button>`;
+              }).join("")}
+            </div>
+          ` : ""}
+
+          <div class="cot-prompt-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+              <div>
+                <span class="pill">Q${qIdx + 1}</span>
+                <span class="mono" style="font-weight:700;margin-left:6px">${esc(curQ.id)}</span>
+                <span style="font-size:12.5px;color:var(--ink-muted);margin-left:8px">${esc(curQ.category)}</span>
+              </div>
+              <span class="pill pill-pass">Ground Truth: ${esc(curQ.answer)}</span>
+            </div>
+            <div class="cot-prompt-text">${esc(curQ.prompt)}</div>
+            <div style="margin-top:8px;font-size:12px;color:var(--ink-muted)"><strong>Why selected:</strong> ${esc(curQ.reason)}</div>
+          </div>
+
+          ${activeTranscript ? `
+            <div class="cot-grid">
+              <div class="cot-pane ${offPaneCls}">
+                <div class="cot-pane-head">
+                  <div class="cot-pane-title">
+                    <span>Before: Thinking Off</span>
+                    ${offT ? `<span class="pill ${offT.ok ? "pill-pass" : "pill-fail"}">${offT.ok ? "PASS" : "FAIL"}: got ${esc(offT.got)}</span>` : `<span class="pill">not run</span>`}
+                  </div>
+                  ${offT ? `<div class="cot-pane-meta"><span>${fmt(offT.s, 2)} s</span><span>&middot;</span><span>${offT.tokens ?? "-"} tok</span><span>&middot;</span><span>finish: ${esc(offT.finish || "-")}</span></div>` : ""}
+                </div>
+                <div class="cot-section-label"><span>Model Reply (content)</span></div>
+                <div class="cot-answer-block">${offT ? esc(offT.text || "(empty reply)") : "No thinking-off transcript recorded for this question."}</div>
+              </div>
+
+              <div class="cot-pane ${thPaneCls}">
+                <div class="cot-pane-head">
+                  <div class="cot-pane-title">
+                    <span>After: Thinking On</span>
+                    ${thT ? `<span class="pill ${wasFixed ? "pill-draft" : (thT.ok ? "pill-pass" : "pill-fail")}">${thT.ok ? "PASS" : "FAIL"}: got ${esc(thT.got)}</span>` : `<span class="pill">not run</span>`}
+                  </div>
+                  ${thT ? `<div class="cot-pane-meta"><span>${fmt(thT.s, 2)} s</span><span>&middot;</span><span>${thT.tokens ?? "-"} tok</span><span>&middot;</span><span>${(thT.reasoning_chars || 0).toLocaleString()} think chars</span></div>` : ""}
+                </div>
+                <div class="cot-section-label">
+                  <span style="color:var(--c-draft)">Chain of Thought (reasoning_content)</span>
+                  <span>${thT ? `${(thT.reasoning_chars || 0).toLocaleString()} chars` : ""}</span>
+                </div>
+                <div class="cot-thinking-block">${thT && thT.reasoning ? esc(thT.reasoning) : "(no reasoning_content recorded)"}</div>
+                <div class="cot-section-label"><span>Final Reply (content)</span></div>
+                <div class="cot-answer-block">${thT ? esc(thT.text || "(empty reply)") : "No thinking-on transcript recorded for this question."}</div>
+              </div>
+            </div>
+          ` : `<p class="card-sub">Full before/after transcripts are not archived for this target yet.</p>`}
+        </section>`;
+      })() : ""}
 
       ${activeTarget ? (() => {
         const lo = activeTarget.logic.off;
@@ -2640,7 +2787,7 @@
                     else if (po && pt) delta = `<span class="pill pill-pass">both pass</span>`;
                     else delta = `<span class="pill pill-fail">both miss</span>`;
                   }
-                  return `<tr>
+                  return `<tr class="row-clickable" data-inspect-t="${esc(activeTarget.target)}" data-inspect-q="${esc(q.id)}">
                     <td class="num">${idx + 1}</td>
                     <td>
                       <div class="mono" style="font-weight:600">${esc(q.id)}</div>
@@ -2719,6 +2866,8 @@
     app.querySelectorAll("[data-logic-sel]").forEach((tr) => {
       tr.addEventListener("click", () => {
         state.logicSelected = tr.dataset.logicSel;
+        const matchFix = fixedCases.find((f) => f.target === state.logicSelected);
+        if (matchFix) state.logicQuestionId = matchFix.qid;
         renderLogic(app);
       });
     });
@@ -2729,6 +2878,42 @@
         renderLogic(app);
       });
     }
+    const cotTSel = document.getElementById("cot-target-sel");
+    if (cotTSel) {
+      cotTSel.addEventListener("change", () => {
+        state.logicSelected = cotTSel.value;
+        renderLogic(app);
+      });
+    }
+    const cotQSel = document.getElementById("cot-q-sel");
+    if (cotQSel) {
+      cotQSel.addEventListener("change", () => {
+        state.logicQuestionId = cotQSel.value;
+        renderLogic(app);
+      });
+    }
+    const prevBtn = document.getElementById("cot-prev");
+    const nextBtn = document.getElementById("cot-next");
+    if (prevBtn && nextBtn && qs.length) {
+      const curIdx = Math.max(0, qs.findIndex((q) => q.id === state.logicQuestionId));
+      prevBtn.addEventListener("click", () => {
+        state.logicQuestionId = qs[(curIdx - 1 + qs.length) % qs.length].id;
+        renderLogic(app);
+      });
+      nextBtn.addEventListener("click", () => {
+        state.logicQuestionId = qs[(curIdx + 1) % qs.length].id;
+        renderLogic(app);
+      });
+    }
+    app.querySelectorAll("[data-inspect-t][data-inspect-q]").forEach((el) => {
+      el.addEventListener("click", async () => {
+        state.logicSelected = el.dataset.inspectT;
+        state.logicQuestionId = el.dataset.inspectQ;
+        await renderLogic(app);
+        const box = document.getElementById("logic-cot-inspector");
+        if (box) box.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
   }
 
   /* Router Dispatch */
@@ -2754,7 +2939,7 @@
         renderQuant(app);
         break;
       case "logic":
-        renderLogic(app);
+        await renderLogic(app, params);
         break;
       case "modalities":
         renderModalities(app);

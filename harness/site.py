@@ -8,6 +8,7 @@ platform, quantization variant, speculative drafter, OCR, speech, and agentic be
 from __future__ import annotations
 
 import functools
+import hashlib
 import http.server
 import json
 import re
@@ -796,6 +797,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         for lname, lm in (r.get("logic") or {}).items():
             key = "thinking" if "thinking" in (lm.get("mode") or lname) and "off" not in (lm.get("mode") or lname) else "off"
             logic_latest[key] = {**lm, "run": r["run"], "date": _day(r.get("started"))}
+    has_logic_transcripts = (root / "stats" / "logic" / f"{target}.json").is_file()
 
     # Check pass/fail tally across latest checks
     checks_pass = sum(1 for v in latest_checks.values() if v.get("ok") is True)
@@ -842,6 +844,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "speech": speech_summary,
         "agentic": agentic_runs,
         "logic": logic_latest or None,
+        "has_logic_transcripts": has_logic_transcripts,
         "latest_checks": latest_checks,
         "checks_pass": checks_pass,
         "checks_fail": checks_fail,
@@ -1036,10 +1039,20 @@ def build(out_dir: Path, root: Path = ROOT) -> Path:
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy static frontend assets
+    # Copy static frontend assets and stamp content-hash cache-busters into index.html
+    hashes: dict[str, str] = {}
     for src in sorted(ASSETS.iterdir()):
         if src.is_file():
+            raw = src.read_bytes()
+            hashes[src.name] = hashlib.sha256(raw).hexdigest()[:8]
             shutil.copy2(src, out_dir / src.name)
+    idx_path = out_dir / "index.html"
+    if idx_path.is_file():
+        html = idx_path.read_text()
+        for asset in ("styles.css", "charts.js", "app.js"):
+            if asset in hashes:
+                html = html.replace(f'"{asset}"', f'"{asset}?v={hashes[asset]}"')
+        idx_path.write_text(html)
 
     # Mark nojekyll for GitHub Pages compatibility
     (out_dir / ".nojekyll").write_text("")
@@ -1053,6 +1066,16 @@ def build(out_dir: Path, root: Path = ROOT) -> Path:
     (data_dir / "summary.json").write_text(json.dumps(summary_payload, separators=(",", ":")))
     for tid, detail in details.items():
         (targets_dir / f"{tid}.json").write_text(json.dumps(detail, separators=(",", ":")))
+
+    # Bundle lazy-loaded logic before/after transcripts (full answers + reasoning_content)
+    logic_src_dir = root / "stats" / "logic"
+    if logic_src_dir.is_dir():
+        logic_out_dir = data_dir / "logic"
+        logic_out_dir.mkdir(parents=True, exist_ok=True)
+        for p in sorted(logic_src_dir.glob("*.json")):
+            obj = _read_json(p)
+            if isinstance(obj, dict):
+                (logic_out_dir / p.name).write_text(json.dumps(obj, separators=(",", ":")))
 
     return out_dir
 

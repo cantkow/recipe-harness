@@ -88,6 +88,43 @@ def entry(run: Path) -> dict | None:
     return e
 
 
+def _record_logic_transcripts(run: Path, target: str) -> Path | None:
+    """Persist full before/after replies and reasoning_content for a logic run under stats/logic/<target>.json."""
+    found = {}
+    for mode_key, fname in (("off", "logic-off.json"), ("thinking", "logic-thinking.json")):
+        raw = _json(run / fname)
+        if not isinstance(raw, list) or not raw:
+            continue
+        found[mode_key] = {
+            "run": run.name,
+            "questions": {
+                q["id"]: {
+                    "id": q.get("id"),
+                    "ok": bool(q.get("ok")),
+                    "got": q.get("got"),
+                    "want": q.get("want"),
+                    "s": _r(q.get("s"), 2),
+                    "tokens": q.get("tokens"),
+                    "reasoning_chars": q.get("reasoning_chars", 0),
+                    "reasoning": q.get("reasoning") or "",
+                    "text": q.get("text") or "",
+                    "finish": q.get("finish"),
+                }
+                for q in raw
+                if isinstance(q, dict) and q.get("id")
+            },
+        }
+    if not found:
+        return None
+    out_dir = LEDGER / "logic"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{target}.json"
+    cur = _json(path) or {"target": target}
+    cur.update(found)
+    path.write_text(json.dumps(cur, indent=1) + "\n")
+    return path
+
+
 def record(run: Path, render_after: bool = True) -> Path | None:
     """The run added to (or replaced in) its target's ledger, then every report rendered again."""
     e = entry(run)
@@ -99,6 +136,7 @@ def record(run: Path, render_after: bool = True) -> Path | None:
     book["runs"] = [r for r in book["runs"] if r.get("run") != e["run"]] + [e]
     book["runs"].sort(key=lambda r: (r.get("started") or "", r.get("run") or ""))
     path.write_text(json.dumps(book, indent=1) + "\n")
+    _record_logic_transcripts(run, e["target"])
     if render_after:
         render()
     return path
