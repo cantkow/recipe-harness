@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..config import Target
-from . import agentic, capacity, logic, memory, ocr, recipe, server, speech, speech_edit, thinking
+from . import agentic, capacity, logic, memory, ocr, recipe, server, speech, speech_edit, thinking, vision
 
 REGISTRY = {
     "suite": recipe.suite,
@@ -14,6 +14,7 @@ REGISTRY = {
     "structured": server.structured,
     "structured_speed": server.structured_speed,
     "tools": server.tools,
+    "vision": vision.run,
     "sampling": server.sampling,
     "turns": server.turns,
     "prefill": server.prefill,
@@ -30,7 +31,7 @@ REGISTRY = {
 
 # a check whose feature the target turns off is skipped (e.g. a greedy-only engine has no sampling)
 NEEDS = {"structured": "structured", "structured_speed": "structured", "sampling": "sampling", "urls": "vision_urls", "capacity": "capacity",
-         "thinking": "thinking", "turns": "prompt_cache", "tools": "tools", "agentic": "tools"}
+         "thinking": "thinking", "turns": "prompt_cache", "tools": "tools", "agentic": "tools", "vision": "vision"}
 
 
 def skip_reason(target: Target, kind: str) -> str:

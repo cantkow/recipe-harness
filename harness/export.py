@@ -11,7 +11,7 @@ from .checks import logic as logic_check
 from .compare import rulers, suites
 
 PHASES = ["prose", "code", "structured", "list"]
-HARNESS_FILES = {"run.log", "meta.json", "*.log", "compare-*.md"}   # logs carry local paths
+HARNESS_FILES = {"run.log", "meta.json", "*.log", "compare-*.md", "*_images"}   # logs carry local paths
 PAGES_URL = "https://bobclawblaw.github.io/recipe-harness"
 
 
@@ -145,11 +145,44 @@ def logic_table(run: Path, target: str | None = None, pages_url: str = PAGES_URL
     return "\n".join(lines)
 
 
+def vision_table(run: Path) -> str:
+    """README-ready table for the built-in offline vision check (vision.json)."""
+    raw = _read_json(run / "vision.json")
+    if isinstance(raw, dict) and raw.get("skipped"):
+        return f"Skipped: {raw.get('reason', 'text-only endpoint')}"
+    if not isinstance(raw, list) or not raw:
+        return ""
+    right = sum(1 for r in raw if r.get("ok"))
+    tot_tok = sum(r.get("tokens") or 0 for r in raw)
+    tot_s = sum(r.get("s") or 0.0 for r in raw)
+    avg_tps = (tot_tok / tot_s) if tot_s > 0 else 0.0
+    lines = [
+        f"- **Built-in Vision Check**: **{right}/{len(raw)} ({100.0 * right / len(raw):.1f}%)** | "
+        f"**{avg_tps:.1f} tok/s** | {tot_tok:,} completion tokens | {tot_s:.1f}s total",
+        "",
+        "| # | Case | Dimension | Expected | Result |",
+        "|---:|---|---|---|---|",
+    ]
+    for idx, r in enumerate(raw, 1):
+        st = "**PASS**" if r.get("ok") else "**FAIL**"
+        got = "`err`" if r.get("error") else f"`{r.get('got')}`"
+        sec = r.get("s") or 0.0
+        tok = r.get("tokens")
+        tps = r.get("tps") or ((tok / sec) if (tok and sec > 0) else None)
+        bits = [f"{tps:.1f} tok/s"] if tps else []
+        bits += [f"{sec:.2f}s", f"{tok} tok" if tok is not None else "? tok"]
+        lines.append(f"| {idx} | `{r.get('id')}` | {r.get('category', '')} | `{r.get('want')}` | {st} ({got}, {', '.join(bits)}) |")
+    return "\n".join(lines)
+
+
 def tables(run: Path) -> str:
     parts = []
     lt = logic_table(run)
     if lt:
         parts += ["### 10-question logic gate (Thinking Off vs Thinking On)", "", lt, ""]
+    vt = vision_table(run)
+    if vt:
+        parts += ["### built-in vision check", "", vt, ""]
     for name, cells in rulers(run).items():
         parts += [f"### {name}", "", ruler_table(cells), ""]
     for name, res in suites(run).items():
@@ -160,8 +193,8 @@ def tables(run: Path) -> str:
         for p in summ:
             s = json.loads(p.read_text())
             cname = s.get("name") or p.name.removesuffix(".summary.json")
-            ctype = s.get("type") or ("logic" if cname.startswith("logic") else "")
-            if ctype not in ("ruler", "suite", "logic"):
+            ctype = s.get("type") or ("logic" if cname.startswith("logic") else cname)
+            if ctype not in ("ruler", "suite", "logic", "vision"):
                 other.append(f"| {cname} | {s.get('summary', '')} |")
         if other:
             parts += ["### checks", "", "| Check | Result |", "|---|---|", *other, ""]

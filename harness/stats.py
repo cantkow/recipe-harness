@@ -91,6 +91,29 @@ def entry(run: Path) -> dict | None:
                     if ts > 0:
                         rec["avg_tps"] = _r(ttok / ts, 1)
             e.setdefault("logic", {})[c["name"]] = rec
+        if c.get("type") == "vision":
+            vrec = {
+                k: m[k] for k in ("skipped", "reason", "right", "n", "pct", "missed", "per_question",
+                                  "errors", "cut", "avg_s", "avg_tokens", "avg_tps") if k in m
+            }
+            raw_v = _json(run / f"{c['name']}.json")
+            if isinstance(raw_v, list):
+                vrec["cases"] = [
+                    {
+                        "id": q.get("id"),
+                        "category": q.get("category"),
+                        "ok": bool(q.get("ok")),
+                        "got": q.get("got"),
+                        "want": q.get("want"),
+                        "s": _r(q.get("s"), 2),
+                        "tokens": q.get("tokens"),
+                        "tps": _r(q.get("tps") or (q["tokens"] / q["s"] if q.get("tokens") and q.get("s") else None), 1),
+                    }
+                    for q in raw_v
+                    if isinstance(q, dict) and q.get("id")
+                ]
+            if vrec:
+                e["vision"] = vrec
     return e
 
 
@@ -263,8 +286,8 @@ def markdown() -> str:
 
 
 def _measured(r: dict) -> bool:
-    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, or logic."""
-    return bool(r.get("rulers") or r.get("suite") or {"ocr", "speech", "logic", "logic-off", "logic-thinking"} & set(r.get("checks", {})))
+    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, logic, or vision."""
+    return bool(r.get("rulers") or r.get("suite") or {"ocr", "speech", "logic", "logic-off", "logic-thinking", "vision", "structured", "tools"} & set(r.get("checks", {})))
 
 
 def _shown() -> list[dict]:
@@ -324,6 +347,13 @@ def _run_lines(r: dict, h: str) -> list[str]:
                 f"{lm.get('avg_reasoning_chars', '')} | {lm.get('avg_s', '')} | {missed} |"
             )
         out.append("")
+    if r.get("vision") and not r["vision"].get("skipped") and r["vision"].get("n"):
+        vm = r["vision"]
+        missed = ", ".join(vm.get("missed") or []) or "-"
+        out += [f"{h} vision", "", "| score | tok/s | avg tok | avg s | missed |",
+                "|---:|---:|---:|---:|---|",
+                f"| {vm.get('right')}/{vm.get('n')} ({vm.get('pct')}%) | {vm.get('avg_tps', '')} | "
+                f"{vm.get('avg_tokens', '')} | {vm.get('avg_s', '')} | {missed} |", ""]
     other = {k: v for k, v in r.get("checks", {}).items() if not k.startswith(("ruler", "suite"))}
     if other:
         out += [f"{h} checks", "", "| check | result |", "|---|---|"]

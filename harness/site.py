@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import stats as ledger
 from .checks import logic as logic_check
+from .checks import vision as vision_check
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = Path(__file__).resolve().parent / "site_assets"
@@ -825,6 +826,12 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             }
     has_logic_transcripts = (root / "stats" / "logic" / f"{target}.json").is_file()
 
+    # Latest built-in offline vision check result
+    vision_latest = None
+    for r in runs:
+        if r.get("vision"):
+            vision_latest = {**r["vision"], "run": r["run"], "date": _day(r.get("started"))}
+
     # Check pass/fail tally across latest checks
     checks_pass = sum(1 for v in latest_checks.values() if v.get("ok") is True)
     checks_fail = sum(1 for v in latest_checks.values() if v.get("ok") is False)
@@ -871,6 +878,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "agentic": agentic_runs,
         "logic": logic_latest or None,
         "has_logic_transcripts": has_logic_transcripts,
+        "vision": vision_latest,
         "latest_checks": latest_checks,
         "checks_pass": checks_pass,
         "checks_fail": checks_fail,
@@ -902,6 +910,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             "rounds": r.get("rounds") or {},
             "suite": r.get("suite") or {},
             "logic": r.get("logic") or {},
+            "vision": r.get("vision") or None,
             "checks": r.get("checks") or {},
         })
 
@@ -994,6 +1003,15 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         }
         for q in logic_check.QUESTIONS
     ]
+    vision_cases = [
+        {
+            "id": c["id"],
+            "category": c["category"],
+            "answer": c["answer"],
+            "prompt": c["prompt"],
+        }
+        for c in vision_check.VISION_CASES
+    ]
 
     summary_payload = {
         "generated_utc": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
@@ -1053,6 +1071,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         "activity": activity,
         "quant_groups": quant_groups,
         "logic_questions": logic_questions,
+        "vision_cases": vision_cases,
         "notes_sections": notes_sections,
         "targets": targets,
     }

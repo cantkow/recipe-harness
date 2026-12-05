@@ -30,10 +30,12 @@ it gets its own row in the overview. Machine-specific values go in `targets/<nam
 
 ## Measuring
 
-By default, `python3 -m harness run <target>` (and `python3 -m harness logic <target-or-url>`) runs **only** the
-10-question logic gate (`plans/logic.toml`, thinking off at 4,096 tokens + thinking on up to 50,176 tokens, auto-capped
-to the server window) as the fast initial quality benchmark. Longer throughput, serving, soak, and full quality suites
-(`--plan quick`, `quick-soak`, `quality-off`, `thinking`, `full`) are optional opt-in plans.
+By default, `python3 -m harness run <target>` (and `python3 -m harness logic <target-or-url>`) runs the
+fast initial quality gate (`plans/logic.toml`, ~2-3 minutes): the 10-question logic battery (thinking off at 4,096 tokens
++ thinking on up to 50,176 tokens, auto-capped to the server window), `structured` output, `tools` calling, and the
+built-in offline `vision` check (auto-skipped on text-only models). Use `--plan logic-only` (or `--logic-only`) to run
+strictly the 10 logic questions. Longer throughput, serving, soak, and full quality suites (`--plan quick`,
+`quick-soak`, `quality-off`, `thinking`, `full`) are optional opt-in plans.
 
 Kept or quoted numbers for a TensorFold recipe come from `python3 -m harness run <target> [--plan <plan>]` or
 `python3 -m harness logic <target>`, not ad-hoc scripts. Targets on TensorFold's native server set

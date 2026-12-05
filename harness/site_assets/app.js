@@ -2374,6 +2374,28 @@
         </section>`;
       })() : ""}
 
+      ${t.vision ? (() => {
+        const v = t.vision;
+        const cases = v.cases || [];
+        return `<section class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Built-in Offline Vision Check</h3>
+              <p class="card-sub">6 synthetic PNG multimodal tests (color/shape, verbatim OCR, counting, left-vs-right spatial layout, 2-image OCR arithmetic, and bar chart height).</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              ${v.skipped
+                ? `<span class="pill">Skipped: ${esc(v.reason || "text-only")}</span>`
+                : `<span class="pill ${v.right === v.n ? "pill-pass" : "pill-fail"}">${v.right}/${v.n} (${fmt(v.pct, 1)}%)</span>
+                   ${v.avg_tps ? `<span class="pill pill-info">${fmt(v.avg_tps, 1)} tok/s</span>` : ""}`}
+            </div>
+          </div>
+          ${cases.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">
+            ${cases.map((c) => `<span class="pill ${c.ok ? "pill-pass" : "pill-fail"}" title="got ${esc(c.got)} (want ${esc(c.want)}), ${c.tps ? fmt(c.tps, 1) + " tok/s, " : ""}${fmt(c.s, 2)}s">${esc(c.id)}: ${c.ok ? "PASS" : "FAIL"} (${esc(c.got)})</span>`).join("")}
+          </div>` : ""}
+        </section>`;
+      })() : ""}
+
       ${checkEntries.length ? `
         <section class="card">
           <div class="card-header">
@@ -2778,7 +2800,7 @@
                   <th class="num">Thinking On</th>
                   <th class="num">On tok/s &middot; Think</th>
                   <th class="num">Lift</th>
-                  <th class="num">Cut / Leaks</th>
+                  <th>Structured / Tools / Vision</th>
                   <th class="num">Measured</th>
                   <th class="num">Share</th>
                 </tr>
@@ -2791,6 +2813,24 @@
                   const tTps = logicTps(lt);
                   const diff = lo && lt ? lt.pct - lo.pct : null;
                   const isSel = activeTarget && activeTarget.target === t.target;
+                  const ck = t.latest_checks || {};
+                  const capPill = (label, rec) => {
+                    if (!rec) return `<span class="pill" style="opacity:0.45">${label}: -</span>`;
+                    if (rec.ok === true) return `<span class="pill pill-pass" title="${esc(rec.summary || "")}">${label}: PASS</span>`;
+                    if (rec.ok === false) return `<span class="pill pill-fail" title="${esc(rec.summary || "")}">${label}: FAIL</span>`;
+                    return `<span class="pill" title="${esc(rec.summary || "")}">${label}: skip</span>`;
+                  };
+                  const visPill = () => {
+                    if (t.vision) {
+                      if (t.vision.skipped) return `<span class="pill" title="${esc(t.vision.reason || "")}">vis: text-only</span>`;
+                      return `<span class="pill ${t.vision.right === t.vision.n ? "pill-pass" : "pill-fail"}">vis: ${t.vision.right}/${t.vision.n}</span>`;
+                    }
+                    if (t.suite_off && t.suite_off.vision && t.suite_off.vision.cases > 0) {
+                      const sv = t.suite_off.vision;
+                      return `<span class="pill ${sv.passed === sv.cases ? "pill-pass" : "pill-warn"}">vis: ${sv.passed}/${sv.cases}</span>`;
+                    }
+                    return capPill("vis", ck.vision);
+                  };
                   return `<tr class="row-clickable" data-logic-sel="${esc(t.target)}" style="${isSel ? "background:var(--accent-soft)" : ""}">
                     <td>
                       <div class="model-cell">
@@ -2804,7 +2844,7 @@
                     <td class="num">${lt ? `<span class="pill ${lt.right === lt.n ? "pill-pass" : "pill-warn"}">${lt.right}/${lt.n} (${fmt(lt.pct, 0)}%)</span>` : "-"}</td>
                     <td class="num" style="color:var(--ink-2)">${lt ? `<strong>${tTps !== null ? fmt(tTps, 1) + " tok/s" : "-"}</strong> &middot; ${Math.round(lt.avg_reasoning_chars || 0).toLocaleString()}c` : "-"}</td>
                     <td class="num">${diff !== null ? `<span class="${diff > 0 ? "delta-pos" : diff < 0 ? "delta-neg" : "delta-neu"}">${diff > 0 ? "+" : ""}${fmt(diff, 0)} pts</span>` : "-"}</td>
-                    <td class="num">${(lo ? lo.cut || 0 : 0) + (lt ? lt.cut || 0 : 0)} / ${lt ? lt.leaks || 0 : 0}</td>
+                    <td><div style="display:flex;gap:4px;flex-wrap:wrap">${capPill("struct", ck.structured)}${capPill("tools", ck.tools)}${visPill()}</div></td>
                     <td class="num" style="color:var(--ink-muted)">${esc((lt && lt.date) || (lo && lo.date) || t.last_date)}</td>
                     <td class="num"><button type="button" class="icon-copy-btn" data-copy-link="logic/${esc(t.target)}/" title="Copy direct link to ${esc(t.target)} logic results">${LINK_SVG} Link</button></td>
                   </tr>`;

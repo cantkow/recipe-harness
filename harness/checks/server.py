@@ -36,11 +36,17 @@ def _save(run_dir: Path, name: str, data) -> None:
 
 def structured(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     """Each grammar kind greedy, sampled and with thinking: obeyed, drafted equal to undrafted; a bad grammar is a 400."""
-    modes = spec.get("modes", ["greedy", "sampled", "thinking"])
+    raw_modes = spec.get("modes", ["greedy", "sampled", "thinking"])
+    modes = [
+        m for m in raw_modes
+        if (m != "sampled" or target.feature("sampling", True))
+        and (m != "thinking" or target.feature("thinking", True))
+    ]
     res, bad = {}, []
+    tot_tok, tot_s = 0, 0.0
     for kind, prompt, extra, ok in STRUCTURED:
         for mode in modes:
-            body = {"max_tokens": 400 if mode == "thinking" else 160, "chat_template_kwargs": {"enable_thinking": mode == "thinking"},
+            body = {"max_tokens": 2048 if mode == "thinking" else 160, "chat_template_kwargs": {"enable_thinking": mode == "thinking"},
                     **extra, **({"temperature": 0.8, "top_k": 20, "top_p": 0.95, "seed": 3} if mode == "sampled" else {"temperature": 0})}
             r = api.chat(target.url, target.model, [{"role": "user", "content": prompt}], **body)
             good = None
@@ -51,6 +57,11 @@ def structured(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
                     good = False
             elif r["status"] != 200:
                 good = False
+            ct = (r.get("usage") or {}).get("completion_tokens") or 0
+            sec = r.get("s") or 0.0
+            if ct and sec > 0:
+                tot_tok += ct
+                tot_s += sec
             res[f"{kind}/{mode}"] = {"text": r.get("text", r.get("error")), "finish": r.get("finish"), "ok": good,
                                      "status": r["status"], "usage": r.get("usage"), "seconds": r.get("s"), "prompt": prompt, "request": body}
             if good is False:
@@ -69,8 +80,13 @@ def structured(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     obey = cases - sum(" " not in b for b in bad)
     pairs = sum("plain_text" in v for v in res.values() if isinstance(v, dict))
     same = pairs - sum(b.endswith("drafted != plain") for b in bad)
-    return {"ok": ok, "summary": f"{obey}/{cases} obey" + (f", drafted == plain {same}/{pairs}" if pairs else "") + f"; a bad regex -> {r['status']}"
-            + (f"; failed {', '.join(bad)}" if bad else ""), "metrics": {"failures": bad, "bad_regex_status": r["status"]}}
+    avg_tps = round(tot_tok / tot_s, 1) if tot_s > 0 else None
+    return {
+        "ok": ok,
+        "summary": f"{obey}/{cases} obey" + (f", drafted == plain {same}/{pairs}" if pairs else "") + f"; a bad regex -> {r['status']}"
+        + (f"; failed {', '.join(bad)}" if bad else ""),
+        "metrics": {"passed": obey, "cases": cases, "avg_tps": avg_tps, "failures": bad, "bad_regex_status": r["status"]},
+    }
 
 
 def probe_structured(target: Target) -> str:
@@ -138,10 +154,15 @@ def tools(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     finishes on tool_calls with arguments in the schema; a named call drafted equals it undrafted. Forced calls need a
     grammar, so a target without structured output runs only auto and says so."""
     forced = target.feature("structured")
-    res, bad, skipped = {}, [], []
+    allow_thinking = target.feature("thinking", True)
+    res, bad, skipped, skipped_thinking = {}, [], [], []
+    tot_tok, tot_s = 0, 0.0
     for case, choice, think, streamed in TOOL_CASES:
         if choice != "auto" and not forced:
             skipped.append(case)
+            continue
+        if think and not allow_thinking:
+            skipped_thinking.append(case)
             continue
         body = {"max_tokens": 3000 if think else 600, "temperature": 0, "tools": TOOLS, "tool_choice": choice,
                 "chat_template_kwargs": {"enable_thinking": think}}
@@ -157,6 +178,11 @@ def tools(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             why = f"calls {[c.get('function', {}).get('name') for c in calls]}"
         else:
             why = next((w for w in map(_call_ok, calls) if w), None)
+        ct = (r.get("usage") or {}).get("completion_tokens") or 0
+        sec = r.get("s") or 0.0
+        if ct and sec > 0:
+            tot_tok += ct
+            tot_s += sec
         res[case] = {"ok": why is None, "why": why, "status": r["status"], "finish": r.get("finish"), "tool_calls": calls,
                      "text": r.get("text", r.get("error")), "usage": r.get("usage"), "seconds": r.get("s"), "request": body}
         if why:
@@ -169,10 +195,17 @@ def tools(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
                 bad.append(f"{case} drafted != plain")
     _save(run_dir, name, res)
     good = sum(v["ok"] for v in res.values())
+    avg_tps = round(tot_tok / tot_s, 1) if tot_s > 0 else None
     summary = f"{good}/{len(res)} tool cases right" + (f"; failed {'; '.join(bad)}" if bad else "")
     if skipped:
         summary += f"; not tested (features.structured = false): {', '.join(skipped)}"
-    return {"ok": not bad, "summary": summary, "metrics": {"failures": bad, "skipped": skipped}}
+    if skipped_thinking:
+        summary += f"; not tested (features.thinking = false): {', '.join(skipped_thinking)}"
+    return {
+        "ok": not bad,
+        "summary": summary,
+        "metrics": {"passed": good, "cases": len(res), "avg_tps": avg_tps, "failures": bad, "skipped": skipped + skipped_thinking},
+    }
 
 
 TEAM = {"type": "array", "minItems": 12, "maxItems": 12, "items": PERSON}

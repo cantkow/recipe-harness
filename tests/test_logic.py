@@ -287,11 +287,12 @@ class LogicCheckEndToEndTest(unittest.TestCase):
 
     def test_plan_loads_and_applies_respects_thinking_feature(self) -> None:
         plan = config.load_plan("logic")
-        self.assertEqual(len(plan["checks"]), 2)
+        logic_checks = [c for c in plan["checks"] if c["type"] == "logic"]
+        self.assertEqual(len(logic_checks), 2)
         t_no_think = config.Target("t", {"url": "http://127.0.0.1:1", "model": "m", "features": {"thinking": False}})
-        self.assertTrue(checks.applies(t_no_think, "logic", plan["checks"][0]))
-        self.assertFalse(checks.applies(t_no_think, "logic", plan["checks"][1]))
-        self.assertTrue(checks.applies(self.target, "logic", plan["checks"][1]))
+        self.assertTrue(checks.applies(t_no_think, "logic", logic_checks[0]))
+        self.assertFalse(checks.applies(t_no_think, "logic", logic_checks[1]))
+        self.assertTrue(checks.applies(self.target, "logic", logic_checks[1]))
 
     def test_perfect_thinking_off(self) -> None:
         r = checks.run("logic", self.target, {}, Path(self.dir.name), "logic-off")
@@ -389,20 +390,34 @@ class LogicCheckEndToEndTest(unittest.TestCase):
         self.assertIn("logic      {'label': 'off'", out)
         self.assertIn("logic      {'label': 'thinking'", out)
 
-        # Default logic plan contains ONLY the 10-question off and thinking checks
+        # Default logic plan runs 10-Q logic (off + thinking) + structured + tools + built-in vision
         logic_plan = config.load_plan("logic")
         self.assertFalse(logic_plan.get("restart", True))
         self.assertEqual(
             [(c["type"], c.get("label"), bool(c.get("thinking"))) for c in logic_plan["checks"]],
+            [
+                ("logic", "off", False),
+                ("logic", "thinking", True),
+                ("structured", None, False),
+                ("tools", None, False),
+                ("vision", None, False),
+            ],
+        )
+
+        # logic-only plan keeps strictly the 10 logic questions (off + thinking)
+        only_plan = config.load_plan("logic-only")
+        self.assertEqual(
+            [(c["type"], c.get("label"), bool(c.get("thinking"))) for c in only_plan["checks"]],
             [("logic", "off", False), ("logic", "thinking", True)],
         )
 
-        # Optional deeper plans parse cleanly; quick runs fast checks without slow soak, quick-soak keeps soak
-        for pname in ("quick", "quick-soak", "quality-off", "thinking", "full"):
+        # Standalone and optional deeper plans parse cleanly
+        for pname in ("structured", "tools", "vision-check", "quick", "quick-soak", "quality-off", "thinking", "full"):
             p = config.load_plan(pname)
             self.assertTrue(p.get("checks"), f"{pname} has no checks")
         quick_types = [c["type"] for c in config.load_plan("quick")["checks"]]
         self.assertIn("logic", quick_types)
+        self.assertIn("vision", quick_types)
         self.assertNotIn("suite", quick_types)
         soak_args = [c.get("args", "") for c in config.load_plan("quick-soak")["checks"] if c["type"] == "suite"]
         self.assertTrue(any("soak" in a for a in soak_args))

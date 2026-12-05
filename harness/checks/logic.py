@@ -582,6 +582,33 @@ def _slug(url: str) -> str:
     return s or "endpoint"
 
 
+def _infer_raw_features(info: dict, existing: dict) -> dict:
+    """Fill missing feature flags for raw URL runs from /v1/models capabilities metadata."""
+    feats = dict(existing or {})
+    feats.setdefault("drafts", False)
+    raw = info.get("raw")
+    if not isinstance(raw, str):
+        return feats
+    try:
+        obj = json.loads(raw)
+        items = obj.get("data") if isinstance(obj, dict) else None
+        entry = items[0] if items and isinstance(items[0], dict) else {}
+    except ValueError:
+        return feats
+    caps = entry.get("capabilities") if isinstance(entry.get("capabilities"), dict) else {}
+    limits = caps.get("limits") if isinstance(caps.get("limits"), dict) else {}
+    in_types = entry.get("input_types") if isinstance(entry.get("input_types"), list) else []
+    if "structured" not in feats and "structures" in caps:
+        feats["structured"] = bool(caps["structures"])
+    if "sampling" not in feats and "greedy_only" in caps:
+        feats["sampling"] = not bool(caps["greedy_only"])
+    if "tools" not in feats and "tools" in limits:
+        feats["tools"] = bool(limits["tools"])
+    if "vision" not in feats and ("vision" in caps or in_types):
+        feats["vision"] = bool(caps.get("vision")) or ("image" in in_types)
+    return feats
+
+
 def quick_run(
     target: Target,
     *,
@@ -590,15 +617,20 @@ def quick_run(
     thinking_tokens: int = DEFAULT_THINKING_TOKENS,
     workers: int | None = None,
     ids: list[str] | None = None,
+    include_caps: bool = False,
+    auto_features: bool = False,
     out_dir: Path | None = None,
     root: Path | None = None,
 ) -> tuple[Path, dict, str]:
-    """Run the 10-question logic battery directly against a live endpoint (no restart or lock).
+    """Run the initial quality gate directly against a live endpoint (no restart or lock).
 
-    Saves ``meta.json``, ``run.log`` (with full thinking traces), per-mode JSON, summary JSON,
-    ``*.transcript.md``, and ``logic-report.md`` under ``out_dir`` (default ``runs/<target>/<stamp>-logic``).
+    Always runs the 10-question logic battery (thinking off + on). When ``include_caps=True``,
+    also runs ``structured``, ``tools``, and built-in offline ``vision`` checks (auto-skipping
+    unsupported capabilities cleanly). Saves ``meta.json``, ``run.log`` (with full thinking traces),
+    per-check JSON/summaries, ``*.transcript.md``, and ``logic-report.md`` under ``out_dir``.
     Returns ``(run_dir, meta, report_markdown)``.
     """
+    from .. import checks as checks_mod
     from ..config import ROOT
     from ..log import to
 
@@ -610,8 +642,12 @@ def quick_run(
 
     info = probe_endpoint(target.url, target.model)
     served_model = info.get("model") or target.model
+    raw_cfg = dict(target.raw)
     if target.model in ("", "default") and served_model:
-        target = Target(target.name, {**target.raw, "model": served_model}, target.vars)
+        raw_cfg["model"] = served_model
+    if auto_features:
+        raw_cfg["features"] = _infer_raw_features(info, raw_cfg.get("features") or {})
+    target = Target(target.name, raw_cfg, target.vars)
 
     meta: dict = {
         "target": target.name,
@@ -625,7 +661,7 @@ def quick_run(
     write_meta = lambda: (run_dir / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
     write_meta()
 
-    log(f"logic quick_run: target={target.name} url={target.url} model={target.model} mode={mode}")
+    log(f"logic quick_run: target={target.name} url={target.url} model={target.model} mode={mode} include_caps={include_caps}")
     if not info.get("ok"):
         meta["status"] = f"aborted: endpoint {target.url}/v1/models did not answer (status {info.get('status')})"
         meta["finished"] = time.strftime("%Y%m%d-%H%M%S")
@@ -667,6 +703,30 @@ def quick_run(
             meta["checks"].append(entry)
             log(f"[{check_name}] {res['summary']}")
             write_meta()
+
+        if include_caps:
+            for cap_kind in ("structured", "tools", "vision"):
+                if not checks_mod.applies(target, cap_kind, {}):
+                    why = checks_mod.skip_reason(target, cap_kind)
+                    meta["checks"].append({"name": cap_kind, "type": cap_kind, "skipped": True, "why": why})
+                    log(f"[{cap_kind}] skipped: {why}")
+                    write_meta()
+                    continue
+                t0 = time.time()
+                res = checks_mod.run(cap_kind, target, {}, run_dir, cap_kind)
+                res.update(name=cap_kind, type=cap_kind, seconds=round(time.time() - t0, 2))
+                (run_dir / f"{cap_kind}.summary.json").write_text(json.dumps(res, indent=1) + "\n")
+                entry = {
+                    "name": cap_kind,
+                    "type": cap_kind,
+                    "ok": res["ok"],
+                    "summary": res["summary"],
+                    "seconds": res["seconds"],
+                }
+                meta["checks"].append(entry)
+                log(f"[{cap_kind}] {res['summary']}")
+                write_meta()
+
         meta["status"] = "done"
     finally:
         meta["finished"] = time.strftime("%Y%m%d-%H%M%S")
