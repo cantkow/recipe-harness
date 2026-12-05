@@ -75,23 +75,25 @@ def logic_table(run: Path, target: str | None = None, pages_url: str = PAGES_URL
         o_right = sum(1 for r in off if r.get("ok"))
         o_tok = sum(r.get("tokens") or 0 for r in off)
         o_s = sum(r.get("s") or 0.0 for r in off)
+        o_tps = (o_tok / o_s) if o_s > 0 else 0.0
         o_bud = off_sum.get("max_tokens") or logic_check.DEFAULT_OFF_TOKENS
         o_cut = sum(1 for r in off if r.get("finish") == "length")
         lines.append(
             f"- **Thinking Off** (`max_tokens={o_bud:,}`): **{o_right}/{len(off)} ({100.0 * o_right / len(off):.1f}%)** | "
-            f"{o_tok:,} completion tokens | {o_s:.1f}s total | {o_cut} truncated"
+            f"**{o_tps:.1f} tok/s** | {o_tok:,} completion tokens | {o_s:.1f}s total | {o_cut} truncated"
         )
     if isinstance(think, list):
         t_right = sum(1 for r in think if r.get("ok"))
         t_tok = sum(r.get("tokens") or 0 for r in think)
         t_s = sum(r.get("s") or 0.0 for r in think)
+        t_tps = (t_tok / t_s) if t_s > 0 else 0.0
         t_chars = sum(r.get("reasoning_chars") or 0 for r in think)
         t_bud = th_sum.get("max_tokens") or logic_check.DEFAULT_THINKING_TOKENS
         t_cut = sum(1 for r in think if r.get("finish") == "length")
         t_leaks = sum(1 for r in think if r.get("leak"))
         lines.append(
             f"- **Thinking On** (`max_tokens={t_bud:,}`): **{t_right}/{len(think)} ({100.0 * t_right / len(think):.1f}%)** | "
-            f"{t_tok:,} completion tokens | {t_chars:,} reasoning chars | {t_s:.1f}s total | {t_cut} truncated | {t_leaks} `<think>` leaks"
+            f"**{t_tps:.1f} tok/s** | {t_tok:,} completion tokens | {t_chars:,} reasoning chars | {t_s:.1f}s total | {t_cut} truncated | {t_leaks} `<think>` leaks"
         )
     lines.append("")
 
@@ -108,7 +110,11 @@ def logic_table(run: Path, target: str | None = None, pages_url: str = PAGES_URL
             return "-"
         st = "**PASS**" if r.get("ok") else "**FAIL**"
         got = "`err`" if r.get("error") else f"`{r.get('got')}`"
-        bits = [f"{r.get('s', 0):.2f}s", f"{r.get('tokens', '?')} tok"]
+        tok = r.get("tokens")
+        sec = r.get("s") or 0.0
+        tps = r.get("tps") or ((tok / sec) if (tok and sec > 0) else None)
+        bits = [f"{tps:.1f} tok/s"] if tps else []
+        bits += [f"{sec:.2f}s", f"{tok:,} tok" if isinstance(tok, int) else f"{tok or '?'} tok"]
         if show_think:
             bits.append(f"{int(r.get('reasoning_chars') or 0):,}c think")
         if r.get("finish") == "length":

@@ -10,10 +10,10 @@ Serving: served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1
 
 ### logic
 
-| mode | score | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 4096 | 562.6 | 0.0 | 12.74 | - |
-| thinking on | 10/10 (100.0%) | 50176 | 603.1 | 1770.4 | 14.84 | - |
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 44.2 | 4096 | 562.6 | 0.0 | 12.74 | - |
+| thinking on | 10/10 (100.0%) | 40.6 | 50176 | 603.1 | 1770.4 | 14.84 | - |
 
 ### checks
 

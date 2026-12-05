@@ -10,10 +10,10 @@ Serving: served_model `{"object": "list", "data": [{"id": "Inkling-2-Small-DERIS
 
 ### logic
 
-| mode | score | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 4096 | 561.7 | 0.0 | 19.15 | - |
-| thinking on | 10/10 (100.0%) | 50176 | 599.0 | 1704.8 | 18.56 | - |
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 29.3 | 4096 | 561.7 | 0.0 | 19.15 | - |
+| thinking on | 10/10 (100.0%) | 32.3 | 50176 | 599.0 | 1704.8 | 18.56 | - |
 
 ### checks
 

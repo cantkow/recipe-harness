@@ -366,8 +366,10 @@ def format_report(target: Target, off_res: list[dict] | None, think_res: list[di
         ok = sum(1 for r in off_res if r["ok"])
         cut = sum(1 for r in off_res if r.get("finish") == "length")
         tok = sum(r.get("tokens") or 0 for r in off_res)
-        sec = round(sum(r.get("s") or 0 for r in off_res), 1)
-        lines.append(f"- **Thinking Off** (`max_tokens={off_budget}`): **{ok}/{n}** ({round(100 * ok / n, 1) if n else 0}%) | {tok} completion tokens | {sec} s sum | {cut} cut")
+        raw_s = sum(r.get("s") or 0 for r in off_res)
+        tps = round(tok / raw_s, 1) if raw_s > 0 else 0.0
+        sec = round(raw_s, 1)
+        lines.append(f"- **Thinking Off** (`max_tokens={off_budget}`): **{ok}/{n}** ({round(100 * ok / n, 1) if n else 0}%) | {tps} tok/s | {tok} completion tokens | {sec} s sum | {cut} cut")
     if think_res is not None:
         n = len(think_res)
         ok = sum(1 for r in think_res if r["ok"])
@@ -375,10 +377,12 @@ def format_report(target: Target, off_res: list[dict] | None, think_res: list[di
         leaks = sum(1 for r in think_res if r.get("leak"))
         tok = sum(r.get("tokens") or 0 for r in think_res)
         rchars = sum(r.get("reasoning_chars") or 0 for r in think_res)
-        sec = round(sum(r.get("s") or 0 for r in think_res), 1)
+        raw_s = sum(r.get("s") or 0 for r in think_res)
+        tps = round(tok / raw_s, 1) if raw_s > 0 else 0.0
+        sec = round(raw_s, 1)
         lines.append(
             f"- **Thinking On** (`max_tokens={think_budget}`): **{ok}/{n}** ({round(100 * ok / n, 1) if n else 0}%) | "
-            f"{tok} completion tokens | {rchars:,} reasoning chars | {sec} s sum | {cut} cut | {leaks} leaks"
+            f"{tps} tok/s | {tok} completion tokens | {rchars:,} reasoning chars | {sec} s sum | {cut} cut | {leaks} leaks"
         )
     lines.append("")
 
@@ -399,8 +403,10 @@ def format_report(target: Target, off_res: list[dict] | None, think_res: list[di
             if not r:
                 return "-"
             st = "PASS" if r["ok"] else ("CUT" if r.get("finish") == "length" else ("ERR" if r.get("status") != 200 else "FAIL"))
+            tps = r.get("tps") or (round(r["tokens"] / r["s"], 1) if r.get("tokens") and r.get("s") else None)
+            tps_s = f"{tps} tok/s, " if tps else ""
             extra = f", {r['reasoning_chars']}c think" if show_think else ""
-            return f"**{st}** (`{r['got']}`, {r['s']}s, {r['tokens']} tok{extra})"
+            return f"**{st}** (`{r['got']}`, {tps_s}{r['s']}s, {r['tokens']} tok{extra})"
 
         if ro and rt:
             if not ro["ok"] and rt["ok"]:
@@ -429,9 +435,10 @@ def _log_question(name: str, r: dict, log_thinking: bool) -> None:
     """Write a structured result line and optional full thinking trace atomically to run.log."""
     badge = "PASS" if r["ok"] else ("CUT" if r.get("finish") == "length" else ("ERR" if r.get("status") != 200 else "FAIL"))
     with _LOG_LOCK:
+        tps_s = f", {r['tps']} tok/s" if r.get("tps") else ""
         log(
             f"[{name}] {badge} {r['id']}: got={r['got']!r} want={r['want']!r} "
-            f"({r['s']}s, tokens={r['tokens']}, reasoning_chars={r['reasoning_chars']}, finish={r['finish']})"
+            f"({r['s']}s, tokens={r['tokens']}{tps_s}, reasoning_chars={r['reasoning_chars']}, finish={r['finish']})"
         )
         if log_thinking and r.get("reasoning"):
             log(f"[{name}] --- thinking start ({r['id']}) ---")
@@ -486,6 +493,9 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
         got = extract_answer(text, item) if r["status"] == 200 else None
         ok = r["status"] == 200 and r.get("finish") != "length" and grade(got, item)
         usage = r.get("usage") or {}
+        comp_tok = usage.get("completion_tokens")
+        sec = r.get("s")
+        tps = round(comp_tok / sec, 1) if (comp_tok and sec and sec > 0) else None
         rec = {
             "id": item["id"],
             "category": item["category"],
@@ -495,9 +505,10 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             "ok": ok,
             "status": r["status"],
             "finish": r.get("finish"),
-            "s": r.get("s"),
+            "s": sec,
             "prompt_tokens": usage.get("prompt_tokens"),
-            "tokens": usage.get("completion_tokens"),
+            "tokens": comp_tok,
+            "tps": tps,
             "reasoning_chars": len(reasoning),
             "reasoning": reasoning,
             "leak": "<think>" in text or "</think>" in text,
@@ -517,8 +528,11 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     leaks = sum(1 for r in res if r["leak"])
     reasoned = sum(1 for r in res if r["reasoning_chars"] > 0)
     missed = [r["id"] for r in res if not r["ok"]]
-    avg_s = round(sum(r["s"] or 0 for r in res) / n, 2) if n else 0.0
-    avg_tokens = round(sum(r["tokens"] or 0 for r in res) / n, 1) if n else 0.0
+    tot_s = sum(r["s"] or 0 for r in res)
+    tot_tok = sum(r["tokens"] or 0 for r in res)
+    avg_s = round(tot_s / n, 2) if n else 0.0
+    avg_tokens = round(tot_tok / n, 1) if n else 0.0
+    avg_tps = round(tot_tok / tot_s, 1) if tot_s > 0 else 0.0
     avg_reasoning_chars = round(sum(r["reasoning_chars"] or 0 for r in res) / n, 1) if n else 0.0
 
     (run_dir / f"{name}.json").write_text(json.dumps(res, indent=1) + "\n")
@@ -556,6 +570,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             "max_tokens": budget,
             "avg_s": avg_s,
             "avg_tokens": avg_tokens,
+            "avg_tps": avg_tps,
             "avg_reasoning_chars": avg_reasoning_chars,
         },
     }

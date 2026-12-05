@@ -62,6 +62,20 @@
     return row[phase] ?? row.avg ?? row.median_prompt ?? null;
   }
 
+  function logicTps(m) {
+    if (!m) return null;
+    if (m.avg_tps !== undefined && m.avg_tps !== null) return m.avg_tps;
+    if (m.avg_tokens && m.avg_s > 0) return Math.round((m.avg_tokens / m.avg_s) * 10) / 10;
+    return null;
+  }
+
+  function questionTps(q) {
+    if (!q) return null;
+    if (q.tps !== undefined && q.tps !== null) return q.tps;
+    if (q.tokens && q.s > 0) return Math.round((q.tokens / q.s) * 10) / 10;
+    return null;
+  }
+
   function primarySpeed(t, phase) {
     if (t.ruler && t.ruler.c1) return getPhaseVal(t.ruler.c1, phase || "code");
     if (t.ocr && t.ocr.decode_max) return t.ocr.decode_max;
@@ -795,7 +809,7 @@
       switch (key) {
         case "model": return (t.model_name || "").toLowerCase();
         case "hw": return (t.hw_short || "").toLowerCase();
-        case "c1": return primarySpeed(t, state.lbPhase) ?? (t.speech && t.speech.peak_rt ? t.speech.peak_rt : -1);
+        case "c1": return primarySpeed(t, state.lbPhase) ?? (t.speech && t.speech.peak_rt ? t.speech.peak_rt : (t.logic ? (logicTps(t.logic.off) ?? logicTps(t.logic.thinking) ?? -1) : -1));
         case "agg": return peakAggSpeed(t, state.lbPhase) ?? (t.speech && t.speech.peak_conc_rt ? t.speech.peak_conc_rt : -1);
         case "ttft": return t.ruler && t.ruler.c1 && t.ruler.c1.ttft_min !== null ? t.ruler.c1.ttft_min : 999;
         case "draft": return t.rounds_c1 ? (t.rounds_c1.tokens_a_round || 0) : -1;
@@ -867,6 +881,13 @@
               const pct = Math.min(100, (c1 / maxC1) * 100);
               c1Cell = `<div class="inline-bar-cell">
                 <span>${fmt(c1, 1)}</span>
+                <div class="inline-bar-track"><div class="inline-bar-fill" style="width:${pct}%;background:${C.hwColor(t.hw_key)}"></div></div>
+              </div>`;
+            } else if (t.logic && (logicTps(t.logic.off) || logicTps(t.logic.thinking))) {
+              const ltps = logicTps(t.logic.off) ?? logicTps(t.logic.thinking);
+              const pct = Math.min(100, (ltps / maxC1) * 100);
+              c1Cell = `<div class="inline-bar-cell">
+                <span>${fmt(ltps, 1)} <span class="pill">logic</span></span>
                 <div class="inline-bar-track"><div class="inline-bar-fill" style="width:${pct}%;background:${C.hwColor(t.hw_key)}"></div></div>
               </div>`;
             }
@@ -2311,6 +2332,7 @@
                 <tr>
                   <th>Mode</th>
                   <th class="num">Score</th>
+                  <th class="num">Speed (tok/s)</th>
                   <th class="num">Budget (max_tokens)</th>
                   <th class="num">Avg Tokens</th>
                   <th class="num">Avg Thinking Chars</th>
@@ -2320,16 +2342,20 @@
                 </tr>
               </thead>
               <tbody>
-                ${[lo ? ["Thinking Off", lo] : null, lt ? ["Thinking On", lt] : null].filter(Boolean).map(([lbl, m]) => `<tr>
+                ${[lo ? ["Thinking Off", lo] : null, lt ? ["Thinking On", lt] : null].filter(Boolean).map(([lbl, m]) => {
+                  const tps = logicTps(m);
+                  return `<tr>
                   <td style="font-weight:600">${esc(lbl)}</td>
                   <td class="num" style="font-weight:700">${m.right}/${m.n} (${fmt(m.pct, 1)}%)</td>
+                  <td class="num" style="font-weight:600;color:var(--accent)">${tps !== null ? fmt(tps, 1) + " tok/s" : "-"}</td>
                   <td class="num">${m.max_tokens ? m.max_tokens.toLocaleString() : "-"}</td>
                   <td class="num">${m.avg_tokens !== undefined ? fmt(m.avg_tokens, 1) : "-"}</td>
                   <td class="num">${m.avg_reasoning_chars ? Math.round(m.avg_reasoning_chars).toLocaleString() : "-"}</td>
                   <td class="num">${m.avg_s !== undefined ? fmt(m.avg_s, 2) + " s" : "-"}</td>
                   <td class="num">${m.cut || 0} / ${m.leaks || 0}</td>
                   <td class="num" style="color:var(--ink-muted)">${esc(m.date || "")}</td>
-                </tr>`).join("")}
+                </tr>`;
+                }).join("")}
               </tbody>
             </table>
           </div>
@@ -2748,9 +2774,9 @@
                   <th>Model &amp; Target</th>
                   <th>Hardware</th>
                   <th class="num">Thinking Off</th>
-                  <th class="num">Off Tok / Lat</th>
+                  <th class="num">Off tok/s &middot; Tok</th>
                   <th class="num">Thinking On</th>
-                  <th class="num">On Tok / Think Chars</th>
+                  <th class="num">On tok/s &middot; Think</th>
                   <th class="num">Lift</th>
                   <th class="num">Cut / Leaks</th>
                   <th class="num">Measured</th>
@@ -2761,6 +2787,8 @@
                 ${evaluated.map((t) => {
                   const lo = t.logic.off;
                   const lt = t.logic.thinking;
+                  const oTps = logicTps(lo);
+                  const tTps = logicTps(lt);
                   const diff = lo && lt ? lt.pct - lo.pct : null;
                   const isSel = activeTarget && activeTarget.target === t.target;
                   return `<tr class="row-clickable" data-logic-sel="${esc(t.target)}" style="${isSel ? "background:var(--accent-soft)" : ""}">
@@ -2772,9 +2800,9 @@
                     </td>
                     <td>${hwBadge(t)}</td>
                     <td class="num">${lo ? `<span class="pill ${lo.right === lo.n ? "pill-pass" : "pill-warn"}">${lo.right}/${lo.n} (${fmt(lo.pct, 0)}%)</span>` : "-"}</td>
-                    <td class="num" style="color:var(--ink-2)">${lo ? `${Math.round(lo.avg_tokens || 0)} tok &middot; ${fmt(lo.avg_s, 1)}s` : "-"}</td>
+                    <td class="num" style="color:var(--ink-2)">${lo ? `<strong>${oTps !== null ? fmt(oTps, 1) + " tok/s" : "-"}</strong> &middot; ${Math.round(lo.avg_tokens || 0)} tok` : "-"}</td>
                     <td class="num">${lt ? `<span class="pill ${lt.right === lt.n ? "pill-pass" : "pill-warn"}">${lt.right}/${lt.n} (${fmt(lt.pct, 0)}%)</span>` : "-"}</td>
-                    <td class="num" style="color:var(--ink-2)">${lt ? `${Math.round(lt.avg_tokens || 0)} tok &middot; ${Math.round(lt.avg_reasoning_chars || 0).toLocaleString()}c` : "-"}</td>
+                    <td class="num" style="color:var(--ink-2)">${lt ? `<strong>${tTps !== null ? fmt(tTps, 1) + " tok/s" : "-"}</strong> &middot; ${Math.round(lt.avg_reasoning_chars || 0).toLocaleString()}c` : "-"}</td>
                     <td class="num">${diff !== null ? `<span class="${diff > 0 ? "delta-pos" : diff < 0 ? "delta-neg" : "delta-neu"}">${diff > 0 ? "+" : ""}${fmt(diff, 0)} pts</span>` : "-"}</td>
                     <td class="num">${(lo ? lo.cut || 0 : 0) + (lt ? lt.cut || 0 : 0)} / ${lt ? lt.leaks || 0 : 0}</td>
                     <td class="num" style="color:var(--ink-muted)">${esc((lt && lt.date) || (lo && lo.date) || t.last_date)}</td>
@@ -2919,7 +2947,7 @@
                     <span>Before: Thinking Off</span>
                     ${offT ? `<span class="pill ${offT.ok ? "pill-pass" : "pill-fail"}">${offT.ok ? "PASS" : "FAIL"}: got ${esc(offT.got)}</span>` : `<span class="pill">not run</span>`}
                   </div>
-                  ${offT ? `<div class="cot-pane-meta"><span>${fmt(offT.s, 2)} s</span><span>&middot;</span><span>${offT.tokens ?? "-"} tok</span><span>&middot;</span><span>finish: ${esc(offT.finish || "-")}</span></div>` : ""}
+                  ${offT ? `<div class="cot-pane-meta"><span><strong>${questionTps(offT) !== null ? fmt(questionTps(offT), 1) + " tok/s" : "-"}</strong></span><span>&middot;</span><span>${fmt(offT.s, 2)} s</span><span>&middot;</span><span>${offT.tokens ?? "-"} tok</span><span>&middot;</span><span>finish: ${esc(offT.finish || "-")}</span></div>` : ""}
                 </div>
                 <div class="cot-section-label"><span>Model Reply (content)</span></div>
                 <div class="cot-answer-block">${offT ? esc(offT.text || "(empty reply)") : "No thinking-off transcript recorded for this question."}</div>
@@ -2931,7 +2959,7 @@
                     <span>After: Thinking On</span>
                     ${thT ? `<span class="pill ${wasFixed ? "pill-draft" : (thT.ok ? "pill-pass" : "pill-fail")}">${thT.ok ? "PASS" : "FAIL"}: got ${esc(thT.got)}</span>` : `<span class="pill">not run</span>`}
                   </div>
-                  ${thT ? `<div class="cot-pane-meta"><span>${fmt(thT.s, 2)} s</span><span>&middot;</span><span>${thT.tokens ?? "-"} tok</span><span>&middot;</span><span>${(thT.reasoning_chars || 0).toLocaleString()} think chars</span></div>` : ""}
+                  ${thT ? `<div class="cot-pane-meta"><span><strong>${questionTps(thT) !== null ? fmt(questionTps(thT), 1) + " tok/s" : "-"}</strong></span><span>&middot;</span><span>${fmt(thT.s, 2)} s</span><span>&middot;</span><span>${thT.tokens ?? "-"} tok</span><span>&middot;</span><span>${(thT.reasoning_chars || 0).toLocaleString()} think chars</span></div>` : ""}
                 </div>
                 <div class="cot-section-label">
                   <span style="color:var(--c-draft)">Chain of Thought (reasoning_content)</span>
@@ -3001,8 +3029,10 @@
                     if (ok === null || ok === undefined) return `<span class="delta-neu">-</span>`;
                     const badge = ok ? `<span class="pill pill-pass">PASS</span>` : `<span class="pill pill-fail">FAIL</span>`;
                     if (!r) return badge;
+                    const tps = questionTps(r);
+                    const tpsPart = tps !== null ? `${fmt(tps, 1)} tok/s, ` : "";
                     const extra = showThink ? `, ${(r.reasoning_chars || 0).toLocaleString()}c think` : "";
-                    return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${badge}<span class="mono" style="font-size:11.5px;color:var(--ink-2)">got <strong>${esc(r.got)}</strong> (${fmt(r.s, 1)}s, ${r.tokens ?? "-"} tok${extra})</span></div>`;
+                    return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${badge}<span class="mono" style="font-size:11.5px;color:var(--ink-2)">got <strong>${esc(r.got)}</strong> (${tpsPart}${fmt(r.s, 1)}s, ${r.tokens ?? "-"} tok${extra})</span></div>`;
                   };
                   let delta = `<span class="delta-neu">-</span>`;
                   if (po !== null && po !== undefined && pt !== null && pt !== undefined) {

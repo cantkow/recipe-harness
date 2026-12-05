@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-05 23:31 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-05 23:34 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -209,10 +209,10 @@ Serving: served_model `{"object": "list", "data": [{"id": "Cyber-Frost-35B-NVFP4
 
 ### logic
 
-| mode | score | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---|
-| thinking off | 9/10 (90.0%) | 4096 | 472.1 | 0.0 | 1.65 | river-capacity |
-| thinking on | 10/10 (100.0%) | 50176 | 611.0 | 797.0 | 2.18 | - |
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 286.1 | 4096 | 472.1 | 0.0 | 1.65 | river-capacity |
+| thinking on | 10/10 (100.0%) | 280.3 | 50176 | 611.0 | 797.0 | 2.18 | - |
 
 ### checks
 
@@ -395,10 +395,10 @@ Serving: served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1
 
 ### logic
 
-| mode | score | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 4096 | 562.6 | 0.0 | 12.74 | - |
-| thinking on | 10/10 (100.0%) | 50176 | 603.1 | 1770.4 | 14.84 | - |
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 44.2 | 4096 | 562.6 | 0.0 | 12.74 | - |
+| thinking on | 10/10 (100.0%) | 40.6 | 50176 | 603.1 | 1770.4 | 14.84 | - |
 
 ### checks
 
@@ -1058,10 +1058,10 @@ Serving: served_model `{"object": "list", "data": [{"id": "Inkling-2-Small-DERIS
 
 ### logic
 
-| mode | score | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 4096 | 561.7 | 0.0 | 19.15 | - |
-| thinking on | 10/10 (100.0%) | 50176 | 599.0 | 1704.8 | 18.56 | - |
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 29.3 | 4096 | 561.7 | 0.0 | 19.15 | - |
+| thinking on | 10/10 (100.0%) | 32.3 | 50176 | 599.0 | 1704.8 | 18.56 | - |
 
 ### checks
 
@@ -2025,10 +2025,10 @@ Serving: served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "ob
 
 ### logic
 
-| mode | score | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---|
-| thinking off | 8/10 (80.0%) | 4096 | 532.9 | 0.0 | 7.33 | state-tracking, adversarial-pigeonhole |
-| thinking on | 10/10 (100.0%) | 50176 | 1034.6 | 2122.1 | 13.05 | - |
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 72.7 | 4096 | 532.9 | 0.0 | 7.33 | state-tracking, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 79.3 | 50176 | 1034.6 | 2122.1 | 13.05 | - |
 
 ### checks
 

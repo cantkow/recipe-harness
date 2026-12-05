@@ -10,10 +10,10 @@ Serving: served_model `{"object": "list", "data": [{"id": "Cyber-Frost-35B-NVFP4
 
 ### logic
 
-| mode | score | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---|
-| thinking off | 9/10 (90.0%) | 4096 | 472.1 | 0.0 | 1.65 | river-capacity |
-| thinking on | 10/10 (100.0%) | 50176 | 611.0 | 797.0 | 2.18 | - |
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 286.1 | 4096 | 472.1 | 0.0 | 1.65 | river-capacity |
+| thinking on | 10/10 (100.0%) | 280.3 | 50176 | 611.0 | 797.0 | 2.18 | - |
 
 ### checks
 

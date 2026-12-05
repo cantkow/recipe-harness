@@ -10,10 +10,10 @@ Serving: served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "ob
 
 ### logic
 
-| mode | score | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---|
-| thinking off | 8/10 (80.0%) | 4096 | 532.9 | 0.0 | 7.33 | state-tracking, adversarial-pigeonhole |
-| thinking on | 10/10 (100.0%) | 50176 | 1034.6 | 2122.1 | 13.05 | - |
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 72.7 | 4096 | 532.9 | 0.0 | 7.33 | state-tracking, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 79.3 | 50176 | 1034.6 | 2122.1 | 13.05 | - |
 
 ### checks
 

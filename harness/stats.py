@@ -67,7 +67,7 @@ def entry(run: Path) -> dict | None:
         if c.get("type") == "logic" and m.get("n"):
             rec = {
                 k: m[k] for k in ("mode", "right", "n", "pct", "missed", "per_question", "cut", "leaks",
-                                  "reasoned", "max_tokens", "avg_s", "avg_tokens", "avg_reasoning_chars") if k in m
+                                  "reasoned", "max_tokens", "avg_s", "avg_tokens", "avg_tps", "avg_reasoning_chars") if k in m
             }
             raw_q = _json(run / f"{c['name']}.json")
             if isinstance(raw_q, list):
@@ -79,11 +79,17 @@ def entry(run: Path) -> dict | None:
                         "want": q.get("want"),
                         "s": _r(q.get("s"), 2),
                         "tokens": q.get("tokens"),
+                        "tps": _r(q.get("tps") or (q["tokens"] / q["s"] if q.get("tokens") and q.get("s") else None), 1),
                         "reasoning_chars": q.get("reasoning_chars", 0),
                         "finish": q.get("finish"),
                     }
                     for q in raw_q
                 ]
+                if "avg_tps" not in rec:
+                    ttok = sum(q.get("tokens") or 0 for q in raw_q)
+                    ts = sum(q.get("s") or 0 for q in raw_q)
+                    if ts > 0:
+                        rec["avg_tps"] = _r(ttok / ts, 1)
             e.setdefault("logic", {})[c["name"]] = rec
     return e
 
@@ -305,14 +311,17 @@ def _run_lines(r: dict, h: str) -> list[str]:
         out += [f"{h} {name}", "", "| check | passed |", "|---|---:|"]
         out += [f"| {k} | {v['passed']}/{v['cases']} |" for k, v in scores.items()] + [""]
     if r.get("logic"):
-        out += [f"{h} logic", "", "| mode | score | budget | avg tok | avg think chars | avg s | missed |",
-                "|---|---:|---:|---:|---:|---:|---|"]
+        out += [f"{h} logic", "", "| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |",
+                "|---|---:|---:|---:|---:|---:|---:|---|"]
         for cname, lm in r["logic"].items():
             missed = ", ".join(lm.get("missed") or []) or "-"
+            tps = lm.get("avg_tps")
+            if tps is None and lm.get("avg_tokens") and lm.get("avg_s"):
+                tps = _r(lm["avg_tokens"] / lm["avg_s"], 1)
             out.append(
                 f"| {lm.get('mode') or cname} | {lm.get('right')}/{lm.get('n')} ({lm.get('pct')}%) | "
-                f"{lm.get('max_tokens', '')} | {lm.get('avg_tokens', '')} | {lm.get('avg_reasoning_chars', '')} | "
-                f"{lm.get('avg_s', '')} | {missed} |"
+                f"{tps if tps is not None else ''} | {lm.get('max_tokens', '')} | {lm.get('avg_tokens', '')} | "
+                f"{lm.get('avg_reasoning_chars', '')} | {lm.get('avg_s', '')} | {missed} |"
             )
         out.append("")
     other = {k: v for k, v in r.get("checks", {}).items() if not k.startswith(("ruler", "suite"))}

@@ -793,12 +793,36 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             "best_ttfb": min(ttfb_vals) if ttfb_vals else None,
         }
 
-    # Latest logic assessment (thinking off vs thinking on)
+    # Latest logic assessment (thinking off vs thinking on), enriching tok/s per mode and per question
     logic_latest: dict[str, dict] = {}
     for r in runs:
         for lname, lm in (r.get("logic") or {}).items():
             key = "thinking" if "thinking" in (lm.get("mode") or lname) and "off" not in (lm.get("mode") or lname) else "off"
-            logic_latest[key] = {**lm, "run": r["run"], "date": _day(r.get("started"))}
+            qs_in = lm.get("questions") or []
+            qs_out = []
+            tot_tok, tot_s = 0, 0.0
+            for q in qs_in:
+                qt = q.get("tokens") or 0
+                qs_val = q.get("s") or 0.0
+                tot_tok += qt
+                tot_s += qs_val
+                qtps = q.get("tps")
+                if qtps is None and qt and qs_val > 0:
+                    qtps = round(qt / qs_val, 1)
+                qs_out.append({**q, "tps": qtps})
+            avg_tps = lm.get("avg_tps")
+            if avg_tps is None:
+                if tot_tok and tot_s > 0:
+                    avg_tps = round(tot_tok / tot_s, 1)
+                elif lm.get("avg_tokens") and lm.get("avg_s"):
+                    avg_tps = round(lm["avg_tokens"] / lm["avg_s"], 1)
+            logic_latest[key] = {
+                **lm,
+                **({"questions": qs_out} if qs_out else {}),
+                "avg_tps": avg_tps,
+                "run": r["run"],
+                "date": _day(r.get("started")),
+            }
     has_logic_transcripts = (root / "stats" / "logic" / f"{target}.json").is_file()
 
     # Check pass/fail tally across latest checks

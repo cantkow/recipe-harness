@@ -58,6 +58,9 @@ class SiteBuildTest(unittest.TestCase):
                 self.assertTrue(by_id[tid]["has_logic_transcripts"])
                 self.assertIn("off", by_id[tid]["logic"])
                 self.assertIn("thinking", by_id[tid]["logic"])
+                self.assertGreater(by_id[tid]["logic"]["off"]["avg_tps"], 10)
+                self.assertGreater(by_id[tid]["logic"]["thinking"]["avg_tps"], 10)
+                self.assertTrue(all(q["tps"] > 0 for q in by_id[tid]["logic"]["thinking"]["questions"]))
                 lp = out / "data" / "logic" / f"{tid}.json"
                 self.assertTrue(lp.is_file(), f"missing logic transcript bundle for {tid}")
                 lt = json.loads(lp.read_text())
