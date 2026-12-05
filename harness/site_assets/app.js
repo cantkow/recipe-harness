@@ -90,6 +90,105 @@
     navigate("#/target/" + encodeURIComponent(id));
   }
 
+  /* Permalinks & Clipboard */
+
+  const LINK_SVG = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6.5 9.5l3-3M5 7L3.5 8.5a2.5 2.5 0 0 0 3.5 3.5L8.5 10.5M11 9l1.5-1.5a2.5 2.5 0 0 0-3.5-3.5L7.5 5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+  function siteBaseUrl() {
+    const u = new URL(window.location.href);
+    u.hash = "";
+    u.search = "";
+    if (u.pathname.endsWith("/index.html")) {
+      u.pathname = u.pathname.slice(0, -"index.html".length);
+    } else if (!u.pathname.endsWith("/")) {
+      u.pathname += "/";
+    }
+    return u.href;
+  }
+
+  function permalinkUrl(cleanPath) {
+    if (!cleanPath) return siteBaseUrl();
+    if (/^https?:\/\//i.test(cleanPath)) return cleanPath;
+    if (cleanPath.startsWith("#")) return siteBaseUrl() + cleanPath;
+    return siteBaseUrl() + cleanPath.replace(/^\/+/, "");
+  }
+
+  function syncHash(hashPath) {
+    if (!hashPath || window.location.hash === hashPath) return;
+    try {
+      window.history.replaceState(null, "", hashPath);
+    } catch (_) {
+      // Ignore history API restrictions in opaque origins
+    }
+  }
+
+  let _toastTimer = null;
+  function showCopyToast(url) {
+    const el = document.getElementById("copy-toast");
+    if (!el) return;
+    el.textContent = "Copied link: " + url;
+    el.hidden = false;
+    clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => { el.hidden = true; }, 2400);
+  }
+
+  async function copyText(text, btn) {
+    let ok = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } catch (_) {}
+    }
+    if (!ok) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        ok = document.execCommand("copy");
+      } catch (_) {}
+      document.body.removeChild(ta);
+    }
+    if (btn) {
+      const orig = btn.dataset.origHtml || btn.innerHTML;
+      btn.dataset.origHtml = orig;
+      btn.classList.add("copied");
+      btn.textContent = ok ? "Copied!" : "Copy failed";
+      clearTimeout(btn._copyTimer);
+      btn._copyTimer = setTimeout(() => {
+        btn.innerHTML = orig;
+        btn.classList.remove("copied");
+      }, 1800);
+    }
+    if (ok) showCopyToast(text);
+    return ok;
+  }
+
+  function bindCopyButtons(container) {
+    if (!container) return;
+    container.querySelectorAll("[data-copy-link]").forEach((btn) => {
+      if (btn.dataset.copyBound) return;
+      btn.dataset.copyBound = "1";
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const url = permalinkUrl(btn.dataset.copyLink);
+        copyText(url, btn);
+      });
+    });
+  }
+
+  function scrollToEl(el) {
+    if (!el) return;
+    requestAnimationFrame(() => {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
   /* Compare Tray */
 
   function toggleCompare(id, force) {
@@ -277,7 +376,10 @@
     const parts = pathPart.split("/").filter(Boolean);
     const params = new URLSearchParams(queryPart || "");
     const name = parts[0] || "overview";
-    return { name, arg: parts[1] ? decodeURIComponent(parts[1]) : null, params };
+    const rest = parts.slice(1).map((p) => {
+      try { return decodeURIComponent(p); } catch (_) { return p; }
+    });
+    return { name, arg: rest[0] || null, rest, params };
   }
 
   function updateActiveNav(name) {
@@ -293,14 +395,33 @@
     const m = d.meta;
     const rec = m.records;
 
+    // Compute live 10-question logic gate summary for the overview spotlight
+    const logicTargets = d.targets.filter((t) => t.logic && (t.logic.off || t.logic.thinking));
+    const logicOffPcts = logicTargets.map((t) => t.logic.off && t.logic.off.pct).filter((v) => v !== null && v !== undefined);
+    const logicThPcts = logicTargets.map((t) => t.logic.thinking && t.logic.thinking.pct).filter((v) => v !== null && v !== undefined);
+    const logicAvgOff = logicOffPcts.length ? logicOffPcts.reduce((a, b) => a + b, 0) / logicOffPcts.length : null;
+    const logicAvgTh = logicThPcts.length ? logicThPcts.reduce((a, b) => a + b, 0) / logicThPcts.length : null;
+
     // Pick compelling spotlights from actual ledger data
     const spotDefs = [
+      ...(logicTargets.length ? [{
+        id: "__logic_gate__",
+        href: "#/logic",
+        tag: "Default Initial Gate",
+        accent: "var(--c-draft)",
+        badgeHtml: `<span class="pill pill-draft">${logicTargets.length} live endpoints</span>`,
+        title: "10-Question Logic Assessment",
+        metric: () => (logicAvgOff !== null && logicAvgTh !== null)
+          ? `${fmt(logicAvgOff, 1)}% -> ${fmt(logicAvgTh, 1)}%`
+          : `${logicTargets.length} evaluated`,
+        desc: () => `Default 1-2 minute benchmark (Thinking Off vs Thinking On, up to 50k budget) with side-by-side Before/After answers, full Chain-of-Thought traces, and shareable per-test links.`,
+      }] : []),
       {
         id: "cyber-frost-35b-nvfp4-5090",
         tag: "Newest Full Run",
         accent: "var(--c-5090)",
         metric: (t) => `${fmt(primarySpeed(t, "code"), 1)} tok/s`,
-        desc: (t) => `Code decode (1 stream) on RTX 5090 with MTP drafts (2.38 tok/round, 64% accept). GSM8K 246/250, HumanEval 153/164, Vision 12/12.`,
+        desc: (t) => `Code decode (1 stream) on RTX 5090 with MTP drafts (2.38 tok/round, 64% accept). 10-Q Logic 9/10 -> 10/10 thinking; GSM8K 246/250, HumanEval 153/164.`,
       },
       {
         id: "glm53-derisked-exl3-m5",
@@ -330,14 +451,7 @@
         metric: (t) => `${fmt(t.speech && (t.speech.peak_conc_rt || t.speech.peak_rt), 1)}x RT`,
         desc: () => `ZONOS3 Mini TTS & /v1/audio/edit: 60.6x real-time across 4 concurrent requests, 0.03 s first byte, 7/7 speech plans passing.`,
       },
-      {
-        id: "unlimited-ocr-2-5090",
-        tag: "Document OCR",
-        accent: "var(--c-spark)",
-        metric: (t) => `${fmt(t.ocr && t.ocr.decode_max, 0)} tok/s`,
-        desc: () => `Unlimited-OCR-2 bf16 benchmarked across 4 GPUs (RTX 5090 518 tok/s, M5 Ultra 308 tok/s, RTX 4080S 244 tok/s, GB10 117 tok/s).`,
-      },
-    ].filter((s) => state.byId[s.id]);
+    ].filter((s) => s.href || state.byId[s.id]);
 
     const hwSummaryRows = Object.entries(m.hw_counts)
       .sort((a, b) => b[1] - a[1])
@@ -368,8 +482,8 @@
           Apple M5 Ultra, NVIDIA RTX 5090, 2x DGX Spark (TP=2), and desktop GPUs.
         </p>
         <div class="hero-actions">
-          <a href="#/leaderboard" class="btn btn-primary">Explore Master Leaderboard</a>
-          <a href="#/logic" class="btn">10-Question Logic Battery</a>
+          <a href="#/logic" class="btn btn-primary">10-Question Logic Gate (Default)</a>
+          <a href="#/leaderboard" class="btn">Explore Master Leaderboard</a>
           <a href="#/quant" class="btn">Quantization &amp; Drafting Showdowns</a>
           <a href="#/charts" class="btn">Scaling &amp; Prefill Charts</a>
           <a href="#/modalities" class="btn">Speech, OCR &amp; Agentic</a>
@@ -420,6 +534,17 @@
       <section class="grid-3" style="margin-bottom:24px">
         ${spotDefs
           .map((s) => {
+            if (s.href) {
+              return `<article class="spotlight-card" style="--spot-accent:${s.accent}" data-nav="${esc(s.href)}">
+                <div class="spot-top">
+                  <span class="spot-tag">${esc(s.tag)}</span>
+                  ${s.badgeHtml || ""}
+                </div>
+                <h3 class="spot-title">${esc(s.title)}</h3>
+                <div class="spot-metric">${esc(s.metric())}</div>
+                <p class="spot-desc">${esc(s.desc())}</p>
+              </article>`;
+            }
             const t = state.byId[s.id];
             return `<article class="spotlight-card" style="--spot-accent:${s.accent}" data-go="${esc(t.target)}">
               <div class="spot-top">
@@ -488,6 +613,10 @@
     app.querySelectorAll("[data-go]").forEach((el) => {
       if (!el.dataset.go) return;
       el.addEventListener("click", () => openTarget(el.dataset.go));
+    });
+    app.querySelectorAll("[data-nav]").forEach((el) => {
+      if (!el.dataset.nav) return;
+      el.addEventListener("click", () => navigate(el.dataset.nav));
     });
 
     C.activityTimeline(document.getElementById("activity-chart"), d.activity);
@@ -1199,8 +1328,11 @@
 
   /* VIEW 4: QUANTIZATION & VARIANT SHOWDOWNS */
 
-  function renderQuant(app) {
+  function renderQuant(app, groupId) {
     const d = state.data;
+    if (groupId && !d.quant_groups.some((g) => g.id === groupId && (state.quantCat === "all" || g.category === state.quantCat))) {
+      state.quantCat = "all";
+    }
     const groups = d.quant_groups.filter((g) => state.quantCat === "all" || g.category === state.quantCat);
 
     app.innerHTML = `<div class="view-enter">
@@ -1232,7 +1364,7 @@
     host.innerHTML = groups
       .map((g) => {
         const members = g.targets.map((id) => state.byId[id]).filter(Boolean);
-        return `<section class="card">
+        return `<section class="card ${groupId === g.id ? "card-targeted" : ""}" id="quant-group-${esc(g.id)}">
           <div class="card-header">
             <div>
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
@@ -1242,7 +1374,10 @@
               <h3 class="card-title">${esc(g.title)}</h3>
               <p class="card-sub">${esc(g.subtitle)}</p>
             </div>
-            <button type="button" class="btn btn-sm" data-cmp-group="${esc(g.id)}">Open Top 4 in Comparator</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="quant/${esc(g.id)}/">${LINK_SVG} Copy link</button>
+              <button type="button" class="btn btn-sm" data-cmp-group="${esc(g.id)}">Open Top 4 in Comparator</button>
+            </div>
           </div>
           <div class="chart-box" id="qb-${esc(g.id)}" style="margin-bottom:16px"></div>
           <div class="table-wrap">
@@ -1370,11 +1505,13 @@
       state.quantMetric = e.target.value;
       renderQuant(app);
     });
+    bindCopyButtons(app);
+    if (groupId) scrollToEl(document.getElementById("quant-group-" + groupId));
   }
 
   /* VIEW 5: SPECIALIZED MODALITIES HUB (SPEECH, OCR, AGENTIC) */
 
-  function renderModalities(app) {
+  function renderModalities(app, sectionId) {
     const d = state.data;
     const speechTargets = d.targets.filter((t) => t.modality === "speech");
     const ocrTargets = d.targets
@@ -1403,7 +1540,7 @@
       </div>
 
       <!-- SPEECH SECTION -->
-      <section class="card">
+      <section class="card ${sectionId === "speech" ? "card-targeted" : ""}" id="mod-speech">
         <div class="card-header">
           <div>
             <div style="display:flex;gap:8px;margin-bottom:4px">
@@ -1414,7 +1551,8 @@
             <h3 class="card-title">ZONOS3 Mini: RTX 5090 (CUDA) vs Apple M5 Ultra (Metal)</h3>
             <p class="card-sub">Tests /v1/audio/speech and /v1/audio/edit across cloning, text normalization, speaker/decoder controls, 4-way concurrency determinism (18/18 equal to alone), steering, LACI durations, and region editing.</p>
           </div>
-          <div style="display:flex;gap:8px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/speech/">${LINK_SVG} Copy link</button>
             ${s5090 ? `<button type="button" class="btn btn-sm" data-go="zonos3-mini-5090">5090 Dossier (${s5090.runs_count} runs)</button>` : ""}
             ${sm5 ? `<button type="button" class="btn btn-sm" data-go="zonos3-mini-m5">M5 Dossier (${sm5.runs_count} runs)</button>` : ""}
           </div>
@@ -1489,7 +1627,7 @@
       </section>
 
       <!-- OCR SECTION -->
-      <section class="card">
+      <section class="card ${sectionId === "ocr" ? "card-targeted" : ""}" id="mod-ocr">
         <div class="card-header">
           <div>
             <div style="display:flex;gap:8px;margin-bottom:4px">
@@ -1500,6 +1638,7 @@
             <h3 class="card-title">Unlimited-OCR-2 Cross-Hardware Benchmark</h3>
             <p class="card-sub">Full-page PNG document extraction measuring decode tok/s, 2-stream concurrency, reference similarity, boxless text exactness, and bounding-box coordinate drift.</p>
           </div>
+          <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/ocr/">${LINK_SVG} Copy link</button>
         </div>
 
         <div class="grid-2" style="margin-bottom:16px">
@@ -1551,7 +1690,7 @@
       </section>
 
       <!-- AGENTIC SECTION -->
-      <section class="card">
+      <section class="card ${sectionId === "agentic" ? "card-targeted" : ""}" id="mod-agentic">
         <div class="card-header">
           <div>
             <div style="display:flex;gap:8px;margin-bottom:4px">
@@ -1561,6 +1700,7 @@
             <h3 class="card-title">Multi-Turn Tool Trails &amp; Prompt Cache Scaling</h3>
             <p class="card-sub">Models follow a chain of repository modules via live tool calls to locate a buried configuration value across 128k to 262k context windows without looping or repeat reads.</p>
           </div>
+          <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/agentic/">${LINK_SVG} Copy link</button>
         </div>
 
         <div class="table-wrap">
@@ -1629,6 +1769,8 @@
     if (ocrM5) C.targetTrend(document.getElementById("ocr-trend-m5"), ocrM5.trend, { color: "var(--c-m5)" });
 
     app.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+    bindCopyButtons(app);
+    if (sectionId) scrollToEl(document.getElementById("mod-" + sectionId));
   }
 
   /* VIEW 6: SIDE-BY-SIDE COMPARATOR */
@@ -1686,6 +1828,7 @@
           <h2>Side-by-Side Target Comparator</h2>
           <p>Compare up to 4 targets across decode phases, prefill curves, speculative rounds, quality suites, and serving checks.</p>
         </div>
+        <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="#/compare?t=${encodeURIComponent(state.compareIds.join(","))}">${LINK_SVG} Copy comparison link</button>
       </div>
 
       <div class="card" style="padding:16px 18px">
@@ -1872,16 +2015,19 @@
       });
     });
     app.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+    bindCopyButtons(app);
   }
 
   /* VIEW 7: TARGET DOSSIER */
 
-  async function renderTargetDossier(app, targetId) {
+  async function renderTargetDossier(app, targetId, runId, params) {
     const t = state.byId[targetId];
     if (!t) {
       app.innerHTML = `<div class="card"><h3>Target not found: ${esc(targetId)}</h3><p><a href="#/leaderboard">&larr; Back to Leaderboard</a></p></div>`;
       return;
     }
+    const targetRunId = runId || (params && params.get("run")) || null;
+    const targetCheck = (params && params.get("check")) || null;
 
     app.innerHTML = `<div class="loading-shell"><div class="spinner"></div><p>Loading full run history for <code>${esc(targetId)}</code>...</p></div>`;
 
@@ -1953,6 +2099,7 @@
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn copy-link-btn" data-copy-link="target/${esc(t.target)}/">${LINK_SVG} Copy target link</button>
             <button type="button" class="btn ${inCmp ? "btn-primary" : ""}" id="dossier-cmp-btn">${inCmp ? "In Comparator" : "+ Add to Comparator"}</button>
             <a href="https://github.com/BobClawblaw/recipe-harness/blob/main/stats/${encodeURIComponent(t.target)}.md" target="_blank" rel="noopener" class="btn">Raw Ledger (.md)</a>
           </div>
@@ -2154,7 +2301,8 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               ${lo ? `<span class="pill ${lo.right === lo.n ? "pill-pass" : "pill-warn"}">Off: ${lo.right}/${lo.n} (${fmt(lo.pct, 1)}%)</span>` : ""}
               ${lt ? `<span class="pill ${lt.right === lt.n ? "pill-pass" : "pill-warn"}">Thinking: ${lt.right}/${lt.n} (${fmt(lt.pct, 1)}%)</span>` : ""}
-              ${t.has_logic_transcripts ? `<a class="btn btn-sm btn-primary" href="#/logic?target=${encodeURIComponent(t.target)}">Before / After + Chain of Thought</a>` : ""}
+              <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="logic/${esc(t.target)}/">${LINK_SVG} Copy logic link</button>
+              ${t.has_logic_transcripts ? `<a class="btn btn-sm btn-primary" href="#/logic/${encodeURIComponent(t.target)}">Before / After + Chain of Thought</a>` : ""}
             </div>
           </div>
           <div class="table-wrap" style="margin-bottom:${qids.length ? "14px" : "0"}">
@@ -2190,10 +2338,11 @@
               const po = lo && lo.per_question ? lo.per_question[qid] : null;
               const pt = lt && lt.per_question ? lt.per_question[qid] : null;
               const ok = pt !== null ? pt : po;
+              const fixed = po === false && pt === true;
               const tag = (po !== null && pt !== null)
                 ? `off:${po ? "ok" : "x"} / think:${pt ? "ok" : "x"}`
                 : (ok ? "PASS" : "FAIL");
-              return `<span class="pill ${ok ? "pill-pass" : "pill-fail"}">${esc(qid)}: ${tag}</span>`;
+              return `<a class="pill pill-link ${fixed ? "pill-draft" : (ok ? "pill-pass" : "pill-fail")}" href="#/logic/${encodeURIComponent(t.target)}/${encodeURIComponent(qid)}" title="Open Before/After + Chain of Thought for ${esc(qid)}">${esc(qid)}: ${tag}</a>`;
             }).join("")}
           </div>` : ""}
         </section>`;
@@ -2236,12 +2385,15 @@
               const stCls = r.status === "done" || r.status === "published" ? "pill-pass" : (r.status || "").startsWith("abort") ? "pill-fail" : "pill-warn";
               const rNames = Object.keys(r.rulers || {});
               const sNames = Object.keys(r.suite || {});
+              const lNames = Object.keys(r.logic || {});
               const cks = Object.entries(r.checks || {});
+              const isTargetRun = Boolean(targetRunId && r.run === targetRunId);
+              const runLink = `target/${t.target}/${r.run}/`;
               const identHtml = Object.entries(r.identity || {})
                 .map(([k, v]) => `<span class="pill"><strong>${esc(k)}</strong>: ${esc(String(v).slice(0, 70))}</span>`)
                 .join("");
 
-              return `<details class="run-item" ${idx === 0 ? "open" : ""}>
+              return `<details class="run-item ${isTargetRun ? "run-targeted" : ""}" data-run-id="${esc(r.run)}" ${(isTargetRun || (!targetRunId && idx === 0)) ? "open" : ""}>
                 <summary>
                   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                     <span class="mono" style="font-weight:700">${esc(r.started || r.run)}</span>
@@ -2249,14 +2401,24 @@
                     <span class="pill">${esc(r.plan || "run")}</span>
                     <span class="pill ${stCls}">${esc(r.status || "?")}</span>
                   </div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                     ${rNames.length ? `<span class="pill">${rNames.length} ${rNames.length === 1 ? "ruler" : "rulers"}</span>` : ""}
                     ${sNames.length ? `<span class="pill">${sNames.length} ${sNames.length === 1 ? "suite" : "suites"}</span>` : ""}
                     <span class="pill">${cks.length} ${cks.length === 1 ? "check" : "checks"}</span>
+                    <button type="button" class="icon-copy-btn" data-copy-link="${esc(runLink)}" title="Copy external link to this run">${LINK_SVG} Link</button>
                   </div>
                 </summary>
                 <div class="run-body">
                   ${identHtml ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${identHtml}</div>` : ""}
+                  ${lNames.length ? `
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                      ${lNames.map((ln) => {
+                        const lm = r.logic[ln] || {};
+                        return `<span class="pill ${lm.right === lm.n ? "pill-pass" : "pill-warn"}">${esc(lm.mode || ln)}: <strong>${lm.right}/${lm.n}</strong> (${fmt(lm.pct, 0)}%)</span>`;
+                      }).join("")}
+                      ${t.has_logic_transcripts ? `<a class="btn btn-sm" href="#/logic/${encodeURIComponent(t.target)}">Inspect Before / After + CoT</a>` : ""}
+                    </div>
+                  ` : ""}
                   ${rNames
                     .map((rn) => {
                       const cells = r.rulers[rn] || [];
@@ -2285,8 +2447,13 @@
                         .map(([k, v]) => {
                           const cls = v.ok === true ? "pill-pass" : v.ok === false ? "pill-fail" : "pill-info";
                           const lbl = v.ok === true ? "PASS" : v.ok === false ? "FAIL" : "MEASURED";
-                          return `<div class="check-item">
-                            <span class="check-name">${esc(k)}</span>
+                          const isTargetCk = Boolean(isTargetRun && targetCheck === k);
+                          const ckLink = `${runLink}?check=${encodeURIComponent(k)}`;
+                          return `<div class="check-item ${isTargetCk ? "check-targeted" : ""}" data-check-name="${esc(k)}">
+                            <span class="check-name" style="display:inline-flex;align-items:center;gap:6px">
+                              ${esc(k)}
+                              <button type="button" class="icon-copy-btn" style="padding:1px 5px;font-size:10px" data-copy-link="${esc(ckLink)}" title="Copy direct link to ${esc(k)} in ${esc(r.run)}">#</button>
+                            </span>
                             <span><span class="pill ${cls}">${lbl}</span></span>
                             <span class="check-summary">${esc(v.summary || "")}</span>
                           </div>`;
@@ -2343,6 +2510,17 @@
       if (t.prefill_thinking && t.prefill_thinking.length) pfSeries.push({ label: "Thinking On", color: "var(--c-draft)", points: t.prefill_thinking });
       C.prefillCurves(document.getElementById("dossier-prefill"), pfSeries, {});
     }
+
+    bindCopyButtons(app);
+    if (targetRunId) {
+      const runEl = Array.from(app.querySelectorAll("[data-run-id]")).find((el) => el.dataset.runId === targetRunId);
+      if (runEl) {
+        const ckEl = targetCheck
+          ? Array.from(runEl.querySelectorAll("[data-check-name]")).find((el) => el.dataset.checkName === targetCheck)
+          : null;
+        scrollToEl(ckEl || runEl);
+      }
+    }
   }
 
   /* VIEW 8: METHODOLOGY & FIELD NOTES */
@@ -2373,23 +2551,25 @@
       <section class="card notes-prose">
         <div class="card-header"><h3 class="card-title">How Measurements Are Collected</h3></div>
         <p>
-          Every kept measurement in the ledger comes from a locked, clean server restart driven by
-          <code>python3 -m harness run &lt;target&gt; --plan &lt;plan&gt;</code>. Before any check starts,
-          the harness verifies target identity (engine commit, binary SHA-256, recipe patch SHA, and served
-          <code>/v1/models</code> payload) and aborts rather than recording partial or unverified runs.
+          By default, <code>python3 -m harness run &lt;target&gt;</code> (and <code>python3 -m harness logic &lt;target-or-url&gt;</code>)
+          runs the fast <strong>10-question logic gate</strong> in both Thinking-Off (4,096 tokens) and Thinking-On (up to 50,176 tokens,
+          auto-capped to the server window) modes as the initial quality screen, logging full Chain-of-Thought traces locally and archiving
+          side-by-side diffs under <code>stats/logic/</code>. Deeper throughput, serving, soak, and full multi-hour quality suites
+          (<code>--plan quick</code>, <code>quick-soak</code>, <code>quality-off</code>, <code>thinking</code>, <code>full</code>) are
+          opt-in plans that lock the machine, restart the recipe cleanly, and verify serving identity before recording results.
         </p>
         <div class="grid-3" style="margin-top:14px">
           <div class="scorecard">
-            <div class="scorecard-name" style="margin-bottom:6px">Decode Rulers &amp; Engine Rounds</div>
-            <div style="font-size:12.5px;color:var(--ink-2)">Greedy 256-token replies across 4 prompt phases (prose, code, structured, list) at 1 to 16+ concurrent streams, paired with server-side round counters (tokens/round, draft acceptance, ms/round).</div>
+            <div class="scorecard-name" style="margin-bottom:6px">Default Gate: 10-Question Logic</div>
+            <div style="font-size:12.5px;color:var(--ink-2)">10 mathematically verified, anti-memorization logic puzzles run greedy with thinking off and on (1-2 min). Every endpoint and question has a permanent external link (<code>/logic/&lt;target&gt;/&lt;question&gt;/</code>).</div>
           </div>
           <div class="scorecard">
-            <div class="scorecard-name" style="margin-bottom:6px">Quality Suites &amp; Grader Fix</div>
-            <div style="font-size:12.5px;color:var(--ink-2)">GSM8K, HumanEval, IFEval, MMLU, MATH-500, Tools, JSON, Vision, Long-Context, Soak, and Draft Determinism. Note: MATH-500 normalization was fixed on 2026-10-19 (compare pre/post scores with care).</div>
+            <div class="scorecard-name" style="margin-bottom:6px">Optional Rulers &amp; Extended Suites</div>
+            <div style="font-size:12.5px;color:var(--ink-2)">Decode rulers across 1 to 16+ streams with server-side speculative round counters, plus optional GSM8K, HumanEval, IFEval, MMLU, MATH-500, Tools, JSON, Vision, Soak, and Draft Determinism suites.</div>
           </div>
           <div class="scorecard">
             <div class="scorecard-name" style="margin-bottom:6px">OCR, Speech &amp; Agentic Checks</div>
-            <div style="font-size:12.5px;color:var(--ink-2)">OCR compares extracted text and bounding-box drift against references; Speech tests real-time factor, WER, cloning, steering, LACI, and /v1/audio/edit; Agentic runs multi-turn tool trails up to 262k context.</div>
+            <div style="font-size:12.5px;color:var(--ink-2)">OCR checks text and box drift; Speech tests real-time factor, WER, cloning, steering, LACI, and /v1/audio/edit; Agentic runs multi-turn tool trails up to 262k context. Every run has its own direct link (<code>/target/&lt;target&gt;/&lt;run&gt;/</code>).</div>
           </div>
         </div>
       </section>
@@ -2438,9 +2618,11 @@
     }
   }
 
-  async function renderLogic(app, params) {
+  async function renderLogic(app, rest, params, opts) {
     const d = state.data;
     const qs = d.logic_questions || [];
+    const segs = Array.isArray(rest) ? rest : [];
+    const fromRoute = Boolean(opts && opts.fromRoute);
     const evaluated = d.targets
       .filter((t) => t.logic && (t.logic.off || t.logic.thinking))
       .sort((a, b) => {
@@ -2472,11 +2654,33 @@
       });
     });
 
-    if (params && params.get("target") && evaluated.some((t) => t.target === params.get("target"))) {
-      state.logicSelected = params.get("target");
+    // Resolve deep-linked target and/or question from clean path (#/logic/<t>/<q>, #/logic/q/<q>) or query params
+    let routeTarget = (params && params.get("target")) || null;
+    let routeQ = (params && params.get("q")) || null;
+    let deepLinkedQuestionOnly = false;
+    if (segs.length >= 2 && segs[0] === "q") {
+      routeQ = segs[1];
+      deepLinkedQuestionOnly = true;
+    } else if (segs.length >= 1) {
+      if (evaluated.some((t) => t.target === segs[0])) {
+        routeTarget = segs[0];
+        if (segs.length >= 2 && qs.some((q) => q.id === segs[1])) routeQ = segs[1];
+      } else if (qs.some((q) => q.id === segs[0])) {
+        routeQ = segs[0];
+        deepLinkedQuestionOnly = true;
+      }
     }
-    if (params && params.get("q") && qs.some((q) => q.id === params.get("q"))) {
-      state.logicQuestionId = params.get("q");
+
+    const wasDeepLinked = Boolean(fromRoute && (routeTarget || routeQ));
+    if (routeTarget && evaluated.some((t) => t.target === routeTarget)) {
+      state.logicSelected = routeTarget;
+      if (!routeQ) {
+        const matchFix = fixedCases.find((f) => f.target === routeTarget);
+        if (matchFix) state.logicQuestionId = matchFix.qid;
+      }
+    }
+    if (routeQ && qs.some((q) => q.id === routeQ)) {
+      state.logicQuestionId = routeQ;
     }
     if (!state.logicSelected || !evaluated.some((t) => t.target === state.logicSelected)) {
       state.logicSelected = fixedCases.length ? fixedCases[0].target : (evaluated.length ? evaluated[0].target : null);
@@ -2498,9 +2702,12 @@
       <div class="section-head" style="margin-top:0">
         <div>
           <h2>10-Question Logic &amp; Reasoning Assessment</h2>
-          <p>Anti-memorization initial accuracy battery across 10 orthogonal logic dimensions, run in both Thinking-Off (4k budget) and Thinking-On (up to 50,176-token budget) modes with full thinking traces logged locally.</p>
+          <p>Default initial quality gate across 10 orthogonal logic dimensions, run in both Thinking-Off (4k budget) and Thinking-On (up to 50,176-token budget) modes with full thinking traces and direct shareable test links.</p>
         </div>
-        <span class="pill pill-info"><code>python3 -m harness logic &lt;target-or-url&gt;</code></span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="pill pill-info"><code>python3 -m harness run &lt;target&gt;</code></span>
+          <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="logic/">${LINK_SVG} Copy page link</button>
+        </div>
       </div>
 
       <section class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">
@@ -2547,6 +2754,7 @@
                   <th class="num">Lift</th>
                   <th class="num">Cut / Leaks</th>
                   <th class="num">Measured</th>
+                  <th class="num">Share</th>
                 </tr>
               </thead>
               <tbody>
@@ -2570,6 +2778,7 @@
                     <td class="num">${diff !== null ? `<span class="${diff > 0 ? "delta-pos" : diff < 0 ? "delta-neg" : "delta-neu"}">${diff > 0 ? "+" : ""}${fmt(diff, 0)} pts</span>` : "-"}</td>
                     <td class="num">${(lo ? lo.cut || 0 : 0) + (lt ? lt.cut || 0 : 0)} / ${lt ? lt.leaks || 0 : 0}</td>
                     <td class="num" style="color:var(--ink-muted)">${esc((lt && lt.date) || (lo && lo.date) || t.last_date)}</td>
+                    <td class="num"><button type="button" class="icon-copy-btn" data-copy-link="logic/${esc(t.target)}/" title="Copy direct link to ${esc(t.target)} logic results">${LINK_SVG} Link</button></td>
                   </tr>`;
                 }).join("")}
               </tbody>
@@ -2642,7 +2851,10 @@
         const offPaneCls = offT ? (offT.ok ? "cot-pass" : "cot-fail") : "";
         const thPaneCls = thT ? (wasFixed ? "cot-fixed" : (thT.ok ? "cot-pass" : "cot-fail")) : "";
 
-        return `<section class="card" id="logic-cot-inspector">
+        const testRelLink = `logic/${activeTarget.target}/${curQ.id}/`;
+        const testFullUrl = permalinkUrl(testRelLink);
+
+        return `<section class="card ${wasDeepLinked ? "card-targeted" : ""}" id="logic-cot-inspector">
           <div class="card-header">
             <div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px">
@@ -2662,6 +2874,17 @@
               </select>
               <button type="button" class="btn btn-sm" id="cot-prev" title="Previous question">&larr;</button>
               <button type="button" class="btn btn-sm" id="cot-next" title="Next question">&rarr;</button>
+            </div>
+          </div>
+
+          <div class="permalink-bar">
+            <div class="permalink-left">
+              <span class="permalink-label">Direct Test Link</span>
+              <a class="permalink-url" href="${esc(testRelLink)}" title="Clean external permalink to this exact Before/After test">${esc(testFullUrl)}</a>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn btn-sm btn-primary copy-link-btn" data-copy-link="${esc(testRelLink)}">${LINK_SVG} Copy test link</button>
+              <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="logic/q/${esc(curQ.id)}/">${LINK_SVG} Copy Q${qIdx + 1} link</button>
             </div>
           </div>
 
@@ -2765,6 +2988,7 @@
                   <th>Thinking Off</th>
                   <th>Thinking On</th>
                   <th>Delta</th>
+                  <th class="num">Share</th>
                 </tr>
               </thead>
               <tbody>
@@ -2797,6 +3021,7 @@
                     <td>${fmtSide(ro, po, false)}</td>
                     <td>${fmtSide(rt, pt, true)}</td>
                     <td>${delta}</td>
+                    <td class="num"><button type="button" class="icon-copy-btn" data-copy-link="logic/${esc(activeTarget.target)}/${esc(q.id)}/" title="Copy direct link to ${esc(activeTarget.target)} / ${esc(q.id)}">${LINK_SVG} Link</button></td>
                   </tr>`;
                 }).join("")}
               </tbody>
@@ -2813,14 +3038,17 @@
           </div>
         </div>
         <div>
-          ${qs.map((q, idx) => `<details class="run-item" ${idx === 0 ? "open" : ""}>
+          ${qs.map((q, idx) => `<details class="run-item ${deepLinkedQuestionOnly && q.id === state.logicQuestionId ? "run-targeted" : ""}" id="logic-ref-${esc(q.id)}" ${(deepLinkedQuestionOnly ? q.id === state.logicQuestionId : idx === 0) ? "open" : ""}>
             <summary>
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                 <span class="pill">${idx + 1}</span>
                 <span class="mono" style="font-weight:700">${esc(q.id)}</span>
                 <span style="color:var(--ink-2)">${esc(q.category)}</span>
               </div>
-              <span class="pill pill-pass">Answer: ${esc(q.answer)}</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="pill pill-pass">Answer: ${esc(q.answer)}</span>
+                <button type="button" class="icon-copy-btn" data-copy-link="logic/q/${esc(q.id)}/" title="Copy direct link to question ${esc(q.id)}">${LINK_SVG} Link</button>
+              </div>
             </summary>
             <div class="run-body">
               <div style="font-size:13px;color:var(--ink-2)"><strong>Why selected:</strong> ${esc(q.reason)}</div>
@@ -2863,11 +3091,18 @@
       });
     }
 
+    function syncLogicUrl() {
+      if (state.logicSelected && state.logicQuestionId) {
+        syncHash(`#/logic/${encodeURIComponent(state.logicSelected)}/${encodeURIComponent(state.logicQuestionId)}`);
+      }
+    }
+
     app.querySelectorAll("[data-logic-sel]").forEach((tr) => {
       tr.addEventListener("click", () => {
         state.logicSelected = tr.dataset.logicSel;
         const matchFix = fixedCases.find((f) => f.target === state.logicSelected);
         if (matchFix) state.logicQuestionId = matchFix.qid;
+        syncLogicUrl();
         renderLogic(app);
       });
     });
@@ -2875,6 +3110,7 @@
     if (sel) {
       sel.addEventListener("change", () => {
         state.logicSelected = sel.value;
+        syncLogicUrl();
         renderLogic(app);
       });
     }
@@ -2882,6 +3118,7 @@
     if (cotTSel) {
       cotTSel.addEventListener("change", () => {
         state.logicSelected = cotTSel.value;
+        syncLogicUrl();
         renderLogic(app);
       });
     }
@@ -2889,6 +3126,7 @@
     if (cotQSel) {
       cotQSel.addEventListener("change", () => {
         state.logicQuestionId = cotQSel.value;
+        syncLogicUrl();
         renderLogic(app);
       });
     }
@@ -2898,10 +3136,12 @@
       const curIdx = Math.max(0, qs.findIndex((q) => q.id === state.logicQuestionId));
       prevBtn.addEventListener("click", () => {
         state.logicQuestionId = qs[(curIdx - 1 + qs.length) % qs.length].id;
+        syncLogicUrl();
         renderLogic(app);
       });
       nextBtn.addEventListener("click", () => {
         state.logicQuestionId = qs[(curIdx + 1) % qs.length].id;
+        syncLogicUrl();
         renderLogic(app);
       });
     }
@@ -2909,11 +3149,16 @@
       el.addEventListener("click", async () => {
         state.logicSelected = el.dataset.inspectT;
         state.logicQuestionId = el.dataset.inspectQ;
+        syncLogicUrl();
         await renderLogic(app);
-        const box = document.getElementById("logic-cot-inspector");
-        if (box) box.scrollIntoView({ behavior: "smooth", block: "start" });
+        scrollToEl(document.getElementById("logic-cot-inspector"));
       });
     });
+
+    bindCopyButtons(app);
+    if (wasDeepLinked) {
+      scrollToEl(document.getElementById("logic-cot-inspector"));
+    }
   }
 
   /* Router Dispatch */
@@ -2921,7 +3166,7 @@
   async function render() {
     if (!state.data) return;
     C.hideTooltip();
-    const { name, arg, params } = currentRoute();
+    const { name, arg, rest, params } = currentRoute();
     const app = document.getElementById("app");
     updateActiveNav(name === "target" ? "leaderboard" : name);
     syncCompareUI();
@@ -2936,19 +3181,19 @@
         renderCharts(app);
         break;
       case "quant":
-        renderQuant(app);
+        renderQuant(app, arg);
         break;
       case "logic":
-        await renderLogic(app, params);
+        await renderLogic(app, rest, params, { fromRoute: true });
         break;
       case "modalities":
-        renderModalities(app);
+        renderModalities(app, arg);
         break;
       case "compare":
         renderCompare(app, params);
         break;
       case "target":
-        await renderTargetDossier(app, arg || "");
+        await renderTargetDossier(app, arg || "", rest.slice(1).join("/") || null, params);
         break;
       case "notes":
         renderNotes(app);

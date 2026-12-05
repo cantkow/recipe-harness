@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import html as html_lib
 import http.server
 import json
 import re
@@ -24,6 +25,7 @@ from .checks import logic as logic_check
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = Path(__file__).resolve().parent / "site_assets"
 PHASES = ledger.PHASES
+SITE_URL = "https://bobclawblaw.github.io/recipe-harness"
 
 # Benchmarks included in the general LLM composite quality score (each weighted equally when present).
 COMPOSITE_BENCHMARKS = ("gsm8k", "humaneval", "ifeval", "mmlu", "math500", "tools", "json", "vision")
@@ -875,6 +877,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             "rulers": r.get("rulers") or {},
             "rounds": r.get("rounds") or {},
             "suite": r.get("suite") or {},
+            "logic": r.get("logic") or {},
             "checks": r.get("checks") or {},
         })
 
@@ -1077,7 +1080,201 @@ def build(out_dir: Path, root: Path = ROOT) -> Path:
             if isinstance(obj, dict):
                 (logic_out_dir / p.name).write_text(json.dumps(obj, separators=(",", ":")))
 
+    # Generate clean, shareable static HTML permalinks (HTTP 200 with per-test Open Graph metadata)
+    _build_permalinks(out_dir, summary_payload, details)
+
     return out_dir
+
+
+def _clean_parts(parts: tuple[str, ...]) -> tuple[str, ...] | None:
+    out: list[str] = []
+    for seg in parts:
+        for sub in str(seg).strip("/").split("/"):
+            if not sub or sub in (".", ".."):
+                return None
+            out.append(sub)
+    return tuple(out) if out else None
+
+
+def _write_permalink_stub(
+    out_dir: Path,
+    rel_parts: tuple[str, ...],
+    spa_hash: str,
+    title: str,
+    description: str,
+) -> bool:
+    clean = _clean_parts(rel_parts)
+    if not clean:
+        return False
+    stub_dir = out_dir.joinpath(*clean)
+    stub_dir.mkdir(parents=True, exist_ok=True)
+    prefix = "../" * len(clean)
+    dest = f"{prefix}#/{spa_hash.lstrip('/')}"
+    canonical = f"{SITE_URL}/{'/'.join(clean)}/"
+    t_esc = html_lib.escape(f"{title} | recipe-harness", quote=True)
+    og_t = html_lib.escape(title, quote=True)
+    d_esc = html_lib.escape(description, quote=True)
+    c_esc = html_lib.escape(canonical, quote=True)
+    dest_esc = html_lib.escape(dest, quote=True)
+    stub_html = (
+        "<!DOCTYPE html>\n"
+        '<html lang="en"><head><meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
+        f"<title>{t_esc}</title>\n"
+        f'<meta name="description" content="{d_esc}">\n'
+        f'<meta property="og:title" content="{og_t}">\n'
+        f'<meta property="og:description" content="{d_esc}">\n'
+        '<meta property="og:type" content="website">\n'
+        f'<meta property="og:url" content="{c_esc}">\n'
+        '<meta name="twitter:card" content="summary">\n'
+        f'<link rel="canonical" href="{c_esc}">\n'
+        f'<meta http-equiv="refresh" content="0;url={dest_esc}">\n'
+        f"<script>location.replace(new URL({json.dumps(dest)} + location.search, location.href).href);</script>\n"
+        "</head>"
+        '<body style="background:#080c14;color:#e6eef9;font-family:system-ui,sans-serif;padding:24px">'
+        f'<p>Opening <a style="color:#38bdf8" href="{dest_esc}">{og_t}</a>...</p>'
+        "</body></html>\n"
+    )
+    (stub_dir / "index.html").write_text(stub_html)
+    return True
+
+
+def _build_permalinks(out_dir: Path, summary_payload: dict, details: dict[str, dict]) -> int:
+    """Create static redirect stubs for every view, logic question, target, showdown, and benchmark run."""
+    count = 0
+
+    top_views = [
+        ("overview", "Overview", "Measured local inference across every recipe and machine."),
+        ("logic", "10-Question Logic Assessment", "Default initial quality benchmark: 10 orthogonal logic questions tested with Thinking Off and Thinking On, plus side-by-side Chain-of-Thought traces."),
+        ("leaderboard", "Master Leaderboard", "Every model and hardware target tracked in the recipe-harness ledger."),
+        ("charts", "Charts Studio", "Concurrency scaling, cold prefill curves, speculative drafting efficiency, and quality heatmaps."),
+        ("quant", "Quantization & Drafting Showdowns", "Controlled precision, speculative drafting, and cross-hardware comparisons."),
+        ("modalities", "Specialized Modalities Hub", "Speech synthesis & audio editing, multi-GPU document OCR, and 262k-token agentic tool sessions."),
+        ("compare", "Side-by-Side Target Comparator", "Compare up to 4 targets across decode throughput, prefill, speculative rounds, and quality suites."),
+        ("notes", "Methodology & Field Notes", "How recipe-harness measures models reproducibly, grader notes, and off-harness records."),
+    ]
+    for slug, title, desc in top_views:
+        if _write_permalink_stub(out_dir, (slug,), slug, title, desc):
+            count += 1
+
+    for sec, title, desc in (
+        ("speech", "Speech Synthesis & Editing Benchmarks", "ZONOS3 Mini TTS and /v1/audio/edit benchmarks on RTX 5090 and Apple M5 Ultra."),
+        ("ocr", "Document OCR Cross-Hardware Benchmarks", "Unlimited-OCR-2 bf16 throughput, similarity, and bounding-box drift across 4 GPU platforms."),
+        ("agentic", "Long-Context Agentic Tool Sessions", "Multi-turn tool trails across 128k to 262k context windows."),
+    ):
+        if _write_permalink_stub(out_dir, ("modalities", sec), f"modalities/{sec}", title, desc):
+            count += 1
+
+    for g in summary_payload.get("quant_groups") or []:
+        gid = g.get("id")
+        if gid and _write_permalink_stub(out_dir, ("quant", gid), f"quant/{gid}", g.get("title") or gid, g.get("subtitle") or ""):
+            count += 1
+
+    questions = summary_payload.get("logic_questions") or []
+    q_by_id = {q["id"]: q for q in questions}
+    for idx, q in enumerate(questions, 1):
+        qid = q["id"]
+        title = f"Logic Q{idx}: {qid} ({q['category']})"
+        desc = f"Ground truth: {q['answer']}. {q['reason']}"
+        if _write_permalink_stub(out_dir, ("logic", "q", qid), f"logic/q/{qid}", title, desc):
+            count += 1
+
+    for t in summary_payload.get("targets") or []:
+        tid = t["target"]
+        model = t.get("model_name") or tid
+        hw = t.get("hw_short") or t.get("hardware") or ""
+        t_parts = [f"{model} on {hw}."]
+        if t.get("logic"):
+            lo, lt = t["logic"].get("off"), t["logic"].get("thinking")
+            if lo and lt:
+                t_parts.append(f"10-Q Logic: {lo['right']}/{lo['n']} off -> {lt['right']}/{lt['n']} thinking.")
+        c1 = (t.get("ruler") or {}).get("c1") or {}
+        if c1.get("code"):
+            t_parts.append(f"1-stream code: {c1['code']} tok/s.")
+        if t.get("composite_quality") is not None:
+            t_parts.append(f"Composite quality: {t['composite_quality']}%.")
+        if _write_permalink_stub(out_dir, ("target", tid), f"target/{tid}", f"{model} ({tid})", " ".join(t_parts)):
+            count += 1
+
+        # Logic permalinks for this target and every individual question
+        if t.get("logic"):
+            lo = t["logic"].get("off") or {}
+            lt = t["logic"].get("thinking") or {}
+            off_s = f"{lo['right']}/{lo['n']} ({lo['pct']}%)" if lo.get("n") else "n/a"
+            th_s = f"{lt['right']}/{lt['n']} ({lt['pct']}%)" if lt.get("n") else "n/a"
+            ldesc = f"{model} ({hw}) on the 10-question logic gate: Thinking Off {off_s} vs Thinking On {th_s}."
+            if _write_permalink_stub(out_dir, ("logic", tid), f"logic/{tid}", f"10-Q Logic: {model}", ldesc):
+                count += 1
+
+            off_qs = {x["id"]: x for x in (lo.get("questions") or []) if isinstance(x, dict) and x.get("id")}
+            th_qs = {x["id"]: x for x in (lt.get("questions") or []) if isinstance(x, dict) and x.get("id")}
+            for q in questions:
+                qid = q["id"]
+                ro = off_qs.get(qid)
+                rt = th_qs.get(qid)
+                if ro is None and rt is None and qid not in (lo.get("per_question") or {}) and qid not in (lt.get("per_question") or {}):
+                    continue
+                bits = [f"{model} ({hw}) on {qid} (ground truth: {q['answer']})."]
+                if ro:
+                    bits.append(f"Thinking Off: {'PASS' if ro.get('ok') else 'FAIL'} (got {ro.get('got')}).")
+                if rt:
+                    tc = int(rt.get("reasoning_chars") or 0)
+                    bits.append(f"Thinking On: {'PASS' if rt.get('ok') else 'FAIL'} (got {rt.get('got')}, {tc:,} think chars).")
+                if _write_permalink_stub(
+                    out_dir,
+                    ("logic", tid, qid),
+                    f"logic/{tid}/{qid}",
+                    f"{qid}: {model} (Before/After + CoT)",
+                    " ".join(bits),
+                ):
+                    count += 1
+
+        # Individual run permalinks for this target
+        det = details.get(tid) or {}
+        for r in det.get("runs") or []:
+            rid = r.get("run")
+            if not rid:
+                continue
+            r_bits = [f"{model} ({hw}), plan {r.get('plan') or 'run'}, status {r.get('status') or '?'} ({r.get('started') or rid})."]
+            if r.get("logic"):
+                l_bits = [f"{lm.get('mode') or k}: {lm.get('right')}/{lm.get('n')}" for k, lm in r["logic"].items() if lm.get("n")]
+                if l_bits:
+                    r_bits.append("Logic " + ", ".join(l_bits) + ".")
+            if r.get("checks"):
+                r_bits.append(f"{len(r['checks'])} checks recorded.")
+            if _write_permalink_stub(
+                out_dir,
+                ("target", tid, rid),
+                f"target/{tid}/{rid}",
+                f"{tid} | {rid}",
+                " ".join(r_bits),
+            ):
+                count += 1
+
+    # Friendly 404.html fallback that routes deep paths into the SPA hash router
+    fallback_html = (
+        "<!DOCTYPE html>\n"
+        '<html lang="en"><head><meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
+        "<title>recipe-harness | Telemetry Ledger</title>\n"
+        "<script>\n"
+        "(function(){\n"
+        "  var p = location.pathname.replace(/^\\/recipe-harness\\//, '/').replace(/^\\/+|\\/+$/g, '');\n"
+        "  var root = location.pathname.indexOf('/recipe-harness/') === 0 ? '/recipe-harness/' : '/';\n"
+        "  if (/^(overview|logic|leaderboard|charts|quant|modalities|compare|notes|target)(\\/|$)/.test(p)) {\n"
+        "    location.replace(root + '#/' + p + location.search);\n"
+        "  }\n"
+        "})();\n"
+        "</script>\n"
+        "</head>"
+        '<body style="background:#080c14;color:#e6eef9;font-family:system-ui,sans-serif;padding:32px;max-width:640px;margin:0 auto">'
+        "<h1>recipe-harness Telemetry Ledger</h1>"
+        '<p>Page not found. <a style="color:#38bdf8" href="/recipe-harness/">Open Dashboard</a> or '
+        '<a style="color:#38bdf8" href="/recipe-harness/logic/">Open 10-Question Logic Assessment</a>.</p>'
+        "</body></html>\n"
+    )
+    (out_dir / "404.html").write_text(fallback_html)
+    return count
 
 
 def serve(out_dir: Path, port: int = 8765) -> None:

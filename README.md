@@ -1,10 +1,8 @@
 # recipe-harness
 
-**[Live Telemetry Dashboard (GitHub Pages)](https://bobclawblaw.github.io/recipe-harness/)** | **[10-Question Logic Results](https://bobclawblaw.github.io/recipe-harness/#/logic)** | **[STATS.md](STATS.md)** | **[STATS.pdf](STATS.pdf)**
+**[Live Telemetry Dashboard (GitHub Pages)](https://bobclawblaw.github.io/recipe-harness/)** | **[10-Question Logic Gate](https://bobclawblaw.github.io/recipe-harness/logic/)** | **[STATS.md](STATS.md)** | **[STATS.pdf](STATS.pdf)**
 
-Measure an inference recipe the same way every time: take the machines' lock, restart the recipe, check what is
-serving, run a plan of checks, keep the results, compare them with an earlier run, and export them into the recipe's
-`evidence/`.
+Measure an inference recipe the same way every time: start with a fast, 1-2 minute **10-question logic gate** (Thinking Off + Thinking On with full Chain-of-Thought logging), then optionally run locked throughput rulers, serving checks, soak tests, or multi-hour release suites, compare runs against a baseline, and export scrubbed results into the recipe's `evidence/`.
 
 The harness drives a recipe from outside:
 - its own commands (`spark up`, `mac up`, ...);
@@ -26,24 +24,73 @@ python3 -m unittest discover -s tests
 
 ## Run
 
+**Default behavior (1-2 minutes):** By default, `recipe-harness` runs **only the 10-question logic assessment in both Thinking-Off and Thinking-On modes** against the running endpoint. Longer serving, soak, and full multi-hour suites are explicitly optional (`--plan ...`).
+
+### Stage 1: Default Initial Quality Gate (10 Logic Questions, Off + Thinking)
+
 ```bash
-python3 -m harness run qwen38-int4mixed --plan quick --dry-run   # the commands and checks, touches nothing
-python3 -m harness run qwen38-int4mixed --plan quick             # ~25 min under the lock; results in runs/
-python3 -m harness run qwen38-int4mixed --plan full              # the release measurement, 2-3 hours
-python3 -m harness run qwen38-int4mixed --plan thinking          # thinking-on checks against the running server
-python3 -m harness logic qwen38-int4mixed                        # fast 10-question logic test (thinking off + on, logs full reasoning)
-python3 -m harness logic http://127.0.0.1:8000 --workers 2       # run directly against any OpenAI-compatible endpoint
-python3 -m harness check qwen38-int4mixed                        # is it healthy now
+python3 -m harness run qwen38-int4mixed                          # default (--plan logic): 10 logic questions ONLY (off + thinking)
+python3 -m harness logic qwen38-int4mixed                        # same 10-question battery directly (no lock or restart)
+python3 -m harness logic http://127.0.0.1:8000 --workers 2       # test any live OpenAI-compatible URL immediately
+python3 -m harness run qwen38-int4mixed --dry-run                # inspect commands and checks without touching anything
+python3 -m harness check qwen38-int4mixed                        # verify endpoint health
 ```
 
-A run does these steps in order:
+What the default gate does automatically:
+- Runs all 10 mathematically verified, anti-memorization logic questions first with **Thinking Off** (`max_tokens = 4,096`), then with **Thinking On** (`max_tokens = 50,176`, auto-capped to the server's advertised context window minus prompt headroom).
+- Logs every full Chain-of-Thought trace (`reasoning_content`) and final reply into `run.log`, writes readable `logic-off.transcript.md` and `logic-thinking.transcript.md`, and generates a side-by-side `logic-report.md` highlighting every Thinking-Off miss fixed by Thinking On.
+- Records compact scores into `stats/<target>.json` and full before/after transcripts into `stats/logic/<target>.json`, powering the live [Before / After + Chain-of-Thought Inspector](https://bobclawblaw.github.io/recipe-harness/logic/).
+
+#### The 10 Logic Questions
+
+Every ground-truth answer and strict minimality proof is independently verified in [tests/test_logic.py](tests/test_logic.py):
+
+| # | Question ID | Reasoning Dimension | Ground Truth | Failure Mode Caught | Direct Web Link |
+|---:|---|---|---:|---|---|
+| 1 | `river-capacity` | Premise faithfulness (anti-memorization) | `3` | Blindly reciting the memorized 7-crossing riddle instead of using the 2-item boat | [View Q1](https://bobclawblaw.github.io/recipe-harness/logic/q/river-capacity/) |
+| 2 | `syllogism` | Formal quantifier & syllogistic logic | `C` | Undistributed-middle and converse fallacies across `All` / `Some` / `No` | [View Q2](https://bobclawblaw.github.io/recipe-harness/logic/q/syllogism/) |
+| 3 | `knights-knaves` | Self-referential truth-table deduction | `Bob` | Skipping case-splitting across three coupled truth-teller/liar constraints | [View Q3](https://bobclawblaw.github.io/recipe-harness/logic/q/knights-knaves/) |
+| 4 | `scheduling-csp` | Constraint satisfaction & ordering | `Delta` | Guessing a slot without propagating all four strictly necessary ordering rules | [View Q4](https://bobclawblaw.github.io/recipe-harness/logic/q/scheduling-csp/) |
+| 5 | `bayes-base-rate` | Conditional probability (Bayes) | `25` | Base-rate neglect and prosecutor's fallacy on imbalanced priors | [View Q5](https://bobclawblaw.github.io/recipe-harness/logic/q/bayes-base-rate/) |
+| 6 | `state-tracking` | Multi-step sequential state mutation | `23` | Dropping intermediate transfers, fractions, or swaps in working memory | [View Q6](https://bobclawblaw.github.io/recipe-harness/logic/q/state-tracking/) |
+| 7 | `code-trace` | Algorithmic control-flow simulation | `68` | Mis-tracing loop bounds, `continue` short-circuits, mutable `step`, or parity | [View Q7](https://bobclawblaw.github.io/recipe-harness/logic/q/code-trace/) |
+| 8 | `adversarial-pigeonhole` | Worst-case compound combinatorics | `21` | Single-condition Pigeonhole pattern-matching (`4*2+1 = 9`) ignoring the joint blue-sock goal | [View Q8](https://bobclawblaw.github.io/recipe-harness/logic/q/adversarial-pigeonhole/) |
+| 9 | `modular-crt` | Modular arithmetic (staggered schedules) | `58` | Naive LCM multiplication instead of solving staggered congruences (CRT) | [View Q9](https://bobclawblaw.github.io/recipe-harness/logic/q/modular-crt/) |
+| 10 | `dedup-invariant` | Non-linear ratio conservation invariant | `100` | Linear subtraction heuristics (answering 196 GB) instead of holding the 4 GB invariant fixed | [View Q10](https://bobclawblaw.github.io/recipe-harness/logic/q/dedup-invariant/) |
+
+### Stage 2+: Optional Deeper Benchmark Plans
+
+Once a model passes the 1-2 minute default logic gate, opt into deeper speed, serving, soak, or full release plans as needed:
+
+```bash
+python3 -m harness run qwen38-int4mixed --plan quick             # optional (3-5 min): logic gate + 1-stream ruler + serving checks
+python3 -m harness run qwen38-int4mixed --plan quick-soak        # optional (~25 min): serving checks + 60-case soak exactness
+python3 -m harness run qwen38-int4mixed --plan quality-off       # optional (~40 min): full greedy GSM8K/HumanEval/IFEval/MMLU/MATH-500 suite
+python3 -m harness run qwen38-int4mixed --plan thinking          # optional (extended): legacy word problems + 250-case GSM8K thinking on
+python3 -m harness run qwen38-int4mixed --plan full              # optional (2-3 hr): full release measurement (logic + multi-stream rulers + whole suite + capacity)
+```
+
+### Shareable External Web Links (Permalinks)
+
+Every test, question, target, showdown, and benchmark run on GitHub Pages has a clean, permanent external URL (with per-test Open Graph previews for Slack, Discord, GitHub, and X) and one-click **Copy link** buttons throughout the dashboard:
+
+- **10-Question Logic Dashboard:** `https://bobclawblaw.github.io/recipe-harness/logic/`
+- **Specific Model + Question (Before/After + Chain of Thought):** `https://bobclawblaw.github.io/recipe-harness/logic/<target>/<question-id>/`
+- **Specific Question Prompt & Cross-Model Comparison:** `https://bobclawblaw.github.io/recipe-harness/logic/q/<question-id>/`
+- **Specific Target Dossier:** `https://bobclawblaw.github.io/recipe-harness/target/<target>/`
+- **Specific Benchmark Run (auto-expanded & highlighted):** `https://bobclawblaw.github.io/recipe-harness/target/<target>/<run-id>/` (add `?check=<check-name>` to highlight one check)
+- **Quantization / Drafting Showdown:** `https://bobclawblaw.github.io/recipe-harness/quant/<group-id>/`
+
+### Lifecycle of a Harness Run
+
+When you run `python3 -m harness run <target> [--plan <plan>]`, the harness performs these steps in order:
 
 1. Takes the target's lock, if it has one. The qwen pair's lock is shared with every GPU job on the two nodes. Two
    runs of one target never overlap either: each takes `runs/.locks/<target>.lock`.
-2. Runs `down`, then `up`, until `/health` and `/v1/models` answer. It retries `up_retries` times, waiting
-   `retry_wait` between tries. A start counts only when `up` exits 0. A URL still answering `down_wait` seconds
-   (60) after `down` belongs to a server the harness did not start (a launchd unit, another run): the run aborts
-   rather than measure it.
+2. If the plan sets `restart = true` (optional deeper plans; `logic` sets `restart = false`), runs `down`, then `up`,
+   until `/health` and `/v1/models` answer. It retries `up_retries` times, waiting `retry_wait` between tries. A start
+   counts only when `up` exits 0. A URL still answering `down_wait` seconds (60) after `down` belongs to a server the
+   harness did not start (a launchd unit, another run): the run aborts rather than measure it.
 3. Records the target's `[[identity]]` values. An entry with `expect` must match: for qwen, the image's patch label
    must equal the patch that `recipe.toml` pins. A mismatch aborts the run.
 4. Runs the plan's checks in order.
@@ -350,18 +397,21 @@ Measured outside the harness:
 `plans/<name>.toml` holds `description`, `restart` and a list of `[[checks]]` (`type`, an optional `name` or `label`,
 and the check's options).
 
-| Plan | Restarts | Checks |
-|---|---|---|
-| `quick` | yes | one stream fresh, the serving checks, one stream after them, then the suite's soak, drafts, concurrent and behaviour checks (the recipe's AGENTS.md requires soak before an engine change ships) |
-| `one-stream` | yes | one stream fresh, sampling, the suite's checks one stream serves (drafts, behaviour, tools, json, gsm8k and ifeval at 50), one stream again |
-| `after-long` | yes | one stream fresh, one greedy 512-token reply on a cold 245k-token prompt, one stream again (a long prompt must leave the short replies after it as fast) |
-| `full` | yes | ruler at 1/4/8/16 streams, the whole suite, the serving checks, ruler at 1 and 16 after them, capacity |
-| `thinking` | no | thinking-on word problems, and the suite's GSM8K with `--thinking` |
-| `ocr` | yes | an OCR model's pages alone and as one document, each repeated and run 2 at once (see the `ocr` check) |
-| `speech` | yes | a text-to-speech model's replies: a long passage, a short one, a second voice and a voice cloned from the short reply, each repeated whole and streamed; two more requests while one is spoken; five refusals (see the `speech` check) |
-| `speech-normalize` | yes | a text-to-speech model's text normalization: six written sentences (English, German, Portuguese, Japanese) that must give the audio of their spoken forms and not the audio of the text as typed; an unknown language refused |
-| `speech-controls` | yes | a text-to-speech model's condition values, speaker guidance and decoders: a guided case, a slow and a fast speaking rate and a reply through the full-size decoder, each repeated whole and streamed; raw values against the buckets they resolve to, all-unknown buckets, guidance 1 and the default decoder named against a request without them; five refusals |
-| `speech-concurrent` | yes | a text-to-speech server with room for four requests at once: six kinds of request alone, then five mixes of two to four at once, each reply against the same request alone, with each mix's audio against its wall time; six at once |
-| `speech-steer` | yes | a text-to-speech model's steering controls (the server needs a steering bundle): a steered reply on a reference voice, a voice by its embedding plain, reshaped, with a span and with guidance on its controls, each repeated whole and streamed; a dose of 0, controls guidance 1, a span rate of 1 and a hold of 1 on an exempt control against requests without them; six refusals |
-| `speech-laci` | yes | a text-to-speech model's LACI, short texts, phoneme, start and pause tokens and steering spans that follow the reading (the server needs LACI heads, the short-text registry, a steering bundle and the release's extra text rows): a long passage under LACI, a short text with and without its filler, a pause marker, a start marker and a pronunciation group, two spans placed by the reading alone and under LACI, a reply held to a duration, each repeated whole and streamed; `start_immediately` against the typed marker, `laci: false` and `short_text: "auto"` against requests without them, the follower's default lead and lag against them given (and other bytes than the character rate); ten refusals |
-| `speech-edit` | yes | a text-to-speech model's speech editing (the release folder needs the edit adapter, the speaker encoder and the aligner): two clips spoken by the server, then edited by a time span, by word diff from the transcript, with a steering control, without the speaker row, on a long clip's windows and in two takes; both clips' word timings; edits beside speech; eleven refusals |
+| Plan | Restarts | Scope / Duration | Checks |
+|---|---|---|---|
+| `logic` *(default)* | no | **Default initial gate (1-2 min)** | 10-question logic battery ONLY: `logic-off` (4,096 tok) and `logic-thinking` (50,176 tok, auto-capped to server window), with full thinking logs and side-by-side `logic-report.md` |
+| `quick` | yes | Optional fast serving check (3-5 min) | memory, 10-question logic gate (`off` + `thinking`), 1-stream ruler fresh, serving checks (`structured`, `tools`, `sampling`, `turns`, `urls`), and 1-stream ruler after |
+| `quick-soak` | yes | Optional soak exactness (~25 min) | 1-stream ruler fresh, serving checks, 1-stream ruler after, plus the recipe suite's `soak`, `drafts`, `concurrent`, and `behaviour` checks |
+| `quality-off` | yes | Optional deep greedy suite (~40 min) | 1-stream ruler fresh, full thinking-off recipe quality suite (GSM8K, HumanEval, IFEval, MMLU, MATH-500, etc.), 1-stream ruler after |
+| `one-stream` | yes | Optional 1-stream check | 1-stream fresh, sampling, 1-stream suite subset (`drafts`, `behaviour`, `tools`, `json`, 50-case GSM8K and IFEval), 1-stream after |
+| `after-long` | yes | Optional long-prompt recovery (~10 min) | 1-stream fresh, one greedy 512-token reply on a cold 245k-token prompt, 1-stream again (a long prompt must leave the short replies after it as fast) |
+| `full` | yes | Optional deep release suite (2-3 hr) | 10-question logic gate (`off` + `thinking`), ruler at 1/4/8/16 streams, the whole suite, the serving checks, ruler at 1 and 16 after them, capacity |
+| `thinking` | no | Optional extended thinking suite | legacy thinking-on word problems plus 250-case GSM8K with `--thinking` (48k reasoning budget) |
+| `ocr` | yes | Optional OCR check | an OCR model's pages alone and as one document, each repeated and run 2 at once (see the `ocr` check) |
+| `speech` | yes | Optional speech TTS check | a text-to-speech model's replies: a long passage, a short one, a second voice and a voice cloned from the short reply, each repeated whole and streamed; two more requests while one is spoken; five refusals (see the `speech` check) |
+| `speech-normalize` | yes | Optional speech normalization | a text-to-speech model's text normalization: six written sentences (English, German, Portuguese, Japanese) that must give the audio of their spoken forms and not the audio of the text as typed; an unknown language refused |
+| `speech-controls` | yes | Optional speech controls | a text-to-speech model's condition values, speaker guidance and decoders: a guided case, a slow and a fast speaking rate and a reply through the full-size decoder, each repeated whole and streamed; raw values against the buckets they resolve to, all-unknown buckets, guidance 1 and the default decoder named against a request without them; five refusals |
+| `speech-concurrent` | yes | Optional speech concurrency | a text-to-speech server with room for four requests at once: six kinds of request alone, then five mixes of two to four at once, each reply against the same request alone, with each mix's audio against its wall time; six at once |
+| `speech-steer` | yes | Optional speech steering | a text-to-speech model's steering controls (the server needs a steering bundle): a steered reply on a reference voice, a voice by its embedding plain, reshaped, with a span and with guidance on its controls, each repeated whole and streamed; a dose of 0, controls guidance 1, a span rate of 1 and a hold of 1 on an exempt control against requests without them; six refusals |
+| `speech-laci` | yes | Optional speech LACI | a text-to-speech model's LACI, short texts, phoneme, start and pause tokens and steering spans that follow the reading (the server needs LACI heads, the short-text registry, a steering bundle and the release's extra text rows): a long passage under LACI, a short text with and without its filler, a pause marker, a start marker and a pronunciation group, two spans placed by the reading alone and under LACI, a reply held to a duration, each repeated whole and streamed; `start_immediately` against the typed marker, `laci: false` and `short_text: "auto"` against requests without them, the follower's default lead and lag against them given (and other bytes than the character rate); ten refusals |
+| `speech-edit` | yes | Optional speech editing | a text-to-speech model's speech editing (the release folder needs the edit adapter, the speaker encoder and the aligner): two clips spoken by the server, then edited by a time span, by word diff from the transcript, with a steering control, without the speaker row, on a long clip's windows and in two takes; both clips' word timings; edits beside speech; eleven refusals |

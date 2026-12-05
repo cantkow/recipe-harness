@@ -375,6 +375,38 @@ class LogicCheckEndToEndTest(unittest.TestCase):
         self.assertIn("### logic", md_lines)
         self.assertIn("thinking on", md_lines)
 
+    def test_default_plan_is_logic_only_and_optional_plans_parse(self) -> None:
+        # Verify CLI `harness run <target>` defaults --plan to "logic"
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+        buf = io.StringIO()
+        with mock.patch.object(cli, "load_target", return_value=self.target), redirect_stdout(buf):
+            rc = cli.main(["run", "t", "--dry-run"])
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        self.assertIn("plan logic: restart False", out)
+        self.assertIn("logic      {'label': 'off'", out)
+        self.assertIn("logic      {'label': 'thinking'", out)
+
+        # Default logic plan contains ONLY the 10-question off and thinking checks
+        logic_plan = config.load_plan("logic")
+        self.assertFalse(logic_plan.get("restart", True))
+        self.assertEqual(
+            [(c["type"], c.get("label"), bool(c.get("thinking"))) for c in logic_plan["checks"]],
+            [("logic", "off", False), ("logic", "thinking", True)],
+        )
+
+        # Optional deeper plans parse cleanly; quick runs fast checks without slow soak, quick-soak keeps soak
+        for pname in ("quick", "quick-soak", "quality-off", "thinking", "full"):
+            p = config.load_plan(pname)
+            self.assertTrue(p.get("checks"), f"{pname} has no checks")
+        quick_types = [c["type"] for c in config.load_plan("quick")["checks"]]
+        self.assertIn("logic", quick_types)
+        self.assertNotIn("suite", quick_types)
+        soak_args = [c.get("args", "") for c in config.load_plan("quick-soak")["checks"] if c["type"] == "suite"]
+        self.assertTrue(any("soak" in a for a in soak_args))
+
     def test_cli_logic_direct_url_no_record(self) -> None:
         out_dir = Path(self.dir.name) / "cli-url"
         rc = cli.main([

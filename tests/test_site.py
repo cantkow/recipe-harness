@@ -70,6 +70,38 @@ class SiteBuildTest(unittest.TestCase):
                 dp = out / "data" / "targets" / f"{tid}.json"
                 self.assertTrue(dp.is_file(), f"missing detail bundle for {tid}")
 
+            # Verify clean static external permalinks (HTTP 200 stubs with per-test Open Graph metadata)
+            self.assertTrue((out / "404.html").is_file())
+            self.assertTrue((out / "logic" / "index.html").is_file())
+            self.assertIn("../#/logic", (out / "logic" / "index.html").read_text())
+
+            q_stub = out / "logic" / "q" / "adversarial-pigeonhole" / "index.html"
+            self.assertTrue(q_stub.is_file())
+            q_html = q_stub.read_text()
+            self.assertIn("../../../#/logic/q/adversarial-pigeonhole", q_html)
+            self.assertIn("Ground truth: 21", q_html)
+
+            test_stub = out / "logic" / "ornith-15-122b-native-m5" / "adversarial-pigeonhole" / "index.html"
+            self.assertTrue(test_stub.is_file())
+            test_html = test_stub.read_text()
+            self.assertIn("../../../#/logic/ornith-15-122b-native-m5/adversarial-pigeonhole", test_html)
+            self.assertIn("Thinking Off: FAIL (got 9)", test_html)
+            self.assertIn("Thinking On: PASS (got 21", test_html)
+            self.assertIn("location.search", test_html)
+
+            t_stub = out / "target" / "cyber-frost-35b-nvfp4-5090" / "index.html"
+            self.assertTrue(t_stub.is_file())
+            self.assertIn("../../#/target/cyber-frost-35b-nvfp4-5090", t_stub.read_text())
+
+            # Verify nested evidence/<name> run permalink calculates exact 4-level relative prefix
+            ev_stub = out / "target" / "glm53-exl3-sparks" / "evidence" / "2026-10-12" / "index.html"
+            self.assertTrue(ev_stub.is_file())
+            self.assertIn("../../../../#/target/glm53-exl3-sparks/evidence/2026-10-12", ev_stub.read_text())
+
+            # Verify quant showdown and modality permalinks
+            self.assertTrue((out / "quant" / "qwen38-27b-5090-quants" / "index.html").is_file())
+            self.assertTrue((out / "modalities" / "speech" / "index.html").is_file())
+
     def test_no_em_dashes_in_site_sources(self) -> None:
         files = [
             Path(site.__file__),

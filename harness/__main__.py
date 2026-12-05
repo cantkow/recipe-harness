@@ -19,7 +19,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="a plan against a target: lock, down/up, identity, checks, results under runs/")
     r.add_argument("target")
-    r.add_argument("--plan", default="quick")
+    r.add_argument("--plan", default="logic", help="plan to run (default: logic, the fast 10-question initial assessment; optional deeper suites: quick, quick-soak, quality-off, thinking, full)")
     r.add_argument("--no-restart", action="store_true", help="use the server as it is (it must be healthy)")
     r.add_argument("--dry-run", action="store_true", help="show the commands and checks, touch nothing")
     c = sub.add_parser("compare", help="run B against run A (the baseline): scores, tok/s, first token, checks")
@@ -188,7 +188,9 @@ def cmd_check(a) -> int:
 def cmd_site(a) -> int:
     from . import site
     out = site.build(a.out)
-    print(f"site: built {out} (summary + {len(list((out / 'data' / 'targets').glob('*.json')))} target bundles)")
+    n_targets = len(list((out / "data" / "targets").glob("*.json")))
+    n_links = sum(1 for p in out.rglob("index.html") if p != out / "index.html")
+    print(f"site: built {out} (summary + {n_targets} target bundles + {n_links} shareable permalinks)")
     if a.serve:
         site.serve(out, port=a.serve)
     return 0

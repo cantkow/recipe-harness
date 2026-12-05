@@ -3,10 +3,12 @@
 ## The served-stats document: always current
 
 `STATS.md`, `STATS.txt` and `STATS.pdf` are one document in three formats: every model we have served, on every
-machine, with its measured performance and quality. They are rendered from the ledger, `stats/<target>.json`.
+machine, with its measured performance and quality. They are rendered from the ledger, `stats/<target>.json` (and
+`stats/logic/<target>.json` for full Before/After logic transcripts). Every push to `main` also builds and deploys the
+interactive GitHub Pages dashboard (including clean per-test permalinks under `/logic/` and `/target/`) automatically.
 
 **Every time stats change, update the document in all three formats and push it.** That means after:
-- a kept `python3 -m harness run` (it records itself and renders all three);
+- a kept `python3 -m harness run` or `python3 -m harness logic` (both record themselves and render all three);
 - a `python3 -m harness export` (records and renders too);
 - a recipe republish, a new evidence folder, or numbers measured any other way. Bring them in, then render:
   - a harness run: `python3 -m harness stats [runs/<target>/<run>]`;
@@ -28,8 +30,14 @@ it gets its own row in the overview. Machine-specific values go in `targets/<nam
 
 ## Measuring
 
-Kept or quoted numbers for a TensorFold recipe come from `python3 -m harness run <target> --plan <plan>`, not ad-hoc
-scripts. Targets on TensorFold's native server set `commands.server_log` so the ruler records the engine's rounds.
+By default, `python3 -m harness run <target>` (and `python3 -m harness logic <target-or-url>`) runs **only** the
+10-question logic gate (`plans/logic.toml`, thinking off at 4,096 tokens + thinking on up to 50,176 tokens, auto-capped
+to the server window) as the fast initial quality benchmark. Longer throughput, serving, soak, and full quality suites
+(`--plan quick`, `quick-soak`, `quality-off`, `thinking`, `full`) are optional opt-in plans.
+
+Kept or quoted numbers for a TensorFold recipe come from `python3 -m harness run <target> [--plan <plan>]` or
+`python3 -m harness logic <target>`, not ad-hoc scripts. Targets on TensorFold's native server set
+`commands.server_log` so the ruler records the engine's rounds.
 
 ## Publishing
 
