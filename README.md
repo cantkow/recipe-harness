@@ -1,5 +1,7 @@
 # recipe-harness
 
+**[Live Telemetry Dashboard (GitHub Pages)](https://bobclawblaw.github.io/recipe-harness/)** | **[10-Question Logic Results](https://bobclawblaw.github.io/recipe-harness/#/logic)** | **[STATS.md](STATS.md)** | **[STATS.pdf](STATS.pdf)**
+
 Measure an inference recipe the same way every time: take the machines' lock, restart the recipe, check what is
 serving, run a plan of checks, keep the results, compare them with an earlier run, and export them into the recipe's
 `evidence/`.
@@ -179,7 +181,7 @@ Each target names its `model_name`, `hardware` and `engine`, so the reports grou
 - `python3 -m harness stats` adds every finished run under `runs/` (or the folders you name) and renders.
 - `python3 -m harness site [--out _site] [--serve 8765]` builds the interactive static telemetry dashboard
   (`harness/site.py`, standard library only) from `stats/*.json`, `targets/*.toml`, and `stats/notes.md`. Every push to
-  `main` deploys it to GitHub Pages (`https://bobclawblaw.github.io/recipe-harness/`).
+  `main` deploys it to [GitHub Pages](https://bobclawblaw.github.io/recipe-harness/).
 - The reports open with an overview (one row per model and hardware: one stream, the most streams measured, first
   token, the suite's headline scores), then each target's latest ruler, engine rounds, suite and checks, then its
   history.
