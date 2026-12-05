@@ -1,6 +1,6 @@
-# Inkling-2-Small-DERISKED on 1x NVIDIA GB10 (DGX Spark class, 128 GB unified)
+# Inkling-2-Small-DERISKED on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `inkling-2-small-derisked-gb10`: Inkling-2-Small-DERISKED (512k context, vision + reasoning), TensorFold native CUDA on one GB10 (128 GB unified). Engine: TensorFold native, CUDA. Rendered from `stats/inkling-2-small-derisked-gb10.json` (1 runs); aggregate tok/s, total (a stream).
+Target `inkling-2-small-derisked-gb10`: Inkling-2-Small-DERISKED (512k context, vision + reasoning), TensorFold native CUDA on 2x NVIDIA DGX Spark (TP=2 over RoCE). Engine: TensorFold native, CUDA. Rendered from `stats/inkling-2-small-derisked-gb10.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-05 16:46: run `20261205-164648-logic`
 

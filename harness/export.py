@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
+from .checks import logic as logic_check
 from .compare import rulers, suites
 
 PHASES = ["prose", "code", "structured", "list"]
 HARNESS_FILES = {"run.log", "meta.json", "*.log", "compare-*.md"}   # logs carry local paths
+PAGES_URL = "https://bobclawblaw.github.io/recipe-harness"
 
 
 def ruler_table(cells: dict) -> str:
@@ -31,20 +34,131 @@ def suite_table(results: dict) -> str:
     return "\n".join(out)
 
 
+def _read_json(p: Path):
+    try:
+        return json.loads(p.read_text()) if p.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def logic_table(run: Path, target: str | None = None, pages_url: str = PAGES_URL) -> str:
+    """README-ready 10-question logic gate table (Thinking Off vs Thinking On) with GitHub Pages per-question links."""
+    off = _read_json(run / "logic-off.json")
+    think = _read_json(run / "logic-thinking.json")
+    if not isinstance(off, list) and not isinstance(think, list):
+        return ""
+    meta = _read_json(run / "meta.json") or {}
+    tid = target or meta.get("target") or ""
+    run_id = run.name
+    off_sum = (_read_json(run / "logic-off.summary.json") or {}).get("metrics") or {}
+    th_sum = (_read_json(run / "logic-thinking.summary.json") or {}).get("metrics") or {}
+    off_by = {r["id"]: r for r in (off or []) if isinstance(r, dict) and r.get("id")}
+    th_by = {r["id"]: r for r in (think or []) if isinstance(r, dict) and r.get("id")}
+    q_meta = {q["id"]: q for q in logic_check.QUESTIONS}
+
+    order = [q["id"] for q in logic_check.QUESTIONS if q["id"] in off_by or q["id"] in th_by]
+    for qid in list(off_by) + list(th_by):
+        if qid not in order:
+            order.append(qid)
+
+    lines: list[str] = []
+    if tid:
+        base = pages_url.rstrip("/")
+        lines.append(
+            f"Live interactive results (side-by-side Before/After replies and full Chain of Thought): "
+            f"[10-Question Logic Gate]({base}/logic/{tid}/) | "
+            f"[Run `{run_id}` Dossier]({base}/target/{tid}/{run_id}/)"
+        )
+        lines.append("")
+
+    if isinstance(off, list):
+        o_right = sum(1 for r in off if r.get("ok"))
+        o_tok = sum(r.get("tokens") or 0 for r in off)
+        o_s = sum(r.get("s") or 0.0 for r in off)
+        o_bud = off_sum.get("max_tokens") or logic_check.DEFAULT_OFF_TOKENS
+        o_cut = sum(1 for r in off if r.get("finish") == "length")
+        lines.append(
+            f"- **Thinking Off** (`max_tokens={o_bud:,}`): **{o_right}/{len(off)} ({100.0 * o_right / len(off):.1f}%)** | "
+            f"{o_tok:,} completion tokens | {o_s:.1f}s total | {o_cut} truncated"
+        )
+    if isinstance(think, list):
+        t_right = sum(1 for r in think if r.get("ok"))
+        t_tok = sum(r.get("tokens") or 0 for r in think)
+        t_s = sum(r.get("s") or 0.0 for r in think)
+        t_chars = sum(r.get("reasoning_chars") or 0 for r in think)
+        t_bud = th_sum.get("max_tokens") or logic_check.DEFAULT_THINKING_TOKENS
+        t_cut = sum(1 for r in think if r.get("finish") == "length")
+        t_leaks = sum(1 for r in think if r.get("leak"))
+        lines.append(
+            f"- **Thinking On** (`max_tokens={t_bud:,}`): **{t_right}/{len(think)} ({100.0 * t_right / len(think):.1f}%)** | "
+            f"{t_tok:,} completion tokens | {t_chars:,} reasoning chars | {t_s:.1f}s total | {t_cut} truncated | {t_leaks} `<think>` leaks"
+        )
+    lines.append("")
+
+    has_links = bool(tid)
+    if has_links:
+        lines.append("| # | Question | Dimension | Ground Truth | Thinking Off | Thinking On | Delta | Trace |")
+        lines.append("|---:|---|---|---:|---|---|---|---|")
+    else:
+        lines.append("| # | Question | Dimension | Ground Truth | Thinking Off | Thinking On | Delta |")
+        lines.append("|---:|---|---|---:|---|---|---|")
+
+    def _cell(r: dict | None, show_think: bool = False) -> str:
+        if not r:
+            return "-"
+        st = "**PASS**" if r.get("ok") else "**FAIL**"
+        got = "`err`" if r.get("error") else f"`{r.get('got')}`"
+        bits = [f"{r.get('s', 0):.2f}s", f"{r.get('tokens', '?')} tok"]
+        if show_think:
+            bits.append(f"{int(r.get('reasoning_chars') or 0):,}c think")
+        if r.get("finish") == "length":
+            bits.append("CUT")
+        return f"{st} ({got}, {', '.join(bits)})"
+
+    for idx, qid in enumerate(order, 1):
+        ro, rt = off_by.get(qid), th_by.get(qid)
+        cat = (ro or rt or {}).get("category") or (q_meta.get(qid) or {}).get("category") or ""
+        want = (ro or rt or {}).get("want")
+        if want is None and qid in q_meta:
+            want = q_meta[qid]["answer"]
+        if ro and rt:
+            if not ro.get("ok") and rt.get("ok"):
+                delta = "**+thinking fixed**"
+            elif ro.get("ok") and not rt.get("ok"):
+                delta = "**-thinking regressed**"
+            elif ro.get("ok") and rt.get("ok"):
+                delta = "both pass"
+            else:
+                delta = "both miss"
+        else:
+            delta = "-"
+        row = f"| {idx} | `{qid}` | {cat} | `{want}` | {_cell(ro)} | {_cell(rt, show_think=True)} | {delta} |"
+        if has_links:
+            row += f" [Before/After]({pages_url.rstrip('/')}/logic/{tid}/{qid}/) |"
+        lines.append(row)
+    return "\n".join(lines)
+
+
 def tables(run: Path) -> str:
     parts = []
+    lt = logic_table(run)
+    if lt:
+        parts += ["### 10-question logic gate (Thinking Off vs Thinking On)", "", lt, ""]
     for name, cells in rulers(run).items():
         parts += [f"### {name}", "", ruler_table(cells), ""]
     for name, res in suites(run).items():
         parts += [f"### suite ({name})", "", suite_table(res), ""]
     summ = sorted(run.glob("*.summary.json"))
     if summ:
-        parts += ["### checks", "", "| Check | Result |", "|---|---|"]
+        other = []
         for p in summ:
             s = json.loads(p.read_text())
-            if s.get("type") not in ("ruler", "suite"):
-                parts.append(f"| {s['name']} | {s['summary']} |")
-        parts.append("")
+            cname = s.get("name") or p.name.removesuffix(".summary.json")
+            ctype = s.get("type") or ("logic" if cname.startswith("logic") else "")
+            if ctype not in ("ruler", "suite", "logic"):
+                other.append(f"| {cname} | {s.get('summary', '')} |")
+        if other:
+            parts += ["### checks", "", "| Check | Result |", "|---|---|", *other, ""]
     return "\n".join(parts)
 
 
@@ -53,4 +167,10 @@ def export(run: Path, recipe: Path, name: str, include_harness: bool = False) ->
     if dest.exists():
         raise FileExistsError(f"{dest} exists; pick another name")
     shutil.copytree(run, dest, ignore=None if include_harness else shutil.ignore_patterns(*HARNESS_FILES, "*.summary.json"))
+    # Strip internal Endpoint URL lines from exported logic markdown reports/transcripts before scrub
+    for md in dest.glob("*.md"):
+        text = md.read_text()
+        cleaned = re.sub(r"^- Endpoint:.*\n", "", text, flags=re.M)
+        if cleaned != text:
+            md.write_text(cleaned)
     return dest

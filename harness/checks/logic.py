@@ -640,13 +640,14 @@ def quick_run(
                 continue
             t0 = time.time()
             res = run(target, spec, run_dir, check_name)
+            res.update(name=check_name, type="logic", seconds=round(time.time() - t0, 2))
             (run_dir / f"{check_name}.summary.json").write_text(json.dumps(res, indent=1) + "\n")
             entry = {
                 "name": check_name,
                 "type": "logic",
                 "ok": res["ok"],
                 "summary": res["summary"],
-                "seconds": round(time.time() - t0, 2),
+                "seconds": res["seconds"],
             }
             meta["checks"].append(entry)
             log(f"[{check_name}] {res['summary']}")

@@ -422,6 +422,18 @@ class LogicCheckEndToEndTest(unittest.TestCase):
         self.assertTrue((out_dir / "logic-thinking.transcript.md").is_file())
         self.assertIn("[logic-thinking][think:river-capacity]", (out_dir / "run.log").read_text())
 
+        # Verify README-ready logic table and scrubbed export helper
+        from harness.export import export as export_run, tables
+        md = tables(out_dir)
+        self.assertIn("10-question logic gate", md)
+        self.assertIn("Before/After", md)
+        self.assertIn("/logic/", md)
+        recipe_tmp = Path(self.dir.name) / "recipe"
+        dest = export_run(out_dir, recipe_tmp, "2026-12-05-logic")
+        self.assertTrue((dest / "logic-report.md").is_file())
+        self.assertNotIn("- Endpoint:", (dest / "logic-report.md").read_text())
+        self.assertNotIn("- Endpoint:", (dest / "logic-thinking.transcript.md").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

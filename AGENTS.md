@@ -42,3 +42,8 @@ Kept or quoted numbers for a TensorFold recipe come from `python3 -m harness run
 ## Publishing
 
 As BobClawblaw only. `runs/` and `*.local.toml` never leave the machine. Scrub before every commit.
+
+**Every recipe README must include its 10-question logic harness results** (Thinking Off vs Thinking On, with per-question
+links to the live Before/After + Chain-of-Thought diffs), generated via `python3 -m harness tables runs/<target>/<run>`,
+and every recipe repository's GitHub **About** homepage URL should link to its GitHub Pages test run permalink:
+`gh repo edit BobClawblaw/<recipe> --homepage "https://bobclawblaw.github.io/recipe-harness/target/<target>/<run>/"`.
