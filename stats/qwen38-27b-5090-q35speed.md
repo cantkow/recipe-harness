@@ -1,6 +1,6 @@
 # qwen38-27b-5090-q35speed on ?
 
-Target `qwen38-27b-5090-q35speed`: . Engine: ?. Rendered from `stats/qwen38-27b-5090-q35speed.json` (3 runs); aggregate tok/s, total (a stream).
+Target `qwen38-27b-5090-q35speed`: . Engine: ?. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Rendered from `stats/qwen38-27b-5090-q35speed.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-19 22:26: run `20261019-222616-thinking`
 

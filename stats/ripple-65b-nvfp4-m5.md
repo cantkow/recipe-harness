@@ -1,6 +1,6 @@
 # ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ripple-65b-nvfp4-m5`: ricursiveAI Ripple-65B-Preview-NVFP4 (MLPs NVFP4, attention bf16; activations bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/ripple-65b-nvfp4-m5.json` (12 runs); aggregate tok/s, total (a stream).
+Target `ripple-65b-nvfp4-m5`: ricursiveAI Ripple-65B-Preview-NVFP4 (MLPs NVFP4, attention bf16; activations bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra). Rendered from `stats/ripple-65b-nvfp4-m5.json` (12 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-06 11:30: run `20261106-113054-structured`
 

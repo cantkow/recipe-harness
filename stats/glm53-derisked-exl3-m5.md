@@ -1,6 +1,6 @@
 # GLM-5.3-DERISKED-Cyber, EXL3 4bpw + DFlash2, 1M context on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `glm53-derisked-exl3-m5`: GLM-5.3-DERISKED-Cyber EXL3 4bpw + DFlash2, TensorFold native Metal on 1x M5 Ultra 512 GB (1M context, 2 streams). Engine: TensorFold native, Metal (glm_dsa EXL3 + NAX FlashMLA + DFlash2). Rendered from `stats/glm53-derisked-exl3-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `glm53-derisked-exl3-m5`: GLM-5.3-DERISKED-Cyber EXL3 4bpw + DFlash2, TensorFold native Metal on 1x M5 Ultra 512 GB (1M context, 2 streams). Engine: TensorFold native, Metal (glm_dsa EXL3 + NAX FlashMLA + DFlash2). Recipe: [github.com/BobClawblaw/glm53-derisked-exl3-m5-ultra](https://github.com/BobClawblaw/glm53-derisked-exl3-m5-ultra). Rendered from `stats/glm53-derisked-exl3-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-04 10:27: run `20261204-102713-dsv41-speed`
 

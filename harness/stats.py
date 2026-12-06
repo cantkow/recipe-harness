@@ -10,11 +10,13 @@ and an export call it, and so does ``python3 -m harness stats``.
 from __future__ import annotations
 
 import json
+import re
 import time
 import tomllib
 from pathlib import Path
 
 from . import pdf as typeset
+from . import recipes
 
 ROOT = Path(__file__).resolve().parent.parent
 LEDGER = ROOT / "stats"
@@ -38,7 +40,21 @@ def target_facts(name: str) -> dict:
         t = tomllib.loads((ROOT / "targets" / f"{name}.toml").read_text())
     except (OSError, ValueError):
         return {}
-    return {k: t[k] for k in ("model_name", "hardware", "engine", "description") if k in t}
+    return {k: t[k] for k in ("model_name", "hardware", "engine", "description", "recipe") if k in t}
+
+
+def _recipe_for(book: dict, facts: dict) -> dict[str, str] | None:
+    runs = book.get("runs") or []
+    last = runs[-1] if runs else {}
+    return recipes.resolve_recipe(
+        book.get("target") or "",
+        explicit=facts.get("recipe") or last.get("recipe"),
+        sources=[r["source"] for r in runs if r.get("source")],
+        model_name=facts.get("model_name") or "",
+        served_model=last.get("model") or "",
+        hardware=facts.get("hardware") or "",
+        description=facts.get("description") or "",
+    )
 
 
 def entry(run: Path) -> dict | None:
@@ -51,6 +67,16 @@ def entry(run: Path) -> dict | None:
          "started": meta.get("started"), "finished": meta.get("finished"), "status": meta.get("status"),
          "identity": {k: (v.get("value", v.get("got")) if isinstance(v, dict) else v) for k, v in ident.items()},
          "rulers": {}, "rounds": {}, "suite": {}, "checks": {}, **target_facts(meta.get("target") or "")}
+    if not e.get("recipe"):
+        rec = recipes.resolve_recipe(
+            e.get("target") or "",
+            model_name=e.get("model_name") or "",
+            served_model=e.get("model") or "",
+            hardware=e.get("hardware") or "",
+            description=e.get("description") or "",
+        )
+        if rec:
+            e["recipe"] = rec["url"]
     for c in meta["checks"]:
         if c.get("skipped"):
             continue
@@ -170,6 +196,11 @@ def record(run: Path, render_after: bool = True) -> Path | None:
     LEDGER.mkdir(exist_ok=True)
     path = LEDGER / f"{e['target']}.json"
     book = _json(path) or {"target": e["target"], "runs": []}
+    prev = next((r for r in book["runs"] if r.get("run") == e["run"]), None)
+    if isinstance(prev, dict):
+        for k in ("model_name", "hardware", "engine", "description", "recipe", "source"):
+            if prev.get(k) and not e.get(k):
+                e[k] = prev[k]
     book["runs"] = [r for r in book["runs"] if r.get("run") != e["run"]] + [e]
     book["runs"].sort(key=lambda r: (r.get("started") or "", r.get("run") or ""))
     path.write_text(json.dumps(book, indent=1) + "\n")
@@ -307,8 +338,10 @@ def section(b: dict) -> list[str]:
     runs = [r for r in b["runs"] if _measured(r)]
     last = runs[-1]
     facts = {**last, **target_facts(b["target"])}
+    rec = _recipe_for(b, facts)
+    rec_s = f" Recipe: [github.com/{rec['repo']}]({rec['url']})." if rec else ""
     out = [f"## {facts.get('model_name') or last.get('model')} on {facts.get('hardware') or b['target']}", "",
-            f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}; served as `{last.get('model')}`. "
+            f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}; served as `{last.get('model')}`.{rec_s} "
             f"Latest: run `{last['run']}` ({_when(last.get('started'))}, plan {last.get('plan')}, {last.get('status')}).", ""]
     out += _run_lines(last, "###")
     out += ["### history", "", "| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |",
@@ -381,8 +414,10 @@ def _run_lines(r: dict, h: str) -> list[str]:
 def target_markdown(b: dict) -> str:
     """stats/<target>.md: the ledger readable, every run newest first with all it measured."""
     facts = {**b["runs"][-1], **target_facts(b["target"])}
+    rec = _recipe_for(b, facts)
+    rec_s = f" Recipe: [github.com/{rec['repo']}]({rec['url']})." if rec else ""
     out = [f"# {facts.get('model_name') or b['target']} on {facts.get('hardware') or '?'}", "",
-           f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}. Rendered from "
+           f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}.{rec_s} Rendered from "
            f"`stats/{b['target']}.json` ({len(b['runs'])} runs); aggregate tok/s, total (a stream).", ""]
     for r in reversed(b["runs"]):
         out += [f"## {_when(r.get('started'))}: run `{r['run']}`", "",
@@ -411,8 +446,11 @@ def overview(books: list[dict]) -> list[str]:
         suites = [r for r in b["runs"] if r.get("suite")]
         sc = next(iter(suites[-1]["suite"].values()), {}) if suites else {}
         head = ", ".join(f"{k} {sc[k]['passed']}/{sc[k]['cases']}" for k in ("tools", "json", "gsm8k", "humaneval", "ifeval") if k in sc)
-        rows.append((facts.get("model_name") or last.get("model") or b["target"], facts.get("hardware") or "?",
-                     f"| {facts.get('model_name') or last.get('model')} | {facts.get('hardware', '?')} | {fmt(1) if cells else ''} | "
+        m_label = facts.get("model_name") or last.get("model") or b["target"]
+        rec = _recipe_for(b, facts)
+        m_cell = f"[{m_label}]({rec['url']})" if rec else m_label
+        rows.append((m_label, facts.get("hardware") or "?",
+                     f"| {m_cell} | {facts.get('hardware', '?')} | {fmt(1) if cells else ''} | "
                      f"{f'{top}: ' + fmt(top) if top and top > 1 else ''} | {f'{min(t1):.2f}' if t1 else ''}{f' / {min(tt):.2f}-{max(tt):.2f}' if tt and top and top > 1 else ''} | "
                      f"{head} | {_when(last.get('started'))[:10]} |"))
     if not rows:
@@ -424,19 +462,23 @@ def overview(books: list[dict]) -> list[str]:
             "|---|---|---:|---:|---:|---|---|"] + [r[2] for r in rows] + [""]
 
 
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+
+
 def text(md: str) -> str:
     """The markdown as plain text: headings underlined, table rules dropped, columns kept."""
     lines = []
     for line in md.splitlines():
-        if line.startswith("#"):
-            title = line.lstrip("#").strip()
-            lines += [title, ("=" if line.startswith("# ") else "-") * len(title)]
-        elif line.startswith("|") and set(line.replace("|", "").strip()) <= set("-:"):
+        plain = _MD_LINK_RE.sub(r"\1", line)
+        if plain.startswith("#"):
+            title = plain.lstrip("#").strip()
+            lines += [title, ("=" if plain.startswith("# ") else "-") * len(title)]
+        elif plain.startswith("|") and set(plain.replace("|", "").strip()) <= set("-:"):
             continue
-        elif line.startswith("|"):
-            lines.append("  " + "  ".join(c.strip() for c in line.strip("|").split("|")))
+        elif plain.startswith("|"):
+            lines.append("  " + "  ".join(c.strip() for c in plain.strip("|").split("|")))
         else:
-            lines.append(line.replace("`", ""))
+            lines.append(plain.replace("`", ""))
     return "\n".join(lines) + "\n"
 
 

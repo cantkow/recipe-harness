@@ -29,7 +29,7 @@ import threading
 import time
 from pathlib import Path
 
-from .. import api
+from .. import api, recipes
 from ..config import Target
 from ..log import log
 
@@ -354,10 +354,19 @@ def _render_transcript(name: str, target: Target, mode: str, budget: int, result
 def format_report(target: Target, off_res: list[dict] | None, think_res: list[dict] | None,
                   off_budget: int | None = None, think_budget: int | None = None) -> str:
     """Side-by-side Markdown findings report comparing Thinking Off vs Thinking On."""
+    rec = recipes.resolve_recipe(
+        target.name,
+        explicit=target.get("recipe"),
+        model_name=target.get("model_name") or "",
+        served_model=target.model,
+        hardware=target.get("hardware") or "",
+        description=target.get("description") or "",
+    )
     lines = [
         f"# Logic Assessment Findings: {target.name}",
         "",
         f"- Model: `{target.model}`",
+        *( [f"- Recipe: [{rec['repo']}]({rec['url']})"] if rec else [] ),
         f"- Endpoint: `{target.url}`",
         f"- Recorded: `{time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())}`",
     ]

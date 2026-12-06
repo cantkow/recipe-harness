@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-06 22:27 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-06 22:59 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -8,92 +8,92 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 
 | model | hardware | one stream | most streams: total | first token (s) | suite | measured |
 |---|---|---:|---:|---:|---|---|
-| Amazon Ergo (1.1T / 55B active), EXL3 mul1 5.0 bpw + Ergo-dspark | 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS |  |  |  |  | 2026-12-06 |
-| Bimo-7B-CyberAgent, bf16 | 1x Apple M5 Ultra (256 GB unified), macOS | 56/55/56/55 | 2: 111/103/111/114 | 0.07 / 0.11-0.11 |  | 2026-11-24 |
-| Bimo-7B-CyberAgent, bf16 | 1x Apple M5 Ultra (256 GB unified), macOS | 53/54/56/56 |  | 0.07 |  | 2026-11-24 |
-| Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) |  |  |  |  | 2026-12-06 |
-| Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + MTP | 1x NVIDIA RTX 5090 (32 GB) | 273/331/308/304 |  | 0.02 | tools 53/60, json 28/30, gsm8k 246/250, humaneval 153/164, ifeval 117/150 | 2026-12-04 |
-| DeepSeek-V4.1-Flash-1017 (1M context) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE |  |  |  |  | 2026-12-05 |
-| DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 55/100/62/71 | 4: 106/162/112/179 | 0.19 / 0.73-0.99 |  | 2026-10-18 |
-| DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 55/104/63/71 | 8: 135/203/144/203 | 0.19 / 1.35-1.84 |  | 2026-10-18 |
-| DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 53/98/61/69 | 4: 106/158/111/176 | 0.20 / 0.75-1.00 |  | 2026-10-18 |
-| DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 55/101/63/71 | 4: 104/156/109/173 | 0.19 / 0.41-0.64 |  | 2026-10-17 |
+| [Amazon Ergo (1.1T / 55B active), EXL3 mul1 5.0 bpw + Ergo-dspark](https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra) | 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS |  |  |  |  | 2026-12-06 |
+| [Bimo-7B-CyberAgent, bf16](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 56/55/56/55 | 2: 111/103/111/114 | 0.07 / 0.11-0.11 |  | 2026-11-24 |
+| [Bimo-7B-CyberAgent, bf16](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 53/54/56/56 |  | 0.07 |  | 2026-11-24 |
+| [Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + DFlash2](https://github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090-dflash2) | 1x NVIDIA RTX 5090 (32 GB) |  |  |  |  | 2026-12-06 |
+| [Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + MTP](https://github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090) | 1x NVIDIA RTX 5090 (32 GB) | 273/331/308/304 |  | 0.02 | tools 53/60, json 28/30, gsm8k 246/250, humaneval 153/164, ifeval 117/150 | 2026-12-04 |
+| [DeepSeek-V4.1-Flash-1017 (1M context)](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE |  |  |  |  | 2026-12-05 |
+| [DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 55/100/62/71 | 4: 106/162/112/179 | 0.19 / 0.73-0.99 |  | 2026-10-18 |
+| [DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 55/104/63/71 | 8: 135/203/144/203 | 0.19 / 1.35-1.84 |  | 2026-10-18 |
+| [DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 53/98/61/69 | 4: 106/158/111/176 | 0.20 / 0.75-1.00 |  | 2026-10-18 |
+| [DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 55/101/63/71 | 4: 104/156/109/173 | 0.19 / 0.41-0.64 |  | 2026-10-17 |
 | DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw abliterated | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 65/95/87/95 | 8: 226/319/250/359 | 0.10 / 1.76-3.96 |  | 2026-10-20 |
-| DeepSeek-V4.1-Flash-1017, 2/3-bit experts | 1x Apple M5 Ultra (256 GB unified), macOS | 73/104/88/99 | 2: 96/115/111/147 | 0.11 / 0.22-0.28 | tools 58/60, json 30/30, gsm8k 246/250, ifeval 129/150 | 2026-10-23 |
-| GLM-5.3-DERISKED-Cyber, EXL3 4bpw + DFlash2, 1M context | 1x Apple M5 Ultra (512 GB unified), macOS | 30/43/40/49 | 2: 35/42/36/69 | 0.07 / 0.10-0.10 | tools 58/60, json 30/30, gsm8k 243/250, ifeval 104/150 | 2026-12-04 |
-| GLM-5.3-Flash EXL3 4bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 42/60/57/58 |  | 0.17 | json 30/30, ifeval 103/150 | 2026-10-17 |
-| GLM-5.3-Flash EXL3 4bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/48/39/33 | 8: 78/115/98/110 | 0.18 / 1.49-1.83 |  | 2026-10-17 |
-| GLM-5.3-Flash EXL3 4bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | -/-/-/- | 16: 107/120/119/130 |  / 2.69-3.38 |  | 2026-10-18 |
-| GLM-5.3-Flash EXL3 4bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | -/-/-/- | 16: 106/120/131/138 |  / 1.32-1.62 |  | 2026-10-18 |
-| GLM-5.3-Flash EXL3 4bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | -/-/-/- | 16: 117/134/148/159 |  / 1.34-1.66 |  | 2026-10-18 |
-| GLM-5.3-Flash EXL3 4bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE |  |  |  | json 30/30, ifeval 103/150 | 2026-10-17 |
-| GLM-5.3-Flash EXL3 4bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 28/38/33/31 | 16: 124/156/150/145 | 0.18 / 8.50-17.20 |  | 2026-10-16 |
-| GLM-5.3-Flash EXL3 4bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 28/39/34/31 | 16: 86/101/100/102 | 0.18 / 3.23-3.72 |  | 2026-10-17 |
-| GLM-5.3-Flash, EXL3 4 bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 46/69/57/59 |  | 0.18 | tools 59/60, json 30/30, gsm8k 246/250, humaneval 159/164, ifeval 118/150 | 2026-10-14 |
-| GLM-5.3-Flash, MLX 4-bit | 1x Apple M5 Ultra (256 GB unified), macOS | 91/103/97/94 | 3: 118/133/134/153 | 0.11 / 0.26-0.34 |  | 2026-11-09 |
+| [DeepSeek-V4.1-Flash-1017, 2/3-bit experts](https://github.com/BobClawblaw/deepseek-v41-flash-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 73/104/88/99 | 2: 96/115/111/147 | 0.11 / 0.22-0.28 | tools 58/60, json 30/30, gsm8k 246/250, ifeval 129/150 | 2026-10-23 |
+| [GLM-5.3-DERISKED-Cyber, EXL3 4bpw + DFlash2, 1M context](https://github.com/BobClawblaw/glm53-derisked-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 30/43/40/49 | 2: 35/42/36/69 | 0.07 / 0.10-0.10 | tools 58/60, json 30/30, gsm8k 243/250, ifeval 104/150 | 2026-12-04 |
+| [GLM-5.3-Flash EXL3 4bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 42/60/57/58 |  | 0.17 | json 30/30, ifeval 103/150 | 2026-10-17 |
+| [GLM-5.3-Flash EXL3 4bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/48/39/33 | 8: 78/115/98/110 | 0.18 / 1.49-1.83 |  | 2026-10-17 |
+| [GLM-5.3-Flash EXL3 4bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | -/-/-/- | 16: 107/120/119/130 |  / 2.69-3.38 |  | 2026-10-18 |
+| [GLM-5.3-Flash EXL3 4bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | -/-/-/- | 16: 106/120/131/138 |  / 1.32-1.62 |  | 2026-10-18 |
+| [GLM-5.3-Flash EXL3 4bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | -/-/-/- | 16: 117/134/148/159 |  / 1.34-1.66 |  | 2026-10-18 |
+| [GLM-5.3-Flash EXL3 4bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE |  |  |  | json 30/30, ifeval 103/150 | 2026-10-17 |
+| [GLM-5.3-Flash EXL3 4bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 28/38/33/31 | 16: 124/156/150/145 | 0.18 / 8.50-17.20 |  | 2026-10-16 |
+| [GLM-5.3-Flash EXL3 4bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 28/39/34/31 | 16: 86/101/100/102 | 0.18 / 3.23-3.72 |  | 2026-10-17 |
+| [GLM-5.3-Flash, EXL3 4 bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 46/69/57/59 |  | 0.18 | tools 59/60, json 30/30, gsm8k 246/250, humaneval 159/164, ifeval 118/150 | 2026-10-14 |
+| [GLM-5.3-Flash, MLX 4-bit](https://github.com/BobClawblaw/glm53-flash-mlx4bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 91/103/97/94 | 3: 118/133/134/153 | 0.11 / 0.26-0.34 |  | 2026-11-09 |
 | Gemma 4 12B, MLX 4-bit + MTP assistant | 1x Apple M5 Ultra (256 GB unified), macOS | 140/223/205/248 |  | 0.04 | tools 58/60, json 30/30, gsm8k 239/250 | 2026-10-16 |
 | Gemma 4 12B, oQ8e (8-bit) + MTP assistant | 1x Apple M5 Ultra (256 GB unified), macOS | 93/142/146/158 | 4: 262/324/328/340 | 0.05 / 0.12-0.12 |  | 2026-10-16 |
 | Gemma 4 31B, MLX 4-bit + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 87/158/157/130 |  | 0.08 |  | 2026-10-16 |
 | Gemma 4 31B, oQ8e (8-bit) + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 40/63/52/55 | 4: 110/173/142/180 | 0.10 / 0.24-0.27 |  | 2026-10-16 |
 | Inkling-2-Small-DERISKED | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE |  |  |  |  | 2026-12-05 |
-| MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context | 1x Apple M5 Ultra (256 GB unified), macOS | 32/34/31/32 | 2: 30/39/31/45 | 1.46 / 2.19-2.33 |  | 2026-10-29 |
+| [MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context](https://github.com/BobClawblaw/minimax-m31-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 32/34/31/32 | 2: 30/39/31/45 | 1.46 / 2.19-2.33 |  | 2026-10-29 |
 | MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 32k context | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 25/40/30/30 |  | 0.59 |  | 2026-10-28 |
-| MiniMax-M3.1-Flash, MLX mixed 3-bit (mix256k), 144k context | 1x Apple M5 Ultra (256 GB unified), macOS | 44/58/48/52 |  | 0.31 |  | 2026-10-27 |
-| MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34) | 1x Apple M5 Ultra (256 GB unified), macOS | 41/63/48/54 |  | 0.32 |  | 2026-10-27 |
-| MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, 32k context | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 23/41/25/32 |  | 0.47 |  | 2026-10-26 |
-| MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/45/33/37 |  | 0.47 | gsm8k 242/250 | 2026-10-26 |
-| NVIDIA Nemotron 3.5 Bolt 74B-A9B (24 GB: IQ2_XXS experts, Q8_0, NVFP4 Mamba) + vision | 1x NVIDIA RTX 5090 (32 GB) | 150/150/150/150 |  | 0.03 | tools 58/60, json 30/30, gsm8k 241/250, humaneval 153/164, ifeval 120/150 | 2026-10-15 |
-| Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B 4-bit | 1x Apple M5 Ultra (256 GB unified), macOS | 114/111/108/85 | 2: 63/64/64/58 | 0.23 / 0.35-0.39 |  | 2026-10-26 |
-| Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B MLX 4-bit | 1x Apple M5 Ultra (256 GB unified), macOS | 117/111/110/102 |  | 0.23 |  | 2026-10-28 |
-| Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B bf16 | 1x Apple M5 Ultra (256 GB unified), macOS | 114/98/99/107 | 2: 44/59/54/56 | 0.23 / 0.34-0.39 |  | 2026-10-29 |
+| [MiniMax-M3.1-Flash, MLX mixed 3-bit (mix256k), 144k context](https://github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 44/58/48/52 |  | 0.31 |  | 2026-10-27 |
+| [MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34)](https://github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 41/63/48/54 |  | 0.32 |  | 2026-10-27 |
+| [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, 32k context](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 23/41/25/32 |  | 0.47 |  | 2026-10-26 |
+| [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/45/33/37 |  | 0.47 | gsm8k 242/250 | 2026-10-26 |
+| [NVIDIA Nemotron 3.5 Bolt 74B-A9B (24 GB: IQ2_XXS experts, Q8_0, NVFP4 Mamba) + vision](https://github.com/BobClawblaw/nemotron-bolt-74b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 150/150/150/150 |  | 0.03 | tools 58/60, json 30/30, gsm8k 241/250, humaneval 153/164, ifeval 120/150 | 2026-10-15 |
+| [Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B 4-bit](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 114/111/108/85 | 2: 63/64/64/58 | 0.23 / 0.35-0.39 |  | 2026-10-26 |
+| [Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B MLX 4-bit](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 117/111/110/102 |  | 0.23 |  | 2026-10-28 |
+| [Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B bf16](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 114/98/99/107 | 2: 44/59/54/56 | 0.23 / 0.34-0.39 |  | 2026-10-29 |
 | Nanbeige4.3-33B, MLX 4-bit | 1x Apple M5 Ultra (256 GB unified), macOS | 47/46/47/47 | 2: 79/76/79/79 | 0.12 / 0.18-0.20 |  | 2026-10-27 |
 | Nanbeige4.3-33B, MLX 8-bit | 1x Apple M5 Ultra (256 GB unified), macOS | 28/28/28/28 |  | 0.15 |  | 2026-10-27 |
 | Nanbeige4.3-33B, affine 4bit | 1x Apple M5 Ultra (256 GB unified), macOS | 48/48/49/49 | 2: 85/81/84/85 | 0.10 / 0.16-0.18 |  | 2026-10-26 |
 | Nanbeige4.3-33B, affine 8bit | 1x Apple M5 Ultra (256 GB unified), macOS | 29/28/29/29 | 2: 54/52/53/54 | 0.13 / 0.19-0.23 |  | 2026-10-26 |
-| Nanbeige4.3-33B, bf16 | 1x Apple M5 Ultra (256 GB unified), macOS | 16/16/16/16 | 2: 32/28/31/32 | 0.23 / 0.34-0.39 |  | 2026-10-28 |
-| Nanbeige4.3-33B-INT4 (QAT int4 g32), drafted by Nanbeige4.1-3B bf16 | 1x Apple M5 Ultra (256 GB unified), macOS | 88/87/88/86 |  | 0.27 |  | 2026-10-31 |
-| Nanbeige4.3-33B-INT4, int4 g32 (QAT) | 1x Apple M5 Ultra (256 GB unified), macOS | 48/47/48/48 | 2: 82/57/81/82 | 0.27 / 0.40-0.45 |  | 2026-11-04 |
-| Ornith-1.5-122B, 4-bit MLX affine (g64) | 1x Apple M5 Ultra (256 GB unified), macOS | 66/67/66/67 | 4: 176/178/178/180 | 0.08 / 0.25-0.35 |  | 2026-10-20 |
-| Ornith-1.5-122B, 4-bit MLX affine (g64) | 1x Apple M5 Ultra (256 GB unified), macOS | 94/94/95/94 | 4: 214/216/219/224 | 0.05 / 0.12-0.16 |  | 2026-11-11 |
-| Ornith-1.5-122B, 4-bit MLX affine (g64), YaRN x4 to 1M context | 1x Apple M5 Ultra (256 GB unified), macOS | 78/161/106/111 | 4: 447/774/555/871 | 0.06 / 1.58-3.32 | gsm8k 247/250 | 2026-10-26 |
-| Ornith-1.5-122B, 8-bit MLX affine (g64) | 1x Apple M5 Ultra (256 GB unified), macOS | 57/111/91/83 | 4: 148/232/186/243 | 0.08 / 0.19-0.27 |  | 2026-10-31 |
-| Qwen3.8-27B, EXL3 4.00 bpw + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) | 217/452/307/264 |  | 0.03 |  | 2026-11-09 |
-| Qwen3.8-27B, EXL3 5.00 bpw + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) | 191/366/240/256 |  | 0.03 | humaneval 151/164 | 2026-11-08 |
-| Qwen3.8-27B, MLX 4-bit + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) | 278/538/353/337 |  | 0.06 |  | 2026-11-08 |
-| Qwen3.8-27B, MLX 4-bit, bf16 prompts + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) | 276/525/354/332 |  | 0.10 | gsm8k 241/250 | 2026-11-08 |
-| Qwen3.8-27B, MLX 5-bit + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) | 223/407/260/258 |  | 0.10 | tools 59/60, json 30/30, gsm8k 243/250, humaneval 152/164, ifeval 130/150 | 2026-11-08 |
-| Qwen3.8-27B, MLX 6-bit + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) | 218/374/230/242 |  | 0.10 | tools 59/60, json 30/30, gsm8k 240/250, humaneval 154/164, ifeval 131/150 | 2026-11-08 |
-| Qwen3.8-27B, NVFP4 (ModelOpt) + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) | 227/433/290/264 |  | 0.12 | tools 60/60, json 30/30, gsm8k 242/250, humaneval 153/164, ifeval 126/150 | 2026-11-08 |
+| [Nanbeige4.3-33B, bf16](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 16/16/16/16 | 2: 32/28/31/32 | 0.23 / 0.34-0.39 |  | 2026-10-28 |
+| [Nanbeige4.3-33B-INT4 (QAT int4 g32), drafted by Nanbeige4.1-3B bf16](https://github.com/BobClawblaw/nanbeige43-33b-int4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 88/87/88/86 |  | 0.27 |  | 2026-10-31 |
+| [Nanbeige4.3-33B-INT4, int4 g32 (QAT)](https://github.com/BobClawblaw/nanbeige43-33b-int4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 48/47/48/48 | 2: 82/57/81/82 | 0.27 / 0.40-0.45 |  | 2026-11-04 |
+| [Ornith-1.5-122B, 4-bit MLX affine (g64)](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 66/67/66/67 | 4: 176/178/178/180 | 0.08 / 0.25-0.35 |  | 2026-10-20 |
+| [Ornith-1.5-122B, 4-bit MLX affine (g64)](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 94/94/95/94 | 4: 214/216/219/224 | 0.05 / 0.12-0.16 |  | 2026-11-11 |
+| [Ornith-1.5-122B, 4-bit MLX affine (g64), YaRN x4 to 1M context](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 78/161/106/111 | 4: 447/774/555/871 | 0.06 / 1.58-3.32 | gsm8k 247/250 | 2026-10-26 |
+| [Ornith-1.5-122B, 8-bit MLX affine (g64)](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 57/111/91/83 | 4: 148/232/186/243 | 0.08 / 0.19-0.27 |  | 2026-10-31 |
+| [Qwen3.8-27B, EXL3 4.00 bpw + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 217/452/307/264 |  | 0.03 |  | 2026-11-09 |
+| [Qwen3.8-27B, EXL3 5.00 bpw + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 191/366/240/256 |  | 0.03 | humaneval 151/164 | 2026-11-08 |
+| [Qwen3.8-27B, MLX 4-bit + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 278/538/353/337 |  | 0.06 |  | 2026-11-08 |
+| [Qwen3.8-27B, MLX 4-bit, bf16 prompts + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 276/525/354/332 |  | 0.10 | gsm8k 241/250 | 2026-11-08 |
+| [Qwen3.8-27B, MLX 5-bit + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 223/407/260/258 |  | 0.10 | tools 59/60, json 30/30, gsm8k 243/250, humaneval 152/164, ifeval 130/150 | 2026-11-08 |
+| [Qwen3.8-27B, MLX 6-bit + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 218/374/230/242 |  | 0.10 | tools 59/60, json 30/30, gsm8k 240/250, humaneval 154/164, ifeval 131/150 | 2026-11-08 |
+| [Qwen3.8-27B, NVFP4 (ModelOpt) + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 227/433/290/264 |  | 0.12 | tools 60/60, json 30/30, gsm8k 242/250, humaneval 153/164, ifeval 126/150 | 2026-11-08 |
 | Qwen3.8-27B-Cybersec, bf16, mixed-mode | 1x Apple M5 Ultra (256 GB unified), macOS | 52/52/51/52 |  | 0.03 |  | 2026-11-16 |
-| Qwen3.8-Flash-Next INT4-Mixed (AutoRound) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 78/127/102/131 | 16: 305/516/393/527 | 0.04 / 0.46-0.51 | tools 60/60, json 30/30, gsm8k 241/250, humaneval 157/164, ifeval 130/150 | 2026-10-27 |
-| Qwen3.8-Flash-Next, 6-bit with vision | 1x Apple M5 Ultra (256 GB unified), macOS | 142/210/173/206 | 2: 198/262/222/272 | 0.11 / 0.17-0.19 |  | 2026-10-17 |
-| Qwen3.8-Flash-Next, MLX 6-bit | 1x Apple M5 Ultra (256 GB unified), macOS | 145/206/172/194 | 4: 566/816/673/854 | 0.09 / 1.63-3.07 | gsm8k 242/250, ifeval 134/150 | 2026-10-11 |
-| Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) |  |  |  |  | 2026-12-06 |
-| Recursive Flint 40B-A2.5B, MLX INT4 (g64) | 1x Apple M5 Ultra (256 GB unified), macOS | 182/177/192/178 |  | 0.03 |  | 2026-11-05 |
-| Spark-X2.6-4B, MLX 8-bit | 1x Apple M5 Ultra (256 GB unified), macOS | 166/166/166/166 | 4: 366/353/368/362 | 0.04 / 0.09-0.13 |  | 2026-10-30 |
+| [Qwen3.8-Flash-Next INT4-Mixed (AutoRound)](https://github.com/BobClawblaw/qwen38-flashnext-int4mixed-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 78/127/102/131 | 16: 305/516/393/527 | 0.04 / 0.46-0.51 | tools 60/60, json 30/30, gsm8k 241/250, humaneval 157/164, ifeval 130/150 | 2026-10-27 |
+| [Qwen3.8-Flash-Next, 6-bit with vision](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 142/210/173/206 | 2: 198/262/222/272 | 0.11 / 0.17-0.19 |  | 2026-10-17 |
+| [Qwen3.8-Flash-Next, MLX 6-bit](https://github.com/BobClawblaw/qwen38-flashnext-mlx6bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 145/206/172/194 | 4: 566/816/673/854 | 0.09 / 1.63-3.07 | gsm8k 242/250, ifeval 134/150 | 2026-10-11 |
+| [Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) |  |  |  |  | 2026-12-06 |
+| [Recursive Flint 40B-A2.5B, MLX INT4 (g64)](https://github.com/BobClawblaw/flint-40b-mlx-int4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 182/177/192/178 |  | 0.03 |  | 2026-11-05 |
+| [Spark-X2.6-4B, MLX 8-bit](https://github.com/BobClawblaw/spark-x26-4b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 166/166/166/166 | 4: 366/353/368/362 | 0.04 / 0.09-0.13 |  | 2026-10-30 |
 | Spark-X2.6-4B, MLX 8-bit | 1x NVIDIA RTX 4090 (24 GB), Windows | 146/144/147/146 | 4: 548/547/552/550 | 0.03 / 0.07-0.07 | tools 53/60, json 30/30, gsm8k 232/250, humaneval 0/0, ifeval 117/150 | 2026-10-25 |
 | Spark-X2.6-4B, MLX 8-bit | 1x NVIDIA RTX 5090 (32 GB) | 199/191/203/204 | 4: 716/709/726/729 | 0.03 / 0.06-0.06 |  | 2026-10-26 |
-| Spark-X2.6-4B, bf16 | 1x Apple M5 Ultra (256 GB unified), macOS | 106/105/105/105 | 4: 318/294/320/314 | 0.06 / 0.13-0.17 |  | 2026-10-30 |
+| [Spark-X2.6-4B, bf16](https://github.com/BobClawblaw/spark-x26-4b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 106/105/105/105 | 4: 318/294/320/314 | 0.06 / 0.13-0.17 |  | 2026-10-30 |
 | Step-5-Preview, MLX 2-bit experts (8-bit rest) + MTP | 1x Apple M5 Ultra (256 GB unified), macOS | 38/50/40/48 |  | 0.24 |  | 2026-10-16 |
-| Unlimited-OCR-2, bf16 | 1x Apple M5 Ultra (256 GB unified), macOS |  |  |  |  | 2026-11-06 |
-| Unlimited-OCR-2, bf16 | 1x NVIDIA GB10 (DGX Spark class, 128 GB unified) |  |  |  |  | 2026-11-04 |
-| Unlimited-OCR-2, bf16 | 1x NVIDIA RTX 4080 SUPER (16 GB), Windows 11 |  |  |  |  | 2026-11-03 |
+| [Unlimited-OCR-2, bf16](https://github.com/BobClawblaw/unlimited-ocr-2-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS |  |  |  |  | 2026-11-06 |
+| [Unlimited-OCR-2, bf16](https://github.com/BobClawblaw/unlimited-ocr-2-gb10) | 1x NVIDIA GB10 (DGX Spark class, 128 GB unified) |  |  |  |  | 2026-11-04 |
+| [Unlimited-OCR-2, bf16](https://github.com/BobClawblaw/unlimited-ocr-2-rtx-4080) | 1x NVIDIA RTX 4080 SUPER (16 GB), Windows 11 |  |  |  |  | 2026-11-03 |
 | Unlimited-OCR-2, bf16 | 1x NVIDIA RTX 5090 (32 GB), Linux |  |  |  |  | 2026-11-17 |
-| ZONOS3 Mini | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-11-19 |
-| ZONOS3 Mini | 1x NVIDIA RTX 5090 (32 GB), Linux |  |  |  |  | 2026-11-22 |
+| [ZONOS3 Mini](https://github.com/BobClawblaw/zonos3-mini-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-11-19 |
+| [ZONOS3 Mini](https://github.com/BobClawblaw/zonos3-mini-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB), Linux |  |  |  |  | 2026-11-18 |
 | qwen38-27b | ? | 150/230/168/185 |  | 0.10 |  | 2026-10-16 |
 | qwen38-27b | ? | 211/398/268/250 |  | 0.10 |  | 2026-10-16 |
-| qwen38-27b | ? | 150/229/167/185 |  | 0.10 |  | 2026-10-16 |
-| qwen38-27b | ? | 236/437/293/288 |  | 0.10 | gsm8k 222/250 | 2026-10-19 |
-| qwen38-27b | ? | 210/397/266/259 |  | 0.10 |  | 2026-10-19 |
+| [qwen38-27b](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | ? | 150/229/167/185 |  | 0.10 |  | 2026-10-16 |
+| [qwen38-27b](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | ? | 236/437/293/288 |  | 0.10 | gsm8k 222/250 | 2026-10-19 |
+| [qwen38-27b](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | ? | 210/397/266/259 |  | 0.10 |  | 2026-10-19 |
 | ricursiveAI Ripple-65B-Preview (bf16) | 1x Apple M5 Ultra (256 GB unified), macOS | 6/6/6/6 | 2: 14/14/13/14 | 0.52 / 0.79-1.78 |  | 2026-11-06 |
 | ricursiveAI Ripple-65B-Preview (bf16) + DFlash2 drafter | 1x Apple M5 Ultra (256 GB unified), macOS | 13/31/13/19 | 2: 26/63/26/55 | 0.39 / 3.24-7.98 |  | 2026-11-06 |
-| ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention) | 1x Apple M5 Ultra (256 GB unified), macOS | 10/10/10/10 | 2: 19/19/19/19 | 0.61 / 0.93-1.10 |  | 2026-11-06 |
-| ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention) + DFlash2 drafter | 1x Apple M5 Ultra (256 GB unified), macOS | 15/26/17/19 | 2: 21/35/25/37 | 0.55 / 0.83-1.12 |  | 2026-11-06 |
+| [ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention)](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 10/10/10/10 | 2: 19/19/19/19 | 0.61 / 0.93-1.10 |  | 2026-11-06 |
+| [ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention) + DFlash2 drafter](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 15/26/17/19 | 2: 21/35/25/37 | 0.55 / 0.83-1.12 |  | 2026-11-06 |
 
 ## Bimo-7B-CyberAgent, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `bimo-7b-m5`: Bimo-7B-CyberAgent bf16 as released, TensorFold native Metal (llama family, Qwen2) on one M5 Ultra (32768-token window, 2 streams). Engine: TensorFold native, Metal; served as `bimo`. Latest: run `20261124-154508-speed` (2026-11-24 15:45, plan speed, done).
+Target `bimo-7b-m5`: Bimo-7B-CyberAgent bf16 as released, TensorFold native Metal (llama family, Qwen2) on one M5 Ultra (32768-token window, 2 streams). Engine: TensorFold native, Metal; served as `bimo`. Recipe: [github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra). Latest: run `20261124-154508-speed` (2026-11-24 15:45, plan speed, done).
 
 Serving: engine_commit `19382dafb`; binary_sha256 `116ded8b5e5ecb7020263bc2ed6f750db56e60213b8c7ceed35101de1e6f72af`; served_model `{"object": "list", "data": [{"id": "bimo", "object": "model", "created": 1795556716, "owne`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
 
@@ -145,7 +145,7 @@ Engine rounds (ruler-after):
 
 ## Bimo-7B-CyberAgent, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `bimo-7b-tools-m5`: Bimo-7B-CyberAgent bf16 as released with the base model's tool-rendering template, TensorFold native Metal (llama family, Qwen2) on one M5 Ultra (32768-token window, 2 streams). Engine: TensorFold native, Metal; served as `bimo`. Latest: run `20261124-154833-quick` (2026-11-24 15:48, plan quick, done).
+Target `bimo-7b-tools-m5`: Bimo-7B-CyberAgent bf16 as released with the base model's tool-rendering template, TensorFold native Metal (llama family, Qwen2) on one M5 Ultra (32768-token window, 2 streams). Engine: TensorFold native, Metal; served as `bimo`. Recipe: [github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra). Latest: run `20261124-154833-quick` (2026-11-24 15:48, plan quick, done).
 
 Serving: engine_commit `19382dafb`; binary_sha256 `116ded8b5e5ecb7020263bc2ed6f750db56e60213b8c7ceed35101de1e6f72af`; served_model `{"object": "list", "data": [{"id": "bimo", "object": "model", "created": 1795556921, "owne`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
 
@@ -206,7 +206,7 @@ Engine rounds (ruler-after):
 
 ## Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `cyber-frost-35b-nvfp4-5090-dflash2`: Cyber-Frost-35B-NVFP4 (Blackfrost-AI/Cyber-Frost-35B-NVFP4, Qwen4-35B-A3B DERISKED) + Cyber-Frost-35B-DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 196k, 1 stream, vision). Engine: TensorFold native, CUDA; served as `Cyber-Frost-35B-NVFP4`. Latest: run `20261206-080924-logic` (2026-12-06 08:09, plan logic, done).
+Target `cyber-frost-35b-nvfp4-5090-dflash2`: Cyber-Frost-35B-NVFP4 (Blackfrost-AI/Cyber-Frost-35B-NVFP4, Qwen4-35B-A3B DERISKED) + Cyber-Frost-35B-DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 196k, 1 stream, vision). Engine: TensorFold native, CUDA; served as `Cyber-Frost-35B-NVFP4`. Recipe: [github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090-dflash2](https://github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090-dflash2). Latest: run `20261206-080924-logic` (2026-12-06 08:09, plan logic, done).
 
 Serving: recipe_commit `cbada58`; engine_commit `b43ba144b`; served_model `{"object": "list", "data": [{"id": "Cyber-Frost-35B-NVFP4", "object": "model", "created": `; suite_commit `fatal: cannot change to '/storage/spark-recipe-ref': No such file or directory`
 
@@ -248,7 +248,7 @@ Serving: recipe_commit `cbada58`; engine_commit `b43ba144b`; served_model `{"obj
 
 ## Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + MTP on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `cyber-frost-35b-nvfp4-5090`: Cyber-Frost-35B-NVFP4 (Blackfrost-AI/Cyber-Frost-35B-NVFP4, Qwen4-35B-A3B DERISKED) + embedded NVFP4-packed MTP + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 196k, 1 stream, vision). Engine: TensorFold native, CUDA; served as `Cyber-Frost-35B-NVFP4`. Latest: run `20261205-165134-logic` (2026-12-05 16:51, plan logic, done).
+Target `cyber-frost-35b-nvfp4-5090`: Cyber-Frost-35B-NVFP4 (Blackfrost-AI/Cyber-Frost-35B-NVFP4, Qwen4-35B-A3B DERISKED) + embedded NVFP4-packed MTP + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 196k, 1 stream, vision). Engine: TensorFold native, CUDA; served as `Cyber-Frost-35B-NVFP4`. Recipe: [github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090](https://github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090). Latest: run `20261205-165134-logic` (2026-12-05 16:51, plan logic, done).
 
 Serving: served_model `{"object": "list", "data": [{"id": "Cyber-Frost-35B-NVFP4", "object": "model", "created": `
 
@@ -275,7 +275,7 @@ Serving: served_model `{"object": "list", "data": [{"id": "Cyber-Frost-35B-NVFP4
 
 ## DeepSeek-V4.1-Flash-1017, 2/3-bit experts on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `deepseek-v41-m5`: DeepSeek-V4.1-Flash-1017, 2/3-bit experts with images and DSpark drafts, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `DeepSeek-V4.1-Flash`. Latest: run `20261023-021709-dsv41-quality-off` (2026-10-23 02:17, plan dsv41-quality-off, done).
+Target `deepseek-v41-m5`: DeepSeek-V4.1-Flash-1017, 2/3-bit experts with images and DSpark drafts, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `DeepSeek-V4.1-Flash`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-mlx-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-mlx-m5-ultra). Latest: run `20261023-021709-dsv41-quality-off` (2026-10-23 02:17, plan dsv41-quality-off, done).
 
 Serving: engine_commit `5babc696`; binary_sha256 `a39c47da690de2f9362f88aa67232798f8cfa6fe1f469b99df381526c15f57b5`; served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-Abliterated", "object": "model", "`; checkpoint `{'repo': 'deepseek-ai/DeepSeek-V4.1-Flash-1017', 'expert_bits': 2, 'layer_bits': '10-29:3'`; chip `Apple M5 Ultra; 274877906944`; suite_commit `277c842a1481`
 
@@ -355,7 +355,7 @@ Serving: image `d9acaf504779`; patches `8eb5919ff0a4`; ablit `0bdc2036`; served 
 
 ## DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `dsv41-1017-gb10-native-vision`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw on native TensorFold (main + jayleaton's kit engine 9131e10a ported onto it), native images and video, TP=2 on two DGX Sparks, 4 slots, pool 200K. Engine: TensorFold native (Zig, CUDA): main 9ccf4727 + the DeepSeek-V4.1 kit engine, vision tower (TF_DSV41_IMAGES=native), video as sampled frames, DSpark drafts; served as `DeepSeek-V4.1-Flash-TF`. Latest: run `20261018-032401-dsv41-speed` (2026-10-18 03:24, plan dsv41-speed, done).
+Target `dsv41-1017-gb10-native-vision`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw on native TensorFold (main + jayleaton's kit engine 9131e10a ported onto it), native images and video, TP=2 on two DGX Sparks, 4 slots, pool 200K. Engine: TensorFold native (Zig, CUDA): main 9ccf4727 + the DeepSeek-V4.1 kit engine, vision tower (TF_DSV41_IMAGES=native), video as sampled frames, DSpark drafts; served as `DeepSeek-V4.1-Flash-TF`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Latest: run `20261018-032401-dsv41-speed` (2026-10-18 03:24, plan dsv41-speed, done).
 
 Serving: image `7b3d42e0e5865d34`; pack `778baeaf9fbcd351`
 
@@ -381,7 +381,7 @@ Serving: image `7b3d42e0e5865d34`; pack `778baeaf9fbcd351`
 
 ## DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `dsv41-1017-gb10-native-vision8`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw on native TensorFold (main + the kit engine), native images and video, TP=2 on two DGX Sparks, 8 slots, pool 400K, prefill-dip reserve 2 GiB. Engine: TensorFold native (Zig, CUDA): main 9ccf4727 + the DeepSeek-V4.1 kit engine, vision tower, video as frames, DSpark drafts, 8 slots; served as `DeepSeek-V4.1-Flash-TF`. Latest: run `20261018-092218-dsv41-speed8` (2026-10-18 09:22, plan dsv41-speed8, done).
+Target `dsv41-1017-gb10-native-vision8`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw on native TensorFold (main + the kit engine), native images and video, TP=2 on two DGX Sparks, 8 slots, pool 400K, prefill-dip reserve 2 GiB. Engine: TensorFold native (Zig, CUDA): main 9ccf4727 + the DeepSeek-V4.1 kit engine, vision tower, video as frames, DSpark drafts, 8 slots; served as `DeepSeek-V4.1-Flash-TF`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Latest: run `20261018-092218-dsv41-speed8` (2026-10-18 09:22, plan dsv41-speed8, done).
 
 Serving: image `7b3d42e0e5865d34`; pack `778baeaf9fbcd351`
 
@@ -408,7 +408,7 @@ Serving: image `7b3d42e0e5865d34`; pack `778baeaf9fbcd351`
 
 ## DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `dsv41-1017-gb10-native`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw on native TensorFold (main + the deepseek_v41 CUDA family, PRs 667-727), TP=2 on two DGX Sparks, 4 slots, pool 900K. Engine: TensorFold native (Zig, CUDA): main 9ccf4727 + deepseek_v41 series, kit serving profile, DSpark drafts, images as placeholder; served as `DeepSeek-V4.1-Flash-TF`. Latest: run `20261018-020350-dsv41-speed` (2026-10-18 02:03, plan dsv41-speed, done).
+Target `dsv41-1017-gb10-native`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw on native TensorFold (main + the deepseek_v41 CUDA family, PRs 667-727), TP=2 on two DGX Sparks, 4 slots, pool 900K. Engine: TensorFold native (Zig, CUDA): main 9ccf4727 + deepseek_v41 series, kit serving profile, DSpark drafts, images as placeholder; served as `DeepSeek-V4.1-Flash-TF`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Latest: run `20261018-020350-dsv41-speed` (2026-10-18 02:03, plan dsv41-speed, done).
 
 Serving: image `00b298dda4527ad6`; pack `778baeaf9fbcd351`
 
@@ -434,7 +434,7 @@ Serving: image `00b298dda4527ad6`; pack `778baeaf9fbcd351`
 
 ## DeepSeek-V4.1-Flash-1017 (1M context) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `dsv41-1017-gb10-sparks`: DeepSeek-V4.1-Flash-1017 (1M context window), TensorFold native CUDA on 2x NVIDIA DGX Spark (TP=2 over RoCE). Engine: TensorFold native, CUDA; served as `DeepSeek-V4.1-Flash-1017`. Latest: run `20261205-164649-logic` (2026-12-05 16:46, plan logic, done).
+Target `dsv41-1017-gb10-sparks`: DeepSeek-V4.1-Flash-1017 (1M context window), TensorFold native CUDA on 2x NVIDIA DGX Spark (TP=2 over RoCE). Engine: TensorFold native, CUDA; served as `DeepSeek-V4.1-Flash-1017`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Latest: run `20261205-164649-logic` (2026-12-05 16:46, plan logic, done).
 
 Serving: served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1017", "object": "model", "created`
 
@@ -460,7 +460,7 @@ Serving: served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1
 
 ## DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `dsv41-1017-gb10`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw, jayleaton's DeepSeek-V4.1 recipe (Python, TensorFold 0.6.0 + patches), TP=2 on two DGX Sparks, 4 slots. Engine: TensorFold 0.6.0 (Python) + jayleaton's DeepSeek-V4.1 patches, recipe defaults (replay prefill, DSpark drafts); served as `DeepSeek-V4.1-Flash-TF`. Latest: run `20261017-231853-dsv41-speed` (2026-10-17 23:18, plan dsv41-speed, done).
+Target `dsv41-1017-gb10`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw, jayleaton's DeepSeek-V4.1 recipe (Python, TensorFold 0.6.0 + patches), TP=2 on two DGX Sparks, 4 slots. Engine: TensorFold 0.6.0 (Python) + jayleaton's DeepSeek-V4.1 patches, recipe defaults (replay prefill, DSpark drafts); served as `DeepSeek-V4.1-Flash-TF`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Latest: run `20261017-231853-dsv41-speed` (2026-10-17 23:18, plan dsv41-speed, done).
 
 Serving: image `eb2f599de2fb618a`; pack `778baeaf9fbcd351`
 
@@ -486,7 +486,7 @@ Serving: image `eb2f599de2fb618a`; pack `778baeaf9fbcd351`
 
 ## Amazon Ergo (1.1T / 55B active), EXL3 mul1 5.0 bpw + Ergo-dspark on 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS
 
-Target `ergo-exl3-2x-m5-ultra`: Amazon Ergo 1.1T EXL3 5.0 bpw + Ergo-dspark, TensorFold native Metal TP=2+EP=2 over TB5 RDMA on 2x M5 Ultra 512 GB. Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + async SharedEvent RDMA + EXL3 mul1 + Ergo-dspark); served as `amazon-ergo`. Latest: run `20261206-065035-logic` (2026-12-06 06:50, plan logic, done).
+Target `ergo-exl3-2x-m5-ultra`: Amazon Ergo 1.1T EXL3 5.0 bpw + Ergo-dspark, TensorFold native Metal TP=2+EP=2 over TB5 RDMA on 2x M5 Ultra 512 GB. Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + async SharedEvent RDMA + EXL3 mul1 + Ergo-dspark); served as `amazon-ergo`. Recipe: [github.com/BobClawblaw/ergo-exl3-2x-m5-ultra](https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra). Latest: run `20261206-065035-logic` (2026-12-06 06:50, plan logic, done).
 
 Serving: engine_commit `3f6c93580`; binary_sha256 `f89d8b3e983cf806cd95a53bc9507517cd2b8c4eb946d34860ee3cfb938feaf2`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796561435`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
 
@@ -531,7 +531,7 @@ Serving: engine_commit `3f6c93580`; binary_sha256 `f89d8b3e983cf806cd95a53bc9507
 
 ## Recursive Flint 40B-A2.5B, MLX INT4 (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `flint-40b-native-m5`: Recursive Flint 40B-A2.5B, MLX INT4 (g64), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `flint`. Latest: run `20261109-105247-quick` (2026-11-09 10:52, plan quick, done).
+Target `flint-40b-native-m5`: Recursive Flint 40B-A2.5B, MLX INT4 (g64), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `flint`. Recipe: [github.com/BobClawblaw/flint-40b-mlx-int4-m5-ultra](https://github.com/BobClawblaw/flint-40b-mlx-int4-m5-ultra). Latest: run `20261109-105247-quick` (2026-11-09 10:52, plan quick, done).
 
 Serving: engine_commit `06c04ccc6`; binary_sha256 `034c77766e023bb128a2292769071613f6932a29d7228045880d1432c3e6cd62`; served_model `{"object": "list", "data": [{"id": "flint", "object": "model", "created": 1794243175, "own`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be-dirty`
 
@@ -759,7 +759,7 @@ Engine rounds (ruler-fresh):
 
 ## GLM-5.3-DERISKED-Cyber, EXL3 4bpw + DFlash2, 1M context on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `glm53-derisked-exl3-m5`: GLM-5.3-DERISKED-Cyber EXL3 4bpw + DFlash2, TensorFold native Metal on 1x M5 Ultra 512 GB (1M context, 2 streams). Engine: TensorFold native, Metal (glm_dsa EXL3 + NAX FlashMLA + DFlash2); served as `glm-5.3-derisked-cyber`. Latest: run `20261204-102713-dsv41-speed` (2026-12-04 10:27, plan dsv41-speed, done).
+Target `glm53-derisked-exl3-m5`: GLM-5.3-DERISKED-Cyber EXL3 4bpw + DFlash2, TensorFold native Metal on 1x M5 Ultra 512 GB (1M context, 2 streams). Engine: TensorFold native, Metal (glm_dsa EXL3 + NAX FlashMLA + DFlash2); served as `glm-5.3-derisked-cyber`. Recipe: [github.com/BobClawblaw/glm53-derisked-exl3-m5-ultra](https://github.com/BobClawblaw/glm53-derisked-exl3-m5-ultra). Latest: run `20261204-102713-dsv41-speed` (2026-12-04 10:27, plan dsv41-speed, done).
 
 Serving: engine_commit `6400206fd`; binary_sha256 `7434dc898df5a08370ad206a16ad1f157efeeb3cee4117d8f38aa0153ce42bab`; served_model `{"object": "list", "data": [{"id": "glm-5.3-derisked-cyber", "object": "model", "created":`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
 
@@ -785,7 +785,7 @@ Serving: engine_commit `6400206fd`; binary_sha256 `7434dc898df5a08370ad206a16ad1
 
 ## GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-best`: GLM-5.3-Flash EXL3 4bpw, families/glm with 4-bit dense / 8-bit head, DFlash2 and 16 streams (PRs 855+979+984 and packing), TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm, packed linears (4/8, bf16 freed), DFlash2, 16 streams, prompts together (prefill_many); served as `GLM-5.3-Flash-EXL3`. Latest: run `20261017-195233-glm-ab-ifeval` (2026-10-17 19:52, plan glm-ab-ifeval, done).
+Target `glm53-exl3-gb10-best`: GLM-5.3-Flash EXL3 4bpw, families/glm with 4-bit dense / 8-bit head, DFlash2 and 16 streams (PRs 855+979+984 and packing), TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm, packed linears (4/8, bf16 freed), DFlash2, 16 streams, prompts together (prefill_many); served as `GLM-5.3-Flash-EXL3`. Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Latest: run `20261017-195233-glm-ab-ifeval` (2026-10-17 19:52, plan glm-ab-ifeval, done).
 
 Serving: binary `cf50867102a60c38`
 
@@ -811,7 +811,7 @@ Serving: binary `cf50867102a60c38`
 
 ## GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-dflash2`: GLM-5.3-Flash EXL3 4bpw, families/glm with DFlash2 drafts (--drafter, 4-bit), TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm + DFlash2 (incoai/GLM-5.3-Flash-DFlash2, opt-in); served as `GLM-5.3-Flash-EXL3`. Latest: run `20261017-003221-glm-streams8` (2026-10-17 00:32, plan glm-streams8, done).
+Target `glm53-exl3-gb10-dflash2`: GLM-5.3-Flash EXL3 4bpw, families/glm with DFlash2 drafts (--drafter, 4-bit), TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm + DFlash2 (incoai/GLM-5.3-Flash-DFlash2, opt-in); served as `GLM-5.3-Flash-EXL3`. Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Latest: run `20261017-003221-glm-streams8` (2026-10-17 00:32, plan glm-streams8, done).
 
 Serving: binary `511e7e0521628504`
 
@@ -838,7 +838,7 @@ Serving: binary `511e7e0521628504`
 
 ## GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-main`: TensorFold main 76aafcf2 (with #855, #979, #984, #995 merged): GLM-5.3-Flash EXL3 4bpw, DFlash2, 16 streams, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm (main); served as `GLM-5.3-Flash-EXL3`. Latest: run `20261018-131205-glm-qual1014` (2026-10-18 13:12, plan glm-qual1014, done).
+Target `glm53-exl3-gb10-main`: TensorFold main 76aafcf2 (with #855, #979, #984, #995 merged): GLM-5.3-Flash EXL3 4bpw, DFlash2, 16 streams, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm (main); served as `GLM-5.3-Flash-EXL3`. Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Latest: run `20261018-131205-glm-qual1014` (2026-10-18 13:12, plan glm-qual1014, done).
 
 Serving: binary `e2169dae62202aec`
 
@@ -870,7 +870,7 @@ Serving: binary `e2169dae62202aec`
 
 ## GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-many-mtp`: #1014 merged onto TensorFold main 76aafcf2, MTP head only (no --drafter), GLM-5.3-Flash EXL3 4bpw, TP=2. Engine: TensorFold native, CUDA: families/glm (many-mtp); served as `GLM-5.3-Flash-EXL3`. Latest: run `20261018-205115-glm-qual1014` (2026-10-18 20:51, plan glm-qual1014, done).
+Target `glm53-exl3-gb10-many-mtp`: #1014 merged onto TensorFold main 76aafcf2, MTP head only (no --drafter), GLM-5.3-Flash EXL3 4bpw, TP=2. Engine: TensorFold native, CUDA: families/glm (many-mtp); served as `GLM-5.3-Flash-EXL3`. Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Latest: run `20261018-205115-glm-qual1014` (2026-10-18 20:51, plan glm-qual1014, done).
 
 Serving: binary `4f1a478269c0e4fa`
 
@@ -903,7 +903,7 @@ Serving: binary `4f1a478269c0e4fa`
 
 ## GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-many`: #1014 merged onto TensorFold main 76aafcf2: batched prompts (prefill_many) with DFlash2's feed and the hold fix, GLM-5.3-Flash EXL3 4bpw, TP=2. Engine: TensorFold native, CUDA: families/glm (many); served as `GLM-5.3-Flash-EXL3`. Latest: run `20261018-202804-glm-qual1014` (2026-10-18 20:28, plan glm-qual1014, done).
+Target `glm53-exl3-gb10-many`: #1014 merged onto TensorFold main 76aafcf2: batched prompts (prefill_many) with DFlash2's feed and the hold fix, GLM-5.3-Flash EXL3 4bpw, TP=2. Engine: TensorFold native, CUDA: families/glm (many); served as `GLM-5.3-Flash-EXL3`. Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Latest: run `20261018-202804-glm-qual1014` (2026-10-18 20:28, plan glm-qual1014, done).
 
 Serving: binary `4f1a478269c0e4fa`
 
@@ -937,7 +937,7 @@ Serving: binary `4f1a478269c0e4fa`
 
 ## GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-packed`: GLM-5.3-Flash EXL3 4bpw, families/glm with 4-bit dense / 8-bit head, DFlash2 and 16 streams (PRs 855+979+984 and packing), TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm, packed linears (4/8, bf16 freed), DFlash2, 16 streams, prompts one at a time; served as `GLM-5.3-Flash-EXL3`. Latest: run `20261017-195233-glm-ab-ifeval` (2026-10-17 19:52, plan glm-ab-ifeval, done).
+Target `glm53-exl3-gb10-packed`: GLM-5.3-Flash EXL3 4bpw, families/glm with 4-bit dense / 8-bit head, DFlash2 and 16 streams (PRs 855+979+984 and packing), TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm, packed linears (4/8, bf16 freed), DFlash2, 16 streams, prompts one at a time; served as `GLM-5.3-Flash-EXL3`. Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Latest: run `20261017-195233-glm-ab-ifeval` (2026-10-17 19:52, plan glm-ab-ifeval, done).
 
 Serving: binary `cf50867102a60c38`
 
@@ -956,7 +956,7 @@ Serving: binary `cf50867102a60c38`
 
 ## GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-port`: GLM-5.3-Flash EXL3 4bpw, main's families/glm with PR 855's port, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm on 1.0.12 (PR 855's port); served as `GLM-5.3-Flash-EXL3`. Latest: run `20261016-213802-glm-streams` (2026-10-16 21:38, plan glm-streams, done).
+Target `glm53-exl3-gb10-port`: GLM-5.3-Flash EXL3 4bpw, main's families/glm with PR 855's port, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm on 1.0.12 (PR 855's port); served as `GLM-5.3-Flash-EXL3`. Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Latest: run `20261016-213802-glm-streams` (2026-10-16 21:38, plan glm-streams, done).
 
 Serving: binary `2b666cc74334abec`
 
@@ -987,7 +987,7 @@ Serving: binary `2b666cc74334abec`
 
 ## GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-port16`: GLM-5.3-Flash EXL3 4bpw, families/glm with 4096-row index rings, --parallel 16, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm + index rings (16 streams at 40960); served as `GLM-5.3-Flash-EXL3`. Latest: run `20261017-062916-glm-streams` (2026-10-17 06:29, plan glm-streams, done).
+Target `glm53-exl3-gb10-port16`: GLM-5.3-Flash EXL3 4bpw, families/glm with 4096-row index rings, --parallel 16, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm + index rings (16 streams at 40960); served as `GLM-5.3-Flash-EXL3`. Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Latest: run `20261017-062916-glm-streams` (2026-10-17 06:29, plan glm-streams, done).
 
 Serving: binary `142bc21ac97bc065`
 
@@ -1016,7 +1016,7 @@ Serving: binary `142bc21ac97bc065`
 
 ## GLM-5.3-Flash, EXL3 4 bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-sparks`: GLM-5.3-Flash EXL3 4 bpw, TensorFold native, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA; served as `GLM-5.3-Flash-EXL3`. Latest: run `evidence/2026-10-14` (2026-10-14 00:00, plan published evidence, published).
+Target `glm53-exl3-sparks`: GLM-5.3-Flash EXL3 4 bpw, TensorFold native, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA; served as `GLM-5.3-Flash-EXL3`. Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Latest: run `evidence/2026-10-14` (2026-10-14 00:00, plan published evidence, published).
 
 ### ruler-shipped-14fb445e-c1-sampled
 
@@ -1100,7 +1100,7 @@ Target `glm53-exl3-sparks`: GLM-5.3-Flash EXL3 4 bpw, TensorFold native, TP=2 on
 
 ## GLM-5.3-Flash, MLX 4-bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `glm53-m5`: GLM-5.3-Flash MLX 4-bit, TensorFold native on one M5 Ultra Mac (three streams, the full 1M window). Engine: TensorFold native, Metal; served as `GLM-5.3-Flash-MLX-4bit`. Latest: run `20261109-125500-speed3` (2026-11-09 12:55, plan speed3, done).
+Target `glm53-m5`: GLM-5.3-Flash MLX 4-bit, TensorFold native on one M5 Ultra Mac (three streams, the full 1M window). Engine: TensorFold native, Metal; served as `GLM-5.3-Flash-MLX-4bit`. Recipe: [github.com/BobClawblaw/glm53-flash-mlx4bit-m5-ultra](https://github.com/BobClawblaw/glm53-flash-mlx4bit-m5-ultra). Latest: run `20261109-125500-speed3` (2026-11-09 12:55, plan speed3, done).
 
 Serving: engine_commit `7070b25ca`; binary_sha256 `351fb8c93fee1f096435e85890f21c6a0a9328d7b6623c6d8f52542a6fac12ad`; suite_commit `206803ca7135`
 
@@ -1241,7 +1241,7 @@ Engine rounds (ruler-after):
 
 ## MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `minimax-m31-exl3-m5`: MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `MiniMax-M3.1-Flash`. Latest: run `20261029-182420-minimax-math500` (2026-10-29 18:24, plan minimax-math500, done).
+Target `minimax-m31-exl3-m5`: MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `MiniMax-M3.1-Flash`. Recipe: [github.com/BobClawblaw/minimax-m31-flash-exl3-m5-ultra](https://github.com/BobClawblaw/minimax-m31-flash-exl3-m5-ultra). Latest: run `20261029-182420-minimax-math500` (2026-10-29 18:24, plan minimax-math500, done).
 
 Serving: engine_commit `af3573193`; binary_sha256 `90f54df38bb95056e4520d4d5a2b7c6baec75bcad6190711b9bdedbc813cdb8c`; served_model `{"object": "list", "data": [{"id": "MiniMax-M3.1-Flash", "object": "model", "created": 179`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be`
 
@@ -1291,7 +1291,7 @@ Serving: engine_commit `af3573193`; binary_sha256 `90f54df38bb95056e4520d4d5a2b7
 
 ## MiniMax-M3.1-Flash, MLX mixed 3-bit (mix256k), 144k context on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `minimax-m31-mix256k-m5`: MiniMax-M3.1-Flash, MLX mixed 3-bit (mix256k), 144k context, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `MiniMax-M3.1-Flash`. Latest: run `20261027-233821-glm-vision` (2026-10-27 23:38, plan glm-vision, done).
+Target `minimax-m31-mix256k-m5`: MiniMax-M3.1-Flash, MLX mixed 3-bit (mix256k), 144k context, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `MiniMax-M3.1-Flash`. Recipe: [github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra](https://github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra). Latest: run `20261027-233821-glm-vision` (2026-10-27 23:38, plan glm-vision, done).
 
 Serving: engine_commit `16ef3b31b`; binary_sha256 `995f469d85230291c7ef5b6ff101dad5aea9de874847facb72a2a5a4bc073eda`; served_model `{"object": "list", "data": [{"id": "MiniMax-M3.1-Flash", "object": "model", "created": 179`; chip `Apple M5 Ultra; 274877906944`; suite_commit `a7ba7e392d57-dirty`
 
@@ -1332,7 +1332,7 @@ Serving: engine_commit `16ef3b31b`; binary_sha256 `995f469d85230291c7ef5b6ff101d
 
 ## MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `minimax-m31-mix34-m5`: MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `MiniMax-M3.1-Flash`. Latest: run `20261027-235721-quick` (2026-10-27 23:57, plan quick, aborted: minimax-m31-mix34-m5 never came up after 1 starts).
+Target `minimax-m31-mix34-m5`: MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `MiniMax-M3.1-Flash`. Recipe: [github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra](https://github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra). Latest: run `20261027-235721-quick` (2026-10-27 23:57, plan quick, aborted: minimax-m31-mix34-m5 never came up after 1 starts).
 
 Serving: engine_commit `16ef3b31b`; binary_sha256 `995f469d85230291c7ef5b6ff101dad5aea9de874847facb72a2a5a4bc073eda`; served_model `{"object": "list", "data": [{"id": "MiniMax-M3.1-Flash", "object": "model", "created": 179`; chip `Apple M5 Ultra; 274877906944`; suite_commit `a7ba7e392d57-dirty`
 
@@ -1382,7 +1382,7 @@ Engine rounds (ruler-fresh):
 
 ## MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `minimax-m31-nvfp4mix-dense4-gb10x2`: MiniMax-M3.1-Flash, NVFP4 x 15 layers + 3-bit, dense NVFP4 + MXFP8 head, DSpark drafts, 32k x 2 streams, TensorFold native CUDA, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA; served as `MiniMax-M3.1-Flash`. Latest: run `20261026-215020-minimax-thinking` (2026-10-26 21:50, plan minimax-thinking, done).
+Target `minimax-m31-nvfp4mix-dense4-gb10x2`: MiniMax-M3.1-Flash, NVFP4 x 15 layers + 3-bit, dense NVFP4 + MXFP8 head, DSpark drafts, 32k x 2 streams, TensorFold native CUDA, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA; served as `MiniMax-M3.1-Flash`. Recipe: [github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks). Latest: run `20261026-215020-minimax-thinking` (2026-10-26 21:50, plan minimax-thinking, done).
 
 Serving: engine_commit `1d559dd44; 9`; binary_sha256 `09ac4a25886400303603ffa9221dc29816f77b4821d9a612605d67f242b5ae07`; checkpoint_mix `[20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 49, 52, 57, 59] ['qkv', 'o', 'mlp']`; checkpoint_sha256 `b21fdee27b56408db9f77bb2dc22b93224960d419106db758007d00e9cf43711`; server_args `TF_MINIMAX_RANK=0 TF_MINIMAX_WORLD=2 NCCL_SOCKET_IFNAME=enp1s0f1np1 NCCL_IB_HCA=rocep1s0f1`; suite_commit `a7ba7e392d57`
 
@@ -1414,7 +1414,7 @@ Serving: engine_commit `1d559dd44; 9`; binary_sha256 `09ac4a25886400303603ffa922
 
 ## MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, 32k context on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `minimax-m31-nvfp4mix-gb10x2`: MiniMax-M3.1-Flash, NVFP4 x 15 layers + 3-bit, DSpark drafts, 32k x 2 streams, TensorFold native CUDA, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA; served as `MiniMax-M3.1-Flash`. Latest: run `20261026-222738-quick` (2026-10-26 22:27, plan quick, done).
+Target `minimax-m31-nvfp4mix-gb10x2`: MiniMax-M3.1-Flash, NVFP4 x 15 layers + 3-bit, DSpark drafts, 32k x 2 streams, TensorFold native CUDA, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA; served as `MiniMax-M3.1-Flash`. Recipe: [github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks). Latest: run `20261026-222738-quick` (2026-10-26 22:27, plan quick, done).
 
 Serving: engine_commit `1d559dd44; 13`; binary_sha256 `67ab85c6e9ba163e87cbdb0dabdcd7e7eda1213453b2536165eab57525306a24`; checkpoint_mix `[20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 49, 52, 57, 59]`; server_args `TF_MINIMAX_RANK=0 TF_MINIMAX_WORLD=2 NCCL_SOCKET_IFNAME=enp1s0f1np1 NCCL_IB_HCA=rocep1s0f1`; suite_commit `277c842a1481`
 
@@ -1576,7 +1576,7 @@ Engine rounds (ruler-after):
 
 ## Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-bf16draft-m5`: Nanbeige4.3-33B bf16 with Nanbeige4.1-3B bf16 drafting, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams, every stream drafted). Engine: TensorFold native, Metal; served as `nanbeige`. Latest: run `20261029-180246-speed` (2026-10-29 18:02, plan speed, done).
+Target `nanbeige43-33b-bf16draft-m5`: Nanbeige4.3-33B bf16 with Nanbeige4.1-3B bf16 drafting, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams, every stream drafted). Engine: TensorFold native, Metal; served as `nanbeige`. Recipe: [github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra). Latest: run `20261029-180246-speed` (2026-10-29 18:02, plan speed, done).
 
 Serving: engine_commit `c3ee3db24`; binary_sha256 `0d5c5c6b34b6267ae99c4d9182b1c71c2e71af9bbfd2e697cbe487398bf0224f`; served_model `{"object": "list", "data": [{"id": "nanbeige", "object": "model", "created": 1793314979, "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be`
 
@@ -1625,7 +1625,7 @@ Engine rounds (ruler-after):
 
 ## Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B 4-bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-draft-m5`: Nanbeige4.3-33B bf16 with Nanbeige4.1-3B 4-bit drafting, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal; served as `nanbeige`. Latest: run `20261026-121700-speed` (2026-10-26 12:17, plan speed, done).
+Target `nanbeige43-33b-draft-m5`: Nanbeige4.3-33B bf16 with Nanbeige4.1-3B 4-bit drafting, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal; served as `nanbeige`. Recipe: [github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra). Latest: run `20261026-121700-speed` (2026-10-26 12:17, plan speed, done).
 
 Serving: engine_commit `e1f447bf3`; binary_sha256 `7d06edafe546ae55db81fedc6936810b80219413aac64c847573b4681f8a4674`; served_model `{"object": "list", "data": [{"id": "nanbeige", "object": "model", "created": 1793035033, "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `277c842a1481`
 
@@ -1673,7 +1673,7 @@ Engine rounds (ruler-after):
 
 ## Nanbeige4.3-33B-INT4, int4 g32 (QAT) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-int4-m5`: Nanbeige4.3-33B-INT4 as released (QAT int4 g32), TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal; served as `nanbeige`. Latest: run `20261104-120203-speed` (2026-11-04 12:02, plan speed, done).
+Target `nanbeige43-33b-int4-m5`: Nanbeige4.3-33B-INT4 as released (QAT int4 g32), TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal; served as `nanbeige`. Recipe: [github.com/BobClawblaw/nanbeige43-33b-int4-m5-ultra](https://github.com/BobClawblaw/nanbeige43-33b-int4-m5-ultra). Latest: run `20261104-120203-speed` (2026-11-04 12:02, plan speed, done).
 
 Serving: engine_commit `b331731e6`; binary_sha256 `ba743ad6bca6b92868bb781e9fbcfc9c610bb3fdedf471b7b2db7a6b1ed9703f`; served_model `{"object": "list", "data": [{"id": "nanbeige", "object": "model", "created": 1793815331, "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be`
 
@@ -1726,7 +1726,7 @@ Engine rounds (ruler-after):
 
 ## Nanbeige4.3-33B-INT4 (QAT int4 g32), drafted by Nanbeige4.1-3B bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-int4draft-m5`: Nanbeige4.3-33B-INT4 (QAT int4 g32) with Nanbeige4.1-3B bf16 drafting, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams, every stream drafted). Engine: TensorFold native, Metal; served as `nanbeige`. Latest: run `20261031-174034-quick` (2026-10-31 17:40, plan quick, done).
+Target `nanbeige43-33b-int4draft-m5`: Nanbeige4.3-33B-INT4 (QAT int4 g32) with Nanbeige4.1-3B bf16 drafting, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams, every stream drafted). Engine: TensorFold native, Metal; served as `nanbeige`. Recipe: [github.com/BobClawblaw/nanbeige43-33b-int4-m5-ultra](https://github.com/BobClawblaw/nanbeige43-33b-int4-m5-ultra). Latest: run `20261031-174034-quick` (2026-10-31 17:40, plan quick, done).
 
 Serving: engine_commit `d8ba67903`; binary_sha256 `0f0997808e0e94760608966df4b23df55d62ac709457c5c2835f32309be010bb`; served_model `{"object": "list", "data": [{"id": "nanbeige", "object": "model", "created": 1793486442, "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be`
 
@@ -1795,7 +1795,7 @@ Engine rounds (ruler-after):
 
 ## Nanbeige4.3-33B, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-m5`: Nanbeige4.3-33B bf16 as released, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal; served as `nanbeige`. Latest: run `20261028-112259-speed` (2026-10-28 11:22, plan speed, done).
+Target `nanbeige43-33b-m5`: Nanbeige4.3-33B bf16 as released, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal; served as `nanbeige`. Recipe: [github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra). Latest: run `20261028-112259-speed` (2026-10-28 11:22, plan speed, done).
 
 Serving: engine_commit `50fe245ac`; binary_sha256 `c3fcf8cacf289aec9ee53f1eae52fda4fab2f1eeda1bf75b61482542dba4b3d1`; served_model `{"object": "list", "data": [{"id": "nanbeige", "object": "model", "created": 1793204587, "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be`
 
@@ -1930,7 +1930,7 @@ Engine rounds (ruler-after):
 
 ## Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B MLX 4-bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-mlxdraft-m5`: Nanbeige4.3-33B bf16 with Nanbeige4.1-3B MLX 4-bit (mlx-community) drafting, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams, every stream drafted). Engine: TensorFold native, Metal; served as `nanbeige`. Latest: run `20261028-051302-quality-off` (2026-10-28 05:13, plan quality-off, running).
+Target `nanbeige43-33b-mlxdraft-m5`: Nanbeige4.3-33B bf16 with Nanbeige4.1-3B MLX 4-bit (mlx-community) drafting, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams, every stream drafted). Engine: TensorFold native, Metal; served as `nanbeige`. Recipe: [github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra). Latest: run `20261028-051302-quality-off` (2026-10-28 05:13, plan quality-off, running).
 
 Serving: engine_commit `b6524565c`; binary_sha256 `4e72f4d002aaa3097489e932c03819764d0ac957c72034463850ccaf265a0103`; served_model `{"object": "list", "data": [{"id": "nanbeige", "object": "model", "created": 1793182390, "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be`
 
@@ -1964,7 +1964,7 @@ Engine rounds (ruler-fresh):
 
 ## NVIDIA Nemotron 3.5 Bolt 74B-A9B (24 GB: IQ2_XXS experts, Q8_0, NVFP4 Mamba) + vision on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `nemotron-bolt-5090`: Nemotron 3.5 Bolt 74B-A9B ModelOpt IQ2_XXS/Q8_0/NVFP4, TensorFold native CUDA on one RTX 5090 (262144, two streams, vision, host prompt cache). Engine: TensorFold native, CUDA; served as `nemotron-bolt`. Latest: run `20261015-175621-full` (2026-10-15 17:56, plan full, done).
+Target `nemotron-bolt-5090`: Nemotron 3.5 Bolt 74B-A9B ModelOpt IQ2_XXS/Q8_0/NVFP4, TensorFold native CUDA on one RTX 5090 (262144, two streams, vision, host prompt cache). Engine: TensorFold native, CUDA; served as `nemotron-bolt`. Recipe: [github.com/BobClawblaw/nemotron-bolt-74b-vision-rtx-5090](https://github.com/BobClawblaw/nemotron-bolt-74b-vision-rtx-5090). Latest: run `20261015-175621-full` (2026-10-15 17:56, plan full, done).
 
 Serving: recipe_commit `f546a71`; engine_commit `b2ec378d`; served_model `{"object": "list", "data": [{"id": "nemotron-bolt", "object": "model", "created": 17920869`
 
@@ -2038,7 +2038,7 @@ Engine rounds (ruler-after):
 
 ## Ornith-1.5-122B, 8-bit MLX affine (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ornith-15-122b-8bit-native-m5`: Ornith-1.5-122B, the publisher's 8-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `Ornith-1.5-122B`. Latest: run `20261031-060947-mlx-speed` (2026-10-31 06:09, plan mlx-speed, done).
+Target `ornith-15-122b-8bit-native-m5`: Ornith-1.5-122B, the publisher's 8-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `Ornith-1.5-122B`. Recipe: [github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra). Latest: run `20261031-060947-mlx-speed` (2026-10-31 06:09, plan mlx-speed, done).
 
 Serving: engine_commit `a410eb56`; binary_sha256 `462b6a0c6d60b2743eb88fdbf0db93a560155a8cf3919ac4f694d1fc9fe156e7`; served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179344`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be`
 
@@ -2071,7 +2071,7 @@ Serving: engine_commit `a410eb56`; binary_sha256 `462b6a0c6d60b2743eb88fdbf0db93
 
 ## Ornith-1.5-122B, 4-bit MLX affine (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ornith-15-122b-m5`: Ornith-1.5-122B, 4-bit MLX affine with images, vllm-mlx on one M5 Ultra. Engine: vllm-mlx 0.6.0 (mlx-vlm 0.7.9, mlx-lm 0.31.3, mlx 0.32.4); served as `Ornith-1.5-122B`. Latest: run `20261020-111724-mlx-speed` (2026-10-20 11:17, plan mlx-speed, done).
+Target `ornith-15-122b-m5`: Ornith-1.5-122B, 4-bit MLX affine with images, vllm-mlx on one M5 Ultra. Engine: vllm-mlx 0.6.0 (mlx-vlm 0.7.9, mlx-lm 0.31.3, mlx 0.32.4); served as `Ornith-1.5-122B`. Recipe: [github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra). Latest: run `20261020-111724-mlx-speed` (2026-10-20 11:17, plan mlx-speed, done).
 
 Serving: stack `vllm-mlx 0.6.0, mlx-vlm 0.7.9, mlx-lm 0.31.3, mlx 0.32.4`; served_model `{"object":"list","data":[{"id":"Ornith-1.5-122B","object":"model","created":1792513044,"ow`; checkpoint `{'dir': 'Ornith-1.5-122B-MLX-4bit', 'bits': 4, 'group_size': 64, 'mode': 'affine', 'revisi`; chip `Apple M5 Ultra; 274877906944`; suite_commit `277c842a1481`
 
@@ -2097,7 +2097,7 @@ Serving: stack `vllm-mlx 0.6.0, mlx-vlm 0.7.9, mlx-lm 0.31.3, mlx 0.32.4`; serve
 
 ## Ornith-1.5-122B, 4-bit MLX affine (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ornith-15-122b-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `Ornith-1.5-122B`. Latest: run `20261205-164026-logic` (2026-12-05 16:40, plan logic, done).
+Target `ornith-15-122b-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `Ornith-1.5-122B`. Recipe: [github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra). Latest: run `20261205-164026-logic` (2026-12-05 16:40, plan logic, done).
 
 Serving: served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179651`
 
@@ -2186,7 +2186,7 @@ Serving: served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "ob
 
 ## Ornith-1.5-122B, 4-bit MLX affine (g64), YaRN x4 to 1M context on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ornith-15-122b-yarn1m-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, static YaRN x4 (one 1,048,576-token stream), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `Ornith-1.5-122B`. Latest: run `20261026-014405-mlx-speed` (2026-10-26 01:44, plan mlx-speed, done).
+Target `ornith-15-122b-yarn1m-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, static YaRN x4 (one 1,048,576-token stream), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `Ornith-1.5-122B`. Recipe: [github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra). Latest: run `20261026-014405-mlx-speed` (2026-10-26 01:44, plan mlx-speed, done).
 
 Serving: engine_commit `1429b56b`; binary_sha256 `64f5d54183672d8cc018bfb29f8be83b0da65c0e7b9293d9e6dd70203ff87cd5`; served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179299`; chip `Apple M5 Ultra; 274877906944`; suite_commit `277c842a1481`
 
@@ -2275,7 +2275,7 @@ Serving: q27-stack `{"object": "list", "data": [{"id": "qwen38-27b", "object": "
 
 ## Qwen3.8-27B, MLX 4-bit, bf16 prompts + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen38-27b-5090-bf16prompt`: Qwen3.8-27B MLX 4-bit (TensorFold/Qwen3.8-27B-MLX-4bit) + DFlash2 served without --prompt-precision int8, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the int8-prompt A/B of 2026-11-08). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Latest: run `20261108-105200-quant-compare` (2026-11-08 10:52, plan quant-compare, done).
+Target `qwen38-27b-5090-bf16prompt`: Qwen3.8-27B MLX 4-bit (TensorFold/Qwen3.8-27B-MLX-4bit) + DFlash2 served without --prompt-precision int8, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the int8-prompt A/B of 2026-11-08). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Latest: run `20261108-105200-quant-compare` (2026-11-08 10:52, plan quant-compare, done).
 
 Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"object": "list", "data": [{"id": "qwen38-27b", "object": "model", "created": 1794135120,`; suite_commit `49a346d8899c`
 
@@ -2315,7 +2315,7 @@ Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"objec
 
 ## Qwen3.8-27B, EXL3 5.00 bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen38-27b-5090-exl3-5`: Qwen3.8-27B EXL3 5.00 bpw (turboderp/Qwen3.8-27B-exl3 at 5.00bpw) + DFlash2, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the quant comparison of 2026-11-08). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Latest: run `20261108-081959-humaneval-off` (2026-11-08 08:19, plan humaneval-off, done).
+Target `qwen38-27b-5090-exl3-5`: Qwen3.8-27B EXL3 5.00 bpw (turboderp/Qwen3.8-27B-exl3 at 5.00bpw) + DFlash2, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the quant comparison of 2026-11-08). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Latest: run `20261108-081959-humaneval-off` (2026-11-08 08:19, plan humaneval-off, done).
 
 Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"object": "list", "data": [{"id": "qwen38-27b", "object": "model", "created": 1794125999,`; suite_commit `49a346d8899c`
 
@@ -2335,7 +2335,7 @@ Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"objec
 
 ## Qwen3.8-27B, MLX 4-bit + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen38-27b-5090-mlx4`: Qwen3.8-27B MLX 4-bit + DFlash2, TensorFold native CUDA on one RTX 5090 (int8 prompts, fp8 KV, 262k, four streams, vision): the recipe until 2026-11-08, kept for its runs (qwen38-27b-5090 serves the EXL3 4.00 bpw pack since). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Latest: run `20261108-082127-vision` (2026-11-08 08:21, plan vision, done).
+Target `qwen38-27b-5090-mlx4`: Qwen3.8-27B MLX 4-bit + DFlash2, TensorFold native CUDA on one RTX 5090 (int8 prompts, fp8 KV, 262k, four streams, vision): the recipe until 2026-11-08, kept for its runs (qwen38-27b-5090 serves the EXL3 4.00 bpw pack since). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Latest: run `20261108-082127-vision` (2026-11-08 08:21, plan vision, done).
 
 Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"object": "list", "data": [{"id": "qwen38-27b", "object": "model", "created": 1794126087,`; suite_commit `49a346d8899c`
 
@@ -2431,7 +2431,7 @@ Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"objec
 
 ## Qwen3.8-27B, MLX 5-bit + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen38-27b-5090-mlx5`: Qwen3.8-27B MLX 5-bit (lmstudio-community/Qwen3.8-27B-MLX-5bit) + DFlash2, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the quant comparison of 2026-11-08). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Latest: run `20261108-042804-quality-off` (2026-11-08 04:28, plan quality-off, done).
+Target `qwen38-27b-5090-mlx5`: Qwen3.8-27B MLX 5-bit (lmstudio-community/Qwen3.8-27B-MLX-5bit) + DFlash2, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the quant comparison of 2026-11-08). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Latest: run `20261108-042804-quality-off` (2026-11-08 04:28, plan quality-off, done).
 
 Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"object": "list", "data": [{"id": "qwen38-27b", "object": "model", "created": 1794112084,`; suite_commit `49a346d8899c`
 
@@ -2482,7 +2482,7 @@ Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"objec
 
 ## Qwen3.8-27B, MLX 6-bit + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen38-27b-5090-mlx6`: Qwen3.8-27B MLX 6-bit (lmstudio-community/Qwen3.8-27B-MLX-6bit) + DFlash2, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the quant comparison of 2026-11-08). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Latest: run `20261108-054556-quality-off` (2026-11-08 05:45, plan quality-off, done).
+Target `qwen38-27b-5090-mlx6`: Qwen3.8-27B MLX 6-bit (lmstudio-community/Qwen3.8-27B-MLX-6bit) + DFlash2, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the quant comparison of 2026-11-08). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Latest: run `20261108-054556-quality-off` (2026-11-08 05:45, plan quality-off, done).
 
 Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"object": "list", "data": [{"id": "qwen38-27b", "object": "model", "created": 1794116756,`; suite_commit `49a346d8899c`
 
@@ -2532,7 +2532,7 @@ Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"objec
 
 ## Qwen3.8-27B, NVFP4 (ModelOpt) + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen38-27b-5090-nvfp4`: Qwen3.8-27B NVFP4 (ModelOpt) (nvidia/Qwen3.8-27B-NVFP4) + DFlash2, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the quant comparison of 2026-11-08). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Latest: run `20261108-065235-quality-off` (2026-11-08 06:52, plan quality-off, done).
+Target `qwen38-27b-5090-nvfp4`: Qwen3.8-27B NVFP4 (ModelOpt) (nvidia/Qwen3.8-27B-NVFP4) + DFlash2, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the quant comparison of 2026-11-08). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Latest: run `20261108-065235-quality-off` (2026-11-08 06:52, plan quality-off, done).
 
 Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"object": "list", "data": [{"id": "qwen38-27b", "object": "model", "created": 1794120755,`; suite_commit `49a346d8899c`
 
@@ -2582,7 +2582,7 @@ Serving: recipe_commit `a52ff23`; engine_commit `267c5af`; served_model `{"objec
 
 ## qwen38-27b on qwen38-27b-5090-q35line
 
-Target `qwen38-27b-5090-q35line`: . Engine: ?; served as `qwen38-27b`. Latest: run `20261016-212230-speed` (2026-10-16 21:22, plan speed, done).
+Target `qwen38-27b-5090-q35line`: . Engine: ?; served as `qwen38-27b`. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Latest: run `20261016-212230-speed` (2026-10-16 21:22, plan speed, done).
 
 Serving: engine_commit `3d763bde`; served_model `{"object": "list", "data": [{"id": "qwen38-27b", "object": "model", "created": 1792185803,`
 
@@ -2607,7 +2607,7 @@ Serving: engine_commit `3d763bde`; served_model `{"object": "list", "data": [{"i
 
 ## qwen38-27b on qwen38-27b-5090-q35speed
 
-Target `qwen38-27b-5090-q35speed`: . Engine: ?; served as `qwen38-27b`. Latest: run `20261019-222616-thinking` (2026-10-19 22:26, plan thinking, done).
+Target `qwen38-27b-5090-q35speed`: . Engine: ?; served as `qwen38-27b`. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Latest: run `20261019-222616-thinking` (2026-10-19 22:26, plan thinking, done).
 
 Serving: recipe_commit `6f7277d`; engine_commit `29eb2574`; served_model `{"object": "list", "data": [{"id": "qwen38-27b", "object": "model", "created": 1792448776,`
 
@@ -2633,7 +2633,7 @@ Serving: recipe_commit `6f7277d`; engine_commit `29eb2574`; served_model `{"obje
 
 ## qwen38-27b on qwen38-27b-5090-v111
 
-Target `qwen38-27b-5090-v111`: . Engine: ?; served as `qwen38-27b`. Latest: run `20261019-141223-full` (2026-10-19 14:12, plan full, running).
+Target `qwen38-27b-5090-v111`: . Engine: ?; served as `qwen38-27b`. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Latest: run `20261019-141223-full` (2026-10-19 14:12, plan full, running).
 
 Serving: recipe_commit `6f7277d`; engine_commit `b10231b9`; served_model `{"object": "list", "data": [{"id": "qwen38-27b", "object": "model", "created": 1792419740,`
 
@@ -2657,7 +2657,7 @@ Serving: recipe_commit `6f7277d`; engine_commit `b10231b9`; served_model `{"obje
 
 ## Qwen3.8-27B, EXL3 4.00 bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen38-27b-5090`: Qwen3.8-27B EXL3 4.00 bpw (turboderp/Qwen3.8-27B-exl3, revision 4.00bpw) + DFlash2, TensorFold native CUDA on one RTX 5090 (fp8 KV, 262k, three streams, vision). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Latest: run `20261109-032745-vision` (2026-11-09 03:27, plan vision, done).
+Target `qwen38-27b-5090`: Qwen3.8-27B EXL3 4.00 bpw (turboderp/Qwen3.8-27B-exl3, revision 4.00bpw) + DFlash2, TensorFold native CUDA on one RTX 5090 (fp8 KV, 262k, three streams, vision). Engine: TensorFold native, CUDA; served as `qwen38-27b`. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Latest: run `20261109-032745-vision` (2026-11-09 03:27, plan vision, done).
 
 Serving: recipe_commit `2b9aa38`; engine_commit `944542fed`; served_model `{"object": "list", "data": [{"id": "qwen38-27b", "object": "model", "created": 1794194865,`; suite_commit `49a346d8899c`
 
@@ -2736,7 +2736,7 @@ Serving: engine_commit `077998f7`; binary_sha256 `f8535ea3b7b6f192e4820c4a9ac269
 
 ## Qwen3.8-Flash-Next, MLX 6-bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-mlx6bit-m5`: Qwen3.8-Flash-Next MLX 6-bit, TensorFold native on one M5 Ultra. Engine: TensorFold native, Metal; served as `Qwen3.8-Flash-Next-MLX-6bit`. Latest: run `evidence/2026-10-11-suite-rest` (2026-10-11 00:00, plan published evidence, published).
+Target `qwen38-flashnext-mlx6bit-m5`: Qwen3.8-Flash-Next MLX 6-bit, TensorFold native on one M5 Ultra. Engine: TensorFold native, Metal; served as `Qwen3.8-Flash-Next-MLX-6bit`. Recipe: [github.com/BobClawblaw/qwen38-flashnext-mlx6bit-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-mlx6bit-m5-ultra). Latest: run `evidence/2026-10-11-suite-rest` (2026-10-11 00:00, plan published evidence, published).
 
 ### suite
 
@@ -2764,7 +2764,7 @@ Target `qwen38-flashnext-mlx6bit-m5`: Qwen3.8-Flash-Next MLX 6-bit, TensorFold n
 
 ## Qwen3.8-Flash-Next, 6-bit with vision on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-vision-m5`: Qwen3.8-Flash-Next 6-bit MTP with images and video, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `Qwen3.8-Flash-Next-MLX-6bit`. Latest: run `20261017-124409-fn-structured` (2026-10-17 12:44, plan fn-structured, done).
+Target `qwen38-flashnext-vision-m5`: Qwen3.8-Flash-Next 6-bit MTP with images and video, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `Qwen3.8-Flash-Next-MLX-6bit`. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Latest: run `20261017-124409-fn-structured` (2026-10-17 12:44, plan fn-structured, done).
 
 Serving: engine_commit `8e4ba6db`; binary_sha256 `d6b9a33d238bd53d86b916ff81f16024172f87a939fd1ae98b0f33e2b4dd340b`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-MLX-6bit", "object": "model", "crea`; chip `Apple M5 Ultra; 274877906944`
 
@@ -2798,7 +2798,7 @@ Serving: engine_commit `8e4ba6db`; binary_sha256 `d6b9a33d238bd53d86b916ff81f160
 
 ## Qwen3.8-Flash-Next INT4-Mixed (AutoRound) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `qwen38-int4mixed`: Qwen3.8-Flash-Next INT4-Mixed, TensorFold native, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA; served as `Qwen3.8-Flash-Next-INT4-Mixed`. Latest: run `evidence/2026-10-27-native-v1.1.6` (2026-10-27 00:00, plan published evidence, published).
+Target `qwen38-int4mixed`: Qwen3.8-Flash-Next INT4-Mixed, TensorFold native, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA; served as `Qwen3.8-Flash-Next-INT4-Mixed`. Recipe: [github.com/BobClawblaw/qwen38-flashnext-int4mixed-2x-dgx-sparks](https://github.com/BobClawblaw/qwen38-flashnext-int4mixed-2x-dgx-sparks). Latest: run `evidence/2026-10-27-native-v1.1.6` (2026-10-27 00:00, plan published evidence, published).
 
 ### ruler
 
@@ -2861,7 +2861,7 @@ Target `qwen38-int4mixed`: Qwen3.8-Flash-Next INT4-Mixed, TensorFold native, TP=
 
 ## Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen4-35b-obliterated-exl3-5090`: Qwen4-35B-A3B-OBLITERATED EXL3 4bpw (mul1 routed experts, BF16 backbone, FP8 PLE) + Cyber-Frost-35B-DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 128k, 1 stream, vision). Engine: TensorFold native, CUDA; served as `Qwen4-35B-A3B-OBLITERATED-EXL3-4bpw`. Latest: run `20261206-222413-logic` (2026-12-06 22:24, plan logic, done).
+Target `qwen4-35b-obliterated-exl3-5090`: Qwen4-35B-A3B-OBLITERATED EXL3 4bpw (mul1 routed experts, BF16 backbone, FP8 PLE) + Cyber-Frost-35B-DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 128k, 1 stream, vision). Engine: TensorFold native, CUDA; served as `Qwen4-35B-A3B-OBLITERATED-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090). Latest: run `20261206-222413-logic` (2026-12-06 22:24, plan logic, done).
 
 Serving: recipe_commit `8c2146c`; engine_commit `9e4055339`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-OBLITERATED-EXL3-4bpw", "object": "model`
 
@@ -2972,7 +2972,7 @@ Engine rounds (ruler-after):
 
 ## ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention) + DFlash2 drafter on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ripple-65b-nvfp4-dflash2-m5`: ricursiveAI Ripple-65B-Preview-NVFP4 + its DFlash2 drafter (bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `ripple`. Latest: run `20261110-104937-structured` (2026-11-10 10:49, plan structured, done).
+Target `ripple-65b-nvfp4-dflash2-m5`: ricursiveAI Ripple-65B-Preview-NVFP4 + its DFlash2 drafter (bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `ripple`. Recipe: [github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra). Latest: run `20261110-104937-structured` (2026-11-10 10:49, plan structured, done).
 
 Serving: engine_commit `25d92c5e5`; binary_sha256 `779ab73c9981a7ed6188feee9fbf45dd72b78fa3897b813304869ca6ffd8167e`; served_model `{"object": "list", "data": [{"id": "ripple", "object": "model", "created": 1794329377, "ow`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
 
@@ -3002,7 +3002,7 @@ Serving: engine_commit `25d92c5e5`; binary_sha256 `779ab73c9981a7ed6188feee9fbf4
 
 ## ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ripple-65b-nvfp4-m5`: ricursiveAI Ripple-65B-Preview-NVFP4 (MLPs NVFP4, attention bf16; activations bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `ripple`. Latest: run `20261106-113054-structured` (2026-11-06 11:30, plan structured, done).
+Target `ripple-65b-nvfp4-m5`: ricursiveAI Ripple-65B-Preview-NVFP4 (MLPs NVFP4, attention bf16; activations bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `ripple`. Recipe: [github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra). Latest: run `20261106-113054-structured` (2026-11-06 11:30, plan structured, done).
 
 Serving: engine_commit `630f1fc4f`; binary_sha256 `6b1b9effeda7340e68e54acb0662e7db8f3825208ced316c1e4644233d6950df`; served_model `{"object": "list", "data": [{"id": "ripple", "object": "model", "created": 1793986254, "ow`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be`
 
@@ -3120,7 +3120,7 @@ Serving: engine_commit `31a864f13`; model `ca74508b40984452`; suite_commit `49a3
 
 ## Spark-X2.6-4B, MLX 8-bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `spark-x26-4b-8bit-m5`: Spark-X2.6-4B MLX affine 8-bit (a lossy conversion of the release), TensorFold native Metal (spark2_5) on one M5 Ultra (262144-token window, 4 streams). Engine: TensorFold native, Metal; served as `spark`. Latest: run `20261030-102337-mlx-speed` (2026-10-30 10:23, plan mlx-speed, done).
+Target `spark-x26-4b-8bit-m5`: Spark-X2.6-4B MLX affine 8-bit (a lossy conversion of the release), TensorFold native Metal (spark2_5) on one M5 Ultra (262144-token window, 4 streams). Engine: TensorFold native, Metal; served as `spark`. Recipe: [github.com/BobClawblaw/spark-x26-4b-bf16-m5-ultra](https://github.com/BobClawblaw/spark-x26-4b-bf16-m5-ultra). Latest: run `20261030-102337-mlx-speed` (2026-10-30 10:23, plan mlx-speed, done).
 
 Serving: engine_commit `abf822585`; binary_sha256 `e247c861a8095bc38f326a3741ee88854b32e3ec23235a1e6bb4fb08bb75276e`; served_model `{"object": "list", "data": [{"id": "spark", "object": "model", "created": 1793373817, "own`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be`
 
@@ -3159,7 +3159,7 @@ Engine rounds (ruler-streams):
 
 ## Spark-X2.6-4B, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `spark-x26-4b-m5`: Spark-X2.6-4B bf16 as released, TensorFold native Metal (spark2_5) on one M5 Ultra (262144-token window, 4 streams). Engine: TensorFold native, Metal; served as `spark`. Latest: run `20261030-101524-mlx-speed` (2026-10-30 10:15, plan mlx-speed, done).
+Target `spark-x26-4b-m5`: Spark-X2.6-4B bf16 as released, TensorFold native Metal (spark2_5) on one M5 Ultra (262144-token window, 4 streams). Engine: TensorFold native, Metal; served as `spark`. Recipe: [github.com/BobClawblaw/spark-x26-4b-bf16-m5-ultra](https://github.com/BobClawblaw/spark-x26-4b-bf16-m5-ultra). Latest: run `20261030-101524-mlx-speed` (2026-10-30 10:15, plan mlx-speed, done).
 
 Serving: engine_commit `abf822585`; binary_sha256 `e247c861a8095bc38f326a3741ee88854b32e3ec23235a1e6bb4fb08bb75276e`; served_model `{"object": "list", "data": [{"id": "spark", "object": "model", "created": 1793373324, "own`; chip `Apple M5 Ultra; 274877906944`; suite_commit `21db9b23f7be`
 
@@ -3248,7 +3248,7 @@ Engine rounds (ruler-fresh):
 
 ## Unlimited-OCR-2, bf16 on 1x NVIDIA RTX 4080 SUPER (16 GB), Windows 11
 
-Target `unlimited-ocr-2-4080`: Unlimited-OCR-2 bf16 as released, TensorFold native CUDA (unlimited-ocr) on one RTX 4080 SUPER (98304-token window, one stream). Engine: TensorFold native, CUDA; served as `Unlimited-OCR-2`. Latest: run `20261103-180047-ocr` (2026-11-03 18:00, plan ocr, done).
+Target `unlimited-ocr-2-4080`: Unlimited-OCR-2 bf16 as released, TensorFold native CUDA (unlimited-ocr) on one RTX 4080 SUPER (98304-token window, one stream). Engine: TensorFold native, CUDA; served as `Unlimited-OCR-2`. Recipe: [github.com/BobClawblaw/unlimited-ocr-2-rtx-4080](https://github.com/BobClawblaw/unlimited-ocr-2-rtx-4080). Latest: run `20261103-180047-ocr` (2026-11-03 18:00, plan ocr, done).
 
 Serving: engine_commit `5be83bba7`; binary_sha256 `ca344b3798d371d3540258b1a9505ac13dbfa4dd14c771cd0c1c4829360c4d02`; served_model `{"object": "list", "data": [{"id": "Unlimited-OCR-2", "object": "model", "created": 179375`; gpu `NVIDIA GeForce RTX 4080 SUPER, 610.88, 16376 MiB`
 
@@ -3304,7 +3304,7 @@ Serving: engine_commit `9662fcdb2`; binary_sha256 `fa81a87fd06cdf83b83e295473db1
 
 ## Unlimited-OCR-2, bf16 on 1x NVIDIA GB10 (DGX Spark class, 128 GB unified)
 
-Target `unlimited-ocr-2-gb10`: Unlimited-OCR-2 bf16 as released, TensorFold native CUDA (unlimited-ocr) on one GB10 (131072-token window, one stream). Engine: TensorFold native, CUDA; served as `Unlimited-OCR-2`. Latest: run `20261104-220009-ocr-match` (2026-11-04 22:00, plan ocr-match, done).
+Target `unlimited-ocr-2-gb10`: Unlimited-OCR-2 bf16 as released, TensorFold native CUDA (unlimited-ocr) on one GB10 (131072-token window, one stream). Engine: TensorFold native, CUDA; served as `Unlimited-OCR-2`. Recipe: [github.com/BobClawblaw/unlimited-ocr-2-gb10](https://github.com/BobClawblaw/unlimited-ocr-2-gb10). Latest: run `20261104-220009-ocr-match` (2026-11-04 22:00, plan ocr-match, done).
 
 Serving: engine_commit `e1e345a25`; binary_sha256 `6fba85d1e2683085d0dcacd0aac9cd55e148706a257495969c4b8d4b2274a07b`; served_model `{"object": "list", "data": [{"id": "Unlimited-OCR-2", "object": "model", "created": 179382`; gpu `NVIDIA GB10, 580.178.04`
 
@@ -3328,7 +3328,7 @@ Serving: engine_commit `e1e345a25`; binary_sha256 `6fba85d1e2683085d0dcacd0aac9c
 
 ## Unlimited-OCR-2, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `unlimited-ocr-2-m5`: Unlimited-OCR-2 bf16 as released, TensorFold native Metal (unlimited-ocr) on one M5 Ultra (131072-token window, one stream). Engine: TensorFold native, Metal; served as `Unlimited-OCR-2`. Latest: run `20261106-104202-ocr` (2026-11-06 10:42, plan ocr, done).
+Target `unlimited-ocr-2-m5`: Unlimited-OCR-2 bf16 as released, TensorFold native Metal (unlimited-ocr) on one M5 Ultra (131072-token window, one stream). Engine: TensorFold native, Metal; served as `Unlimited-OCR-2`. Recipe: [github.com/BobClawblaw/unlimited-ocr-2-m5-ultra](https://github.com/BobClawblaw/unlimited-ocr-2-m5-ultra). Latest: run `20261106-104202-ocr` (2026-11-06 10:42, plan ocr, done).
 
 Serving: engine_commit `f7c686f36`; binary_sha256 `adf4f3c4bb9f45a1501bbf5d41b1bfc1821284d2cb5b7e484846840046c72313`; served_model `{"object": "list", "data": [{"id": "Unlimited-OCR-2", "object": "model", "created": 179398`; chip `Apple M5 Ultra; 274877906944`
 
@@ -3363,38 +3363,22 @@ Serving: engine_commit `f7c686f36`; binary_sha256 `adf4f3c4bb9f45a1501bbf5d41b1b
 
 ## ZONOS3 Mini on 1x NVIDIA RTX 5090 (32 GB), Linux
 
-Target `zonos3-mini-5090`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native CUDA (zonos3) on one RTX 5090 (text to speech, four requests at once). Engine: TensorFold native, CUDA; served as `zonos3-mini`. Latest: run `20261122-123426-speech-laci` (2026-11-22 12:34, plan speech-laci, done).
+Target `zonos3-mini-5090`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native CUDA (zonos3) on one RTX 5090 (text to speech, four requests at once). Engine: TensorFold native, CUDA; served as `zonos3-mini`. Recipe: [github.com/BobClawblaw/zonos3-mini-rtx-5090](https://github.com/BobClawblaw/zonos3-mini-rtx-5090). Latest: run `20261118-183525-speech-concurrent` (2026-11-18 18:35, plan speech-concurrent, done).
 
-Serving: engine_commit `a59fff7a4`; binary_sha256 `e06bbf41ecfdf8078fe62098bcd3324d9eff10079e50ff2ddee9b1c72861e7fd`; served_model `{"object": "list", "data": [{"id": "zonos3-mini", "object": "model", "created": 1795350879`; gpu `NVIDIA GeForce RTX 5090, 615.71.09, 32607 MiB`
+Serving: engine_commit `0829d0907`; binary_sha256 `366b2bc0be5c19b28e01088e0a87c7769764f68a3e50de2229bd4b13ace75f21`; served_model `{"object": "list", "data": [{"id": "zonos3-mini", "object": "model", "created": 1795026925`; gpu `NVIDIA GeForce RTX 5090, 615.71.09, 32607 MiB`
 
 ### checks
 
 | check | result |
 |---|---|
-| speech | pass: 9/9 cases spoken; 15.8-29.2 times real time (42.4 s of audio), streamed first byte 0.02-0.23 s; repeats identical 9/9, streamed identical 9/9; WER 0.000-0.200; same audio 4/4; refusals 10/10 |
+| memory-idle | measured: gpu: 18786 MiB, 32607 MiB; engine: {"schema_version": 1, "context_window": 4096, "context_fitte |
+| speech | pass: 6/6 cases spoken; 4.5-37.0 times real time (41.3 s of audio), streamed first byte 0.04-0.55 s; repeats identical 6/6, streamed identical 6/6; WER 0.000-0.200; 6 at once: statuses [200, 200, 200, 503, 200, 503]; at once: 18/18 equal to alone in 5 mixes, 12.9-60.6 times real time in total |
+| memory-after | measured: gpu: 18798 MiB, 32607 MiB; engine: {"schema_version": 1, "context_window": 4096, "context_fitte |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
-| 2026-11-22 12:34 | speech-laci | done |  |  |  |  |
-| 2026-11-22 12:33 | speech-steer | done |  |  |  |  |
-| 2026-11-22 12:32 | speech-concurrent | done |  |  |  |  |
-| 2026-11-22 12:31 | speech-controls | done |  |  |  |  |
-| 2026-11-22 12:30 | speech | done |  |  |  |  |
-| 2026-11-20 21:46 | speech-laci | done |  |  |  |  |
-| 2026-11-20 21:45 | speech-steer | done |  |  |  |  |
-| 2026-11-20 21:44 | speech-concurrent | done |  |  |  |  |
-| 2026-11-20 21:43 | speech-controls | done |  |  |  |  |
-| 2026-11-20 21:43 | speech-normalize | done |  |  |  |  |
-| 2026-11-20 21:42 | speech | done |  |  |  |  |
-| 2026-11-20 19:32 | speech-normalize | done |  |  |  |  |
-| 2026-11-20 19:05 | speech-laci | done |  |  |  |  |
-| 2026-11-20 19:04 | speech-steer | done |  |  |  |  |
-| 2026-11-20 19:03 | speech-concurrent | done |  |  |  |  |
-| 2026-11-20 19:02 | speech-controls | done |  |  |  |  |
-| 2026-11-20 19:02 | speech-normalize | done |  |  |  |  |
-| 2026-11-20 19:00 | speech | done |  |  |  |  |
 | 2026-11-18 18:35 | speech-concurrent | done |  |  |  |  |
 | 2026-11-18 18:34 | speech-controls | done |  |  |  |  |
 | 2026-11-18 18:34 | speech | done |  |  |  |  |
@@ -3457,7 +3441,7 @@ Serving: engine_commit `a59fff7a4`; binary_sha256 `e06bbf41ecfdf8078fe62098bcd33
 
 ## ZONOS3 Mini on 1x Apple M5 Ultra (256 GB), macOS
 
-Target `zonos3-mini-m5`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native Metal (zonos3) on one M5 Ultra (text to speech, four requests at once). Engine: TensorFold native, Metal; served as `zonos3-mini`. Latest: run `20261119-162845-speech-laci` (2026-11-19 16:28, plan speech-laci, done).
+Target `zonos3-mini-m5`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native Metal (zonos3) on one M5 Ultra (text to speech, four requests at once). Engine: TensorFold native, Metal; served as `zonos3-mini`. Recipe: [github.com/BobClawblaw/zonos3-mini-m5-ultra](https://github.com/BobClawblaw/zonos3-mini-m5-ultra). Latest: run `20261119-162845-speech-laci` (2026-11-19 16:28, plan speech-laci, done).
 
 Serving: engine_commit `ef38d3707`; binary_sha256 `5fa056fab0985183e9161d80706e3d7ed39c55f766fca5fe40bb14d47cac5c39`; served_model `{"object": "list", "data": [{"id": "zonos3-mini", "object": "model", "created": 1795127339`; chip `Apple M5 Ultra; 274877906944; 27.2`
 

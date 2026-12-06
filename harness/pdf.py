@@ -36,8 +36,11 @@ def width(s: str, size: float, bold: bool = False) -> float:
     return sum(table[ord(c) - 32] if 32 <= ord(c) <= 126 else 556 for c in s) * size / 1000
 
 
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+
+
 def _plain(s: str) -> str:
-    return s.replace("`", "").replace("**", "").strip()
+    return _MD_LINK_RE.sub(r"\1", s).replace("`", "").replace("**", "").strip()
 
 
 def wrap(s: str, size: float, room: float, bold: bool = False) -> list[str]:

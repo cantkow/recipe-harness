@@ -1,6 +1,6 @@
 # GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-best`: GLM-5.3-Flash EXL3 4bpw, families/glm with 4-bit dense / 8-bit head, DFlash2 and 16 streams (PRs 855+979+984 and packing), TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm, packed linears (4/8, bf16 freed), DFlash2, 16 streams, prompts together (prefill_many). Rendered from `stats/glm53-exl3-gb10-best.json` (8 runs); aggregate tok/s, total (a stream).
+Target `glm53-exl3-gb10-best`: GLM-5.3-Flash EXL3 4bpw, families/glm with 4-bit dense / 8-bit head, DFlash2 and 16 streams (PRs 855+979+984 and packing), TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm, packed linears (4/8, bf16 freed), DFlash2, 16 streams, prompts together (prefill_many). Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Rendered from `stats/glm53-exl3-gb10-best.json` (8 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-17 19:52: run `20261017-195233-glm-ab-ifeval`
 

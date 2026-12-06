@@ -19,6 +19,7 @@ import tomllib
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from . import recipes
 from . import stats as ledger
 from .checks import logic as logic_check
 from .checks import vision as vision_check
@@ -853,10 +854,24 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     last_date = max(started_days) if started_days else ""
     last_started = max(started_raws) if started_raws else ""
 
+    # Recognized public GitHub recipe repository (if any)
+    recipe_info = recipes.resolve_recipe(
+        target,
+        explicit=tf.get("recipe") or last.get("recipe"),
+        sources=[r["source"] for r in runs if r.get("source")],
+        model_name=model_name,
+        served_model=last.get("model") or "",
+        hardware=hardware,
+        description=description,
+        root=root,
+    )
+
     summary = {
         "target": target,
         "model_name": model_name,
         "served_model": last.get("model") or "",
+        "recipe_url": recipe_info["url"] if recipe_info else None,
+        "recipe_repo": recipe_info["repo"] if recipe_info else None,
         "family": family,
         "hardware": hardware,
         "hw_key": hw_key,
@@ -1005,6 +1020,8 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
             recent_pool.append({
                 "target": s["target"],
                 "model_name": s["model_name"],
+                "recipe_url": s.get("recipe_url"),
+                "recipe_repo": s.get("recipe_repo"),
                 "hw_key": s["hw_key"],
                 "hw_short": s["hw_short"],
                 "run": r.get("run") or "",

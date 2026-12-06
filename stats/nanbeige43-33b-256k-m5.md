@@ -1,6 +1,6 @@
 # Nanbeige4.3-33B, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-256k-m5`: Nanbeige4.3-33B bf16 as released, TensorFold native Metal (llama) on one M5 Ultra (262144-token window, 1 stream: the long-window setting). Engine: TensorFold native, Metal. Rendered from `stats/nanbeige43-33b-256k-m5.json` (4 runs); aggregate tok/s, total (a stream).
+Target `nanbeige43-33b-256k-m5`: Nanbeige4.3-33B bf16 as released, TensorFold native Metal (llama) on one M5 Ultra (262144-token window, 1 stream: the long-window setting). Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra). Rendered from `stats/nanbeige43-33b-256k-m5.json` (4 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-03 04:03: run `20261103-040333-prefill-32k`
 

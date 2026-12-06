@@ -1,6 +1,6 @@
 # Amazon Ergo (1.1T / 55B active), EXL3 mul1 5.0 bpw + Ergo-dspark on 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS
 
-Target `ergo-exl3-2x-m5-ultra`: Amazon Ergo 1.1T EXL3 5.0 bpw + Ergo-dspark, TensorFold native Metal TP=2+EP=2 over TB5 RDMA on 2x M5 Ultra 512 GB. Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + async SharedEvent RDMA + EXL3 mul1 + Ergo-dspark). Rendered from `stats/ergo-exl3-2x-m5-ultra.json` (10 runs); aggregate tok/s, total (a stream).
+Target `ergo-exl3-2x-m5-ultra`: Amazon Ergo 1.1T EXL3 5.0 bpw + Ergo-dspark, TensorFold native Metal TP=2+EP=2 over TB5 RDMA on 2x M5 Ultra 512 GB. Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + async SharedEvent RDMA + EXL3 mul1 + Ergo-dspark). Recipe: [github.com/BobClawblaw/ergo-exl3-2x-m5-ultra](https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra). Rendered from `stats/ergo-exl3-2x-m5-ultra.json` (10 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-06 06:50: run `20261206-065035-logic`
 

@@ -40,6 +40,20 @@ class SiteBuildTest(unittest.TestCase):
             self.assertIn("cyber-frost-35b-nvfp4-5090", by_id)
             self.assertEqual(by_id["cyber-frost-35b-nvfp4-5090"]["modality"], "llm")
             self.assertGreater(by_id["cyber-frost-35b-nvfp4-5090"]["ruler"]["c1"]["code"], 300)
+            self.assertEqual(
+                by_id["cyber-frost-35b-nvfp4-5090"]["recipe_url"],
+                "https://github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090",
+            )
+            self.assertEqual(
+                by_id["qwen4-35b-obliterated-exl3-5090"]["recipe_url"],
+                "https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090",
+            )
+            self.assertEqual(
+                by_id["ergo-exl3-2x-m5-ultra"]["recipe_url"],
+                "https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra",
+            )
+            self.assertIsNone(by_id["inkling-2-small-derisked-gb10"]["recipe_url"])
+            self.assertTrue(any(r.get("recipe_url") for r in summary["recent_runs"]))
 
             self.assertIn("unlimited-ocr-2-5090", by_id)
             self.assertEqual(by_id["unlimited-ocr-2-5090"]["modality"], "ocr")

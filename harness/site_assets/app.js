@@ -107,6 +107,17 @@
   /* Permalinks & Clipboard */
 
   const LINK_SVG = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6.5 9.5l3-3M5 7L3.5 8.5a2.5 2.5 0 0 0 3.5 3.5L8.5 10.5M11 9l1.5-1.5a2.5 2.5 0 0 0-3.5-3.5L7.5 5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const GH_SVG = `<svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>`;
+
+  function recipePill(url, repo, label) {
+    if (!url) return "";
+    return `<a class="recipe-pill" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="GitHub recipe: ${esc(repo || url)}">${GH_SVG} ${esc(label || "recipe")}</a>`;
+  }
+
+  function recipeBtn(url, repo, label, cls) {
+    if (!url) return "";
+    return `<a class="${cls || "icon-copy-btn"}" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open GitHub recipe: ${esc(repo || url)}">${GH_SVG} ${esc(label || "Recipe")}</a>`;
+  }
 
   function siteBaseUrl() {
     const u = new URL(window.location.href);
@@ -296,7 +307,7 @@
       currentMatches = state.data.targets
         .filter((t) => {
           if (!needle) return !t.experimental;
-          const hay = `${t.target} ${t.model_name} ${t.hardware} ${t.family} ${t.engine} ${t.modality}`.toLowerCase();
+          const hay = `${t.target} ${t.model_name} ${t.hardware} ${t.family} ${t.engine} ${t.modality} ${t.recipe_repo || ""}`.toLowerCase();
           return hay.includes(needle);
         })
         .sort((a, b) => (b.last_date || "").localeCompare(a.last_date || "") || b.runs_count - a.runs_count)
@@ -437,6 +448,8 @@
       ...(newestRun && state.byId[newestRun.target] ? [{
         id: "__newest_run__",
         href: `#/target/${encodeURIComponent(newestRun.target)}/${newestRun.run}`,
+        recipe_url: newestRun.recipe_url,
+        recipe_repo: newestRun.recipe_repo,
         tag: `Latest Run (${newestRun.started})`,
         accent: "var(--c-5090)",
         badgeHtml: hwBadge(state.byId[newestRun.target]),
@@ -538,9 +551,9 @@
             <span class="mono" style="font-size:12px">${esc(r.started)}</span>
           </div>
         </td>
-        <td>
+        <td style="max-width:290px">
           <div class="model-cell">
-            <span class="model-cell-title">${esc(r.model_name)}</span>
+            <span class="model-cell-title" style="white-space:normal">${esc(r.model_name)}</span>
             <span class="model-cell-id">${esc(r.target)} &middot; ${esc(r.run)}</span>
           </div>
         </td>
@@ -549,6 +562,7 @@
         <td><div class="suite-pills">${pills.join("") || `<span class="delta-neu">-</span>`}</div></td>
         <td class="num" onclick="event.stopPropagation()">
           <div style="display:inline-flex;gap:5px;align-items:center">
+            ${recipeBtn(r.recipe_url, r.recipe_repo, "Recipe")}
             ${r.has_logic_transcripts ? `<a class="btn btn-sm" style="padding:3px 8px;font-size:11px" href="#/logic/${encodeURIComponent(r.target)}">CoT</a>` : ""}
             <button type="button" class="icon-copy-btn" data-copy-link="${esc(runClean)}" title="Copy external link to this run">${LINK_SVG} Link</button>
           </div>
@@ -678,6 +692,7 @@
                 <h3 class="spot-title">${esc(s.title)}</h3>
                 <div class="spot-metric">${esc(s.metric())}</div>
                 <p class="spot-desc">${esc(s.desc())}</p>
+                ${s.recipe_url ? `<div style="margin-top:8px">${recipePill(s.recipe_url, s.recipe_repo, s.recipe_repo)}</div>` : ""}
               </article>`;
             }
             const t = state.byId[s.id];
@@ -689,6 +704,7 @@
               <h3 class="spot-title">${esc(t.model_name)}</h3>
               <div class="spot-metric">${esc(s.metric(t))}</div>
               <p class="spot-desc">${esc(s.desc(t))}</p>
+              ${t.recipe_url ? `<div style="margin-top:8px">${recipePill(t.recipe_url, t.recipe_repo, t.recipe_repo)}</div>` : ""}
             </article>`;
           })
           .join("")}
@@ -930,7 +946,7 @@
         if (state.lbCap === "prefill" && !(t.prefill_off && t.prefill_off.length)) return false;
         if (state.lbCap === "vision" && !(t.served && t.served.vision) && !(t.vision && !t.vision.skipped) && !(t.suite_off && t.suite_off.vision && t.suite_off.vision.passed > 0)) return false;
         if (q) {
-          const hay = `${t.target} ${t.model_name} ${t.hardware} ${t.engine} ${t.family} ${t.description}`.toLowerCase();
+          const hay = `${t.target} ${t.model_name} ${t.hardware} ${t.engine} ${t.family} ${t.description} ${t.recipe_repo || ""}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -1097,6 +1113,7 @@
                 <span class="model-cell-title">${esc(t.model_name)}</span>
                 <span class="model-cell-id">
                   <span>${esc(t.target)}</span>
+                  ${recipePill(t.recipe_url, t.recipe_repo, "recipe")}
                   ${ctx ? `<span class="pill">${esc(ctx)}</span>` : ""}
                   ${t.modality !== "llm" ? `<span class="pill pill-info">${esc(t.modality)}</span>` : ""}
                   ${t.experimental ? `<span class="pill pill-warn">exp</span>` : ""}
@@ -2059,6 +2076,7 @@
               </thead>
               <tbody>
                 <tr><td>Model</td>${selected.map((t) => `<td style="font-weight:600">${esc(t.model_name)}</td>`).join("")}</tr>
+                <tr><td>GitHub Recipe</td>${selected.map((t) => `<td>${t.recipe_url ? recipePill(t.recipe_url, t.recipe_repo, t.recipe_repo) : `<span class="delta-neu">-</span>`}</td>`).join("")}</tr>
                 <tr><td>Hardware</td>${selected.map((t) => `<td>${hwBadge(t)}</td>`).join("")}</tr>
                 <tr><td>Engine</td>${selected.map((t) => `<td class="mono" style="font-size:12px">${esc(t.engine_short)}</td>`).join("")}</tr>
                 <tr><td>Context Window</td>${selected.map((t) => `<td class="mono">${t.served && t.served.context_length ? t.served.context_length.toLocaleString() : "-"}</td>`).join("")}</tr>
@@ -2268,11 +2286,13 @@
             <div class="cap-row">
               ${hwBadge(t)}
               <span class="pill">${esc(t.engine)}</span>
+              ${t.recipe_url ? recipePill(t.recipe_url, t.recipe_repo, t.recipe_repo) : ""}
               ${t.served_model ? `<span class="pill">model: ${esc(t.served_model)}</span>` : ""}
               ${caps.join("")}
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${recipeBtn(t.recipe_url, t.recipe_repo, "GitHub Recipe", "btn btn-primary")}
             <button type="button" class="btn copy-link-btn" data-copy-link="target/${esc(t.target)}/">${LINK_SVG} Copy target link</button>
             <button type="button" class="btn ${inCmp ? "btn-primary" : ""}" id="dossier-cmp-btn">${inCmp ? "In Comparator" : "+ Add to Comparator"}</button>
             <a href="https://github.com/BobClawblaw/recipe-harness/blob/main/stats/${encodeURIComponent(t.target)}.md" target="_blank" rel="noopener" class="btn">Raw Ledger (.md)</a>
@@ -3047,7 +3067,7 @@
                     <td style="max-width:290px">
                       <div class="model-cell">
                         <span class="model-cell-title" style="white-space:normal">${esc(t.model_name)}</span>
-                        <span class="model-cell-id"><a href="#/target/${encodeURIComponent(t.target)}" onclick="event.stopPropagation()">${esc(t.target)}</a></span>
+                        <span class="model-cell-id"><a href="#/target/${encodeURIComponent(t.target)}" onclick="event.stopPropagation()">${esc(t.target)}</a> ${recipePill(t.recipe_url, t.recipe_repo, "recipe")}</span>
                       </div>
                     </td>
                     <td>${hwBadge(t)}</td>
@@ -3167,6 +3187,7 @@
               <a class="permalink-url" href="${esc(testRelLink)}" title="Clean external permalink to this exact Before/After test">${esc(testFullUrl)}</a>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${recipeBtn(activeTarget.recipe_url, activeTarget.recipe_repo, "GitHub Recipe", "btn btn-sm")}
               <button type="button" class="btn btn-sm btn-primary copy-link-btn" data-copy-link="${esc(testRelLink)}">${LINK_SVG} Copy test link</button>
               <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="logic/q/${esc(curQ.id)}/">${LINK_SVG} Copy Q${qIdx + 1} link</button>
             </div>
