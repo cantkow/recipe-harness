@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-06 05:41 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-06 08:11 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -11,6 +11,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Amazon Ergo (1.1T / 55B active), EXL3 mul1 5.0 bpw + Ergo-dspark | 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS |  |  |  |  | 2026-12-05 |
 | Bimo-7B-CyberAgent, bf16 | 1x Apple M5 Ultra (256 GB unified), macOS | 56/55/56/55 | 2: 111/103/111/114 | 0.07 / 0.11-0.11 |  | 2026-11-24 |
 | Bimo-7B-CyberAgent, bf16 | 1x Apple M5 Ultra (256 GB unified), macOS | 53/54/56/56 |  | 0.07 |  | 2026-11-24 |
+| Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) |  |  |  |  | 2026-12-06 |
 | Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + MTP | 1x NVIDIA RTX 5090 (32 GB) | 273/331/308/304 |  | 0.02 | tools 53/60, json 28/30, gsm8k 246/250, humaneval 153/164, ifeval 117/150 | 2026-12-04 |
 | DeepSeek-V4.1-Flash-1017 (1M context) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE |  |  |  |  | 2026-12-05 |
 | DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 55/100/62/71 | 4: 106/162/112/179 | 0.19 / 0.73-0.99 |  | 2026-10-18 |
@@ -201,6 +202,48 @@ Engine rounds (ruler-after):
 |---|---|---|---:|---:|---:|---|
 | 2026-11-24 15:48 | quick | done | 54.1 |  |  | 103/114 |
 | 2026-11-10 18:07 | quick | done | 51.4 |  |  | 103/114 |
+
+## Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
+
+Target `cyber-frost-35b-nvfp4-5090-dflash2`: Cyber-Frost-35B-NVFP4 (Blackfrost-AI/Cyber-Frost-35B-NVFP4, Qwen4-35B-A3B DERISKED) + Cyber-Frost-35B-DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 196k, 1 stream, vision). Engine: TensorFold native, CUDA; served as `Cyber-Frost-35B-NVFP4`. Latest: run `20261206-080924-logic` (2026-12-06 08:09, plan logic, done).
+
+Serving: recipe_commit `cbada58`; engine_commit `b43ba144b`; served_model `{"object": "list", "data": [{"id": "Cyber-Frost-35B-NVFP4", "object": "model", "created": `; suite_commit `fatal: cannot change to '/storage/spark-recipe-ref': No such file or directory`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 399.4 | 4096 | 472.1 | 0.0 | 1.18 | river-capacity |
+| thinking on | 10/10 (100.0%) | 377.9 | 50176 | 611.0 | 797.0 | 1.62 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 220.8 | 46.7 | 0.21 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 300.6 | 157.9 | 1.90x | 4/4 | 1.90 tok/rnd (35%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 797 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 220.8 tok/s |
+| speculative | pass: drafted 300.6 vs plain 157.9 tok/s (1.90x); greedy parity 4/4 exact; engine 1.90 tok/rnd, 35% accept, 6.3 ms/rnd |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-06 08:09 | logic | done |  |  |  |  |
 
 ## Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + MTP on 1x NVIDIA RTX 5090 (32 GB)
 
