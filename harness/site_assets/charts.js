@@ -6,6 +6,7 @@ window.HarnessCharts = (function () {
   const HW_COLORS = {
     "m5-256": "var(--c-m5)",
     "m5-512": "var(--c-m5-512)",
+    "m5-512-x2": "#67e8f9",
     "rtx-5090": "var(--c-5090)",
     "dgx-spark-x2": "var(--c-spark)",
     "rtx-4090": "var(--c-4090)",
@@ -17,6 +18,7 @@ window.HarnessCharts = (function () {
   const HW_LABELS = {
     "m5-256": "M5 Ultra 256 GB",
     "m5-512": "M5 Ultra 512 GB",
+    "m5-512-x2": "2x M5 Ultra 512 GB",
     "rtx-5090": "RTX 5090 32 GB",
     "dgx-spark-x2": "2x DGX Spark (TP=2)",
     "rtx-4090": "RTX 4090 24 GB",

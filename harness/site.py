@@ -228,6 +228,8 @@ def _infer_hardware(target: str, hw: str, runs: list[dict]) -> tuple[str, str, s
             raw = "Unlabeled hardware"
 
     low = raw.lower()
+    if "2x" in low and "m5 ultra" in low:
+        return raw, "m5-512-x2", "2x M5 Ultra"
     if "m5 ultra" in low and "512" in low:
         return raw, "m5-512", "M5 Ultra 512 GB"
     if "m5 ultra" in low:
@@ -267,6 +269,8 @@ def _infer_family(target: str, model_name: str) -> str:
     rules = [
         ("zonos3", "ZONOS3 Mini"),
         ("unlimited-ocr", "Unlimited-OCR-2"),
+        ("ergo", "Amazon Ergo 1.1T"),
+        ("qwen4-35b", "Qwen4-35B-A3B"),
         ("inkling", "Inkling-2-Small"),
         ("cyber-frost", "Cyber-Frost-35B"),
         ("qwen38-27b", "Qwen3.8-27B"),
@@ -844,8 +848,10 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
 
     # Dates
     started_days = [d for r in runs if (d := _day(r.get("started")))]
+    started_raws = [str(r.get("started") or "") for r in runs if r.get("started")]
     first_date = min(started_days) if started_days else ""
     last_date = max(started_days) if started_days else ""
+    last_started = max(started_raws) if started_raws else ""
 
     summary = {
         "target": target,
@@ -863,6 +869,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "runs_count": len(runs),
         "first_date": first_date,
         "last_date": last_date,
+        "last_started": last_started,
         "last_run": last.get("run") or "",
         "last_plan": last.get("plan") or "",
         "last_status": last.get("status") or "",
@@ -948,6 +955,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
     family_counts: Counter = Counter()
     total_runs = 0
     all_days = []
+    recent_pool: list[dict] = []
 
     for book in books:
         s, d = _build_target(book, root)
@@ -962,6 +970,61 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
             if day:
                 activity_by_day[day][s["hw_key"]] += 1
                 all_days.append(day)
+            # Collect compact feed item for the Latest Benchmark Runs strip on Overview
+            started_raw = str(r.get("started") or "")
+            if not started_raw:
+                continue
+            r_cks = r.get("checks") or {}
+            r_logic = {}
+            for lname, lm in (r.get("logic") or {}).items():
+                mk = "thinking" if "thinking" in (lm.get("mode") or lname) and "off" not in (lm.get("mode") or lname) else "off"
+                tps = lm.get("avg_tps")
+                if tps is None and lm.get("avg_tokens") and lm.get("avg_s"):
+                    tps = round(lm["avg_tokens"] / lm["avg_s"], 1)
+                r_logic[mk] = {"right": lm.get("right"), "n": lm.get("n"), "pct": lm.get("pct"), "avg_tps": tps}
+            r_spec = None
+            if r.get("speculative"):
+                sm = r["speculative"]
+                r_spec = {
+                    "drafted_tps": sm.get("drafted_tps"),
+                    "plain_tps": sm.get("plain_tps"),
+                    "speedup": sm.get("speedup"),
+                    "parity_passed": sm.get("parity_passed"),
+                    "parity_total": sm.get("parity_total"),
+                }
+            r_vis = None
+            if r.get("vision"):
+                vm = r["vision"]
+                r_vis = {"right": vm.get("right"), "n": vm.get("n"), "skipped": vm.get("skipped"), "avg_tps": vm.get("avg_tps")}
+            _, r_cells = _pick_ruler(r)
+            r_c1 = None
+            if r_cells:
+                rs = _summarize_ruler(r_cells)
+                c1 = rs.get("c1") or {}
+                r_c1 = c1.get("code") or c1.get("avg") or rs.get("peak_agg")
+            recent_pool.append({
+                "target": s["target"],
+                "model_name": s["model_name"],
+                "hw_key": s["hw_key"],
+                "hw_short": s["hw_short"],
+                "run": r.get("run") or "",
+                "plan": r.get("plan") or "run",
+                "status": r.get("status") or "",
+                "started": _fmt_date(started_raw),
+                "started_raw": started_raw,
+                "day": day,
+                "has_logic_transcripts": s["has_logic_transcripts"] and bool(r_logic),
+                "logic": r_logic or None,
+                "speculative": r_spec,
+                "vision": r_vis,
+                "structured_ok": r_cks["structured"].get("ok") if "structured" in r_cks else None,
+                "tools_ok": r_cks["tools"].get("ok") if "tools" in r_cks else None,
+                "ruler_c1": r_c1,
+                "suite_count": sum(len(sc) for sc in (r.get("suite") or {}).values()),
+            })
+
+    recent_pool.sort(key=lambda x: (x["started_raw"], x["target"], x["run"]), reverse=True)
+    recent_runs = recent_pool[:20]
 
     activity = [
         {"date": day, "total": sum(cnt.values()), "by_hw": dict(cnt)}
@@ -1077,6 +1140,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
             },
         },
         "activity": activity,
+        "recent_runs": recent_runs,
         "quant_groups": quant_groups,
         "logic_questions": logic_questions,
         "vision_cases": vision_cases,

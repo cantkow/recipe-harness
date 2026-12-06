@@ -27,6 +27,10 @@ class SiteBuildTest(unittest.TestCase):
             self.assertGreaterEqual(summary["meta"]["total_targets"], 75)
             self.assertGreaterEqual(summary["meta"]["total_runs"], 750)
             self.assertGreater(len(summary["activity"]), 10)
+            self.assertGreaterEqual(len(summary["recent_runs"]), 10)
+            # Verify recent_runs is strictly newest-first
+            stamps = [r["started_raw"] for r in summary["recent_runs"]]
+            self.assertEqual(stamps, sorted(stamps, reverse=True))
             self.assertGreaterEqual(len(summary["quant_groups"]), 6)
             self.assertGreaterEqual(len(summary["notes_sections"]), 3)
 

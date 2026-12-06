@@ -416,7 +416,11 @@
     const logicAvgOff = logicOffPcts.length ? logicOffPcts.reduce((a, b) => a + b, 0) / logicOffPcts.length : null;
     const logicAvgTh = logicThPcts.length ? logicThPcts.reduce((a, b) => a + b, 0) / logicThPcts.length : null;
 
-    // Pick compelling spotlights from actual ledger data
+    const recentRuns = d.recent_runs || [];
+    const newestRun = recentRuns[0] || null;
+    const latestDay = m.date_max || (newestRun ? newestRun.day : "");
+
+    // Pick compelling spotlights dynamically from actual ledger data (newest run always featured!)
     const spotDefs = [
       ...(logicTargets.length ? [{
         id: "__logic_gate__",
@@ -424,19 +428,40 @@
         tag: "Default Initial Gate",
         accent: "var(--c-draft)",
         badgeHtml: `<span class="pill pill-draft">${logicTargets.length} live endpoints</span>`,
-        title: "10-Question Logic Assessment",
+        title: "10-Question Logic + Gate",
         metric: () => (logicAvgOff !== null && logicAvgTh !== null)
           ? `${fmt(logicAvgOff, 1)}% -> ${fmt(logicAvgTh, 1)}%`
           : `${logicTargets.length} evaluated`,
-        desc: () => `Default 1-2 minute benchmark (Thinking Off vs Thinking On, up to 50k budget) with side-by-side Before/After answers, full Chain-of-Thought traces, and shareable per-test links.`,
+        desc: () => `Default 2-3 minute benchmark (Thinking Off vs Thinking On, Structured, Tools, Vision, Speculative) with Before/After Chain-of-Thought traces and direct test links.`,
       }] : []),
-      {
-        id: "cyber-frost-35b-nvfp4-5090",
-        tag: "Newest Full Run",
+      ...(newestRun && state.byId[newestRun.target] ? [{
+        id: "__newest_run__",
+        href: `#/target/${encodeURIComponent(newestRun.target)}/${newestRun.run}`,
+        tag: `Latest Run (${newestRun.started})`,
         accent: "var(--c-5090)",
-        metric: (t) => `${fmt(primarySpeed(t, "code"), 1)} tok/s`,
-        desc: (t) => `Code decode (1 stream) on RTX 5090 with MTP drafts (2.38 tok/round, 64% accept). 10-Q Logic 9/10 -> 10/10 thinking; GSM8K 246/250, HumanEval 153/164.`,
-      },
+        badgeHtml: hwBadge(state.byId[newestRun.target]),
+        title: newestRun.model_name,
+        metric: () => {
+          if (newestRun.logic && newestRun.logic.thinking && newestRun.logic.off) {
+            return `${newestRun.logic.off.right}/${newestRun.logic.off.n} -> ${newestRun.logic.thinking.right}/${newestRun.logic.thinking.n}`;
+          }
+          if (newestRun.ruler_c1) return `${fmt(newestRun.ruler_c1, 1)} tok/s`;
+          return newestRun.plan;
+        },
+        desc: () => {
+          const bits = [];
+          if (newestRun.logic && newestRun.logic.thinking && newestRun.logic.thinking.avg_tps) {
+            bits.push(`Logic ${fmt(newestRun.logic.thinking.avg_tps, 1)} tok/s`);
+          }
+          if (newestRun.speculative && newestRun.speculative.speedup) {
+            bits.push(`Spec ${fmt(newestRun.speculative.speedup, 2)}x (${fmt(newestRun.speculative.drafted_tps, 1)} vs ${fmt(newestRun.speculative.plain_tps, 1)} tok/s, ${newestRun.speculative.parity_passed}/${newestRun.speculative.parity_total} exact)`);
+          }
+          if (newestRun.vision && !newestRun.vision.skipped && newestRun.vision.n) {
+            bits.push(`Vision ${newestRun.vision.right}/${newestRun.vision.n}`);
+          }
+          return bits.length ? bits.join(" · ") : `Latest recorded run (${newestRun.run}) on ${newestRun.hw_short}.`;
+        },
+      }] : []),
       {
         id: "glm53-derisked-exl3-m5",
         tag: "1M Context Metal",
@@ -466,6 +491,70 @@
         desc: () => `ZONOS3 Mini TTS & /v1/audio/edit: 60.6x real-time across 4 concurrent requests, 0.03 s first byte, 7/7 speech plans passing.`,
       },
     ].filter((s) => s.href || state.byId[s.id]);
+
+    function renderRecentRunRow(r, idx) {
+      const isFresh = latestDay && r.day === latestDay;
+      const runHash = `#/target/${encodeURIComponent(r.target)}/${r.run}`;
+      const runClean = `target/${r.target}/${r.run}/`;
+      const stCls = r.status === "done" || r.status === "published" ? "pill-pass" : (r.status || "").startsWith("abort") ? "pill-fail" : "pill-warn";
+      const pills = [];
+      if (r.logic && (r.logic.off || r.logic.thinking)) {
+        const lo = r.logic.off;
+        const lt = r.logic.thinking;
+        if (lo && lt) {
+          const tps = lt.avg_tps || lo.avg_tps;
+          pills.push(`<span class="pill ${lt.right === lt.n ? "pill-pass" : "pill-warn"}">logic ${lo.right}/${lo.n} &rarr; ${lt.right}/${lt.n}${tps ? " (" + fmt(tps, 1) + " tok/s)" : ""}</span>`);
+        } else {
+          const m1 = lt || lo;
+          pills.push(`<span class="pill ${m1.right === m1.n ? "pill-pass" : "pill-warn"}">logic ${m1.right}/${m1.n}${m1.avg_tps ? " (" + fmt(m1.avg_tps, 1) + " tok/s)" : ""}</span>`);
+        }
+      }
+      if (r.speculative && r.speculative.speedup) {
+        const sp = r.speculative;
+        const parOk = !sp.parity_total || sp.parity_passed === sp.parity_total;
+        pills.push(`<span class="pill ${parOk ? "pill-draft" : "pill-fail"}" title="Drafted ${fmt(sp.drafted_tps, 1)} vs plain ${fmt(sp.plain_tps, 1)} tok/s, parity ${sp.parity_passed}/${sp.parity_total}">spec ${fmt(sp.speedup, 2)}x (${fmt(sp.drafted_tps, 1)} tok/s)</span>`);
+      }
+      if (r.vision) {
+        if (r.vision.skipped) pills.push(`<span class="pill">vis: text-only</span>`);
+        else if (r.vision.n) pills.push(`<span class="pill ${r.vision.right === r.vision.n ? "pill-pass" : "pill-fail"}">vis ${r.vision.right}/${r.vision.n}</span>`);
+      }
+      if (r.structured_ok !== null && r.structured_ok !== undefined) {
+        pills.push(`<span class="pill ${r.structured_ok ? "pill-pass" : "pill-fail"}">struct ${r.structured_ok ? "PASS" : "FAIL"}</span>`);
+      }
+      if (r.tools_ok !== null && r.tools_ok !== undefined) {
+        pills.push(`<span class="pill ${r.tools_ok ? "pill-pass" : "pill-fail"}">tools ${r.tools_ok ? "PASS" : "FAIL"}</span>`);
+      }
+      if (!pills.length && r.ruler_c1) {
+        pills.push(`<span class="pill pill-info">1s ${fmt(r.ruler_c1, 1)} tok/s</span>`);
+      }
+      if (r.suite_count) {
+        pills.push(`<span class="pill">${r.suite_count} suites</span>`);
+      }
+
+      return `<tr class="row-clickable ${idx >= 8 ? "recent-extra" : ""}" data-nav="${esc(runHash)}" ${idx >= 8 ? "hidden" : ""}>
+        <td class="num" style="white-space:nowrap">
+          <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px">
+            ${isFresh ? `<span class="pill pill-pass" style="font-size:10px;padding:1px 6px">NEW</span>` : ""}
+            <span class="mono" style="font-size:12px">${esc(r.started)}</span>
+          </div>
+        </td>
+        <td>
+          <div class="model-cell">
+            <span class="model-cell-title">${esc(r.model_name)}</span>
+            <span class="model-cell-id">${esc(r.target)} &middot; ${esc(r.run)}</span>
+          </div>
+        </td>
+        <td>${hwBadge({ hw_key: r.hw_key, hw_short: r.hw_short })}</td>
+        <td><span class="pill">${esc(r.plan)}</span> <span class="pill ${stCls}">${esc(r.status || "done")}</span></td>
+        <td><div class="suite-pills">${pills.join("") || `<span class="delta-neu">-</span>`}</div></td>
+        <td class="num" onclick="event.stopPropagation()">
+          <div style="display:inline-flex;gap:5px;align-items:center">
+            ${r.has_logic_transcripts ? `<a class="btn btn-sm" style="padding:3px 8px;font-size:11px" href="#/logic/${encodeURIComponent(r.target)}">CoT</a>` : ""}
+            <button type="button" class="icon-copy-btn" data-copy-link="${esc(runClean)}" title="Copy external link to this run">${LINK_SVG} Link</button>
+          </div>
+        </td>
+      </tr>`;
+    }
 
     const hwSummaryRows = Object.entries(m.hw_counts)
       .sort((a, b) => b[1] - a[1])
@@ -536,6 +625,38 @@
           <span class="kpi-sub">OCR peak ${rec.peak_ocr ? fmt(rec.peak_ocr.value, 0) + " tok/s" : ""} (RTX 5090)</span>
         </div>
       </section>
+
+      ${recentRuns.length ? `
+        <section class="card" style="margin-bottom:24px">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" style="font-size:19px">Latest Benchmark Runs (Newest First)</h2>
+              <p class="card-sub">Every newly pushed run appears here automatically. Click any row to jump directly to that run, or open <strong>CoT</strong> for side-by-side Before/After reasoning traces.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              ${recentRuns.length > 8 ? `<button type="button" class="btn btn-sm" id="recent-toggle">Show all ${recentRuns.length} recent</button>` : ""}
+              <a href="#/logic" class="btn btn-sm btn-primary">Open Logic &amp; Gate Board &rarr;</a>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="num">Measured</th>
+                  <th>Model &amp; Run</th>
+                  <th>Hardware</th>
+                  <th>Plan / Status</th>
+                  <th>Headline Results</th>
+                  <th class="num">Inspect / Share</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${recentRuns.map((r, i) => renderRecentRunRow(r, i)).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ` : ""}
 
       <div class="section-head">
         <div>
@@ -632,6 +753,16 @@
       if (!el.dataset.nav) return;
       el.addEventListener("click", () => navigate(el.dataset.nav));
     });
+    const recBtn = document.getElementById("recent-toggle");
+    if (recBtn) {
+      recBtn.addEventListener("click", () => {
+        const extras = app.querySelectorAll(".recent-extra");
+        const expanding = extras.length && extras[0].hidden;
+        extras.forEach((tr) => { tr.hidden = !expanding; });
+        recBtn.textContent = expanding ? "Show fewer" : `Show all ${recentRuns.length} recent`;
+      });
+    }
+    bindCopyButtons(app);
 
     C.activityTimeline(document.getElementById("activity-chart"), d.activity);
     C.horizontalBars(document.getElementById("fleet-bars"), hwSummaryRows, {
@@ -766,6 +897,7 @@
             <option value="structured" ${state.lbPhase === "structured" ? "selected" : ""}>Phase: Structured</option>
             <option value="list" ${state.lbPhase === "list" ? "selected" : ""}>Phase: List</option>
           </select>
+          <button type="button" class="btn btn-sm ${state.lbSortKey === "date" ? "btn-primary" : ""}" id="lb-newest-btn">Newest First</button>
           <label class="check-toggle">
             <input type="checkbox" id="lb-exp" ${state.lbShowExp ? "checked" : ""}>
             Show early experiment snapshots (5)
@@ -794,9 +926,9 @@
         if (state.lbHw === "other-gpu" && !["rtx-4090", "rtx-4080", "gb10-1x"].includes(t.hw_key)) return false;
         if (state.lbModality !== "all" && t.modality !== state.lbModality) return false;
         if (state.lbCap === "suite" && Object.keys(t.suite_off || {}).length === 0) return false;
-        if (state.lbCap === "drafts" && !t.rounds_c1) return false;
+        if (state.lbCap === "drafts" && !t.rounds_c1 && !t.speculative) return false;
         if (state.lbCap === "prefill" && !(t.prefill_off && t.prefill_off.length)) return false;
-        if (state.lbCap === "vision" && !(t.served && t.served.vision) && !(t.suite_off && t.suite_off.vision && t.suite_off.vision.passed > 0)) return false;
+        if (state.lbCap === "vision" && !(t.served && t.served.vision) && !(t.vision && !t.vision.skipped) && !(t.suite_off && t.suite_off.vision && t.suite_off.vision.passed > 0)) return false;
         if (q) {
           const hay = `${t.target} ${t.model_name} ${t.hardware} ${t.engine} ${t.family} ${t.description}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -809,13 +941,13 @@
       switch (key) {
         case "model": return (t.model_name || "").toLowerCase();
         case "hw": return (t.hw_short || "").toLowerCase();
-        case "c1": return primarySpeed(t, state.lbPhase) ?? (t.speech && t.speech.peak_rt ? t.speech.peak_rt : (t.logic ? (logicTps(t.logic.off) ?? logicTps(t.logic.thinking) ?? -1) : -1));
+        case "c1": return primarySpeed(t, state.lbPhase) ?? (t.speech && t.speech.peak_rt ? t.speech.peak_rt : (t.speculative && t.speculative.drafted_tps ? t.speculative.drafted_tps : (t.logic ? (logicTps(t.logic.off) ?? logicTps(t.logic.thinking) ?? -1) : -1)));
         case "agg": return peakAggSpeed(t, state.lbPhase) ?? (t.speech && t.speech.peak_conc_rt ? t.speech.peak_conc_rt : -1);
         case "ttft": return t.ruler && t.ruler.c1 && t.ruler.c1.ttft_min !== null ? t.ruler.c1.ttft_min : 999;
-        case "draft": return t.rounds_c1 ? (t.rounds_c1.tokens_a_round || 0) : -1;
+        case "draft": return t.rounds_c1 ? (t.rounds_c1.tokens_a_round || 0) : (t.speculative && t.speculative.speedup ? t.speculative.speedup : -1);
         case "quality": return t.composite_quality ?? -1;
         case "runs": return t.runs_count;
-        case "date": return t.last_date || "";
+        case "date": return t.last_started || t.last_date || "";
         default: return 0;
       }
     }
@@ -883,6 +1015,13 @@
                 <span>${fmt(c1, 1)}</span>
                 <div class="inline-bar-track"><div class="inline-bar-fill" style="width:${pct}%;background:${C.hwColor(t.hw_key)}"></div></div>
               </div>`;
+            } else if (t.speculative && t.speculative.drafted_tps) {
+              const stps = t.speculative.drafted_tps;
+              const pct = Math.min(100, (stps / maxC1) * 100);
+              c1Cell = `<div class="inline-bar-cell">
+                <span>${fmt(stps, 1)} <span class="pill">spec</span></span>
+                <div class="inline-bar-track"><div class="inline-bar-fill" style="width:${pct}%;background:${C.hwColor(t.hw_key)}"></div></div>
+              </div>`;
             } else if (t.logic && (logicTps(t.logic.off) || logicTps(t.logic.thinking))) {
               const ltps = logicTps(t.logic.off) ?? logicTps(t.logic.thinking);
               const pct = Math.min(100, (ltps / maxC1) * 100);
@@ -934,6 +1073,9 @@
                 ? `logic ${lo.right}/${lo.n} -> ${lt.right}/${lt.n}`
                 : lt ? `logic think ${lt.right}/${lt.n}` : `logic off ${lo.right}/${lo.n}`;
               pills.push(`<span class="pill pill-draft">${esc(txt)}</span>`);
+            }
+            if (t.vision && !t.vision.skipped && t.vision.n) {
+              pills.push(`<span class="pill ${t.vision.right === t.vision.n ? "pill-pass" : "pill-warn"}">vis ${t.vision.right}/${t.vision.n}</span>`);
             }
             if (t.composite_quality !== null) {
               pills.push(`<span class="pill pill-pass" title="Average across ${t.composite_n} core benchmarks">avg ${fmt(t.composite_quality, 1)}%</span>`);
@@ -1032,6 +1174,15 @@
       state.lbShowExp = e.target.checked;
       drawTable();
     });
+    const newestBtn = document.getElementById("lb-newest-btn");
+    if (newestBtn) {
+      newestBtn.addEventListener("click", () => {
+        state.lbSortKey = "date";
+        state.lbSortDir = "desc";
+        newestBtn.classList.add("btn-primary");
+        drawTable();
+      });
+    }
     document.querySelectorAll("#lb-hw-group .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.lbHw = btn.dataset.hw;
@@ -2726,9 +2877,9 @@
     const evaluated = d.targets
       .filter((t) => t.logic && (t.logic.off || t.logic.thinking))
       .sort((a, b) => {
-        const at = (a.logic.thinking && a.logic.thinking.pct) ?? (a.logic.off && a.logic.off.pct) ?? -1;
-        const bt = (b.logic.thinking && b.logic.thinking.pct) ?? (b.logic.off && b.logic.off.pct) ?? -1;
-        return bt - at || (b.last_date || "").localeCompare(a.last_date || "");
+        const ad = a.last_started || a.last_date || "";
+        const bd = b.last_started || b.last_date || "";
+        return bd.localeCompare(ad) || a.target.localeCompare(b.target);
       });
 
     // Collect all "+thinking fixed" highlights across all evaluated targets
@@ -2848,9 +2999,7 @@
                   <th>Model &amp; Target</th>
                   <th>Hardware</th>
                   <th class="num">Thinking Off</th>
-                  <th class="num">Off tok/s &middot; Tok</th>
                   <th class="num">Thinking On</th>
-                  <th class="num">On tok/s &middot; Think</th>
                   <th class="num">Lift</th>
                   <th>Gate: Struct / Tools / Vis / Spec</th>
                   <th class="num">Measured</th>
@@ -2895,17 +3044,21 @@
                     return `<span class="pill" style="opacity:0.45">spec: -</span>`;
                   };
                   return `<tr class="row-clickable" data-logic-sel="${esc(t.target)}" style="${isSel ? "background:var(--accent-soft)" : ""}">
-                    <td>
+                    <td style="max-width:290px">
                       <div class="model-cell">
-                        <span class="model-cell-title">${esc(t.model_name)}</span>
+                        <span class="model-cell-title" style="white-space:normal">${esc(t.model_name)}</span>
                         <span class="model-cell-id"><a href="#/target/${encodeURIComponent(t.target)}" onclick="event.stopPropagation()">${esc(t.target)}</a></span>
                       </div>
                     </td>
                     <td>${hwBadge(t)}</td>
-                    <td class="num">${lo ? `<span class="pill ${lo.right === lo.n ? "pill-pass" : "pill-warn"}">${lo.right}/${lo.n} (${fmt(lo.pct, 0)}%)</span>` : "-"}</td>
-                    <td class="num" style="color:var(--ink-2)">${lo ? `<strong>${oTps !== null ? fmt(oTps, 1) + " tok/s" : "-"}</strong> &middot; ${Math.round(lo.avg_tokens || 0)} tok` : "-"}</td>
-                    <td class="num">${lt ? `<span class="pill ${lt.right === lt.n ? "pill-pass" : "pill-warn"}">${lt.right}/${lt.n} (${fmt(lt.pct, 0)}%)</span>` : "-"}</td>
-                    <td class="num" style="color:var(--ink-2)">${lt ? `<strong>${tTps !== null ? fmt(tTps, 1) + " tok/s" : "-"}</strong> &middot; ${Math.round(lt.avg_reasoning_chars || 0).toLocaleString()}c` : "-"}</td>
+                    <td class="num">
+                      ${lo ? `<div><span class="pill ${lo.right === lo.n ? "pill-pass" : "pill-warn"}">${lo.right}/${lo.n} (${fmt(lo.pct, 0)}%)</span></div>
+                      <div style="font-size:11px;color:var(--ink-2);margin-top:3px"><strong>${oTps !== null ? fmt(oTps, 1) + " tok/s" : "-"}</strong> &middot; ${Math.round(lo.avg_tokens || 0)} tok</div>` : "-"}
+                    </td>
+                    <td class="num">
+                      ${lt ? `<div><span class="pill ${lt.right === lt.n ? "pill-pass" : "pill-warn"}">${lt.right}/${lt.n} (${fmt(lt.pct, 0)}%)</span></div>
+                      <div style="font-size:11px;color:var(--ink-2);margin-top:3px"><strong>${tTps !== null ? fmt(tTps, 1) + " tok/s" : "-"}</strong> &middot; ${Math.round(lt.avg_reasoning_chars || 0).toLocaleString()}c</div>` : "-"}
+                    </td>
                     <td class="num">${diff !== null ? `<span class="${diff > 0 ? "delta-pos" : diff < 0 ? "delta-neg" : "delta-neu"}">${diff > 0 ? "+" : ""}${fmt(diff, 0)} pts</span>` : "-"}</td>
                     <td><div style="display:flex;gap:4px;flex-wrap:wrap">${capPill("struct", ck.structured)}${capPill("tools", ck.tools)}${visPill()}${specPill()}</div></td>
                     <td class="num" style="color:var(--ink-muted)">${esc((lt && lt.date) || (lo && lo.date) || t.last_date)}</td>
