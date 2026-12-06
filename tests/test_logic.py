@@ -390,7 +390,7 @@ class LogicCheckEndToEndTest(unittest.TestCase):
         self.assertIn("logic      {'label': 'off'", out)
         self.assertIn("logic      {'label': 'thinking'", out)
 
-        # Default logic plan runs 10-Q logic (off + thinking) + structured + tools + built-in vision
+        # Default logic plan runs 10-Q logic (off + thinking) + structured + tools + built-in vision + speculative
         logic_plan = config.load_plan("logic")
         self.assertFalse(logic_plan.get("restart", True))
         self.assertEqual(
@@ -401,6 +401,7 @@ class LogicCheckEndToEndTest(unittest.TestCase):
                 ("structured", None, False),
                 ("tools", None, False),
                 ("vision", None, False),
+                ("speculative", None, False),
             ],
         )
 
@@ -412,12 +413,13 @@ class LogicCheckEndToEndTest(unittest.TestCase):
         )
 
         # Standalone and optional deeper plans parse cleanly
-        for pname in ("structured", "tools", "vision-check", "quick", "quick-soak", "quality-off", "thinking", "full"):
+        for pname in ("structured", "tools", "vision-check", "speculative", "quick", "quick-soak", "quality-off", "thinking", "full"):
             p = config.load_plan(pname)
             self.assertTrue(p.get("checks"), f"{pname} has no checks")
         quick_types = [c["type"] for c in config.load_plan("quick")["checks"]]
         self.assertIn("logic", quick_types)
         self.assertIn("vision", quick_types)
+        self.assertIn("speculative", quick_types)
         self.assertNotIn("suite", quick_types)
         soak_args = [c.get("args", "") for c in config.load_plan("quick-soak")["checks"] if c["type"] == "suite"]
         self.assertTrue(any("soak" in a for a in soak_args))

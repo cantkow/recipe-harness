@@ -19,7 +19,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="a plan against a target: lock, down/up, identity, checks, results under runs/")
     r.add_argument("target")
-    r.add_argument("--plan", default="logic", help="plan to run (default: logic, the initial gate: 10-question logic off+on, structured, tools, and vision; optional deeper suites: logic-only, structured, tools, vision-check, quick, quick-soak, quality-off, thinking, full)")
+    r.add_argument("--plan", default="logic", help="plan to run (default: logic, the initial gate: 10-question logic off+on, structured, tools, vision, and speculative decoding; optional suites: logic-only, structured, tools, vision-check, speculative, quick, quick-soak, quality-off, thinking, full)")
     r.add_argument("--no-restart", action="store_true", help="use the server as it is (it must be healthy)")
     r.add_argument("--dry-run", action="store_true", help="show the commands and checks, touch nothing")
     c = sub.add_parser("compare", help="run B against run A (the baseline): scores, tok/s, first token, checks")
@@ -55,7 +55,7 @@ def main(argv=None) -> int:
     si = sub.add_parser("site", help="build the static GitHub Pages telemetry site from stats/")
     si.add_argument("--out", type=Path, default=ROOT / "_site", help="output directory (default: _site)")
     si.add_argument("--serve", nargs="?", const=8765, type=int, metavar="PORT", help="also serve the built site locally (default port 8765)")
-    lg = sub.add_parser("logic", help="run the initial quality gate (10-Q logic off+on, structured, tools, vision) against any target or OpenAI URL")
+    lg = sub.add_parser("logic", help="run the initial quality gate (10-Q logic off+on, structured, tools, vision, speculative) against any target or OpenAI URL")
     lg.add_argument("endpoint", help="configured target name or base URL (e.g. http://127.0.0.1:8000)")
     lg.add_argument("--model", help="model ID override (auto-detected from /v1/models when endpoint is a URL)")
     lg.add_argument("--mode", choices=("both", "off", "thinking"), default="both", help="which logic mode(s) to run (default: both)")
@@ -63,7 +63,7 @@ def main(argv=None) -> int:
     lg.add_argument("--off-tokens", type=int, default=4096, help="max_tokens budget for thinking off (default: 4096)")
     lg.add_argument("--workers", type=int, help="parallel requests (default: min(4, max_concurrency) for targets, 1 for raw URLs)")
     lg.add_argument("--ids", help="comma-separated subset of logic question IDs to run (implies --logic-only)")
-    lg.add_argument("--logic-only", action="store_true", help="run only the 10 logic questions (skip structured, tools, and vision checks)")
+    lg.add_argument("--logic-only", action="store_true", help="run only the 10 logic questions (skip structured, tools, vision, and speculative checks)")
     lg.add_argument("--out", type=Path, help="output folder (default: runs/<target>/<stamp>-logic)")
     lg.add_argument("--target-name", help="target name to use when recording a raw URL run into stats/")
     lg.add_argument("--record", action="store_true", help="record results into stats/<target>.json and re-render STATS.*")
@@ -232,10 +232,10 @@ def cmd_logic(a) -> int:
     if report:
         print("\n" + report)
     if include_caps:
-        cap_lines = [f"- **{c['name']}**: {'PASS' if c.get('ok') else 'FAIL' if c.get('ok') is False else 'SKIPPED'}: {c.get('summary') or c.get('why', '')}"
-                     for c in meta.get("checks", []) if c.get("name") in ("structured", "tools", "vision")]
+        cap_lines = [f"- **{c['name']}**: {'PASS' if c.get('ok') else 'FAIL' if c.get('ok') is False else 'SKIPPED/MEASURED'}: {c.get('summary') or c.get('why', '')}"
+                     for c in meta.get("checks", []) if c.get("name") in ("structured", "tools", "vision", "speculative")]
         if cap_lines:
-            print("### Capability Checks (Structured, Tools, Vision)\n\n" + "\n".join(cap_lines) + "\n")
+            print("### Capability & Speculative Checks (Structured, Tools, Vision, Speculative)\n\n" + "\n".join(cap_lines) + "\n")
     print(f"Saved logs, full thinking transcripts, and findings report in: {run_dir}")
     return 0 if meta.get("status") == "done" and not any(c.get("ok") is False for c in meta.get("checks", [])) else 1
 

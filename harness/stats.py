@@ -114,6 +114,14 @@ def entry(run: Path) -> dict | None:
                 ]
             if vrec:
                 e["vision"] = vrec
+        if c.get("type") == "speculative":
+            srec = {
+                k: m[k] for k in ("drafted_tps", "plain_tps", "speedup", "drafting_active", "undrafted_supported",
+                                  "parity_passed", "parity_total", "parity_failed", "errors", "engine", "by_phase")
+                if k in m
+            }
+            if srec:
+                e["speculative"] = srec
     return e
 
 
@@ -286,8 +294,8 @@ def markdown() -> str:
 
 
 def _measured(r: dict) -> bool:
-    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, logic, or vision."""
-    return bool(r.get("rulers") or r.get("suite") or {"ocr", "speech", "logic", "logic-off", "logic-thinking", "vision", "structured", "tools"} & set(r.get("checks", {})))
+    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, logic, vision, or speculative."""
+    return bool(r.get("rulers") or r.get("suite") or {"ocr", "speech", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools"} & set(r.get("checks", {})))
 
 
 def _shown() -> list[dict]:
@@ -354,6 +362,15 @@ def _run_lines(r: dict, h: str) -> list[str]:
                 "|---:|---:|---:|---:|---|",
                 f"| {vm.get('right')}/{vm.get('n')} ({vm.get('pct')}%) | {vm.get('avg_tps', '')} | "
                 f"{vm.get('avg_tokens', '')} | {vm.get('avg_s', '')} | {missed} |", ""]
+    if r.get("speculative"):
+        sm = r["speculative"]
+        sp = f"{sm['speedup']:.2f}x" if sm.get("speedup") else "-"
+        par = f"{sm.get('parity_passed', 0)}/{sm.get('parity_total', 0)}" if sm.get("parity_total") else "n/a"
+        eng = sm.get("engine") or {}
+        eng_s = f"{eng['tokens_a_round']:.2f} tok/rnd ({eng['accept_rate'] * 100:.0f}%)" if eng.get("tokens_a_round") and eng.get("accept_rate") is not None else ""
+        out += [f"{h} speculative", "", "| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |",
+                "|---:|---:|---:|---|---|",
+                f"| {sm.get('drafted_tps', '')} | {sm.get('plain_tps', '')} | {sp} | {par} | {eng_s} |", ""]
     other = {k: v for k, v in r.get("checks", {}).items() if not k.startswith(("ruler", "suite"))}
     if other:
         out += [f"{h} checks", "", "| check | result |", "|---|---|"]

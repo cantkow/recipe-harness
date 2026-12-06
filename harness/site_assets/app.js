@@ -908,6 +908,8 @@
               ? `${Math.round(t.rounds_c1.accept_rate * 100)}%`
               : "";
             draftCell = `<span class="pill pill-draft">${fmt(t.rounds_c1.tokens_a_round, 2)}/rnd${acc ? " &middot; " + acc : ""}</span>`;
+          } else if (t.speculative && t.speculative.speedup) {
+            draftCell = `<span class="pill pill-draft">${fmt(t.speculative.speedup, 2)}x spec</span>`;
           }
 
           // Quality / Modality headline pills
@@ -2374,6 +2376,56 @@
         </section>`;
       })() : ""}
 
+      ${t.speculative ? (() => {
+        const sp = t.speculative;
+        const bp = sp.by_phase || {};
+        const phases = Object.keys(bp);
+        const eng = sp.engine || null;
+        return `<section class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Speculative Decoding (Drafted vs Undrafted)</h3>
+              <p class="card-sub">Streamed 256-token greedy decode throughput with drafting enabled vs <code>draft=false</code>, plus bit-for-bit greedy parity.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              ${sp.speedup ? `<span class="pill pill-draft">${fmt(sp.speedup, 2)}x speedup</span>` : ""}
+              ${sp.drafted_tps ? `<span class="pill pill-info">${fmt(sp.drafted_tps, 1)} vs ${fmt(sp.plain_tps, 1)} tok/s</span>` : ""}
+              ${sp.parity_total ? `<span class="pill ${sp.parity_passed === sp.parity_total ? "pill-pass" : "pill-fail"}">parity ${sp.parity_passed}/${sp.parity_total}</span>` : ""}
+              ${eng && eng.tokens_a_round ? `<span class="pill pill-draft">${fmt(eng.tokens_a_round, 2)} tok/rnd${eng.accept_rate !== null && eng.accept_rate !== undefined ? " &middot; " + Math.round(eng.accept_rate * 100) + "% acc" : ""}</span>` : ""}
+            </div>
+          </div>
+          ${phases.length ? `<div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Domain</th>
+                  <th class="num">Drafted (tok/s)</th>
+                  <th class="num">Undrafted (tok/s)</th>
+                  <th class="num">Speedup</th>
+                  <th class="num">Drafted TTFT</th>
+                  <th>Greedy Parity</th>
+                  <th>SHA</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${phases.map((ph) => {
+                  const c = bp[ph] || {};
+                  return `<tr>
+                    <td class="mono" style="font-weight:600">${esc(ph)}</td>
+                    <td class="num" style="font-weight:700;color:var(--accent)">${c.drafted_tps !== null && c.drafted_tps !== undefined ? fmt(c.drafted_tps, 1) : "-"}</td>
+                    <td class="num">${c.plain_tps !== null && c.plain_tps !== undefined ? fmt(c.plain_tps, 1) : "-"}</td>
+                    <td class="num" style="font-weight:600;color:var(--c-draft)">${c.speedup ? fmt(c.speedup, 2) + "x" : "-"}</td>
+                    <td class="num">${c.drafted_ttft !== null && c.drafted_ttft !== undefined ? fmt(c.drafted_ttft, 2) + " s" : "-"}</td>
+                    <td>${c.exact === true ? `<span class="pill pill-pass">EXACT</span>` : c.exact === false ? `<span class="pill pill-fail">DIFF</span>` : `<span class="pill">n/a</span>`}</td>
+                    <td class="mono" style="font-size:11.5px;color:var(--ink-muted)">${esc(c.drafted_sha || "")}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>` : ""}
+        </section>`;
+      })() : ""}
+
       ${t.vision ? (() => {
         const v = t.vision;
         const cases = v.cases || [];
@@ -2800,7 +2852,7 @@
                   <th class="num">Thinking On</th>
                   <th class="num">On tok/s &middot; Think</th>
                   <th class="num">Lift</th>
-                  <th>Structured / Tools / Vision</th>
+                  <th>Gate: Struct / Tools / Vis / Spec</th>
                   <th class="num">Measured</th>
                   <th class="num">Share</th>
                 </tr>
@@ -2831,6 +2883,17 @@
                     }
                     return capPill("vis", ck.vision);
                   };
+                  const specPill = () => {
+                    if (t.speculative && t.speculative.speedup) {
+                      const sp = t.speculative;
+                      const ok = !sp.parity_total || sp.parity_passed === sp.parity_total;
+                      return `<span class="pill ${ok ? "pill-draft" : "pill-fail"}" title="Drafted ${fmt(sp.drafted_tps, 1)} vs plain ${fmt(sp.plain_tps, 1)} tok/s, parity ${sp.parity_passed}/${sp.parity_total}">spec: ${fmt(sp.speedup, 2)}x</span>`;
+                    }
+                    if (t.rounds_c1 && t.rounds_c1.tokens_a_round) {
+                      return `<span class="pill pill-draft" title="Engine rounds from ruler">${fmt(t.rounds_c1.tokens_a_round, 2)}/rnd</span>`;
+                    }
+                    return `<span class="pill" style="opacity:0.45">spec: -</span>`;
+                  };
                   return `<tr class="row-clickable" data-logic-sel="${esc(t.target)}" style="${isSel ? "background:var(--accent-soft)" : ""}">
                     <td>
                       <div class="model-cell">
@@ -2844,7 +2907,7 @@
                     <td class="num">${lt ? `<span class="pill ${lt.right === lt.n ? "pill-pass" : "pill-warn"}">${lt.right}/${lt.n} (${fmt(lt.pct, 0)}%)</span>` : "-"}</td>
                     <td class="num" style="color:var(--ink-2)">${lt ? `<strong>${tTps !== null ? fmt(tTps, 1) + " tok/s" : "-"}</strong> &middot; ${Math.round(lt.avg_reasoning_chars || 0).toLocaleString()}c` : "-"}</td>
                     <td class="num">${diff !== null ? `<span class="${diff > 0 ? "delta-pos" : diff < 0 ? "delta-neg" : "delta-neu"}">${diff > 0 ? "+" : ""}${fmt(diff, 0)} pts</span>` : "-"}</td>
-                    <td><div style="display:flex;gap:4px;flex-wrap:wrap">${capPill("struct", ck.structured)}${capPill("tools", ck.tools)}${visPill()}</div></td>
+                    <td><div style="display:flex;gap:4px;flex-wrap:wrap">${capPill("struct", ck.structured)}${capPill("tools", ck.tools)}${visPill()}${specPill()}</div></td>
                     <td class="num" style="color:var(--ink-muted)">${esc((lt && lt.date) || (lo && lo.date) || t.last_date)}</td>
                     <td class="num"><button type="button" class="icon-copy-btn" data-copy-link="logic/${esc(t.target)}/" title="Copy direct link to ${esc(t.target)} logic results">${LINK_SVG} Link</button></td>
                   </tr>`;

@@ -585,16 +585,19 @@ def _slug(url: str) -> str:
 def _infer_raw_features(info: dict, existing: dict) -> dict:
     """Fill missing feature flags for raw URL runs from /v1/models capabilities metadata."""
     feats = dict(existing or {})
-    feats.setdefault("drafts", False)
     raw = info.get("raw")
     if not isinstance(raw, str):
+        feats.setdefault("drafts", False)
         return feats
     try:
         obj = json.loads(raw)
         items = obj.get("data") if isinstance(obj, dict) else None
         entry = items[0] if items and isinstance(items[0], dict) else {}
     except ValueError:
+        feats.setdefault("drafts", False)
         return feats
+    # TensorFold servers support per-request "draft": false toggling; unknown third-party servers may not
+    feats.setdefault("drafts", entry.get("owned_by") == "tensorfold")
     caps = entry.get("capabilities") if isinstance(entry.get("capabilities"), dict) else {}
     limits = caps.get("limits") if isinstance(caps.get("limits"), dict) else {}
     in_types = entry.get("input_types") if isinstance(entry.get("input_types"), list) else []
@@ -705,7 +708,7 @@ def quick_run(
             write_meta()
 
         if include_caps:
-            for cap_kind in ("structured", "tools", "vision"):
+            for cap_kind in ("structured", "tools", "vision", "speculative"):
                 if not checks_mod.applies(target, cap_kind, {}):
                     why = checks_mod.skip_reason(target, cap_kind)
                     meta["checks"].append({"name": cap_kind, "type": cap_kind, "skipped": True, "why": why})

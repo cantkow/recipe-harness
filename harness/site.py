@@ -832,6 +832,12 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         if r.get("vision"):
             vision_latest = {**r["vision"], "run": r["run"], "date": _day(r.get("started"))}
 
+    # Latest built-in speculative decoding measurement
+    speculative_latest = None
+    for r in runs:
+        if r.get("speculative"):
+            speculative_latest = {**r["speculative"], "run": r["run"], "date": _day(r.get("started"))}
+
     # Check pass/fail tally across latest checks
     checks_pass = sum(1 for v in latest_checks.values() if v.get("ok") is True)
     checks_fail = sum(1 for v in latest_checks.values() if v.get("ok") is False)
@@ -879,6 +885,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "logic": logic_latest or None,
         "has_logic_transcripts": has_logic_transcripts,
         "vision": vision_latest,
+        "speculative": speculative_latest,
         "latest_checks": latest_checks,
         "checks_pass": checks_pass,
         "checks_fail": checks_fail,
@@ -911,6 +918,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             "suite": r.get("suite") or {},
             "logic": r.get("logic") or {},
             "vision": r.get("vision") or None,
+            "speculative": r.get("speculative") or None,
             "checks": r.get("checks") or {},
         })
 

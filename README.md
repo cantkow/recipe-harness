@@ -2,7 +2,7 @@
 
 **[Live Telemetry Dashboard (GitHub Pages)](https://bobclawblaw.github.io/recipe-harness/)** | **[10-Question Logic Gate](https://bobclawblaw.github.io/recipe-harness/logic/)** | **[STATS.md](STATS.md)** | **[STATS.pdf](STATS.pdf)**
 
-Measure an inference recipe the same way every time: start with a fast, 2-3 minute **initial quality gate** (10 logic questions with Thinking Off + Thinking On, structured output, tool calling, and built-in offline vision), then optionally run locked throughput rulers, soak tests, or multi-hour release suites, compare runs against a baseline, and export scrubbed results into the recipe's `evidence/`.
+Measure an inference recipe the same way every time: start with a fast, 2-3 minute **initial quality gate** (10 logic questions with Thinking Off + Thinking On, structured output, tool calling, built-in offline vision, and speculative decoding speedup/parity), then optionally run locked throughput rulers, soak tests, or multi-hour release suites, compare runs against a baseline, and export scrubbed results into the recipe's `evidence/`.
 
 The harness drives a recipe from outside:
 - its own commands (`spark up`, `mac up`, ...);
@@ -29,16 +29,18 @@ python3 -m unittest discover -s tests
 2. **Structured Output** (`json_object`, `json_schema`, `guided_json`, `regex`, `choice`, `grammar` across greedy/sampled/thinking + drafted == plain + bad regex HTTP 400)
 3. **Tool Use** (`auto`, `required`, `named`, `named/thinking`, `named/stream` against a strict nested schema + drafted == plain)
 4. **Built-in Offline Vision** (6 synthetic PNG tests: color/shape, verbatim OCR `CODE-4829`, counting, left-vs-right spatial layout, 2-image OCR arithmetic, and bar chart height; auto-skips cleanly on text-only endpoints)
+5. **Speculative Decoding** (streamed 256-token drafted vs undrafted `draft=false` pure decode `tok/s`, speedup multiplier, bit-for-bit greedy parity, and optional server-log engine round counters across prose, code, structured JSON, and list; auto-skips on `features.drafts = false`)
 
 Longer serving, soak, and full multi-hour suites are explicitly optional (`--plan ...`).
 
-### Stage 1: Default Initial Quality Gate (Logic + Structured + Tools + Vision)
+### Stage 1: Default Initial Quality Gate (Logic + Structured + Tools + Vision + Speculative)
 
 ```bash
-python3 -m harness run qwen38-int4mixed                          # default (--plan logic): 10-Q logic + structured + tools + vision
+python3 -m harness run qwen38-int4mixed                          # default (--plan logic): 10-Q logic + structured + tools + vision + speculative
 python3 -m harness logic qwen38-int4mixed                        # same initial gate directly (no lock or restart)
 python3 -m harness logic http://127.0.0.1:8000 --workers 2       # test any live OpenAI-compatible URL (auto-detects capabilities)
 python3 -m harness logic http://127.0.0.1:8000 --logic-only      # run strictly the 10 logic questions only
+python3 -m harness run qwen38-int4mixed --plan speculative       # standalone speculative decoding speedup & parity check (~15-25s)
 python3 -m harness run qwen38-int4mixed --plan vision-check      # standalone 6-case offline vision check (~15s)
 python3 -m harness run qwen38-int4mixed --plan structured        # standalone structured + tool-calling checks
 python3 -m harness run qwen38-int4mixed --plan tools             # standalone tool-calling checks
@@ -128,6 +130,7 @@ aborted or a check failed.
 | `thinking` | the harness's word problems with `enable_thinking: true` | answers right, reasoning in `reasoning_content`, no `<think>` leaks |
 | `logic` | the harness's 10-question logic and reasoning battery (premise faithfulness, syllogism, Knights & Knaves, constraint ordering, Bayes base-rate, state tracking, code trace, adversarial Pigeonhole, modular CRT, non-linear invariant), thinking off or on (`thinking = true`) | all 10 answers right, 0 errors, 0 truncated replies (plus reasoning present and no `<think>` leaks when `thinking = true`) |
 | `vision` | the harness's built-in offline 6-case vision check (`harness/checks/vision.py`), generating crisp synthetic PNGs as `data:image/png;base64,...` (color/shape, verbatim OCR `CODE-4829`, 5-square counting, left-vs-right spatial layout, 2-image OCR arithmetic, and bar chart height); auto-skips cleanly on text-only models | all 6 answers right, 0 errors, 0 truncated replies (or clean `skipped` when `/v1/models` advertises no vision support) |
+| `speculative` | built-in speculative decoding check (`harness/checks/speculative.py`): streams four 256-token greedy prompts (`prose`, `code`, `structured`, `list`) drafted vs undrafted (`"draft": false`) to measure pure decode `tok/s`, speedup multiplier, TTFT, bit-for-bit greedy parity, and optional `server_log` engine rounds (`tokens_a_round`, `accept_rate`, `ms_a_round`) | 0 errors and 4/4 bit-for-bit greedy parity between drafted and undrafted replies (skipped when `features.drafts = false`) |
 | `memory` | the target's `[[memory]]` commands (`free -b` read as GiB available) | measured |
 | `ocr` | page images (`$ocr_dir/pages/<page>.png`) as chat requests, each case once, again, and as `streams` at once | every reply ends, carries one `<PAGE>` per page, repeats and matches when concurrent; text against `$ocr_dir/refs/<case>.txt` (exact, similarity, text without boxes, box drift) is measured |
 | `agentic` | a long tool session: the model follows a trail of modules (about 6k tokens each) with `list_files`, `read_file` and `submit_answer`, no search, each superseded `RETRY_LIMIT` naming the module it moved to, until its prompt nears the target's `context` (its whole window; a plan's `context` caps it, and 131072 stands in when the target sets none); `thinking`, `temperature`, `max_tokens`, `file_tokens` and `seed` set the session, and `tool_choice = "required"` forces every reply to be a call (for a model that calls no tool unforced, as Bimo-7B does). A thinking-on session is skipped on a target with `features.thinking = false`. The task comes from `seed` alone, so a quantized checkpoint and its release get the same one. `agentic.json` keeps every reply's tokens, calls and fingerprint | the live value submitted, with no `loop` (3) identical replies in a row, no file read more than `max_reads` (3) times, and no more than `max_nudges` (3) replies without a tool call |
@@ -411,12 +414,13 @@ and the check's options).
 
 | Plan | Restarts | Scope / Duration | Checks |
 |---|---|---|---|
-| `logic` *(default)* | no | **Default initial gate (2-3 min)** | 10-question logic battery (`logic-off` 4,096 tok + `logic-thinking` 50,176 tok), `structured` (6 grammar formats + bad regex 400), `tools` (5 tool-call cases), and built-in offline `vision` (6 synthetic PNG tests, auto-skipped on text-only models) |
-| `logic-only` | no | Fast logic-only check (1-2 min) | 10-question logic battery ONLY (`logic-off` + `logic-thinking`, no structured/tools/vision) |
+| `logic` *(default)* | no | **Default initial gate (2-3 min)** | 10-question logic battery (`logic-off` 4,096 tok + `logic-thinking` 50,176 tok), `structured` (6 grammar formats + bad regex 400), `tools` (5 tool-call cases), built-in offline `vision` (6 synthetic PNG tests, auto-skipped on text-only models), and `speculative` (drafted vs undrafted tok/s, speedup, and greedy parity) |
+| `logic-only` | no | Fast logic-only check (1-2 min) | 10-question logic battery ONLY (`logic-off` + `logic-thinking`, no structured/tools/vision/speculative) |
+| `speculative` | no | Standalone speculative decoding (~15-25s) | drafted vs undrafted (`draft=false`) streamed decode `tok/s`, speedup multiplier, greedy parity, and optional `server_log` rounds across `prose`, `code`, `structured`, and `list` |
 | `structured` | no | Standalone grammar + tools (~1-2 min) | `structured` output (json_object, json_schema, guided_json, regex, choice, grammar) and `tools` (auto, required, named, thinking, streamed) |
 | `tools` | no | Standalone tool use (~15s) | `tools` check only (auto, required, named, thinking, streamed + drafted == plain) |
 | `vision-check` | no | Standalone built-in vision (~15s) | built-in offline 6-case synthetic PNG `vision` check (auto-skips on text-only models) |
-| `quick` | yes | Optional fast serving check (3-5 min) | memory, 10-question logic gate (`off` + `thinking`), 1-stream ruler fresh, serving checks (`structured`, `tools`, `vision`, `sampling`, `turns`, `urls`), and 1-stream ruler after |
+| `quick` | yes | Optional fast serving check (3-5 min) | memory, 10-question logic gate (`off` + `thinking`), 1-stream ruler fresh, serving checks (`structured`, `tools`, `vision`, `speculative`, `sampling`, `turns`, `urls`), and 1-stream ruler after |
 | `quick-soak` | yes | Optional soak exactness (~25 min) | 1-stream ruler fresh, serving checks, 1-stream ruler after, plus the recipe suite's `soak`, `drafts`, `concurrent`, and `behaviour` checks |
 | `quality-off` | yes | Optional deep greedy suite (~40 min) | 1-stream ruler fresh, full thinking-off recipe quality suite (GSM8K, HumanEval, IFEval, MMLU, MATH-500, etc.), 1-stream ruler after |
 | `one-stream` | yes | Optional 1-stream check | 1-stream fresh, sampling, 1-stream suite subset (`drafts`, `behaviour`, `tools`, `json`, 50-case GSM8K and IFEval), 1-stream after |

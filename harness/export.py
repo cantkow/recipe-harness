@@ -175,11 +175,50 @@ def vision_table(run: Path) -> str:
     return "\n".join(lines)
 
 
+def speculative_table(run: Path) -> str:
+    """README-ready table for built-in speculative decoding measurement (speculative.json)."""
+    raw = _read_json(run / "speculative.json")
+    if not isinstance(raw, dict) or not raw.get("cases"):
+        return ""
+    d_tps = raw.get("drafted_tps")
+    p_tps = raw.get("plain_tps")
+    sp = raw.get("speedup")
+    par_p, par_t = raw.get("parity_passed", 0), raw.get("parity_total", 0)
+    eng = raw.get("engine") or {}
+    head = []
+    if d_tps is not None and p_tps is not None and sp is not None:
+        head.append(f"Drafted **{d_tps:.1f} tok/s** vs Undrafted **{p_tps:.1f} tok/s** (**{sp:.2f}x** speedup)")
+    elif d_tps is not None:
+        head.append(f"Drafted **{d_tps:.1f} tok/s**")
+    if par_t:
+        head.append(f"Greedy parity **{par_p}/{par_t}** {'exact' if par_p == par_t else 'DIFF'}")
+    if eng.get("tokens_a_round"):
+        acc = f", {eng['accept_rate'] * 100:.0f}% accepted" if eng.get("accept_rate") is not None else ""
+        head.append(f"Engine **{eng['tokens_a_round']:.2f} tok/round**{acc}")
+    lines = [
+        f"- **Speculative Decoding**: {' | '.join(head)}",
+        "",
+        "| Domain | Drafted (tok/s) | Undrafted (tok/s) | Speedup | TTFT | Parity (SHA) |",
+        "|---|---:|---:|---:|---:|---|",
+    ]
+    for c in raw["cases"]:
+        dt = f"{c['drafted_tps']:.1f}" if c.get("drafted_tps") is not None else "-"
+        pt = f"{c['plain_tps']:.1f}" if c.get("plain_tps") is not None else "-"
+        cs = f"**{c['speedup']:.2f}x**" if c.get("speedup") is not None else "-"
+        tt = f"{c['drafted_ttft']:.2f}s" if c.get("drafted_ttft") is not None else "-"
+        par = f"**EXACT** (`{c.get('drafted_sha', '')}`)" if c.get("exact") is True else (f"**DIFF** (@{c.get('diff_pos')})" if c.get("exact") is False else "n/a")
+        lines.append(f"| `{c.get('phase')}` | {dt} | {pt} | {cs} | {tt} | {par} |")
+    return "\n".join(lines)
+
+
 def tables(run: Path) -> str:
     parts = []
     lt = logic_table(run)
     if lt:
         parts += ["### 10-question logic gate (Thinking Off vs Thinking On)", "", lt, ""]
+    st = speculative_table(run)
+    if st:
+        parts += ["### speculative decoding (drafted vs undrafted)", "", st, ""]
     vt = vision_table(run)
     if vt:
         parts += ["### built-in vision check", "", vt, ""]
@@ -194,7 +233,7 @@ def tables(run: Path) -> str:
             s = json.loads(p.read_text())
             cname = s.get("name") or p.name.removesuffix(".summary.json")
             ctype = s.get("type") or ("logic" if cname.startswith("logic") else cname)
-            if ctype not in ("ruler", "suite", "logic", "vision"):
+            if ctype not in ("ruler", "suite", "logic", "vision", "speculative"):
                 other.append(f"| {cname} | {s.get('summary', '')} |")
         if other:
             parts += ["### checks", "", "| Check | Result |", "|---|---|", *other, ""]
