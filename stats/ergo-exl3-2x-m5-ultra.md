@@ -1,6 +1,120 @@
 # Amazon Ergo (1.1T / 55B active), EXL3 mul1 5.0 bpw + Ergo-dspark on 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS
 
-Target `ergo-exl3-2x-m5-ultra`: Amazon Ergo 1.1T EXL3 5.0 bpw + Ergo-dspark, TensorFold native Metal TP=2+EP=2 over TB5 RDMA on 2x M5 Ultra 512 GB. Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + async SharedEvent RDMA + EXL3 mul1 + Ergo-dspark). Rendered from `stats/ergo-exl3-2x-m5-ultra.json` (4 runs); aggregate tok/s, total (a stream).
+Target `ergo-exl3-2x-m5-ultra`: Amazon Ergo 1.1T EXL3 5.0 bpw + Ergo-dspark, TensorFold native Metal TP=2+EP=2 over TB5 RDMA on 2x M5 Ultra 512 GB. Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + async SharedEvent RDMA + EXL3 mul1 + Ergo-dspark). Rendered from `stats/ergo-exl3-2x-m5-ultra.json` (9 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-06 02:22: run `20261206-022208-logic`
+
+Plan logic, done; served as `amazon-ergo`.
+
+Serving: engine_commit `f870e3fbc`; binary_sha256 `24a46fc30d68af604a1ccf496906f4c2059cea5a96158b73b8c199937c3eb409`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796545328`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 7/10 (70.0%) | 10.2 | 4096 | 182.8 | 0.0 | 17.89 | knights-knaves, adversarial-pigeonhole, modular-crt |
+| thinking on | 10/10 (100.0%) | 8.5 | 50176 | 851.2 | 1745.6 | 100.55 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 21.2 | 10.0 | 2.12x | 4/4 |  |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 7/10 right (missed: knights-knaves, adversarial-pigeonhole, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | FAIL: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1745 chars), 1 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
+| speculative | pass: drafted 21.2 vs plain 10.0 tok/s (2.12x); greedy parity 4/4 exact |
+
+## 2026-12-06 02:00: run `20261206-020001-logic`
+
+Plan logic, done; served as `amazon-ergo`.
+
+Serving: engine_commit `01eed5e91`; binary_sha256 `d80a439d573b27d4fb27e6b696d00b99305a9a255b8d8e383e171b0e1ee77107`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796544002`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 6/10 (60.0%) | 10.4 | 4096 | 148.7 | 0.0 | 14.31 | river-capacity, knights-knaves, state-tracking, adversarial-pigeonhole |
+| thinking on | 8/10 (80.0%) | 8.8 | 50176 | 642.4 | 1745.7 | 73.01 | syllogism, state-tracking |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 19.9 | 10.4 | 1.91x | 4/4 |  |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 6/10 right (missed: river-capacity, knights-knaves, state-tracking, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | FAIL: logic (thinking on): 8/10 right (missed: syllogism, state-tracking); 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1745 chars), 1 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | FAIL: 2/5 tool cases right; failed named (calls ['book_flight', 'book_flight']); named/thinking (finish stop); named/stream (calls ['book_flight', 'book_flight']) |
+| vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
+| speculative | pass: drafted 19.9 vs plain 10.4 tok/s (1.91x); greedy parity 4/4 exact |
+
+## 2026-12-06 01:46: run `20261206-014643-speculative`
+
+Plan speculative, done; served as `amazon-ergo`.
+
+Serving: engine_commit `44a6fb403`; binary_sha256 `d80a439d573b27d4fb27e6b696d00b99305a9a255b8d8e383e171b0e1ee77107`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796543203`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 19.2 | 10.4 | 1.85x | 4/4 |  |
+
+### checks
+
+| check | result |
+|---|---|
+| speculative | pass: drafted 19.2 vs plain 10.4 tok/s (1.85x); greedy parity 4/4 exact |
+
+## 2026-12-06 01:28: run `20261206-012835-speculative`
+
+Plan speculative, done; served as `amazon-ergo`.
+
+Serving: engine_commit `44a6fb403`; binary_sha256 `d80a439d573b27d4fb27e6b696d00b99305a9a255b8d8e383e171b0e1ee77107`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796542115`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 21.0 | 10.4 | 2.02x | 4/4 |  |
+
+### checks
+
+| check | result |
+|---|---|
+| speculative | pass: drafted 21.0 vs plain 10.4 tok/s (2.02x); greedy parity 4/4 exact |
+
+## 2026-12-06 01:20: run `20261206-012047-speculative`
+
+Plan speculative, done; served as `amazon-ergo`.
+
+Serving: engine_commit `44a6fb403`; binary_sha256 `d80a439d573b27d4fb27e6b696d00b99305a9a255b8d8e383e171b0e1ee77107`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796541647`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 20.8 | 10.3 | 2.02x | 4/4 |  |
+
+### checks
+
+| check | result |
+|---|---|
+| speculative | pass: drafted 20.8 vs plain 10.3 tok/s (2.02x); greedy parity 4/4 exact |
 
 ## 2026-12-05 23:26: run `20261205-232640-logic`
 
