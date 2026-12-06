@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-06 13:00 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-06 22:27 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -68,6 +68,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Qwen3.8-Flash-Next INT4-Mixed (AutoRound) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 78/127/102/131 | 16: 305/516/393/527 | 0.04 / 0.46-0.51 | tools 60/60, json 30/30, gsm8k 241/250, humaneval 157/164, ifeval 130/150 | 2026-10-27 |
 | Qwen3.8-Flash-Next, 6-bit with vision | 1x Apple M5 Ultra (256 GB unified), macOS | 142/210/173/206 | 2: 198/262/222/272 | 0.11 / 0.17-0.19 |  | 2026-10-17 |
 | Qwen3.8-Flash-Next, MLX 6-bit | 1x Apple M5 Ultra (256 GB unified), macOS | 145/206/172/194 | 4: 566/816/673/854 | 0.09 / 1.63-3.07 | gsm8k 242/250, ifeval 134/150 | 2026-10-11 |
+| Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2 | 1x NVIDIA RTX 5090 (32 GB) |  |  |  |  | 2026-12-06 |
 | Recursive Flint 40B-A2.5B, MLX INT4 (g64) | 1x Apple M5 Ultra (256 GB unified), macOS | 182/177/192/178 |  | 0.03 |  | 2026-11-05 |
 | Spark-X2.6-4B, MLX 8-bit | 1x Apple M5 Ultra (256 GB unified), macOS | 166/166/166/166 | 4: 366/353/368/362 | 0.04 / 0.09-0.13 |  | 2026-10-30 |
 | Spark-X2.6-4B, MLX 8-bit | 1x NVIDIA RTX 4090 (24 GB), Windows | 146/144/147/146 | 4: 548/547/552/550 | 0.03 / 0.07-0.07 | tools 53/60, json 30/30, gsm8k 232/250, humaneval 0/0, ifeval 117/150 | 2026-10-25 |
@@ -79,7 +80,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Unlimited-OCR-2, bf16 | 1x NVIDIA RTX 4080 SUPER (16 GB), Windows 11 |  |  |  |  | 2026-11-03 |
 | Unlimited-OCR-2, bf16 | 1x NVIDIA RTX 5090 (32 GB), Linux |  |  |  |  | 2026-11-17 |
 | ZONOS3 Mini | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-11-19 |
-| ZONOS3 Mini | 1x NVIDIA RTX 5090 (32 GB), Linux |  |  |  |  | 2026-11-18 |
+| ZONOS3 Mini | 1x NVIDIA RTX 5090 (32 GB), Linux |  |  |  |  | 2026-11-22 |
 | qwen38-27b | ? | 150/230/168/185 |  | 0.10 |  | 2026-10-16 |
 | qwen38-27b | ? | 211/398/268/250 |  | 0.10 |  | 2026-10-16 |
 | qwen38-27b | ? | 150/229/167/185 |  | 0.10 |  | 2026-10-16 |
@@ -2858,6 +2859,48 @@ Target `qwen38-int4mixed`: Qwen3.8-Flash-Next INT4-Mixed, TensorFold native, TP=
 | 2026-10-08 00:00 | published evidence | published | 107.6 | 441.7 | 0.45-0.58 s |  |
 | 2026-10-07 00:00 | published evidence | published |  |  |  | 12/12 |
 
+## Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
+
+Target `qwen4-35b-obliterated-exl3-5090`: Qwen4-35B-A3B-OBLITERATED EXL3 4bpw (mul1 routed experts, BF16 backbone, FP8 PLE) + Cyber-Frost-35B-DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 128k, 1 stream, vision). Engine: TensorFold native, CUDA; served as `Qwen4-35B-A3B-OBLITERATED-EXL3-4bpw`. Latest: run `20261206-222413-logic` (2026-12-06 22:24, plan logic, done).
+
+Serving: recipe_commit `8c2146c`; engine_commit `9e4055339`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-OBLITERATED-EXL3-4bpw", "object": "model`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 382.6 | 4096 | 513.0 | 0.0 | 1.34 | adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 383.2 | 50176 | 608.6 | 884.8 | 1.59 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 84.3 | 55.3 | 0.66 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 293.3 | 153.1 | 1.92x | 4/4 | 3.12 tok/rnd (31%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 884 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 84.3 tok/s |
+| speculative | pass: drafted 293.3 vs plain 153.1 tok/s (1.92x); greedy parity 4/4 exact; engine 3.12 tok/rnd, 31% accept, 10.6 ms/rnd |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-06 22:24 | logic | done |  |  |  |  |
+
 ## ricursiveAI Ripple-65B-Preview (bf16) + DFlash2 drafter on 1x Apple M5 Ultra (256 GB unified), macOS
 
 Target `ripple-65b-dflash2-m5`: ricursiveAI Ripple-65B-Preview (bf16 release) + its DFlash2 drafter (bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `ripple`. Latest: run `20261110-105238-structured` (2026-11-10 10:52, plan structured, done).
@@ -3320,22 +3363,38 @@ Serving: engine_commit `f7c686f36`; binary_sha256 `adf4f3c4bb9f45a1501bbf5d41b1b
 
 ## ZONOS3 Mini on 1x NVIDIA RTX 5090 (32 GB), Linux
 
-Target `zonos3-mini-5090`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native CUDA (zonos3) on one RTX 5090 (text to speech, four requests at once). Engine: TensorFold native, CUDA; served as `zonos3-mini`. Latest: run `20261118-183525-speech-concurrent` (2026-11-18 18:35, plan speech-concurrent, done).
+Target `zonos3-mini-5090`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native CUDA (zonos3) on one RTX 5090 (text to speech, four requests at once). Engine: TensorFold native, CUDA; served as `zonos3-mini`. Latest: run `20261122-123426-speech-laci` (2026-11-22 12:34, plan speech-laci, done).
 
-Serving: engine_commit `0829d0907`; binary_sha256 `366b2bc0be5c19b28e01088e0a87c7769764f68a3e50de2229bd4b13ace75f21`; served_model `{"object": "list", "data": [{"id": "zonos3-mini", "object": "model", "created": 1795026925`; gpu `NVIDIA GeForce RTX 5090, 615.71.09, 32607 MiB`
+Serving: engine_commit `a59fff7a4`; binary_sha256 `e06bbf41ecfdf8078fe62098bcd3324d9eff10079e50ff2ddee9b1c72861e7fd`; served_model `{"object": "list", "data": [{"id": "zonos3-mini", "object": "model", "created": 1795350879`; gpu `NVIDIA GeForce RTX 5090, 615.71.09, 32607 MiB`
 
 ### checks
 
 | check | result |
 |---|---|
-| memory-idle | measured: gpu: 18786 MiB, 32607 MiB; engine: {"schema_version": 1, "context_window": 4096, "context_fitte |
-| speech | pass: 6/6 cases spoken; 4.5-37.0 times real time (41.3 s of audio), streamed first byte 0.04-0.55 s; repeats identical 6/6, streamed identical 6/6; WER 0.000-0.200; 6 at once: statuses [200, 200, 200, 503, 200, 503]; at once: 18/18 equal to alone in 5 mixes, 12.9-60.6 times real time in total |
-| memory-after | measured: gpu: 18798 MiB, 32607 MiB; engine: {"schema_version": 1, "context_window": 4096, "context_fitte |
+| speech | pass: 9/9 cases spoken; 15.8-29.2 times real time (42.4 s of audio), streamed first byte 0.02-0.23 s; repeats identical 9/9, streamed identical 9/9; WER 0.000-0.200; same audio 4/4; refusals 10/10 |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-11-22 12:34 | speech-laci | done |  |  |  |  |
+| 2026-11-22 12:33 | speech-steer | done |  |  |  |  |
+| 2026-11-22 12:32 | speech-concurrent | done |  |  |  |  |
+| 2026-11-22 12:31 | speech-controls | done |  |  |  |  |
+| 2026-11-22 12:30 | speech | done |  |  |  |  |
+| 2026-11-20 21:46 | speech-laci | done |  |  |  |  |
+| 2026-11-20 21:45 | speech-steer | done |  |  |  |  |
+| 2026-11-20 21:44 | speech-concurrent | done |  |  |  |  |
+| 2026-11-20 21:43 | speech-controls | done |  |  |  |  |
+| 2026-11-20 21:43 | speech-normalize | done |  |  |  |  |
+| 2026-11-20 21:42 | speech | done |  |  |  |  |
+| 2026-11-20 19:32 | speech-normalize | done |  |  |  |  |
+| 2026-11-20 19:05 | speech-laci | done |  |  |  |  |
+| 2026-11-20 19:04 | speech-steer | done |  |  |  |  |
+| 2026-11-20 19:03 | speech-concurrent | done |  |  |  |  |
+| 2026-11-20 19:02 | speech-controls | done |  |  |  |  |
+| 2026-11-20 19:02 | speech-normalize | done |  |  |  |  |
+| 2026-11-20 19:00 | speech | done |  |  |  |  |
 | 2026-11-18 18:35 | speech-concurrent | done |  |  |  |  |
 | 2026-11-18 18:34 | speech-controls | done |  |  |  |  |
 | 2026-11-18 18:34 | speech | done |  |  |  |  |
