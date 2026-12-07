@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-07 07:34 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-07 08:07 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -15,7 +15,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + MTP](https://github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090) | 1x NVIDIA RTX 5090 (32 GB) | 273/331/308/304 |  | 0.02 | tools 53/60, json 28/30, gsm8k 246/250, humaneval 153/164, ifeval 117/150 | 2026-12-04 |
 | [DeepSeek-V4.1-Flash-1017 (1M context)](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE |  |  |  |  | 2026-12-05 |
 | [DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 55/100/62/71 | 4: 106/162/112/179 | 0.19 / 0.73-0.99 |  | 2026-10-18 |
-| [DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 49/74/62/60 | 8: 117/143/128/153 | 0.19 / 1.38-1.84 |  | 2026-12-07 |
+| [DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 58/90/66/71 | 8: 149/209/147/207 | 0.19 / 1.38-1.86 |  | 2026-12-07 |
 | [DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 53/98/61/69 | 4: 106/158/111/176 | 0.20 / 0.75-1.00 |  | 2026-10-18 |
 | [DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 55/101/63/71 | 4: 104/156/109/173 | 0.19 / 0.41-0.64 |  | 2026-10-17 |
 | DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw abliterated | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 65/95/87/95 | 8: 226/319/250/359 | 0.10 / 1.76-3.96 |  | 2026-10-20 |
@@ -81,7 +81,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Unlimited-OCR-2, bf16](https://github.com/BobClawblaw/unlimited-ocr-2-rtx-4080) | 1x NVIDIA RTX 4080 SUPER (16 GB), Windows 11 |  |  |  |  | 2026-11-03 |
 | Unlimited-OCR-2, bf16 | 1x NVIDIA RTX 5090 (32 GB), Linux |  |  |  |  | 2026-11-17 |
 | [ZONOS3 Mini](https://github.com/BobClawblaw/zonos3-mini-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-11-19 |
-| [ZONOS3 Mini](https://github.com/BobClawblaw/zonos3-mini-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB), Linux |  |  |  |  | 2026-11-22 |
+| [ZONOS3 Mini](https://github.com/BobClawblaw/zonos3-mini-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB), Linux |  |  |  |  | 2026-11-18 |
 | qwen38-27b | ? | 150/230/168/185 |  | 0.10 |  | 2026-10-16 |
 | qwen38-27b | ? | 211/398/268/250 |  | 0.10 |  | 2026-10-16 |
 | [qwen38-27b](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | ? | 150/229/167/185 |  | 0.10 |  | 2026-10-16 |
@@ -257,8 +257,8 @@ Serving: served_model `{"object": "list", "data": [{"id": "Cyber-Frost-35B-NVFP4
 
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 9/10 (90.0%) | 286.1 | 4096 | 472.1 | 0.0 | 1.65 | river-capacity |
-| thinking on | 10/10 (100.0%) | 280.3 | 50176 | 611.0 | 797.0 | 2.18 | - |
+| thinking off | 9/10 (90.0%) | 286.0 | 4096 | 472.1 | 0.0 | 1.65 | river-capacity |
+| thinking on | 10/10 (100.0%) | 280.9 | 50176 | 611.0 | 797.0 | 2.18 | - |
 
 ### checks
 
@@ -382,38 +382,48 @@ Serving: image `7b3d42e0e5865d34`; pack `778baeaf9fbcd351`
 
 ## DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `dsv41-1017-gb10-native-vision8`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw (EAQ v1) on latest native TensorFold (main e31eeb976 + CUDA vision, video_url, libtfgrammar, sm_121 x3gm v3), TP=2 on two DGX Sparks, 8 slots, 1M context and pool. Engine: TensorFold native (Zig, CUDA): main e31eeb976 + CUDA vision tower, video_url (libtfvideo), libtfgrammar, DSpark drafts, 8 slots; served as `DeepSeek-V4.1-Flash-TF`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Latest: run `20261207-004438-dsv41-speed8` (2026-12-07 00:44, plan dsv41-speed8, done).
+Target `dsv41-1017-gb10-native-vision8`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw (EAQ v1) on latest native TensorFold (main e31eeb976 + CUDA vision, video_url, libtfgrammar, sm_121 x3gm v3), TP=2 on two DGX Sparks, 8 slots, 1M context and pool. Engine: TensorFold native (Zig, CUDA): main e31eeb976 + CUDA vision tower, video_url (libtfvideo), libtfgrammar, DSpark drafts, 8 slots; served as `DeepSeek-V4.1-Flash-TF`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Latest: run `20261207-020034-logic` (2026-12-07 02:00, plan logic, done).
 
-Serving: image `23bd681427726040`; engine_commit `e31eeb976`; pack `6c4679e6407806ab`; suite_commit `b3b0ef38b8bc`
+Serving: image `080df92c41fa7e75`; engine_commit `e31eeb976`; pack `6c4679e6407806ab`; suite_commit `b3b0ef38b8bc`
 
-### ruler-streams
+### logic
 
-| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 48.9 (48.9) | 73.7 (73.7) | 62.0 (62.0) | 59.7 (59.7) | 0.19-0.31 s |
-| 2 | 74.5 (37.3) | 108.3 (54.2) | 78.9 (39.4) | 118.6 (59.3) | 0.35-0.50 s |
-| 4 | 93.1 (23.3) | 122.4 (30.7) | 106.2 (26.2) | 151.4 (37.8) | 0.65-0.94 s |
-| 8 | 117.0 (15.0) | 143.1 (17.7) | 128.0 (16.2) | 153.0 (18.6) | 1.38-1.84 s |
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 73.5 | 4096 | 574.3 | 0.0 | 7.81 | - |
+| thinking on | 10/10 (100.0%) | 66.2 | 50176 | 703.1 | 2142.3 | 10.63 | - |
 
-Engine rounds (ruler-streams):
+### vision
 
-| streams | tokens a round | drafts a round | accepted | ms a round | requests |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 2.46 | 2.241 | 66% | 40.29 | 12 |
-| 2 | 2.669 | 2.457 | 68% | 56.13 | 25 |
-| 4 | 2.772 | 2.545 | 70% | 94.0 | 51 |
-| 8 | 2.599 | 2.397 | 67% | 154.13 | 100 |
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 41.5 | 45.0 | 1.09 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 74.3 | 46.5 | 1.60x | 4/4 | 1.58 tok/rnd (67%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| memory-idle | measured: head 6.5 GiB available; worker 6.5 GiB available |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2142 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 41.5 tok/s |
+| speculative | pass: drafted 74.3 vs plain 46.5 tok/s (1.60x); greedy parity 4/4 exact; engine 1.58 tok/rnd, 67% accept, 21.3 ms/rnd |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-07 02:00 | logic | done |  |  |  |  |
+| 2026-12-07 01:55 | dsv41-speed8 | done | 89.9 |  |  |  |
+| 2026-12-07 01:48 | dsv41-speed8 | done | 89.0 |  |  |  |
+| 2026-12-07 01:43 | logic | done |  |  |  |  |
 | 2026-12-07 00:44 | dsv41-speed8 | done | 73.7 |  |  |  |
 | 2026-12-07 00:38 | dsv41-speed8 | done | 81.8 |  |  |  |
 | 2026-12-07 00:32 | logic | done |  |  |  |  |
@@ -456,7 +466,7 @@ Serving: served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
 | thinking off | 10/10 (100.0%) | 44.2 | 4096 | 562.6 | 0.0 | 12.74 | - |
-| thinking on | 10/10 (100.0%) | 40.6 | 50176 | 603.1 | 1770.4 | 14.84 | - |
+| thinking on | 10/10 (100.0%) | 40.7 | 50176 | 603.1 | 1770.4 | 14.84 | - |
 
 ### checks
 
@@ -3420,38 +3430,22 @@ Serving: engine_commit `f7c686f36`; binary_sha256 `adf4f3c4bb9f45a1501bbf5d41b1b
 
 ## ZONOS3 Mini on 1x NVIDIA RTX 5090 (32 GB), Linux
 
-Target `zonos3-mini-5090`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native CUDA (zonos3) on one RTX 5090 (text to speech, four requests at once). Engine: TensorFold native, CUDA; served as `zonos3-mini`. Recipe: [github.com/BobClawblaw/zonos3-mini-rtx-5090](https://github.com/BobClawblaw/zonos3-mini-rtx-5090). Latest: run `20261122-123426-speech-laci` (2026-11-22 12:34, plan speech-laci, done).
+Target `zonos3-mini-5090`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native CUDA (zonos3) on one RTX 5090 (text to speech, four requests at once). Engine: TensorFold native, CUDA; served as `zonos3-mini`. Recipe: [github.com/BobClawblaw/zonos3-mini-rtx-5090](https://github.com/BobClawblaw/zonos3-mini-rtx-5090). Latest: run `20261118-183525-speech-concurrent` (2026-11-18 18:35, plan speech-concurrent, done).
 
-Serving: engine_commit `a59fff7a4`; binary_sha256 `e06bbf41ecfdf8078fe62098bcd3324d9eff10079e50ff2ddee9b1c72861e7fd`; served_model `{"object": "list", "data": [{"id": "zonos3-mini", "object": "model", "created": 1795350879`; gpu `NVIDIA GeForce RTX 5090, 615.71.09, 32607 MiB`
+Serving: engine_commit `0829d0907`; binary_sha256 `366b2bc0be5c19b28e01088e0a87c7769764f68a3e50de2229bd4b13ace75f21`; served_model `{"object": "list", "data": [{"id": "zonos3-mini", "object": "model", "created": 1795026925`; gpu `NVIDIA GeForce RTX 5090, 615.71.09, 32607 MiB`
 
 ### checks
 
 | check | result |
 |---|---|
-| speech | pass: 9/9 cases spoken; 15.8-29.2 times real time (42.4 s of audio), streamed first byte 0.02-0.23 s; repeats identical 9/9, streamed identical 9/9; WER 0.000-0.200; same audio 4/4; refusals 10/10 |
+| memory-idle | measured: gpu: 18786 MiB, 32607 MiB; engine: {"schema_version": 1, "context_window": 4096, "context_fitte |
+| speech | pass: 6/6 cases spoken; 4.5-37.0 times real time (41.3 s of audio), streamed first byte 0.04-0.55 s; repeats identical 6/6, streamed identical 6/6; WER 0.000-0.200; 6 at once: statuses [200, 200, 200, 503, 200, 503]; at once: 18/18 equal to alone in 5 mixes, 12.9-60.6 times real time in total |
+| memory-after | measured: gpu: 18798 MiB, 32607 MiB; engine: {"schema_version": 1, "context_window": 4096, "context_fitte |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
-| 2026-11-22 12:34 | speech-laci | done |  |  |  |  |
-| 2026-11-22 12:33 | speech-steer | done |  |  |  |  |
-| 2026-11-22 12:32 | speech-concurrent | done |  |  |  |  |
-| 2026-11-22 12:31 | speech-controls | done |  |  |  |  |
-| 2026-11-22 12:30 | speech | done |  |  |  |  |
-| 2026-11-20 21:46 | speech-laci | done |  |  |  |  |
-| 2026-11-20 21:45 | speech-steer | done |  |  |  |  |
-| 2026-11-20 21:44 | speech-concurrent | done |  |  |  |  |
-| 2026-11-20 21:43 | speech-controls | done |  |  |  |  |
-| 2026-11-20 21:43 | speech-normalize | done |  |  |  |  |
-| 2026-11-20 21:42 | speech | done |  |  |  |  |
-| 2026-11-20 19:32 | speech-normalize | done |  |  |  |  |
-| 2026-11-20 19:05 | speech-laci | done |  |  |  |  |
-| 2026-11-20 19:04 | speech-steer | done |  |  |  |  |
-| 2026-11-20 19:03 | speech-concurrent | done |  |  |  |  |
-| 2026-11-20 19:02 | speech-controls | done |  |  |  |  |
-| 2026-11-20 19:02 | speech-normalize | done |  |  |  |  |
-| 2026-11-20 19:00 | speech | done |  |  |  |  |
 | 2026-11-18 18:35 | speech-concurrent | done |  |  |  |  |
 | 2026-11-18 18:34 | speech-controls | done |  |  |  |  |
 | 2026-11-18 18:34 | speech | done |  |  |  |  |
