@@ -1,6 +1,102 @@
 # DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `dsv41-1017-gb10-native-vision8`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw on native TensorFold (main + the kit engine), native images and video, TP=2 on two DGX Sparks, 8 slots, pool 400K, prefill-dip reserve 2 GiB. Engine: TensorFold native (Zig, CUDA): main 9ccf4727 + the DeepSeek-V4.1 kit engine, vision tower, video as frames, DSpark drafts, 8 slots. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Rendered from `stats/dsv41-1017-gb10-native-vision8.json` (1 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1017-gb10-native-vision8`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw (EAQ v1) on latest native TensorFold (main e31eeb976 + CUDA vision, video_url, libtfgrammar, sm_121 x3gm v3), TP=2 on two DGX Sparks, 8 slots, 1M context and pool. Engine: TensorFold native (Zig, CUDA): main e31eeb976 + CUDA vision tower, video_url (libtfvideo), libtfgrammar, DSpark drafts, 8 slots. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Rendered from `stats/dsv41-1017-gb10-native-vision8.json` (4 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-07 00:44: run `20261207-004438-dsv41-speed8`
+
+Plan dsv41-speed8, done; served as `DeepSeek-V4.1-Flash-TF`.
+
+Serving: image `23bd681427726040`; engine_commit `e31eeb976`; pack `6c4679e6407806ab`; suite_commit `b3b0ef38b8bc`
+
+### ruler-streams
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 48.9 (48.9) | 73.7 (73.7) | 62.0 (62.0) | 59.7 (59.7) | 0.19-0.31 s |
+| 2 | 74.5 (37.3) | 108.3 (54.2) | 78.9 (39.4) | 118.6 (59.3) | 0.35-0.50 s |
+| 4 | 93.1 (23.3) | 122.4 (30.7) | 106.2 (26.2) | 151.4 (37.8) | 0.65-0.94 s |
+| 8 | 117.0 (15.0) | 143.1 (17.7) | 128.0 (16.2) | 153.0 (18.6) | 1.38-1.84 s |
+
+Engine rounds (ruler-streams):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.46 | 2.241 | 66% | 40.29 | 12 |
+| 2 | 2.669 | 2.457 | 68% | 56.13 | 25 |
+| 4 | 2.772 | 2.545 | 70% | 94.0 | 51 |
+| 8 | 2.599 | 2.397 | 67% | 154.13 | 100 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: head 6.5 GiB available; worker 6.5 GiB available |
+
+## 2026-12-07 00:38: run `20261207-003805-dsv41-speed8`
+
+Plan dsv41-speed8, done; served as `DeepSeek-V4.1-Flash-TF`.
+
+Serving: image `23bd681427726040`; engine_commit `e31eeb976`; pack `6c4679e6407806ab`; suite_commit `b3b0ef38b8bc`
+
+### ruler-streams
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 55.0 (55.0) | 81.8 (81.8) | 62.5 (62.5) | 67.0 (67.0) | 0.20-0.26 s |
+| 2 | 83.0 (41.5) | 119.4 (59.7) | 86.6 (43.3) | 131.8 (65.9) | 0.37-0.49 s |
+| 4 | 111.9 (28.1) | 151.1 (37.9) | 55.9 (13.5) | 174.4 (43.3) | 0.68-0.98 s |
+| 8 | 123.9 (13.3) | 179.2 (22.4) | 109.3 (13.8) | 157.2 (19.4) | 1.06-1.82 s |
+
+Engine rounds (ruler-streams):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.479 | 2.332 | 64% | 37.24 | 12 |
+| 2 | 2.669 | 2.456 | 68% | 50.73 | 25 |
+| 4 | 2.722 | 2.495 | 70% | 88.65 | 53 |
+| 8 | 2.609 | 2.414 | 67% | 151.33 | 100 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: head 6.2 GiB available; worker 6.9 GiB available |
+
+## 2026-12-07 00:32: run `20261207-003255-logic`
+
+Plan logic, done; served as `DeepSeek-V4.1-Flash-TF`.
+
+Serving: image `23bd681427726040`; engine_commit `e31eeb976`; pack `6c4679e6407806ab`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 71.2 | 4096 | 574.3 | 0.0 | 8.06 | - |
+| thinking on | 10/10 (100.0%) | 58.6 | 50176 | 703.1 | 2142.3 | 12.0 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 35.1 | 45.0 | 1.28 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 72.3 | 39.8 | 1.82x | 4/4 | 1.58 tok/rnd (71%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2142 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 35.1 tok/s |
+| speculative | pass: drafted 72.3 vs plain 39.8 tok/s (1.82x); greedy parity 4/4 exact; engine 1.58 tok/rnd, 71% accept, 21.9 ms/rnd |
 
 ## 2026-10-18 09:22: run `20261018-092218-dsv41-speed8`
 
