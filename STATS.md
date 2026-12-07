@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-07 16:24 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-07 16:27 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -70,9 +70,9 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Qwen3.8-Flash-Next, MLX 6-bit](https://github.com/BobClawblaw/qwen38-flashnext-mlx6bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 145/206/172/194 | 4: 566/816/673/854 | 0.09 / 1.63-3.07 | gsm8k 242/250, ifeval 134/150 | 2026-10-11 |
 | [Qwen4-35B-A3B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS |  |  |  |  | 2026-12-07 |
 | [Qwen4-35B-A3B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) |  |  |  |  | 2026-12-07 |
-| [Qwen4-35B-A3B EXL3 8bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS |  |  |  |  | 2026-12-07 |
+| [Qwen4-35B-A3B EXL3 8bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-8bpw-metal) | 1x Apple M5 Ultra (512 GB unified), macOS |  |  |  |  | 2026-12-07 |
 | [Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) |  |  |  |  | 2026-12-06 |
-| [Qwen4-35B-A3B-OBLITERATED EXL3 8bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS |  |  |  |  | 2026-12-07 |
+| [Qwen4-35B-A3B-OBLITERATED EXL3 8bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-8bpw-metal) | 1x Apple M5 Ultra (512 GB unified), macOS |  |  |  |  | 2026-12-07 |
 | [Recursive Flint 40B-A2.5B, MLX INT4 (g64)](https://github.com/BobClawblaw/flint-40b-mlx-int4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 182/177/192/178 |  | 0.03 |  | 2026-11-05 |
 | [Spark-X2.6-4B, MLX 8-bit](https://github.com/BobClawblaw/spark-x26-4b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 166/166/166/166 | 4: 366/353/368/362 | 0.04 / 0.09-0.13 |  | 2026-10-30 |
 | Spark-X2.6-4B, MLX 8-bit | 1x NVIDIA RTX 4090 (24 GB), Windows | 146/144/147/146 | 4: 548/547/552/550 | 0.03 / 0.07-0.07 | tools 53/60, json 30/30, gsm8k 232/250, humaneval 0/0, ifeval 117/150 | 2026-10-25 |
@@ -2940,7 +2940,7 @@ Serving: recipe_commit `a29e1be`; engine_commit `2e03d1263`; served_model `{"obj
 
 ## Qwen4-35B-A3B EXL3 8bpw + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-35b-a3b-exl3-8bpw-m5`: Qwen/Qwen4-35B-A3B EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, lossless BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-EXL3-8bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Latest: run `20261207-091648-logic` (2026-12-07 09:16, plan logic, done).
+Target `qwen4-35b-a3b-exl3-8bpw-m5`: Qwen/Qwen4-35B-A3B EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, lossless BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-EXL3-8bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-8bpw-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-8bpw-metal). Latest: run `20261207-091648-logic` (2026-12-07 09:16, plan logic, done).
 
 Serving: engine_commit `9149110fa8`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-EXL3-8bpw", "object": "model", "created"`
 
@@ -3067,7 +3067,7 @@ Serving: recipe_commit `ed334f2`; engine_commit `882bee830`; served_model `{"obj
 
 ## Qwen4-35B-A3B-OBLITERATED EXL3 8bpw + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-35b-obliterated-exl3-8bpw-m5`: Qwen4-35B-A3B-OBLITERATED EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, lossless BF16 backbone/vision, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-OBLITERATED-EXL3-8bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Latest: run `20261207-091909-logic` (2026-12-07 09:19, plan logic, done).
+Target `qwen4-35b-obliterated-exl3-8bpw-m5`: Qwen4-35B-A3B-OBLITERATED EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, lossless BF16 backbone/vision, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-OBLITERATED-EXL3-8bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-obliterated-exl3-8bpw-metal](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-8bpw-metal). Latest: run `20261207-091909-logic` (2026-12-07 09:19, plan logic, done).
 
 Serving: engine_commit `9149110fa8`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-OBLITERATED-EXL3-8bpw", "object": "model`
 

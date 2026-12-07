@@ -82,7 +82,11 @@ KNOWN_RECIPES: tuple[str, ...] = (
     "qwen38-flashnext-mlx6bit-m5-ultra",
     "qwen38-flashnext-tensorfold-2x-dgx-sparks",
     "qwen38-flashnext-vision-m5-ultra",
+    "qwen4-35b-a3b-exl3-5090",
+    "qwen4-35b-a3b-exl3-8bpw-metal",
+    "qwen4-35b-a3b-exl3-metal",
     "qwen4-35b-obliterated-exl3-5090",
+    "qwen4-35b-obliterated-exl3-8bpw-metal",
     "ripple-65b-nvfp4-m5-ultra",
     "spark-x26-4b-bf16-m5-ultra",
     "unlimited-ocr-2-gb10",
@@ -131,7 +135,11 @@ TARGET_RECIPES: dict[str, str] = {
     "qwen38-flashnext-mlx6bit-m5": "qwen38-flashnext-mlx6bit-m5-ultra",
     "qwen38-flashnext-vision-m5": "qwen38-flashnext-vision-m5-ultra",
     "qwen38-int4mixed": "qwen38-flashnext-int4mixed-2x-dgx-sparks",
+    "qwen4-35b-a3b-exl3-5090": "qwen4-35b-a3b-exl3-5090",
+    "qwen4-35b-a3b-exl3-m5": "qwen4-35b-a3b-exl3-metal",
+    "qwen4-35b-a3b-exl3-8bpw-m5": "qwen4-35b-a3b-exl3-8bpw-metal",
     "qwen4-35b-obliterated-exl3-5090": "qwen4-35b-obliterated-exl3-5090",
+    "qwen4-35b-obliterated-exl3-8bpw-m5": "qwen4-35b-obliterated-exl3-8bpw-metal",
     "ripple-65b-nvfp4-m5": "ripple-65b-nvfp4-m5-ultra",
     "ripple-65b-nvfp4-dflash2-m5": "ripple-65b-nvfp4-m5-ultra",
     "spark-x26-4b-m5": "spark-x26-4b-bf16-m5-ultra",
@@ -220,8 +228,18 @@ def _match_model_hardware(
     is_2x_spark = ("2x" in hw or "tp=2" in hw) and ("spark" in hw or "gb10" in hw)
     is_1x_gb10 = ("gb10" in hw or "spark" in hw) and not is_2x_spark
 
-    if "qwen4-35b" in text and "obliterat" in text and (is_5090 or not hw):
-        return "qwen4-35b-obliterated-exl3-5090"
+    if "qwen4-35b" in text and "obliterat" in text:
+        if is_1x_m5 and "8bpw" in text:
+            return "qwen4-35b-obliterated-exl3-8bpw-metal"
+        if is_5090 or not hw:
+            return "qwen4-35b-obliterated-exl3-5090"
+    if "qwen4-35b" in text and "exl3" in text:
+        if is_1x_m5:
+            if "8bpw" in text:
+                return "qwen4-35b-a3b-exl3-8bpw-metal"
+            return "qwen4-35b-a3b-exl3-metal"
+        if is_5090:
+            return "qwen4-35b-a3b-exl3-5090"
     if "cyber-frost-35b" in text and (is_5090 or not hw):
         if "dflash2" in text or "dflash" in text:
             return "cyber-frost-35b-nvfp4-5090-dflash2"
