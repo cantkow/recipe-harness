@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-07 08:07 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-07 16:12 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -68,8 +68,11 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Qwen3.8-Flash-Next INT4-Mixed (AutoRound)](https://github.com/BobClawblaw/qwen38-flashnext-int4mixed-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 78/127/102/131 | 16: 305/516/393/527 | 0.04 / 0.46-0.51 | tools 60/60, json 30/30, gsm8k 241/250, humaneval 157/164, ifeval 130/150 | 2026-10-27 |
 | [Qwen3.8-Flash-Next, 6-bit with vision](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 142/210/173/206 | 2: 198/262/222/272 | 0.11 / 0.17-0.19 |  | 2026-10-17 |
 | [Qwen3.8-Flash-Next, MLX 6-bit](https://github.com/BobClawblaw/qwen38-flashnext-mlx6bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 145/206/172/194 | 4: 566/816/673/854 | 0.09 / 1.63-3.07 | gsm8k 242/250, ifeval 134/150 | 2026-10-11 |
+| [Qwen4-35B-A3B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS |  |  |  |  | 2026-12-07 |
 | [Qwen4-35B-A3B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) |  |  |  |  | 2026-12-07 |
+| [Qwen4-35B-A3B EXL3 8bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS |  |  |  |  | 2026-12-07 |
 | [Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) |  |  |  |  | 2026-12-06 |
+| [Qwen4-35B-A3B-OBLITERATED EXL3 8bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS |  |  |  |  | 2026-12-07 |
 | [Recursive Flint 40B-A2.5B, MLX INT4 (g64)](https://github.com/BobClawblaw/flint-40b-mlx-int4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 182/177/192/178 |  | 0.03 |  | 2026-11-05 |
 | [Spark-X2.6-4B, MLX 8-bit](https://github.com/BobClawblaw/spark-x26-4b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 166/166/166/166 | 4: 366/353/368/362 | 0.04 / 0.09-0.13 |  | 2026-10-30 |
 | Spark-X2.6-4B, MLX 8-bit | 1x NVIDIA RTX 4090 (24 GB), Windows | 146/144/147/146 | 4: 548/547/552/550 | 0.03 / 0.07-0.07 | tools 53/60, json 30/30, gsm8k 232/250, humaneval 0/0, ifeval 117/150 | 2026-10-25 |
@@ -257,8 +260,8 @@ Serving: served_model `{"object": "list", "data": [{"id": "Cyber-Frost-35B-NVFP4
 
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 9/10 (90.0%) | 286.0 | 4096 | 472.1 | 0.0 | 1.65 | river-capacity |
-| thinking on | 10/10 (100.0%) | 280.9 | 50176 | 611.0 | 797.0 | 2.18 | - |
+| thinking off | 9/10 (90.0%) | 286.1 | 4096 | 472.1 | 0.0 | 1.65 | river-capacity |
+| thinking on | 10/10 (100.0%) | 280.3 | 50176 | 611.0 | 797.0 | 2.18 | - |
 
 ### checks
 
@@ -466,7 +469,7 @@ Serving: served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
 | thinking off | 10/10 (100.0%) | 44.2 | 4096 | 562.6 | 0.0 | 12.74 | - |
-| thinking on | 10/10 (100.0%) | 40.7 | 50176 | 603.1 | 1770.4 | 14.84 | - |
+| thinking on | 10/10 (100.0%) | 40.6 | 50176 | 603.1 | 1770.4 | 14.84 | - |
 
 ### checks
 
@@ -2925,6 +2928,90 @@ Serving: recipe_commit `a29e1be`; engine_commit `2e03d1263`; served_model `{"obj
 | 2026-12-07 07:29 | logic | done |  |  |  |  |
 | 2026-12-07 05:19 | logic | done |  |  |  |  |
 
+## Qwen4-35B-A3B EXL3 8bpw + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
+
+Target `qwen4-35b-a3b-exl3-8bpw-m5`: Qwen/Qwen4-35B-A3B EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, lossless BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-EXL3-8bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Latest: run `20261207-091648-logic` (2026-12-07 09:16, plan logic, done).
+
+Serving: engine_commit `9149110fa8`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-EXL3-8bpw", "object": "model", "created"`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 87.5 | 4096 | 542.1 | 0.0 | 6.2 | river-capacity |
+| thinking on | 10/10 (100.0%) | 92.9 | 50176 | 601.8 | 702.9 | 6.48 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 56.9 | 51.2 | 0.9 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 171.7 | 99.5 | 1.73x | 4/4 |  |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 702 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 56.9 tok/s |
+| speculative | pass: drafted 171.7 vs plain 99.5 tok/s (1.73x); greedy parity 4/4 exact |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-07 09:16 | logic | done |  |  |  |  |
+
+## Qwen4-35B-A3B EXL3 4bpw + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
+
+Target `qwen4-35b-a3b-exl3-m5`: Qwen/Qwen4-35B-A3B EXL3 4bpw (mul1 routed experts, lossless BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Latest: run `20261207-092135-logic` (2026-12-07 09:21, plan logic, done).
+
+Serving: engine_commit `9149110fa8`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-EXL3-4bpw", "object": "model", "created"`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 101.7 | 4096 | 455.8 | 0.0 | 4.48 | - |
+| thinking on | 10/10 (100.0%) | 105.3 | 50176 | 576.4 | 756.9 | 5.47 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 73.8 | 61.5 | 0.83 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 187.8 | 106.0 | 1.77x | 4/4 |  |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 756 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 73.8 tok/s |
+| speculative | pass: drafted 187.8 vs plain 106.0 tok/s (1.77x); greedy parity 4/4 exact |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-07 09:21 | logic | done |  |  |  |  |
+
 ## Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
 Target `qwen4-35b-obliterated-exl3-5090`: Qwen4-35B-A3B-OBLITERATED EXL3 4bpw (mul1 routed experts, BF16 backbone, FP8 PLE) + Cyber-Frost-35B-DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 262k, 1 stream, vision). Engine: TensorFold native, CUDA; served as `Qwen4-35B-A3B-OBLITERATED-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090). Latest: run `20261206-230532-logic` (2026-12-06 23:05, plan logic, done).
@@ -2967,6 +3054,48 @@ Serving: recipe_commit `ed334f2`; engine_commit `882bee830`; served_model `{"obj
 |---|---|---|---:|---:|---:|---|
 | 2026-12-06 23:05 | logic | done |  |  |  |  |
 | 2026-12-06 22:24 | logic | done |  |  |  |  |
+
+## Qwen4-35B-A3B-OBLITERATED EXL3 8bpw + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
+
+Target `qwen4-35b-obliterated-exl3-8bpw-m5`: Qwen4-35B-A3B-OBLITERATED EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, lossless BF16 backbone/vision, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-OBLITERATED-EXL3-8bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Latest: run `20261207-091909-logic` (2026-12-07 09:19, plan logic, done).
+
+Serving: engine_commit `9149110fa8`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-OBLITERATED-EXL3-8bpw", "object": "model`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 85.7 | 4096 | 446.4 | 0.0 | 5.21 | river-capacity |
+| thinking on | 10/10 (100.0%) | 96.2 | 50176 | 574.8 | 606.7 | 5.98 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 61.4 | 68.2 | 1.11 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 150.0 | 99.4 | 1.51x | 4/4 |  |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 606 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 61.4 tok/s |
+| speculative | pass: drafted 150.0 vs plain 99.4 tok/s (1.51x); greedy parity 4/4 exact |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-07 09:19 | logic | done |  |  |  |  |
 
 ## ricursiveAI Ripple-65B-Preview (bf16) + DFlash2 drafter on 1x Apple M5 Ultra (256 GB unified), macOS
 
