@@ -265,6 +265,11 @@ def _engine_short(eng: str, hw_key: str) -> str:
     return eng[:24] if eng else "TensorFold"
 
 
+def _slugify(text: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return s or "model"
+
+
 def _infer_family(target: str, model_name: str) -> str:
     s = f"{target} {model_name}".lower()
     rules = [
@@ -783,6 +788,28 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
                         "val": v, "prose": c1.get("prose"), "peak": rs.get("peak_agg"),
                         "unit": "tok/s", "status": r.get("status"),
                     })
+            elif r.get("speculative") and r["speculative"].get("drafted_tps"):
+                sp = r["speculative"]
+                trend.append({
+                    "run": r["run"], "date": dt, "plan": r.get("plan"), "commit": commit,
+                    "val": sp["drafted_tps"], "prose": sp.get("plain_tps"), "peak": None,
+                    "unit": "tok/s", "status": r.get("status"),
+                })
+            elif r.get("logic"):
+                l_tps = None
+                for lm in r["logic"].values():
+                    if isinstance(lm, dict):
+                        t_v = lm.get("avg_tps")
+                        if t_v is None and lm.get("avg_tokens") and lm.get("avg_s"):
+                            t_v = round(lm["avg_tokens"] / lm["avg_s"], 1)
+                        if t_v is not None:
+                            l_tps = max(l_tps or 0.0, float(t_v))
+                if l_tps:
+                    trend.append({
+                        "run": r["run"], "date": dt, "plan": r.get("plan"), "commit": commit,
+                        "val": round(l_tps, 1), "prose": None, "peak": None,
+                        "unit": "tok/s", "status": r.get("status"),
+                    })
 
     # Compact headline speech metrics
     speech_summary = None
@@ -873,6 +900,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "recipe_url": recipe_info["url"] if recipe_info else None,
         "recipe_repo": recipe_info["repo"] if recipe_info else None,
         "family": family,
+        "family_slug": _slugify(family),
         "hardware": hardware,
         "hw_key": hw_key,
         "hw_short": hw_short,
@@ -954,6 +982,251 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     return summary, detail
 
 
+def _build_models(targets: list[dict]) -> list[dict]:
+    """Aggregate all measured targets into a model-level catalog with clean slugs and headline stats."""
+    grouped: dict[str, list[dict]] = defaultdict(list)
+    for t in targets:
+        grouped[t["family"]].append(t)
+
+    models: list[dict] = []
+    used_slugs: set[str] = set()
+    for fam, members in grouped.items():
+        base_slug = _slugify(fam)
+        slug = base_slug
+        n_idx = 2
+        while slug in used_slugs:
+            slug = f"{base_slug}-{n_idx}"
+            n_idx += 1
+        used_slugs.add(slug)
+
+        ordered = sorted(
+            members,
+            key=lambda x: (
+                0 if not x.get("experimental") else 1,
+                x.get("last_started") or x.get("last_date") or "",
+                x.get("runs_count") or 0,
+            ),
+            reverse=False,
+        )
+        # Keep non-experimental first, newest-first inside each group
+        non_exp = sorted(
+            [x for x in members if not x.get("experimental")],
+            key=lambda x: (x.get("last_started") or x.get("last_date") or "", x.get("runs_count") or 0, x["target"]),
+            reverse=True,
+        )
+        exp_only = sorted(
+            [x for x in members if x.get("experimental")],
+            key=lambda x: (x.get("last_started") or x.get("last_date") or "", x.get("runs_count") or 0, x["target"]),
+            reverse=True,
+        )
+        ordered = non_exp + exp_only
+        primary = ordered[0]
+
+        # Primary modality
+        mods = [x["modality"] for x in ordered]
+        if all(m == "speech" for m in mods):
+            modality = "speech"
+        elif all(m == "ocr" for m in mods):
+            modality = "ocr"
+        elif "llm" in mods:
+            modality = "llm"
+        else:
+            modality = mods[0] if mods else "llm"
+
+        # Hardware platforms and recognized GitHub recipes (deduplicated, order-preserving)
+        hw_seen: set[str] = set()
+        hw_list: list[dict] = []
+        rec_seen: set[str] = set()
+        recipes_list: list[dict] = []
+        engines_seen: list[str] = []
+        for x in ordered:
+            hk = x.get("hw_key") or "other"
+            if hk not in hw_seen:
+                hw_seen.add(hk)
+                hw_list.append({"hw_key": hk, "hw_short": x.get("hw_short") or hk})
+            if x.get("recipe_url") and x["recipe_url"] not in rec_seen:
+                rec_seen.add(x["recipe_url"])
+                recipes_list.append({"url": x["recipe_url"], "repo": x.get("recipe_repo") or x["recipe_url"]})
+            es = x.get("engine_short") or ""
+            if es and es not in engines_seen:
+                engines_seen.append(es)
+
+        # Best headline 1-stream speed across variants
+        best_speed = None
+        for x in ordered:
+            cand = None
+            if modality == "speech" and x.get("speech") and x["speech"].get("peak_rt"):
+                cand = {
+                    "value": round(float(x["speech"]["peak_rt"]), 1),
+                    "unit": "x RT",
+                    "source": "speech",
+                    "target": x["target"],
+                    "hw_short": x["hw_short"],
+                    "hw_key": x["hw_key"],
+                }
+            elif modality == "ocr" and x.get("ocr") and x["ocr"].get("decode_max"):
+                cand = {
+                    "value": round(float(x["ocr"]["decode_max"]), 1),
+                    "unit": "tok/s",
+                    "source": "ocr",
+                    "target": x["target"],
+                    "hw_short": x["hw_short"],
+                    "hw_key": x["hw_key"],
+                }
+            else:
+                c1 = (x.get("ruler") or {}).get("c1") or {}
+                v_ruler = c1.get("code") or c1.get("avg") or c1.get("median_prompt")
+                sp = x.get("speculative") or {}
+                lg = x.get("logic") or {}
+                lo_tps = (lg.get("off") or {}).get("avg_tps")
+                lt_tps = (lg.get("thinking") or {}).get("avg_tps")
+                v_logic = max((v for v in (lo_tps, lt_tps) if v is not None), default=None)
+                if v_ruler is not None:
+                    cand = {"value": round(float(v_ruler), 1), "unit": "tok/s", "source": "ruler", "target": x["target"], "hw_short": x["hw_short"], "hw_key": x["hw_key"]}
+                elif sp.get("drafted_tps") is not None:
+                    cand = {"value": round(float(sp["drafted_tps"]), 1), "unit": "tok/s", "source": "speculative", "target": x["target"], "hw_short": x["hw_short"], "hw_key": x["hw_key"]}
+                elif v_logic is not None:
+                    cand = {"value": round(float(v_logic), 1), "unit": "tok/s", "source": "logic", "target": x["target"], "hw_short": x["hw_short"], "hw_key": x["hw_key"]}
+            if cand and (best_speed is None or cand["value"] > best_speed["value"]):
+                best_speed = cand
+
+        # Best aggregate speed
+        best_peak_agg = None
+        for x in ordered:
+            cand = None
+            if modality == "speech" and x.get("speech") and x["speech"].get("peak_conc_rt"):
+                cand = {"value": round(float(x["speech"]["peak_conc_rt"]), 1), "unit": "x RT", "streams": 4, "target": x["target"], "hw_short": x["hw_short"]}
+            elif modality == "ocr" and x.get("ocr") and x["ocr"].get("conc_max"):
+                cand = {"value": round(float(x["ocr"]["conc_max"]), 1), "unit": "tok/s", "streams": 2, "target": x["target"], "hw_short": x["hw_short"]}
+            elif (x.get("ruler") or {}).get("peak_agg") and (x["ruler"].get("peak_c") or 0) > 1:
+                cand = {"value": round(float(x["ruler"]["peak_agg"]), 1), "unit": "tok/s", "streams": x["ruler"]["peak_c"], "target": x["target"], "hw_short": x["hw_short"]}
+            if cand and (best_peak_agg is None or cand["value"] > best_peak_agg["value"]):
+                best_peak_agg = cand
+
+        # Best speculative decoding measurement (built-in check preferred, fallback to engine rounds)
+        best_spec = None
+        for x in ordered:
+            sp = x.get("speculative") or {}
+            if sp.get("speedup"):
+                cand = {
+                    "speedup": sp["speedup"],
+                    "drafted_tps": sp.get("drafted_tps"),
+                    "plain_tps": sp.get("plain_tps"),
+                    "parity_passed": sp.get("parity_passed"),
+                    "parity_total": sp.get("parity_total"),
+                    "target": x["target"],
+                    "hw_short": x["hw_short"],
+                }
+                if best_spec is None or (best_spec.get("speedup") or 0) < cand["speedup"]:
+                    best_spec = cand
+        if best_spec is None:
+            for x in ordered:
+                rc = x.get("rounds_c1") or {}
+                if rc.get("tokens_a_round"):
+                    cand = {
+                        "tokens_a_round": rc["tokens_a_round"],
+                        "accept_rate": rc.get("accept_rate"),
+                        "target": x["target"],
+                        "hw_short": x["hw_short"],
+                    }
+                    if best_spec is None or (best_spec.get("tokens_a_round") or 0) < cand["tokens_a_round"]:
+                        best_spec = cand
+
+        # Best 10-question logic gate result
+        best_logic = None
+        for x in ordered:
+            lg = x.get("logic") or {}
+            lo, lt = lg.get("off"), lg.get("thinking")
+            if not lo and not lt:
+                continue
+            score_key = (
+                (lt.get("pct") if lt else -1),
+                (lo.get("pct") if lo else -1),
+                x.get("last_started") or x.get("last_date") or "",
+            )
+            if best_logic is None or score_key > best_logic["_key"]:
+                best_logic = {
+                    "_key": score_key,
+                    "off_right": lo.get("right") if lo else None,
+                    "off_n": lo.get("n") if lo else None,
+                    "off_tps": lo.get("avg_tps") if lo else None,
+                    "think_right": lt.get("right") if lt else None,
+                    "think_n": lt.get("n") if lt else None,
+                    "think_tps": lt.get("avg_tps") if lt else None,
+                    "target": x["target"],
+                    "has_transcripts": bool(x.get("has_logic_transcripts")),
+                }
+        if best_logic:
+            best_logic.pop("_key", None)
+
+        # Best vision check
+        best_vision = None
+        for x in ordered:
+            v = x.get("vision")
+            if v and not v.get("skipped") and v.get("n"):
+                if best_vision is None or best_vision.get("skipped") or (v["right"] / v["n"]) > (best_vision["right"] / best_vision["n"]):
+                    best_vision = {"right": v["right"], "n": v["n"], "skipped": False, "target": x["target"]}
+            elif x.get("suite_off") and x["suite_off"].get("vision") and x["suite_off"]["vision"].get("cases"):
+                sv = x["suite_off"]["vision"]
+                if best_vision is None or best_vision.get("skipped"):
+                    best_vision = {"right": sv["passed"], "n": sv["cases"], "skipped": False, "target": x["target"]}
+            elif v and v.get("skipped") and best_vision is None:
+                best_vision = {"right": 0, "n": 0, "skipped": True, "reason": v.get("reason") or "text-only", "target": x["target"]}
+
+        # Best composite quality suite score
+        best_quality = None
+        for x in ordered:
+            if x.get("composite_quality") is not None:
+                if best_quality is None or x["composite_quality"] > best_quality["composite"]:
+                    best_quality = {"composite": x["composite_quality"], "composite_n": x.get("composite_n") or 0, "target": x["target"]}
+
+        # Aggregated capabilities
+        ctxs = [x["served"]["context_length"] for x in ordered if (x.get("served") or {}).get("context_length")]
+        caps = {
+            "max_context": max(ctxs) if ctxs else None,
+            "vision": any((x.get("served") or {}).get("vision") for x in ordered) or bool(best_vision and not best_vision.get("skipped")),
+            "reasoning": any((x.get("served") or {}).get("reasoning") for x in ordered) or bool(best_logic),
+            "tools": any((x.get("served") or {}).get("tools") or ((x.get("latest_checks") or {}).get("tools") or {}).get("ok") is True for x in ordered),
+            "structures": any((x.get("served") or {}).get("structures") or ((x.get("latest_checks") or {}).get("structured") or {}).get("ok") is True for x in ordered),
+            "speech": any((x.get("served") or {}).get("speech") for x in ordered) or modality == "speech",
+        }
+
+        first_dates = [x["first_date"] for x in ordered if x.get("first_date")]
+        last_dates = [x["last_date"] for x in ordered if x.get("last_date")]
+        last_starteds = [x["last_started"] for x in ordered if x.get("last_started")]
+        tagline = primary.get("description") or primary.get("model_name") or fam
+        if len(tagline) > 180:
+            tagline = tagline[:177].rstrip() + "..."
+
+        models.append({
+            "slug": slug,
+            "name": fam,
+            "tagline": tagline,
+            "modality": modality,
+            "primary_target": primary["target"],
+            "targets": [x["target"] for x in ordered],
+            "target_count": len(non_exp) or len(ordered),
+            "total_targets": len(ordered),
+            "runs_count": sum(x.get("runs_count") or 0 for x in ordered),
+            "first_date": min(first_dates) if first_dates else "",
+            "last_date": max(last_dates) if last_dates else "",
+            "last_started": max(last_starteds) if last_starteds else "",
+            "hardware": hw_list,
+            "engines": engines_seen,
+            "recipes": recipes_list,
+            "best_speed": best_speed,
+            "best_peak_agg": best_peak_agg,
+            "best_speculative": best_spec,
+            "best_logic": best_logic,
+            "best_vision": best_vision,
+            "best_quality": best_quality,
+            "capabilities": caps,
+        })
+
+    models.sort(key=lambda m: (m["last_started"] or m["last_date"] or "", m["runs_count"], m["name"]), reverse=True)
+    return models
+
+
 def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
     """Compile the complete summary payload and per-target detail payloads from the ledger."""
     ledger_dir = root / "stats"
@@ -1020,6 +1293,8 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
             recent_pool.append({
                 "target": s["target"],
                 "model_name": s["model_name"],
+                "family": s["family"],
+                "family_slug": s["family_slug"],
                 "recipe_url": s.get("recipe_url"),
                 "recipe_repo": s.get("recipe_repo"),
                 "hw_key": s["hw_key"],
@@ -1041,7 +1316,17 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
             })
 
     recent_pool.sort(key=lambda x: (x["started_raw"], x["target"], x["run"]), reverse=True)
-    recent_runs = recent_pool[:20]
+    recent_runs = recent_pool[:30]
+    seen_recent_targets: set[str] = set()
+    latest_per_target: list[dict] = []
+    for item in recent_pool:
+        if item["target"] in seen_recent_targets:
+            continue
+        seen_recent_targets.add(item["target"])
+        latest_per_target.append(item)
+        if len(latest_per_target) >= 30:
+            break
+    models = _build_models(targets)
 
     activity = [
         {"date": day, "total": sum(cnt.values()), "by_hw": dict(cnt)}
@@ -1158,6 +1443,8 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         },
         "activity": activity,
         "recent_runs": recent_runs,
+        "latest_per_target": latest_per_target,
+        "models": models,
         "quant_groups": quant_groups,
         "logic_questions": logic_questions,
         "vision_cases": vision_cases,
@@ -1277,6 +1564,7 @@ def _build_permalinks(out_dir: Path, summary_payload: dict, details: dict[str, d
 
     top_views = [
         ("overview", "Overview", "Measured local inference across every recipe and machine."),
+        ("models", "All Tested Models", "Directory of every model tested by recipe-harness with links to per-model details, hardware configs, and GitHub recipes."),
         ("logic", "10-Question Logic Assessment", "Default initial quality benchmark: 10 orthogonal logic questions tested with Thinking Off and Thinking On, plus side-by-side Chain-of-Thought traces."),
         ("leaderboard", "Master Leaderboard", "Every model and hardware target tracked in the recipe-harness ledger."),
         ("charts", "Charts Studio", "Concurrency scaling, cold prefill curves, speculative drafting efficiency, and quality heatmaps."),
@@ -1300,6 +1588,25 @@ def _build_permalinks(out_dir: Path, summary_payload: dict, details: dict[str, d
     for g in summary_payload.get("quant_groups") or []:
         gid = g.get("id")
         if gid and _write_permalink_stub(out_dir, ("quant", gid), f"quant/{gid}", g.get("title") or gid, g.get("subtitle") or ""):
+            count += 1
+
+    for mod in summary_payload.get("models") or []:
+        slug = mod.get("slug")
+        if not slug:
+            continue
+        hws = ", ".join(h["hw_short"] for h in (mod.get("hardware") or []))
+        bits = [f"{mod['name']} tested across {mod['target_count']} config(s) and {mod['runs_count']} run(s) on {hws}."]
+        bs = mod.get("best_speed")
+        if bs:
+            bits.append(f"Best speed: {bs['value']} {bs['unit']}.")
+        bl = mod.get("best_logic")
+        if bl and bl.get("think_n"):
+            off_s = f"{bl['off_right']}/{bl['off_n']} -> " if bl.get("off_n") else ""
+            bits.append(f"10-Q Logic: {off_s}{bl['think_right']}/{bl['think_n']}.")
+        bsp = mod.get("best_speculative")
+        if bsp and bsp.get("speedup"):
+            bits.append(f"Speculative: {bsp['speedup']:.2f}x.")
+        if _write_permalink_stub(out_dir, ("models", slug), f"models/{slug}", f"{mod['name']} Benchmarks", " ".join(bits)):
             count += 1
 
     questions = summary_payload.get("logic_questions") or []
@@ -1393,7 +1700,7 @@ def _build_permalinks(out_dir: Path, summary_payload: dict, details: dict[str, d
         "(function(){\n"
         "  var p = location.pathname.replace(/^\\/recipe-harness\\//, '/').replace(/^\\/+|\\/+$/g, '');\n"
         "  var root = location.pathname.indexOf('/recipe-harness/') === 0 ? '/recipe-harness/' : '/';\n"
-        "  if (/^(overview|logic|leaderboard|charts|quant|modalities|compare|notes|target)(\\/|$)/.test(p)) {\n"
+        "  if (/^(overview|models|logic|leaderboard|charts|quant|modalities|compare|notes|target)(\\/|$)/.test(p)) {\n"
         "    location.replace(root + '#/' + p + location.search);\n"
         "  }\n"
         "})();\n"

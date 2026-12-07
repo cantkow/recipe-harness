@@ -31,6 +31,24 @@ class SiteBuildTest(unittest.TestCase):
             # Verify recent_runs is strictly newest-first
             stamps = [r["started_raw"] for r in summary["recent_runs"]]
             self.assertEqual(stamps, sorted(stamps, reverse=True))
+            # Verify latest_per_target deduplicates targets while preserving newest-first order
+            lpt = summary["latest_per_target"]
+            self.assertGreaterEqual(len(lpt), 10)
+            self.assertEqual(len({r["target"] for r in lpt}), len(lpt))
+            # Verify models catalog is populated with unique slugs and rich Amazon Ergo + Qwen4 details
+            models = summary["models"]
+            self.assertGreaterEqual(len(models), 18)
+            slugs = [m["slug"] for m in models]
+            self.assertEqual(len(set(slugs)), len(slugs))
+            models_by_slug = {m["slug"]: m for m in models}
+            self.assertIn("amazon-ergo-1-1t", models_by_slug)
+            ergo_m = models_by_slug["amazon-ergo-1-1t"]
+            self.assertEqual(ergo_m["best_speed"]["value"], 22.2)
+            self.assertEqual(ergo_m["best_speculative"]["speedup"], 2.18)
+            self.assertEqual(ergo_m["best_logic"]["think_right"], 10)
+            self.assertGreaterEqual(ergo_m["runs_count"], 10)
+            self.assertIn("qwen4-35b-a3b", models_by_slug)
+            self.assertGreaterEqual(models_by_slug["qwen4-35b-a3b"]["target_count"], 5)
             self.assertGreaterEqual(len(summary["quant_groups"]), 6)
             self.assertGreaterEqual(len(summary["notes_sections"]), 3)
 
@@ -52,6 +70,7 @@ class SiteBuildTest(unittest.TestCase):
                 by_id["ergo-exl3-2x-m5-ultra"]["recipe_url"],
                 "https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra",
             )
+            self.assertGreaterEqual(len(by_id["ergo-exl3-2x-m5-ultra"]["trend"]), 8)
             self.assertIsNone(by_id["inkling-2-small-derisked-gb10"]["recipe_url"])
             self.assertTrue(any(r.get("recipe_url") for r in summary["recent_runs"]))
 
@@ -119,7 +138,15 @@ class SiteBuildTest(unittest.TestCase):
             self.assertTrue(ev_stub.is_file())
             self.assertIn("../../../../#/target/glm53-exl3-sparks/evidence/2026-10-12", ev_stub.read_text())
 
-            # Verify quant showdown and modality permalinks
+            # Verify quant showdown, model directory, and modality permalinks
+            self.assertTrue((out / "models" / "index.html").is_file())
+            self.assertIn("../#/models", (out / "models" / "index.html").read_text())
+            ergo_stub = out / "models" / "amazon-ergo-1-1t" / "index.html"
+            self.assertTrue(ergo_stub.is_file())
+            ergo_html = ergo_stub.read_text()
+            self.assertIn("../../#/models/amazon-ergo-1-1t", ergo_html)
+            self.assertIn("Amazon Ergo 1.1T", ergo_html)
+            self.assertTrue((out / "models" / "qwen4-35b-a3b" / "index.html").is_file())
             self.assertTrue((out / "quant" / "qwen38-27b-5090-quants" / "index.html").is_file())
             self.assertTrue((out / "modalities" / "speech" / "index.html").is_file())
 

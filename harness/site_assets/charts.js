@@ -681,19 +681,22 @@ window.HarnessCharts = (function () {
     // Smart non-repeating X-axis tick labels (use HH:MM when span is <= 2 distinct days; anchor ends safely)
     const uniqueDays = new Set(trend.map((d) => (d.date || "").slice(0, 10)).filter(Boolean));
     const useTime = uniqueDays.size <= 2;
+    const minGap = useTime ? 112 : 76;
     const step = Math.max(1, Math.ceil(trend.length / 5));
+    const endX = sx(trend.length - 1);
     let lastLbl = "";
     let lastX = -999;
     trend.forEach((d, i) => {
       if (i % step === 0 || i === trend.length - 1) {
         const x = sx(i);
-        if (x - lastX < 74 && i !== trend.length - 1) return;
+        const isLast = i === trend.length - 1;
+        if (!isLast && (x - lastX < minGap || endX - x < minGap)) return;
         const raw = d.date || "";
         const lbl = useTime && raw.length >= 16 ? raw.slice(5, 16) : raw.slice(5, 10);
         if (lbl === lastLbl) return;
         lastLbl = lbl;
         lastX = x;
-        const anchor = i === 0 ? "start" : i === trend.length - 1 ? "end" : "middle";
+        const anchor = i === 0 ? "start" : isLast ? "end" : "middle";
         svg += `<text x="${x.toFixed(1)}" y="${H - 10}" text-anchor="${anchor}" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">${esc(lbl)}</text>`;
       }
     });

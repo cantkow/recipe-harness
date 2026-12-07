@@ -445,12 +445,37 @@ def overview(books: list[dict]) -> list[str]:
         tt = [x["ttft"] for x in cells if x["c"] == top and x.get("ttft")]
         suites = [r for r in b["runs"] if r.get("suite")]
         sc = next(iter(suites[-1]["suite"].values()), {}) if suites else {}
-        head = ", ".join(f"{k} {sc[k]['passed']}/{sc[k]['cases']}" for k in ("tools", "json", "gsm8k", "humaneval", "ifeval") if k in sc)
+        head_bits = [f"{k} {sc[k]['passed']}/{sc[k]['cases']}" for k in ("tools", "json", "gsm8k", "humaneval", "ifeval") if k in sc]
+        # Fall back to latest logic/vision/speculative gate metrics when legacy ruler/suite are absent
+        logics = [r for r in b["runs"] if r.get("logic")]
+        if logics:
+            lm = logics[-1]["logic"]
+            lo = lm.get("logic-off")
+            lt = lm.get("logic-thinking")
+            if lo and lt and lo.get("n") and lt.get("n"):
+                head_bits.insert(0, f"logic {lo['right']}/{lo['n']} -> {lt['right']}/{lt['n']}")
+            elif lt and lt.get("n"):
+                head_bits.insert(0, f"logic {lt['right']}/{lt['n']}")
+        visions = [r for r in b["runs"] if r.get("vision") and not r["vision"].get("skipped") and r["vision"].get("n")]
+        if visions:
+            vm = visions[-1]["vision"]
+            head_bits.append(f"vis {vm['right']}/{vm['n']}")
+        head = ", ".join(head_bits)
+        specs = [r for r in b["runs"] if r.get("speculative") and r["speculative"].get("drafted_tps")]
+        one_stream = fmt(1) if cells else ""
+        if not one_stream and specs:
+            sp = specs[-1]["speculative"]
+            one_stream = f"spec {sp['drafted_tps']:.1f}" + (f" ({sp['speedup']:.2f}x)" if sp.get("speedup") else "")
+        elif not one_stream and logics:
+            lm = logics[-1]["logic"]
+            m0 = lm.get("logic-off") or lm.get("logic-thinking") or {}
+            if m0.get("avg_tps"):
+                one_stream = f"logic {m0['avg_tps']:.1f}"
         m_label = facts.get("model_name") or last.get("model") or b["target"]
         rec = _recipe_for(b, facts)
         m_cell = f"[{m_label}]({rec['url']})" if rec else m_label
         rows.append((m_label, facts.get("hardware") or "?",
-                     f"| {m_cell} | {facts.get('hardware', '?')} | {fmt(1) if cells else ''} | "
+                     f"| {m_cell} | {facts.get('hardware', '?')} | {one_stream} | "
                      f"{f'{top}: ' + fmt(top) if top and top > 1 else ''} | {f'{min(t1):.2f}' if t1 else ''}{f' / {min(tt):.2f}-{max(tt):.2f}' if tt and top and top > 1 else ''} | "
                      f"{head} | {_when(last.get('started'))[:10]} |"))
     if not rows:
