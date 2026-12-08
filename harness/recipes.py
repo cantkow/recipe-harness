@@ -87,6 +87,7 @@ KNOWN_RECIPES: tuple[str, ...] = (
     "qwen4-35b-a3b-exl3-metal",
     "qwen4-35b-obliterated-exl3-5090",
     "qwen4-35b-obliterated-exl3-8bpw-metal",
+    "qwen4-35b-obliterated-exl3-metal",
     "ripple-65b-nvfp4-m5-ultra",
     "spark-x26-4b-bf16-m5-ultra",
     "unlimited-ocr-2-gb10",
@@ -139,6 +140,7 @@ TARGET_RECIPES: dict[str, str] = {
     "qwen4-35b-a3b-exl3-m5": "qwen4-35b-a3b-exl3-metal",
     "qwen4-35b-a3b-exl3-8bpw-m5": "qwen4-35b-a3b-exl3-8bpw-metal",
     "qwen4-35b-obliterated-exl3-5090": "qwen4-35b-obliterated-exl3-5090",
+    "qwen4-35b-obliterated-exl3-m5": "qwen4-35b-obliterated-exl3-metal",
     "qwen4-35b-obliterated-exl3-8bpw-m5": "qwen4-35b-obliterated-exl3-8bpw-metal",
     "ripple-65b-nvfp4-m5": "ripple-65b-nvfp4-m5-ultra",
     "ripple-65b-nvfp4-dflash2-m5": "ripple-65b-nvfp4-m5-ultra",
@@ -229,8 +231,10 @@ def _match_model_hardware(
     is_1x_gb10 = ("gb10" in hw or "spark" in hw) and not is_2x_spark
 
     if "qwen4-35b" in text and "obliterat" in text:
-        if is_1x_m5 and "8bpw" in text:
-            return "qwen4-35b-obliterated-exl3-8bpw-metal"
+        if is_1x_m5:
+            if "8bpw" in text:
+                return "qwen4-35b-obliterated-exl3-8bpw-metal"
+            return "qwen4-35b-obliterated-exl3-metal"
         if is_5090 or not hw:
             return "qwen4-35b-obliterated-exl3-5090"
     if "qwen4-35b" in text and "exl3" in text:
