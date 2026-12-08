@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-08 17:01 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-08 17:21 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -71,8 +71,8 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Qwen3.8-Flash-Next INT4-Mixed (AutoRound)](https://github.com/BobClawblaw/qwen38-flashnext-int4mixed-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 78/127/102/131 | 16: 305/516/393/527 | 0.04 / 0.46-0.51 | tools 60/60, json 30/30, gsm8k 241/250, humaneval 157/164, ifeval 130/150 | 2026-10-27 |
 | [Qwen3.8-Flash-Next, 6-bit with vision](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 142/210/173/206 | 2: 198/262/222/272 | 0.11 / 0.17-0.19 |  | 2026-10-17 |
 | [Qwen3.8-Flash-Next, MLX 6-bit](https://github.com/BobClawblaw/qwen38-flashnext-mlx6bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 145/206/172/194 | 4: 566/816/673/854 | 0.09 / 1.63-3.07 | gsm8k 242/250, ifeval 134/150 | 2026-10-11 |
-| [Qwen4-35B-A3B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 188.2 (1.65x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-07 |
 | [Qwen4-35B-A3B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) | spec 293.4 (1.92x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-07 |
+| [Qwen4-35B-A3B EXL3 4bpw v2 + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 216.7 (1.86x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-08 |
 | [Qwen4-35B-A3B EXL3 8bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-8bpw-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 177.8 (1.64x) |  |  | logic 9/10 -> 10/10, vis 6/6 | 2026-12-07 |
 | [Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) | spec 296.7 (1.94x) |  |  | logic 9/10 -> 10/10, vis 6/6 | 2026-12-06 |
 | [Qwen4-35B-A3B-OBLITERATED EXL3 8bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-8bpw-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 217.7 (2.03x) |  |  | logic 9/10 -> 10/10, vis 6/6 | 2026-12-07 |
@@ -3129,46 +3129,47 @@ Serving: engine_commit `c64096cd10`; served_model `{"object": "list", "data": [{
 | 2026-12-07 14:46 | logic | done |  |  |  |  |
 | 2026-12-07 09:16 | logic | done |  |  |  |  |
 
-## Qwen4-35B-A3B EXL3 4bpw + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
+## Qwen4-35B-A3B EXL3 4bpw v2 + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-35b-a3b-exl3-m5`: Qwen/Qwen4-35B-A3B EXL3 4bpw (mul1 routed experts, lossless BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Latest: run `20261207-150929-logic` (2026-12-07 15:09, plan logic, done).
+Target `qwen4-35b-a3b-exl3-m5`: Qwen/Qwen4-35B-A3B EXL3 4bpw v2 (Empirical Bayes shrunk-Hessian mul1 routed experts, L24..L39 BF16 Sponge Healing, verbatim BF16 PLE/vision/MTP) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Latest: run `20261208-083844-logic` (2026-12-08 08:38, plan logic, done).
 
-Serving: engine_commit `cf51e8072c`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-EXL3-4bpw", "object": "model", "created"`
+Serving: engine_commit `c64096cd10`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-EXL3-4bpw", "object": "model", "created"`
 
 ### logic
 
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 105.6 | 4096 | 455.8 | 0.0 | 4.31 | - |
-| thinking on | 10/10 (100.0%) | 116.3 | 50176 | 576.4 | 756.9 | 4.95 | - |
+| thinking off | 10/10 (100.0%) | 125.2 | 4096 | 530.4 | 0.0 | 4.24 | - |
+| thinking on | 10/10 (100.0%) | 135.7 | 50176 | 604.6 | 654.1 | 4.45 | - |
 
 ### vision
 
 | score | tok/s | avg tok | avg s | missed |
 |---:|---:|---:|---:|---|
-| 6/6 (100.0%) | 83.3 | 61.5 | 0.74 | - |
+| 6/6 (100.0%) | 76.0 | 47.8 | 0.63 | - |
 
 ### speculative
 
 | drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
 |---:|---:|---:|---|---|
-| 188.2 | 113.8 | 1.65x | 4/4 | 2.99 tok/rnd (38%) |
+| 216.7 | 116.2 | 1.86x | 4/4 | 2.93 tok/rnd (38%) |
 
 ### checks
 
 | check | result |
 |---|---|
 | logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 756 chars), 0 leaks |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 654 chars), 0 leaks |
 | structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
 | tools | pass: 5/5 tool cases right |
-| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 83.3 tok/s |
-| speculative | pass: drafted 188.2 vs plain 113.8 tok/s (1.65x); greedy parity 4/4 exact; engine 2.99 tok/rnd, 38% accept, 15.9 ms/rnd |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 76.0 tok/s |
+| speculative | pass: drafted 216.7 vs plain 116.2 tok/s (1.86x); greedy parity 4/4 exact; engine 2.93 tok/rnd, 38% accept, 13.5 ms/rnd |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-08 08:38 | logic | done |  |  |  |  |
 | 2026-12-07 15:09 | logic | done |  |  |  |  |
 | 2026-12-07 14:44 | logic | done |  |  |  |  |
 | 2026-12-07 09:21 | logic | done |  |  |  |  |
