@@ -1,6 +1,76 @@
 # Amazon Ergo (1.1T / 55B active), EXL3 2.5 bpw mul1 + 5.0 bpw dense + Q8_64 lm_head + Ergo-dspark on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ergo-exl3-2p5bpw-m5-ultra`: Amazon Ergo 1.1T EXL3 2.5 bpw mul1 + 5.0 bpw dense + Q8_64 lm_head + Ergo-dspark, TensorFold native Metal 4 on 1x M5 Ultra 512 GB (2x 512K context, BF16 KV). Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + NAX dense/routed EXL3 + L1 sub-4bpw + Ergo-dspark). Rendered from `stats/ergo-exl3-2p5bpw-m5-ultra.json` (9 runs); aggregate tok/s, total (a stream).
+Target `ergo-exl3-2p5bpw-m5-ultra`: Amazon Ergo 1.1T EXL3 2.5 bpw mul1 + 5.0 bpw dense + Q8_64 lm_head + Ergo-dspark, TensorFold native Metal 4 on 1x M5 Ultra 512 GB (2x 512K context, BF16 KV). Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + NAX dense/routed EXL3 + L1 sub-4bpw + Ergo-dspark). Rendered from `stats/ergo-exl3-2p5bpw-m5-ultra.json` (11 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-08 14:23: run `20261208-142331-speed`
+
+Plan speed, done; served as `amazon-ergo`.
+
+Serving: engine_commit `a4462edbd`; binary_sha256 `27bf9315307d34adef96c08bd5ab8257072ad927ac15fb2b37446a040e7d558d`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796761411`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 25.7 (25.7) | 39.0 (39.0) | 34.5 (34.5) | 32.4 (32.4) | 0.14-0.44 s |
+| 2 | 31.4 (15.7) | 31.4 (15.7) | 33.5 (16.8) | 34.7 (17.3) | 0.21-0.73 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.1 | 4.037 | 52% | 94.24 | 1 |
+| 2 | 3.1 | 4.037 | 52% | 189.28 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 24.2 (24.2) | 34.7 (34.7) | 29.9 (29.9) | 30.9 (30.9) | 0.15-0.48 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.1 | 4.037 | 52% | 103.49 | 1 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 10%; total = 0.00M  used |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5576 prompt tokens (cached 0) against 5575; cached 5491 of 5575; ttft resumed 0.524s, cold 8.393s |
+| memory-busy | measured: mac: System-wide memory free percentage: 10%; total = 0.00M  used |
+
+## 2026-12-08 14:15: run `20261208-141536-logic`
+
+Plan logic, done; served as `amazon-ergo`.
+
+Serving: engine_commit `a4462edbd`; binary_sha256 `27bf9315307d34adef96c08bd5ab8257072ad927ac15fb2b37446a040e7d558d`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796760937`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 6/10 (60.0%) | 16.9 | 4096 | 150.6 | 0.0 | 8.92 | river-capacity, scheduling-csp, adversarial-pigeonhole, modular-crt |
+| thinking on | 10/10 (100.0%) | 15.5 | 50176 | 614.3 | 1594.7 | 39.69 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 27.8 | 20.8 | 1.34x | 4/4 | 3.10 tok/rnd (52%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 6/10 right (missed: river-capacity, scheduling-csp, adversarial-pigeonhole, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1594 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
+| speculative | pass: drafted 27.8 vs plain 20.8 tok/s (1.34x); greedy parity 4/4 exact; engine 3.10 tok/rnd, 52% accept, 111.5 ms/rnd |
 
 ## 2026-12-08 13:14: run `20261208-131437-speed`
 
