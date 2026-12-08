@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-08 03:10 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-08 17:01 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -8,6 +8,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 
 | model | hardware | one stream | most streams: total | first token (s) | suite | measured |
 |---|---|---:|---:|---:|---|---|
+| Amazon Ergo (1.1T / 55B active), EXL3 2.5 bpw mul1 + 5.0 bpw dense + Q8_64 lm_head + Ergo-dspark | 1x Apple M5 Ultra (512 GB unified), macOS | 23/32/30/28 | 2: 28/29/30/32 | 0.15 / 0.23-0.70 | logic 8/10 -> 10/10 | 2026-12-08 |
 | [Amazon Ergo (1.1T / 55B active), EXL3 4.0 bpw mcg + Q4_64 dense + Ergo-dspark](https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra) | 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS | 34/37/40/33 | 2: 40/43/41/43 | 0.15 / 0.23-0.41 | logic 9/10 -> 10/10 | 2026-12-07 |
 | [Bimo-7B-CyberAgent, bf16](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 56/55/56/55 | 2: 111/103/111/114 | 0.07 / 0.11-0.11 |  | 2026-11-24 |
 | [Bimo-7B-CyberAgent, bf16](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 53/54/56/56 |  | 0.07 |  | 2026-11-24 |
@@ -548,6 +549,58 @@ Engine rounds (ruler-streams):
 |---|---|---|---:|---:|---:|---|
 | 2026-12-07 10:45 | dsv41-speed8 | done | 94.3 |  |  |  |
 | 2026-12-07 10:41 | logic | done |  |  |  |  |
+
+## Amazon Ergo (1.1T / 55B active), EXL3 2.5 bpw mul1 + 5.0 bpw dense + Q8_64 lm_head + Ergo-dspark on 1x Apple M5 Ultra (512 GB unified), macOS
+
+Target `ergo-exl3-2p5bpw-m5-ultra`: Amazon Ergo 1.1T EXL3 2.5 bpw mul1 + 5.0 bpw dense + Q8_64 lm_head + Ergo-dspark, TensorFold native Metal 4 on 1x M5 Ultra 512 GB (2x 512K context, BF16 KV). Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + NAX dense/routed EXL3 + L1 sub-4bpw + Ergo-dspark); served as `amazon-ergo`. Latest: run `20261208-105528-speed` (2026-12-08 10:55, plan speed, done).
+
+Serving: engine_commit `b3467f627`; binary_sha256 `150369dd6dae354470c2e1de451140d6e362739c08bc5bd641e11533e61b01f8`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796748929`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 23.4 (23.4) | 31.9 (31.9) | 29.7 (29.7) | 28.5 (28.5) | 0.15-0.45 s |
+| 2 | 28.4 (14.2) | 29.3 (14.7) | 29.9 (15.0) | 31.7 (15.8) | 0.23-0.70 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.182 | 4.286 | 51% | 112.1 | 1 |
+| 2 | 1.551 | 1.07 | 52% | 103.98 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 22.7 (22.7) | 32.7 (32.7) | 29.2 (29.2) | 28.1 (28.1) | 0.16-0.46 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.182 | 4.273 | 51% | 112.83 | 1 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 15%; total = 0.00M  used |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5576 prompt tokens (cached 0) against 5575; cached 5491 of 5575; ttft resumed 0.5s, cold 10.659s |
+| memory-busy | measured: mac: System-wide memory free percentage: 15%; total = 0.00M  used |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-08 10:55 | speed | done | 31.9 |  |  |  |
+| 2026-12-08 10:46 | logic | done |  |  |  |  |
+| 2026-12-08 10:46 | tools | done |  |  |  |  |
+| 2026-12-08 10:43 | tools | done |  |  |  |  |
+| 2026-12-08 10:24 | logic | done |  |  |  |  |
+| 2026-12-08 10:18 | speed | done | 33.4 |  |  |  |
+| 2026-12-08 09:56 | logic | done |  |  |  |  |
 
 ## Amazon Ergo (1.1T / 55B active), EXL3 4.0 bpw mcg + Q4_64 dense + Ergo-dspark on 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS
 
