@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-07 23:41 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-08 03:10 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -8,7 +8,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 
 | model | hardware | one stream | most streams: total | first token (s) | suite | measured |
 |---|---|---:|---:|---:|---|---|
-| [Amazon Ergo (1.1T / 55B active), EXL3 mul1 5.0 bpw + Ergo-dspark](https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra) | 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS | spec 22.2 (2.18x) |  |  | logic 6/10 -> 10/10 | 2026-12-06 |
+| [Amazon Ergo (1.1T / 55B active), EXL3 4.0 bpw mcg + Q4_64 dense + Ergo-dspark](https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra) | 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS | 34/37/40/33 | 2: 40/43/41/43 | 0.15 / 0.23-0.41 | logic 9/10 -> 10/10 | 2026-12-07 |
 | [Bimo-7B-CyberAgent, bf16](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 56/55/56/55 | 2: 111/103/111/114 | 0.07 / 0.11-0.11 |  | 2026-11-24 |
 | [Bimo-7B-CyberAgent, bf16](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 53/54/56/56 |  | 0.07 |  | 2026-11-24 |
 | [Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + DFlash2](https://github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090-dflash2) | 1x NVIDIA RTX 5090 (32 GB) | spec 300.6 (1.90x) |  |  | logic 9/10 -> 10/10, vis 6/6 | 2026-12-06 |
@@ -549,41 +549,50 @@ Engine rounds (ruler-streams):
 | 2026-12-07 10:45 | dsv41-speed8 | done | 94.3 |  |  |  |
 | 2026-12-07 10:41 | logic | done |  |  |  |  |
 
-## Amazon Ergo (1.1T / 55B active), EXL3 mul1 5.0 bpw + Ergo-dspark on 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS
+## Amazon Ergo (1.1T / 55B active), EXL3 4.0 bpw mcg + Q4_64 dense + Ergo-dspark on 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS
 
-Target `ergo-exl3-2x-m5-ultra`: Amazon Ergo 1.1T EXL3 5.0 bpw + Ergo-dspark, TensorFold native Metal TP=2+EP=2 over TB5 RDMA on 2x M5 Ultra 512 GB. Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + async SharedEvent RDMA + EXL3 mul1 + Ergo-dspark); served as `amazon-ergo`. Recipe: [github.com/BobClawblaw/ergo-exl3-2x-m5-ultra](https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra). Latest: run `20261206-065035-logic` (2026-12-06 06:50, plan logic, done).
+Target `ergo-exl3-2x-m5-ultra`: Amazon Ergo 1.1T EXL3 4.0 bpw mcg + Q4_64 dense + Ergo-dspark, TensorFold native Metal TP=2+EP=2 over TB5 RDMA on 2x M5 Ultra 512 GB. Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + A/B ping-pong INT8 RDMA + EXL3 4.0bpw + Ergo-dspark); served as `amazon-ergo`. Recipe: [github.com/BobClawblaw/ergo-exl3-2x-m5-ultra](https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra). Latest: run `20261207-210000-speed` (2026-12-07 21:00, plan speed, done).
 
-Serving: engine_commit `3f6c93580`; binary_sha256 `f89d8b3e983cf806cd95a53bc9507517cd2b8c4eb946d34860ee3cfb938feaf2`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796561435`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+Serving: engine_commit `437821fd2`; binary_sha256 `5db3ba700be630cb7f1a32de2be66da947dbe19990abceb9c18bc69bff8dbcc5`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796698800`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
 
-### logic
+### ruler-fresh
 
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 6/10 (60.0%) | 17.0 | 4096 | 221.4 | 0.0 | 13.03 | river-capacity, knights-knaves, state-tracking, adversarial-pigeonhole |
-| thinking on | 10/10 (100.0%) | 15.7 | 50176 | 605.3 | 1593.5 | 38.53 | - |
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 33.5 (33.5) | 37.0 (37.0) | 40.2 (40.2) | 33.0 (33.0) | 0.15-0.28 s |
+| 2 | 40.1 (20.0) | 43.0 (21.5) | 41.2 (20.6) | 43.3 (21.6) | 0.23-0.41 s |
 
-### speculative
+### ruler-after
 
-| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
-|---:|---:|---:|---|---|
-| 22.2 | 10.2 | 2.18x | 4/4 |  |
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 33.6 (33.6) | 37.0 (37.0) | 40.4 (40.4) | 33.7 (33.7) | 0.16-0.29 s |
 
 ### checks
 
 | check | result |
 |---|---|
-| logic-off | FAIL: logic (thinking off): 6/10 right (missed: river-capacity, knights-knaves, state-tracking, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1593 chars), 0 leaks |
-| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | pass: 5/5 tool cases right |
-| vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
-| speculative | pass: drafted 22.2 vs plain 10.2 tok/s (2.18x); greedy parity 4/4 exact |
+| memory-idle | measured: mac_rank0: System-wide memory free percentage: 28%; total = 1024.00M  us |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5576 prompt tokens (cached 0) against 5575; cached 5491 of 5575; ttft resumed 0.32s, cold 4.417s |
+| memory-busy | measured: mac_rank0: System-wide memory free percentage: 28%; total = 1024.00M  us |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-07 21:00 | speed | done | 37.0 |  |  |  |
+| 2026-12-07 20:52 | logic | done |  |  |  |  |
 | 2026-12-06 06:50 | logic | done |  |  |  |  |
+| 2026-12-06 06:43 | speculative | done |  |  |  |  |
+| 2026-12-06 06:35 | tools | done |  |  |  |  |
+| 2026-12-06 06:31 | structured | done |  |  |  |  |
+| 2026-12-06 06:28 | speculative | done |  |  |  |  |
+| 2026-12-06 06:16 | speculative | done |  |  |  |  |
+| 2026-12-06 05:47 | logic-only | done |  |  |  |  |
+| 2026-12-06 05:45 | speculative | done |  |  |  |  |
+| 2026-12-06 05:29 | structured | done |  |  |  |  |
+| 2026-12-06 05:29 | tools | done |  |  |  |  |
+| 2026-12-06 05:26 | speculative | done |  |  |  |  |
 | 2026-12-06 02:22 | logic | done |  |  |  |  |
 | 2026-12-06 02:00 | logic | done |  |  |  |  |
 | 2026-12-06 01:46 | speculative | done |  |  |  |  |
