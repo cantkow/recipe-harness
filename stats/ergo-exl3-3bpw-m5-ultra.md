@@ -1,6 +1,99 @@
-# Amazon Ergo (1.1T / 55B active), EXL3 3.0 bpw mul1 + Q8_64 dense + Ergo-dspark on 1x Apple M5 Ultra (512 GB unified), macOS
+# Amazon Ergo (1.1T / 55B active), EXL3 3.0 bpw mul1 + 5.0 bpw EXL3 dense + Ergo-dspark on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ergo-exl3-3bpw-m5-ultra`: Amazon Ergo 1.1T EXL3 3.0 bpw mul1 + Q8_64 dense + Ergo-dspark, TensorFold native Metal 4 on 1x M5 Ultra 512 GB (2x 128K context, BF16 KV). Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + cooperative NAX EXL3 + register-NAX Q4/Q8 + INT8 global KV + Ergo-dspark). Rendered from `stats/ergo-exl3-3bpw-m5-ultra.json` (6 runs); aggregate tok/s, total (a stream).
+Target `ergo-exl3-3bpw-m5-ultra`: Amazon Ergo 1.1T EXL3 3.0 bpw mul1 + 5.0 bpw EXL3 dense + Ergo-dspark, TensorFold native Metal 4 on 1x M5 Ultra 512 GB (1M context, INT8 global KV). Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + BK=64 cooperative NAX EXL3 + SLC-slab BQ32xBKV128 global prefill + TG-shared split-K + Ergo-dspark). Rendered from `stats/ergo-exl3-3bpw-m5-ultra.json` (9 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-08 16:48: run `20261208-164839-logic`
+
+Plan logic, done; served as `amazon-ergo`.
+
+Serving: served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796770119`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 6/10 (60.0%) | 26.9 | 4096 | 212.2 | 0.0 | 7.87 | river-capacity, knights-knaves, adversarial-pigeonhole, modular-crt |
+| thinking on | 10/10 (100.0%) | 30.4 | 50176 | 591.0 | 1575.9 | 19.44 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 30.3 | 21.6 | 1.40x | 4/4 | 2.32 tok/rnd (56%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 6/10 right (missed: river-capacity, knights-knaves, adversarial-pigeonhole, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1575 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | FAIL: 3/5 tool cases right; failed named (calls ['book_flight', 'book_flight']); named/stream (calls ['book_flight', 'book_flight']) |
+| vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
+| speculative | pass: drafted 30.3 vs plain 21.6 tok/s (1.40x); greedy parity 4/4 exact; engine 2.32 tok/rnd, 56% accept, 76.6 ms/rnd |
+
+## 2026-12-08 16:45: run `20261208-164536-speed`
+
+Plan speed, done; served as `amazon-ergo`.
+
+Serving: engine_commit `6aeed05aa`; binary_sha256 `c6be221a45a87aec8fda4dc13dd521f285d277ef10163cd38edcf369c726881d`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796769936`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 30.0 (30.0) | 38.8 (38.8) | 35.8 (35.8) | 28.4 (28.4) | 0.14-0.42 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.5 | 3.571 | 42% | 75.21 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 30.0 (30.0) | 37.9 (37.9) | 34.9 (34.9) | 28.0 (28.0) | 0.14-0.44 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.561 | 3.585 | 43% | 78.34 | 1 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 8%; total = 2048.00M  use |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5571 prompt tokens (cached 0) against 5570; cached 5491 of 5570; ttft resumed 0.467s, cold 8.063s |
+| memory-busy | measured: mac: System-wide memory free percentage: 8%; total = 2048.00M  use |
+
+## 2026-12-08 16:30: run `20261208-163014-speed`
+
+Plan speed, running; served as `amazon-ergo`.
+
+Serving: engine_commit `40ccb1a0e`; binary_sha256 `43bd38547c04f333851e19d06f9f2a9d72bde02f00823593e0e0c82c0a678b49`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796769014`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 29.7 (29.7) | 35.0 (35.0) | 33.9 (33.9) | 27.6 (27.6) | 0.14-0.43 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.5 | 3.607 | 41% | 79.24 | 1 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 7%; total = 2048.00M  use |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5576 prompt tokens (cached 0) against 5575; cached 5491 of 5575; ttft resumed 0.477s, cold 7.684s |
 
 ## 2026-12-08 14:39: run `20261208-143953-logic`
 
