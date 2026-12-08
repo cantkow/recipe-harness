@@ -1,6 +1,24 @@
 # Qwen4-35B-A3B EXL3 4bpw v2 + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-35b-a3b-exl3-m5`: Qwen/Qwen4-35B-A3B EXL3 4bpw v2 (Empirical Bayes shrunk-Hessian mul1 routed experts, L24..L39 BF16 Sponge Healing, verbatim BF16 PLE/vision/MTP) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (38b93e9847, 2048-row NAX prefill up to 6,400 tok/s steady-state / 5,810 tok/s 16K) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Rendered from `stats/qwen4-35b-a3b-exl3-m5.json` (4 runs); aggregate tok/s, total (a stream).
+Target `qwen4-35b-a3b-exl3-m5`: Qwen/Qwen4-35B-A3B EXL3 4bpw v2 (Empirical Bayes shrunk-Hessian mul1 routed experts, L24..L39 BF16 Sponge Healing, verbatim BF16 PLE/vision/MTP) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (52df8ca5e2, 2048-row NAX prefill up to 6,601 tok/s steady-state / 6,218 tok/s 16K / 5,339 tok/s 62K HTTP) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Rendered from `stats/qwen4-35b-a3b-exl3-m5.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-08 14:15: run `20261208-141545-speculative`
+
+Plan speculative, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
+
+Serving: engine_commit `38b93e9847`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-EXL3-4bpw", "object": "model", "created"`
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 112.9 | 54.2 | 2.08x | 4/4 | 3.14 tok/rnd (33%) |
+
+### checks
+
+| check | result |
+|---|---|
+| speculative | pass: drafted 112.9 vs plain 54.2 tok/s (2.08x); greedy parity 4/4 exact; engine 3.14 tok/rnd, 33% accept, 27.8 ms/rnd |
 
 ## 2026-12-08 08:38: run `20261208-083844-logic`
 
