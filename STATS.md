@@ -3362,7 +3362,6 @@ Serving: engine_commit `52df8ca5e`; served_model `{"object": "list", "data": [{"
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
 | 2026-12-08 17:40 | logic | done |  |  |  |  |
-| 2026-12-08 17:37 | logic | done |  |  |  |  |
 | 2026-12-07 15:13 | logic | done |  |  |  |  |
 | 2026-12-07 14:49 | logic | done |  |  |  |  |
 | 2026-12-07 09:19 | logic | done |  |  |  |  |
