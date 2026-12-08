@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-08 20:29 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-08 20:51 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -9,7 +9,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | model | hardware | one stream | most streams: total | first token (s) | suite | measured |
 |---|---|---:|---:|---:|---|---|
 | Amazon Ergo (1.1T / 55B active), EXL3 2.5 bpw mul1 + 5.0 bpw dense + Q8_64 lm_head + Ergo-dspark | 1x Apple M5 Ultra (512 GB unified), macOS | 26/39/34/32 | 2: 31/31/34/35 | 0.14 / 0.21-0.73 | logic 6/10 -> 10/10 | 2026-12-08 |
-| Amazon Ergo (1.1T / 55B active), EXL3 3.0 bpw mul1 + Q8_64 dense + Ergo-dspark | 1x Apple M5 Ultra (512 GB unified), macOS | 27/37/30/29 | 2: 30/32/33/34 | 0.19 / 0.28-0.67 | logic 7/10 -> 10/10 | 2026-12-08 |
+| Amazon Ergo (1.1T / 55B active), EXL3 3.0 bpw mul1 + Q8_64 dense + Ergo-dspark | 1x Apple M5 Ultra (512 GB unified), macOS | 27/30/30/30 | 2: 32/31/30/32 | 0.19 / 0.29-0.69 | logic 8/10 -> 10/10 | 2026-12-08 |
 | [Amazon Ergo (1.1T / 55B active), EXL3 4.0 bpw mcg + Q4_64 dense + Ergo-dspark](https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra) | 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS | 34/37/40/33 | 2: 40/43/41/43 | 0.15 / 0.23-0.41 | logic 9/10 -> 10/10 | 2026-12-07 |
 | [Bimo-7B-CyberAgent, bf16](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 56/55/56/55 | 2: 111/103/111/114 | 0.07 / 0.11-0.11 |  | 2026-11-24 |
 | [Bimo-7B-CyberAgent, bf16](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 53/54/56/56 |  | 0.07 |  | 2026-11-24 |
@@ -663,38 +663,40 @@ Serving: engine_commit `437821fd2`; binary_sha256 `5db3ba700be630cb7f1a32de2be66
 
 ## Amazon Ergo (1.1T / 55B active), EXL3 3.0 bpw mul1 + Q8_64 dense + Ergo-dspark on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ergo-exl3-3bpw-m5-ultra`: Amazon Ergo 1.1T EXL3 3.0 bpw mul1 + Q8_64 dense + group-32 INT8 global KV + Ergo-dspark, TensorFold native Metal 4 on 1x M5 Ultra 512 GB (2x 256K context). Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + cooperative NAX EXL3 + register-NAX Q4/Q8 + INT8 global KV + Ergo-dspark); served as `amazon-ergo`. Latest: run `20261208-141924-logic` (2026-12-08 14:19, plan logic, done).
+Target `ergo-exl3-3bpw-m5-ultra`: Amazon Ergo 1.1T EXL3 3.0 bpw mul1 + Q8_64 dense + Ergo-dspark, TensorFold native Metal 4 on 1x M5 Ultra 512 GB (2x 128K context, BF16 KV). Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + cooperative NAX EXL3 + register-NAX Q4/Q8 + INT8 global KV + Ergo-dspark); served as `amazon-ergo`. Latest: run `20261208-143953-logic` (2026-12-08 14:39, plan logic, done).
 
-Serving: engine_commit `31c94fd55`; binary_sha256 `ce65ea690b30e87044fb5bc127e77afef35f0dbdc4d10a65a142f1e306b19877`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796761164`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+Serving: engine_commit `31c94fd55`; binary_sha256 `ce65ea690b30e87044fb5bc127e77afef35f0dbdc4d10a65a142f1e306b19877`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796762394`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
 
 ### logic
 
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 7/10 (70.0%) | 18.6 | 4096 | 427.8 | 0.0 | 23.05 | river-capacity, knights-knaves, scheduling-csp |
-| thinking on | 10/10 (100.0%) | 15.3 | 50176 | 577.3 | 1560.9 | 37.64 | - |
+| thinking off | 8/10 (80.0%) | 15.9 | 4096 | 337.3 | 0.0 | 21.23 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 15.1 | 50176 | 723.9 | 2090.1 | 47.8 | - |
 
 ### speculative
 
 | drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
 |---:|---:|---:|---|---|
-| 28.1 | 19.8 | 1.42x | 3/4 | 2.31 tok/rnd (52%) |
+| 25.6 | 19.2 | 1.33x | 3/4 | 2.27 tok/rnd (50%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| logic-off | FAIL: logic (thinking off): 7/10 right (missed: river-capacity, knights-knaves, scheduling-csp); 0 errors, 0 cut at 4096 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1560 chars), 0 leaks |
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2090 chars), 0 leaks |
 | structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | FAIL: 3/5 tool cases right; failed named (calls ['book_flight', 'book_flight']); named/stream (calls ['book_flight', 'book_flight']) |
+| tools | pass: 5/5 tool cases right |
 | vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
-| speculative | FAIL: drafted 28.1 vs plain 19.8 tok/s (1.42x); greedy parity 3/4 (diff: structured); engine 2.31 tok/rnd, 52% accept, 82.3 ms/rnd |
+| speculative | FAIL: drafted 25.6 vs plain 19.2 tok/s (1.33x); greedy parity 3/4 (diff: structured); engine 2.27 tok/rnd, 50% accept, 88.7 ms/rnd |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-08 14:39 | logic | done |  |  |  |  |
+| 2026-12-08 14:33 | speed | done | 29.5 |  |  |  |
 | 2026-12-08 14:19 | logic | done |  |  |  |  |
 | 2026-12-08 14:13 | speed | done | 36.8 |  |  |  |
 | 2026-12-08 13:53 | logic | done |  |  |  |  |

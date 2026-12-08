@@ -1,6 +1,76 @@
 # Amazon Ergo (1.1T / 55B active), EXL3 3.0 bpw mul1 + Q8_64 dense + Ergo-dspark on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ergo-exl3-3bpw-m5-ultra`: Amazon Ergo 1.1T EXL3 3.0 bpw mul1 + Q8_64 dense + group-32 INT8 global KV + Ergo-dspark, TensorFold native Metal 4 on 1x M5 Ultra 512 GB (2x 256K context). Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + cooperative NAX EXL3 + register-NAX Q4/Q8 + INT8 global KV + Ergo-dspark). Rendered from `stats/ergo-exl3-3bpw-m5-ultra.json` (4 runs); aggregate tok/s, total (a stream).
+Target `ergo-exl3-3bpw-m5-ultra`: Amazon Ergo 1.1T EXL3 3.0 bpw mul1 + Q8_64 dense + Ergo-dspark, TensorFold native Metal 4 on 1x M5 Ultra 512 GB (2x 128K context, BF16 KV). Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + cooperative NAX EXL3 + register-NAX Q4/Q8 + INT8 global KV + Ergo-dspark). Rendered from `stats/ergo-exl3-3bpw-m5-ultra.json` (6 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-08 14:39: run `20261208-143953-logic`
+
+Plan logic, done; served as `amazon-ergo`.
+
+Serving: engine_commit `31c94fd55`; binary_sha256 `ce65ea690b30e87044fb5bc127e77afef35f0dbdc4d10a65a142f1e306b19877`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796762394`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 15.9 | 4096 | 337.3 | 0.0 | 21.23 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 15.1 | 50176 | 723.9 | 2090.1 | 47.8 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 25.6 | 19.2 | 1.33x | 3/4 | 2.27 tok/rnd (50%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2090 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
+| speculative | FAIL: drafted 25.6 vs plain 19.2 tok/s (1.33x); greedy parity 3/4 (diff: structured); engine 2.27 tok/rnd, 50% accept, 88.7 ms/rnd |
+
+## 2026-12-08 14:33: run `20261208-143322-speed`
+
+Plan speed, done; served as `amazon-ergo`.
+
+Serving: engine_commit `31c94fd55`; binary_sha256 `ce65ea690b30e87044fb5bc127e77afef35f0dbdc4d10a65a142f1e306b19877`; served_model `{"object": "list", "data": [{"id": "amazon-ergo", "object": "model", "created": 1796762003`; chip `Apple M5 Ultra; 549755813888; 491520`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 27.0 (27.0) | 29.5 (29.5) | 29.9 (29.9) | 29.8 (29.8) | 0.19-0.42 s |
+| 2 | 31.8 (15.9) | 31.2 (15.6) | 30.4 (15.2) | 32.5 (16.2) | 0.29-0.69 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.828 | 3.736 | 49% | 97.37 | 1 |
+| 2 | 1.5 | 0.976 | 51% | 95.38 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 26.4 (26.4) | 28.2 (28.2) | 29.1 (29.1) | 30.2 (30.2) | 0.20-0.45 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.049 | 3.914 | 52% | 107.18 | 1 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 10%; total = 2048.00M  us |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5569 prompt tokens (cached 0) against 5568; cached 5491 of 5568; ttft resumed 0.46s, cold 8.465s |
+| memory-busy | measured: mac: System-wide memory free percentage: 10%; total = 2048.00M  us |
 
 ## 2026-12-08 14:19: run `20261208-141924-logic`
 
