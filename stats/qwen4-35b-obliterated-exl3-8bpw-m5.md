@@ -1,6 +1,78 @@
 # Qwen4-35B-A3B-OBLITERATED EXL3 8bpw + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-35b-obliterated-exl3-8bpw-m5`: Qwen4-35B-A3B-OBLITERATED EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, lossless BF16 backbone/vision, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (52df8ca5e2, 2048-row NAX prefill + fused HC down+inject + GDN-v3 + GQA-8 sparse QSA) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-obliterated-exl3-8bpw-metal](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-8bpw-metal). Rendered from `stats/qwen4-35b-obliterated-exl3-8bpw-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `qwen4-35b-obliterated-exl3-8bpw-m5`: Qwen4-35B-A3B-OBLITERATED EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, lossless BF16 backbone/vision, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (52df8ca5e2, 2048-row NAX prefill + fused HC down+inject + GDN-v3 + GQA-8 sparse QSA) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-obliterated-exl3-8bpw-metal](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-8bpw-metal). Rendered from `stats/qwen4-35b-obliterated-exl3-8bpw-m5.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-08 17:40: run `20261208-174029-logic`
+
+Plan logic, done; served as `Qwen4-35B-A3B-OBLITERATED-EXL3-8bpw`.
+
+Serving: engine_commit `52df8ca5e`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-OBLITERATED-EXL3-8bpw", "object": "model`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 121.9 | 4096 | 504.5 | 0.0 | 4.14 | - |
+| thinking on | 10/10 (100.0%) | 130.1 | 50176 | 569.2 | 621.6 | 4.38 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 95.5 | 54.7 | 0.57 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 168.1 | 99.9 | 1.68x | 4/4 | 2.89 tok/rnd (40%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 621 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 95.5 tok/s |
+| speculative | pass: drafted 168.1 vs plain 99.9 tok/s (1.68x); greedy parity 4/4 exact; engine 2.89 tok/rnd, 40% accept, 17.2 ms/rnd |
+
+## 2026-12-08 17:37: run `20261208-173758-logic`
+
+Plan logic, done; served as `Qwen4-35B-A3B-OBLITERATED-EXL3-8bpw`.
+
+Serving: engine_commit `52df8ca5e`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-OBLITERATED-EXL3-8bpw", "object": "model`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 92.3 | 4096 | 312.9 | 0.0 | 3.39 | adversarial-pigeonhole, modular-crt |
+| thinking on | 10/10 (100.0%) | 119.4 | 50176 | 532.8 | 644.0 | 4.46 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 0/6 (0.0%) | 0.0 | 0.0 | 0.0 | color-shape, ocr-code, object-count, spatial-layout, multi-image-compare, chart-bar-max |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 152.1 | 99.7 | 1.53x | 4/4 | 2.91 tok/rnd (41%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: adversarial-pigeonhole, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 644 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | FAIL: vision: 0/6 right (missed: color-shape, ocr-code, object-count, spatial-layout, multi-image-compare, chart-bar-max); 6 errors, 0 cut |
+| speculative | pass: drafted 152.1 vs plain 99.7 tok/s (1.53x); greedy parity 4/4 exact; engine 2.91 tok/rnd, 41% accept, 19.1 ms/rnd |
 
 ## 2026-12-07 15:13: run `20261207-151337-logic`
 
