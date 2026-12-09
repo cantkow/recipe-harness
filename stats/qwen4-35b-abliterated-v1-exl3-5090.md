@@ -1,0 +1,55 @@
+# Qwen4-35B-A3B-Abliterated-v1 EXL3 4bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
+
+Target `qwen4-35b-abliterated-v1-exl3-5090`: Qwen4-35B-A3B-Abliterated-v1 EXL3 4.00 bpw (mul1 routed experts, 2D biprojected norm-preserving abliteration L11..L39, fresh 65K Hessians, 4-domain KL 0.05305, 4.7%/2.5% Brutal Sweep refusal, verbatim BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 262k, 1 stream, chunk=1024, vision). Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-5090](https://github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-5090). Rendered from `stats/qwen4-35b-abliterated-v1-exl3-5090.json` (2 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-09 18:02: run `20261209-180240-prefill-32k`
+
+Plan prefill-32k, done; served as `Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw`.
+
+Serving: recipe_commit `04a079d`; engine_commit `b1a4f0da88`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw", "object": "mo`
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: gpu: 24808 MiB, 32607 MiB |
+| prefill-off | measured: 2243 tokens 7982.2 tok/s (0.281 s), 8814 tokens 12573.5 tok/s (0.701 s), 17520 tokens 13529.0 tok/s (1.295 s), 32770 tokens 13491.1 tok/s (2.429 s) |
+| prefill-thinking | measured: 2214 tokens 12797.7 tok/s (0.173 s), 8788 tokens 13667.2 tok/s (0.643 s), 17537 tokens 13594.6 tok/s (1.29 s), 32760 tokens 13360.5 tok/s (2.452 s) |
+| memory-busy | measured: gpu: 24808 MiB, 32607 MiB |
+
+## 2026-12-09 18:01: run `20261209-180127-logic`
+
+Plan logic, done; served as `Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw`.
+
+Serving: recipe_commit `04a079d`; engine_commit `b1a4f0da88`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw", "object": "mo`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 432.1 | 4096 | 522.1 | 0.0 | 1.21 | river-capacity |
+| thinking on | 10/10 (100.0%) | 429.7 | 50176 | 637.4 | 834.4 | 1.48 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 259.6 | 64.0 | 0.25 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 331.9 | 170.7 | 1.94x | 4/4 | 3.05 tok/rnd (34%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 834 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 259.6 tok/s |
+| speculative | pass: drafted 331.9 vs plain 170.7 tok/s (1.94x); greedy parity 4/4 exact; engine 3.05 tok/rnd, 34% accept, 9.2 ms/rnd |
+
