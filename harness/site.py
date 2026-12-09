@@ -19,6 +19,7 @@ import tomllib
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from . import og as og_cards
 from . import recipes
 from . import stats as ledger
 from .checks import logic as logic_check
@@ -1535,10 +1536,31 @@ def build(out_dir: Path, root: Path = ROOT) -> Path:
             if isinstance(obj, dict):
                 (logic_out_dir / p.name).write_text(json.dumps(obj, separators=(",", ":")))
 
+    # Generate 1200x630 Open Graph / Twitter Card social graphics before stamping HTML
+    og_manifest = og_cards.generate_all(out_dir, summary_payload)
+    home_og = _og_image_url("og/home.png", og_manifest)
+    if idx_path.is_file():
+        html = idx_path.read_text()
+        if home_og:
+            html = html.replace("__OG_IMAGE_URL__", html_lib.escape(home_og, quote=True))
+        else:
+            html = "\n".join(line for line in html.splitlines() if "__OG_IMAGE_URL__" not in line) + "\n"
+        idx_path.write_text(html)
+
     # Generate clean, shareable static HTML permalinks (HTTP 200 with per-test Open Graph metadata)
-    _build_permalinks(out_dir, summary_payload, details)
+    _build_permalinks(out_dir, summary_payload, details, og_manifest)
 
     return out_dir
+
+
+def _og_image_url(rel: str | None, manifest: dict[str, str] | None) -> str | None:
+    if not manifest:
+        return None
+    picked = rel if rel and rel in manifest else ("og/home.png" if "og/home.png" in manifest else None)
+    if not picked:
+        return None
+    sha = manifest[picked]
+    return f"{SITE_URL}/{picked}?v={sha}"
 
 
 def _clean_parts(parts: tuple[str, ...]) -> tuple[str, ...] | None:
@@ -1557,6 +1579,7 @@ def _write_permalink_stub(
     spa_hash: str,
     title: str,
     description: str,
+    og_image_url: str | None = None,
 ) -> bool:
     clean = _clean_parts(rel_parts)
     if not clean:
@@ -1571,17 +1594,35 @@ def _write_permalink_stub(
     d_esc = html_lib.escape(description, quote=True)
     c_esc = html_lib.escape(canonical, quote=True)
     dest_esc = html_lib.escape(dest, quote=True)
+    img_tags = ""
+    card_type = "summary"
+    if og_image_url:
+        img_esc = html_lib.escape(og_image_url, quote=True)
+        card_type = "summary_large_image"
+        img_tags = (
+            f'<meta property="og:image" content="{img_esc}">\n'
+            '<meta property="og:image:width" content="1200">\n'
+            '<meta property="og:image:height" content="630">\n'
+            '<meta property="og:image:type" content="image/png">\n'
+            f'<meta property="og:image:alt" content="{og_t}">\n'
+            f'<meta name="twitter:image" content="{img_esc}">\n'
+            f'<meta name="twitter:image:alt" content="{og_t}">\n'
+        )
     stub_html = (
         "<!DOCTYPE html>\n"
         '<html lang="en"><head><meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         f"<title>{t_esc}</title>\n"
         f'<meta name="description" content="{d_esc}">\n'
+        '<meta property="og:site_name" content="recipe-harness">\n'
         f'<meta property="og:title" content="{og_t}">\n'
         f'<meta property="og:description" content="{d_esc}">\n'
         '<meta property="og:type" content="website">\n'
         f'<meta property="og:url" content="{c_esc}">\n'
-        '<meta name="twitter:card" content="summary">\n'
+        f'<meta name="twitter:card" content="{card_type}">\n'
+        f'<meta name="twitter:title" content="{og_t}">\n'
+        f'<meta name="twitter:description" content="{d_esc}">\n'
+        f"{img_tags}"
         f'<link rel="canonical" href="{c_esc}">\n'
         f'<meta http-equiv="refresh" content="0;url={dest_esc}">\n'
         f"<script>location.replace(new URL({json.dumps(dest)} + location.search, location.href).href);</script>\n"
@@ -1594,36 +1635,45 @@ def _write_permalink_stub(
     return True
 
 
-def _build_permalinks(out_dir: Path, summary_payload: dict, details: dict[str, dict]) -> int:
+def _build_permalinks(
+    out_dir: Path,
+    summary_payload: dict,
+    details: dict[str, dict],
+    og_manifest: dict[str, str] | None = None,
+) -> int:
     """Create static redirect stubs for every view, logic question, target, showdown, and benchmark run."""
     count = 0
 
+    def _img(rel: str | None) -> str | None:
+        return _og_image_url(rel, og_manifest)
+
     top_views = [
-        ("overview", "Overview", "Measured local inference across every recipe and machine."),
-        ("models", "All Tested Models", "Directory of every model tested by recipe-harness with links to per-model details, hardware configs, and GitHub recipes."),
-        ("logic", "10-Question Logic Assessment", "Default initial quality benchmark: 10 orthogonal logic questions tested with Thinking Off and Thinking On, plus side-by-side Chain-of-Thought traces."),
-        ("leaderboard", "Master Leaderboard", "Every model and hardware target tracked in the recipe-harness ledger."),
-        ("charts", "Charts Studio", "Concurrency scaling, cold prefill curves, speculative drafting efficiency, and quality heatmaps."),
-        ("quant", "Quantization & Drafting Showdowns", "Controlled precision, speculative drafting, and cross-hardware comparisons."),
-        ("modalities", "Specialized Modalities Hub", "Speech synthesis & audio editing, multi-GPU document OCR, and 262k-token agentic tool sessions."),
-        ("compare", "Side-by-Side Target Comparator", "Compare up to 4 targets across decode throughput, prefill, speculative rounds, and quality suites."),
-        ("notes", "Methodology & Field Notes", "How recipe-harness measures models reproducibly, grader notes, and off-harness records."),
+        ("overview", "Overview", "Measured local inference across every recipe and machine.", "og/home.png"),
+        ("models", "All Tested Models", "Directory of every model tested by recipe-harness with links to per-model details, hardware configs, and GitHub recipes.", "og/models.png"),
+        ("logic", "10-Question Logic Assessment", "Default initial quality benchmark: 10 orthogonal logic questions tested with Thinking Off and Thinking On, plus side-by-side Chain-of-Thought traces.", "og/logic.png"),
+        ("leaderboard", "Master Leaderboard", "Every model and hardware target tracked in the recipe-harness ledger.", "og/leaderboard.png"),
+        ("charts", "Charts Studio", "Concurrency scaling, cold prefill curves, speculative drafting efficiency, and quality heatmaps.", "og/charts.png"),
+        ("quant", "Quantization & Drafting Showdowns", "Controlled precision, speculative drafting, and cross-hardware comparisons.", "og/quant.png"),
+        ("modalities", "Specialized Modalities Hub", "Image generation, speech synthesis & audio editing, multi-GPU document OCR, and 262k-token agentic tool sessions.", "og/modalities.png"),
+        ("compare", "Side-by-Side Target Comparator", "Compare up to 4 targets across decode throughput, prefill, speculative rounds, and quality suites.", "og/compare.png"),
+        ("notes", "Methodology & Field Notes", "How recipe-harness measures models reproducibly, grader notes, and off-harness records.", "og/notes.png"),
     ]
-    for slug, title, desc in top_views:
-        if _write_permalink_stub(out_dir, (slug,), slug, title, desc):
+    for slug, title, desc, img_rel in top_views:
+        if _write_permalink_stub(out_dir, (slug,), slug, title, desc, _img(img_rel)):
             count += 1
 
     for sec, title, desc in (
+        ("image", "Image Generation Benchmarks", "MOSS-Image-SFT native Metal 4 diffusion latency, PSNR, streaming previews, and validation gates."),
         ("speech", "Speech Synthesis & Editing Benchmarks", "ZONOS3 Mini TTS and /v1/audio/edit benchmarks on RTX 5090 and Apple M5 Ultra."),
         ("ocr", "Document OCR Cross-Hardware Benchmarks", "Unlimited-OCR-2 bf16 throughput, similarity, and bounding-box drift across 4 GPU platforms."),
         ("agentic", "Long-Context Agentic Tool Sessions", "Multi-turn tool trails across 128k to 262k context windows."),
     ):
-        if _write_permalink_stub(out_dir, ("modalities", sec), f"modalities/{sec}", title, desc):
+        if _write_permalink_stub(out_dir, ("modalities", sec), f"modalities/{sec}", title, desc, _img("og/modalities.png")):
             count += 1
 
     for g in summary_payload.get("quant_groups") or []:
         gid = g.get("id")
-        if gid and _write_permalink_stub(out_dir, ("quant", gid), f"quant/{gid}", g.get("title") or gid, g.get("subtitle") or ""):
+        if gid and _write_permalink_stub(out_dir, ("quant", gid), f"quant/{gid}", g.get("title") or gid, g.get("subtitle") or "", _img(f"og/quant/{gid}.png")):
             count += 1
 
     for mod in summary_payload.get("models") or []:
@@ -1642,16 +1692,15 @@ def _build_permalinks(out_dir: Path, summary_payload: dict, details: dict[str, d
         bsp = mod.get("best_speculative")
         if bsp and bsp.get("speedup"):
             bits.append(f"Speculative: {bsp['speedup']:.2f}x.")
-        if _write_permalink_stub(out_dir, ("models", slug), f"models/{slug}", f"{mod['name']} Benchmarks", " ".join(bits)):
+        if _write_permalink_stub(out_dir, ("models", slug), f"models/{slug}", f"{mod['name']} Benchmarks", " ".join(bits), _img(f"og/models/{slug}.png")):
             count += 1
 
     questions = summary_payload.get("logic_questions") or []
-    q_by_id = {q["id"]: q for q in questions}
     for idx, q in enumerate(questions, 1):
         qid = q["id"]
         title = f"Logic Q{idx}: {qid} ({q['category']})"
         desc = f"Ground truth: {q['answer']}. {q['reason']}"
-        if _write_permalink_stub(out_dir, ("logic", "q", qid), f"logic/q/{qid}", title, desc):
+        if _write_permalink_stub(out_dir, ("logic", "q", qid), f"logic/q/{qid}", title, desc, _img("og/logic.png")):
             count += 1
 
     for t in summary_payload.get("targets") or []:
@@ -1668,7 +1717,17 @@ def _build_permalinks(out_dir: Path, summary_payload: dict, details: dict[str, d
             t_parts.append(f"1-stream code: {c1['code']} tok/s.")
         if t.get("composite_quality") is not None:
             t_parts.append(f"Composite quality: {t['composite_quality']}%.")
-        if _write_permalink_stub(out_dir, ("target", tid), f"target/{tid}", f"{model} ({tid})", " ".join(t_parts)):
+        if isinstance(t.get("images"), dict):
+            im = t["images"]
+            t_parts.append(f"Images: {im.get('cases_passed', 0)}/{im.get('cases_total', 0)}, 50-step {im.get('euler_50_s', 0):.2f} s, fast {im.get('best_1024_s', 0):.2f} s.")
+        if isinstance(t.get("speech"), dict):
+            sp = t["speech"]
+            t_parts.append(f"Speech: {sp.get('peak_conc_rt', 0)}x RT concurrent, {sp.get('plans_passed', 0)}/{sp.get('plans_total', 0)} plans.")
+        if isinstance(t.get("ocr"), dict):
+            oc = t["ocr"]
+            t_parts.append(f"OCR: {oc.get('decode_max', 0):.0f} tok/s, {oc.get('answered', 0)}/{oc.get('cases', 0)} cases.")
+        t_img = _img(f"og/target/{tid}.png")
+        if _write_permalink_stub(out_dir, ("target", tid), f"target/{tid}", f"{model} ({tid})", " ".join(t_parts), t_img):
             count += 1
 
         # Logic permalinks for this target and every individual question
@@ -1678,7 +1737,8 @@ def _build_permalinks(out_dir: Path, summary_payload: dict, details: dict[str, d
             off_s = f"{lo['right']}/{lo['n']} ({lo['pct']}%)" if lo.get("n") else "n/a"
             th_s = f"{lt['right']}/{lt['n']} ({lt['pct']}%)" if lt.get("n") else "n/a"
             ldesc = f"{model} ({hw}) on the 10-question logic gate: Thinking Off {off_s} vs Thinking On {th_s}."
-            if _write_permalink_stub(out_dir, ("logic", tid), f"logic/{tid}", f"10-Q Logic: {model}", ldesc):
+            l_img = _img(f"og/logic/{tid}.png")
+            if _write_permalink_stub(out_dir, ("logic", tid), f"logic/{tid}", f"10-Q Logic: {model}", ldesc, l_img):
                 count += 1
 
             off_qs = {x["id"]: x for x in (lo.get("questions") or []) if isinstance(x, dict) and x.get("id")}
@@ -1701,6 +1761,7 @@ def _build_permalinks(out_dir: Path, summary_payload: dict, details: dict[str, d
                     f"logic/{tid}/{qid}",
                     f"{qid}: {model} (Before/After + CoT)",
                     " ".join(bits),
+                    l_img,
                 ):
                     count += 1
 
@@ -1723,6 +1784,7 @@ def _build_permalinks(out_dir: Path, summary_payload: dict, details: dict[str, d
                 f"target/{tid}/{rid}",
                 f"{tid} | {rid}",
                 " ".join(r_bits),
+                t_img,
             ):
                 count += 1
 
