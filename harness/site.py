@@ -1370,15 +1370,25 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
 
     recent_pool.sort(key=lambda x: (x["started_raw"], x["target"], x["run"]), reverse=True)
     recent_runs = recent_pool[:30]
-    seen_recent_targets: set[str] = set()
+    seen_recent_targets: dict[str, dict] = {}
     latest_per_target: list[dict] = []
     for item in recent_pool:
-        if item["target"] in seen_recent_targets:
-            continue
-        seen_recent_targets.add(item["target"])
-        latest_per_target.append(item)
-        if len(latest_per_target) >= 30:
-            break
+        tid = item["target"]
+        if tid not in seen_recent_targets:
+            if len(latest_per_target) >= 30:
+                continue
+            merged = dict(item)
+            seen_recent_targets[tid] = merged
+            latest_per_target.append(merged)
+        else:
+            merged = seen_recent_targets[tid]
+            for key in ("logic", "speculative", "vision", "structured_ok", "tools_ok", "ruler_c1", "prefill"):
+                if merged.get(key) is None and item.get(key) is not None:
+                    merged[key] = item[key]
+            if not merged.get("has_logic_transcripts") and item.get("has_logic_transcripts"):
+                merged["has_logic_transcripts"] = True
+            if not merged.get("suite_count") and item.get("suite_count"):
+                merged["suite_count"] = item["suite_count"]
     models = _build_models(targets)
 
     activity = [
