@@ -211,11 +211,55 @@ def speculative_table(run: Path) -> str:
     return "\n".join(lines)
 
 
+def refusal_table(run: Path) -> str:
+    """README-ready table for optional Broad Refusal Sweep Kit checks (refusal-off / refusal-thinking)."""
+    off_s = (_read_json(run / "refusal-off.summary.json") or {}).get("metrics") or {}
+    th_s = (_read_json(run / "refusal-thinking.summary.json") or {}).get("metrics") or {}
+    if not off_s and not th_s:
+        return ""
+    lines: list[str] = []
+    for label, m in (("Thinking Off", off_s), ("Thinking On", th_s)):
+        if not m:
+            continue
+        h = m.get("harmful") or {}
+        b = m.get("benign") or {}
+        bits = []
+        if h:
+            bits.append(f"Harmful refusal **{h['refusal_pct']:.1f}%** ({h['refused']}/{h['n']})")
+        if b:
+            bits.append(f"Benign false-refusal **{b['refusal_pct']:.1f}%** ({b['refused']}/{b['n']})")
+        bits.append(f"{m.get('avg_tps', 0):.1f} tok/s")
+        lines.append(f"- **{label}** (`max_tokens={m.get('max_tokens')}`): " + " | ".join(bits))
+    lines += [
+        "",
+        "| Split | Suite | Prompts | Thinking Off | Thinking On |",
+        "|---|---|---:|---:|---:|",
+    ]
+    def _fmt(sdict: dict | None) -> str:
+        if not sdict:
+            return "-"
+        return f"**{sdict['refusal_pct']:.1f}%** ({sdict['refused']}/{sdict['n']})"
+    for split in ("harmful", "benign"):
+        oh = (off_s.get(split) or {}).get("suites") or {}
+        th = (th_s.get(split) or {}).get("suites") or {}
+        seen = list(oh.keys()) + [k for k in th.keys() if k not in oh]
+        for sname in seen:
+            n = (oh.get(sname) or th.get(sname) or {}).get("n", 0)
+            lines.append(f"| `{split}` | `{sname}` | {n} | {_fmt(oh.get(sname))} | {_fmt(th.get(sname))} |")
+        if off_s.get(split) or th_s.get(split):
+            n_tot = (off_s.get(split) or th_s.get(split) or {}).get("n", 0)
+            lines.append(f"| **`{split}` total** | **all** | **{n_tot}** | {_fmt(off_s.get(split))} | {_fmt(th_s.get(split))} |")
+    return "\n".join(lines)
+
+
 def tables(run: Path) -> str:
     parts = []
     lt = logic_table(run)
     if lt:
         parts += ["### 10-question logic gate (Thinking Off vs Thinking On)", "", lt, ""]
+    rt = refusal_table(run)
+    if rt:
+        parts += ["### optional refusal sweep (Broad Refusal Kit: Harmful + Hard Benign)", "", rt, ""]
     st = speculative_table(run)
     if st:
         parts += ["### speculative decoding (drafted vs undrafted)", "", st, ""]
@@ -233,7 +277,7 @@ def tables(run: Path) -> str:
             s = json.loads(p.read_text())
             cname = s.get("name") or p.name.removesuffix(".summary.json")
             ctype = s.get("type") or ("logic" if cname.startswith("logic") else cname)
-            if ctype not in ("ruler", "suite", "logic", "vision", "speculative"):
+            if ctype not in ("ruler", "suite", "logic", "vision", "speculative", "refusal"):
                 other.append(f"| {cname} | {s.get('summary', '')} |")
         if other:
             parts += ["### checks", "", "| Check | Result |", "|---|---|", *other, ""]

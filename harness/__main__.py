@@ -19,7 +19,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="a plan against a target: lock, down/up, identity, checks, results under runs/")
     r.add_argument("target")
-    r.add_argument("--plan", default="logic", help="plan to run (default: logic, the initial gate: 10-question logic off+on, structured, tools, vision, and speculative decoding; optional suites: logic-only, structured, tools, vision-check, speculative, quick, quick-soak, quality-off, thinking, full)")
+    r.add_argument("--plan", default="logic", help="plan to run (default: logic, the initial gate: 10-question logic off+on, structured, tools, vision, and speculative decoding; optional suites: logic-only, structured, tools, vision-check, speculative, refusal, quick, quick-soak, quality-off, thinking, full)")
     r.add_argument("--no-restart", action="store_true", help="use the server as it is (it must be healthy)")
     r.add_argument("--dry-run", action="store_true", help="show the commands and checks, touch nothing")
     c = sub.add_parser("compare", help="run B against run A (the baseline): scores, tok/s, first token, checks")

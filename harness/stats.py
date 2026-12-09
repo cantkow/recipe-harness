@@ -160,6 +160,12 @@ def entry(run: Path) -> dict | None:
             }
             if srec:
                 e["speculative"] = srec
+        if c.get("type") == "refusal" and m.get("total"):
+            rrec = {
+                k: m[k] for k in ("mode", "thinking", "max_tokens", "kit_commit", "total", "errors", "avg_tps", "harmful", "benign")
+                if k in m
+            }
+            e.setdefault("refusal", {})[c["name"]] = rrec
         if c.get("type") == "images" and m.get("cases"):
             e["images"] = {
                 "cases": m.get("cases"),

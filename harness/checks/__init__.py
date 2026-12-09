@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..config import Target
-from . import agentic, capacity, images, logic, memory, ocr, recipe, server, speculative, speech, speech_edit, thinking, vision
+from . import agentic, capacity, images, logic, memory, ocr, recipe, refusal, server, speculative, speech, speech_edit, thinking, vision
 
 REGISTRY = {
     "suite": recipe.suite,
@@ -23,6 +23,7 @@ REGISTRY = {
     "capacity": capacity.run,
     "thinking": thinking.run,
     "logic": logic.run,
+    "refusal": refusal.run,
     "memory": memory.run,
     "ocr": ocr.run,
     "agentic": agentic.run,
@@ -43,7 +44,7 @@ def skip_reason(target: Target, kind: str) -> str:
         if NEEDS[kind] == "structured":
             why += f"; {server.probe_structured(target)}"
         return why
-    if kind in ("agentic", "logic") and not target.feature("thinking"):
+    if kind in ("agentic", "logic", "refusal") and not target.feature("thinking"):
         return "thinking = true and features.thinking = false"
     return "the target does not serve it"
 
@@ -55,7 +56,7 @@ def applies(target: Target, kind: str, spec: dict) -> bool:
         return False
     if kind == "memory" and not target.get("memory"):
         return False
-    if kind in ("agentic", "logic") and spec.get("thinking") and not target.feature("thinking"):
+    if kind in ("agentic", "logic", "refusal") and spec.get("thinking") and not target.feature("thinking"):
         return False
     return bool(target.feature(NEEDS[kind])) if kind in NEEDS else True
 
