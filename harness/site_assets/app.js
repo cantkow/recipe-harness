@@ -133,6 +133,9 @@
     if (t.modality === "ocr" && t.ocr && t.ocr.decode_max) {
       return { value: t.ocr.decode_max, unit: "tok/s", sub: "document OCR decode" };
     }
+    if (t.modality === "image" && t.images && t.images.euler_50_s) {
+      return { value: t.images.euler_50_s, unit: "s", sub: "1024x1024 50-step Euler" };
+    }
     const c1 = t.ruler && t.ruler.c1 ? t.ruler.c1 : null;
     if (c1 && (c1.code || c1.avg || c1.median_prompt)) {
       return {
@@ -990,6 +993,7 @@
       ["llm", "LLM / Vision"],
       ["ocr", "OCR"],
       ["speech", "Speech"],
+      ["image", "Image"],
       ["agentic", "Agentic"],
       ["prefill", "Prefill"],
     ];
@@ -1124,6 +1128,12 @@
             </div>`;
             aggCell = t.ocr.conc_max ? `${fmt(t.ocr.conc_max, 0)} <span class="pill">2x</span>` : `<span class="delta-neu">-</span>`;
             ttftCell = t.ocr.ttft_min !== null ? `${fmt(t.ocr.ttft_min, 2)} s` : "-";
+          } else if (t.modality === "image" && t.images) {
+            c1Cell = `<span class="mono" style="color:var(--c-m5);font-weight:600">${fmt(t.images.euler_50_s, 2)} s</span>`;
+            aggCell = t.images.best_1024_s && t.images.best_1024_s < t.images.euler_50_s
+              ? `<span class="mono" style="font-weight:600">${fmt(t.images.best_1024_s, 2)} s</span> <span class="pill">fast</span>`
+              : `<span class="delta-neu">-</span>`;
+            ttftCell = t.images.s_per_step ? `${fmt(t.images.s_per_step, 3)} s/step` : "-";
           } else if (t.modality === "agentic" && t.agentic && t.agentic.length) {
             const best = t.agentic[t.agentic.length - 1];
             c1Cell = `<span class="pill pill-pass">${best.peak_prompt ? Math.round(best.peak_prompt / 1000) + "k ctx" : "agentic"}</span>`;
@@ -1183,6 +1193,8 @@
               ${t.ocr.sim_min ? `<span class="pill pill-pass">sim ${t.ocr.sim_min.toFixed(3)}-${t.ocr.sim_max.toFixed(3)}</span>` : ""}
               ${t.ocr.text_exact !== undefined ? `<span class="pill">text ${t.ocr.text_exact}/${t.ocr.text_cases}</span>` : ""}
             </div>`;
+          } else if (t.modality === "image" && t.images) {
+            qualCell = `<span class="pill ${t.images.ok ? "pill-pass" : "pill-fail"}">${t.images.cases_passed}/${t.images.cases_total} images</span>`;
           } else if (t.modality === "agentic" && t.agentic && t.agentic.length) {
             const passed = t.agentic.filter((a) => a.ok).length;
             qualCell = `<span class="pill ${passed === t.agentic.length ? "pill-pass" : "pill-warn"}">${passed}/${t.agentic.length} sessions pass</span>`;
@@ -3625,6 +3637,7 @@
       ["llm", "LLM / Vision"],
       ["ocr", "OCR"],
       ["speech", "Speech"],
+      ["image", "Image"],
     ];
 
     app.innerHTML = `<div class="view-enter">

@@ -128,3 +128,53 @@ def speech(base: str, body: dict, timeout: float = 600) -> dict:
     except Exception as e:
         return {"status": -1, "audio": b"", "s": round(time.time() - t0, 3), "error": repr(e)[:500]}
     return {"status": 200, "audio": b"".join(parts), "first": round(first, 3) if first is not None else None, "s": round(time.time() - t0, 3)}
+
+
+def images(base: str, body: dict, timeout: float = 600) -> dict:
+    """One non-streamed POST /v1/images/generations request: status, list of decoded PNG bytes, seconds, error."""
+    import base64 as _b64
+    t0 = time.time()
+    status, d = request(f"{base}/v1/images/generations", body, timeout)
+    out = {"status": status, "s": round(time.time() - t0, 3), "pngs": [], "seeds": []}
+    if status == 200 and isinstance(d, dict):
+        for item in d.get("data") or []:
+            b64 = item.get("b64_json") or ""
+            try:
+                out["pngs"].append(_b64.b64decode(b64))
+            except Exception:
+                out["pngs"].append(b"")
+            out["seeds"].append(item.get("seed"))
+    else:
+        out["error"] = d if isinstance(d, str) else json.dumps(d)[:2000]
+    return out
+
+
+def images_stream(base: str, body: dict, timeout: float = 600) -> dict:
+    """One streamed POST /v1/images/generations SSE request: progress count, previews, final PNGs, seconds."""
+    import base64 as _b64
+    req = urllib.request.Request(f"{base}/v1/images/generations", json.dumps({**body, "stream": True}).encode(), {"Content-Type": "application/json"})
+    t0, first, progress, previews, pngs = time.time(), None, 0, [], []
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            for raw in r:
+                line = raw.decode(errors="replace").strip()
+                if not line.startswith("data: ") or line == "data: [DONE]":
+                    continue
+                if first is None:
+                    first = time.time() - t0
+                ev = json.loads(line[6:])
+                kind = ev.get("type") or ""
+                if kind == "image_generation.progress":
+                    progress += 1
+                elif kind == "image_generation.partial_image":
+                    b64 = ev.get("b64_json") or ""
+                    previews.append(_b64.b64decode(b64) if b64 else b"")
+                elif kind == "image_generation.completed":
+                    b64 = ev.get("b64_json") or ""
+                    pngs.append(_b64.b64decode(b64) if b64 else b"")
+    except urllib.error.HTTPError as e:
+        return {"status": e.code, "s": round(time.time() - t0, 3), "error": e.read().decode(errors="replace")[:2000], "progress": progress, "previews": previews, "pngs": pngs}
+    except Exception as e:
+        return {"status": -1, "s": round(time.time() - t0, 3), "error": repr(e)[:500], "progress": progress, "previews": previews, "pngs": pngs}
+    return {"status": 200, "s": round(time.time() - t0, 3), "first": round(first, 3) if first is not None else None,
+            "progress": progress, "previews": previews, "pngs": pngs}

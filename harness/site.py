@@ -274,6 +274,7 @@ def _infer_family(target: str, model_name: str) -> str:
     s = f"{target} {model_name}".lower()
     rules = [
         ("zonos3", "ZONOS3 Mini"),
+        ("moss-image", "MOSS-Image-SFT"),
         ("unlimited-ocr", "Unlimited-OCR-2"),
         ("ergo", "Amazon Ergo 1.1T"),
         ("qwen4-35b", "Qwen4-35B-A3B"),
@@ -584,10 +585,13 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     has_rounds = any(r.get("rounds") for r in runs)
     has_ocr = "ocr" in all_checks
     has_speech = "speech" in all_checks or "speech-edit" in all_checks
+    has_images = "images" in all_checks or any(r.get("images") for r in runs)
     has_agentic = bool({"agentic-off", "agentic-thinking"} & all_checks)
 
     if has_speech:
         modality = "speech"
+    elif has_images:
+        modality = "image"
     elif has_ocr:
         modality = "ocr"
     elif has_agentic and not has_rulers:
@@ -858,6 +862,28 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             }
     has_logic_transcripts = (root / "stats" / "logic" / f"{target}.json").is_file()
 
+    # Latest image generation metrics
+    images_latest = None
+    if has_images:
+        for r in runs:
+            im = r.get("images")
+            if isinstance(im, dict) and im.get("cases"):
+                cases = im["cases"]
+                base = cases.get("euler-50") or next(iter(cases.values()))
+                fast_s = [v["s"] for k, v in cases.items() if k != "euler-50" and v.get("dims") == [1024, 1024] and v.get("s")]
+                images_latest = {
+                    "run": r["run"],
+                    "date": _day(r.get("started")),
+                    "cases": cases,
+                    "cases_passed": sum(1 for v in cases.values() if v.get("status") == 200 and v.get("dims")),
+                    "cases_total": len(cases),
+                    "euler_50_s": base.get("s") if isinstance(base, dict) else None,
+                    "s_per_step": base.get("s_per_step") if isinstance(base, dict) else None,
+                    "best_1024_s": min(fast_s) if fast_s else (base.get("s") if isinstance(base, dict) else None),
+                    "refusals": im.get("refusals") or {},
+                    "ok": not (im.get("failures") or []),
+                }
+
     # Latest built-in offline vision check result
     vision_latest = None
     for r in runs:
@@ -931,6 +957,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "prefill_thinking": prefill_thinking,
         "ocr": ocr_latest,
         "speech": speech_summary,
+        "images": images_latest,
         "agentic": agentic_runs,
         "logic": logic_latest or None,
         "has_logic_transcripts": has_logic_transcripts,
@@ -1069,6 +1096,15 @@ def _build_models(targets: list[dict]) -> list[dict]:
                     "value": round(float(x["ocr"]["decode_max"]), 1),
                     "unit": "tok/s",
                     "source": "ocr",
+                    "target": x["target"],
+                    "hw_short": x["hw_short"],
+                    "hw_key": x["hw_key"],
+                }
+            elif modality == "image" and x.get("images") and x["images"].get("euler_50_s"):
+                cand = {
+                    "value": round(float(x["images"]["euler_50_s"]), 2),
+                    "unit": "s/img",
+                    "source": "images",
                     "target": x["target"],
                     "hw_short": x["hw_short"],
                     "hw_key": x["hw_key"],

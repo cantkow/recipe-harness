@@ -148,6 +148,12 @@ def entry(run: Path) -> dict | None:
             }
             if srec:
                 e["speculative"] = srec
+        if c.get("type") == "images" and m.get("cases"):
+            e["images"] = {
+                "cases": m.get("cases"),
+                "refusals": m.get("refusals"),
+                "failures": m.get("failures") or [],
+            }
     return e
 
 
@@ -325,8 +331,8 @@ def markdown() -> str:
 
 
 def _measured(r: dict) -> bool:
-    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, logic, vision, or speculative."""
-    return bool(r.get("rulers") or r.get("suite") or {"ocr", "speech", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools"} & set(r.get("checks", {})))
+    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, images, logic, vision, or speculative."""
+    return bool(r.get("rulers") or r.get("suite") or {"ocr", "speech", "images", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools"} & set(r.get("checks", {})))
 
 
 def _shown() -> list[dict]:

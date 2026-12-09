@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-09 14:52 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-09 15:16 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -37,6 +37,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Gemma 4 31B, MLX 4-bit + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 87/158/157/130 |  | 0.08 |  | 2026-10-16 |
 | Gemma 4 31B, oQ8e (8-bit) + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 40/63/52/55 | 4: 110/173/142/180 | 0.10 / 0.24-0.27 |  | 2026-10-16 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
+| [MOSS-Image-SFT](https://github.com/BobClawblaw/moss-image-base-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-12-09 |
 | [MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context](https://github.com/BobClawblaw/minimax-m31-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 32/34/31/32 | 2: 30/39/31/45 | 1.46 / 2.19-2.33 |  | 2026-10-29 |
 | MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 32k context | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 25/40/30/30 |  | 0.59 |  | 2026-10-28 |
 | [MiniMax-M3.1-Flash, MLX mixed 3-bit (mix256k), 144k context](https://github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 44/58/48/52 |  | 0.31 |  | 2026-10-27 |
@@ -1567,6 +1568,26 @@ Engine rounds (ruler-after):
 | 2026-10-26 05:29 | speed | done | 39.9 |  |  |  |
 | 2026-10-26 03:16 | quick | done | 39.9 |  |  | 114/114 |
 | 2026-10-26 01:40 | quick | done | 34.3 |  |  | 114/114 |
+
+## MOSS-Image-SFT on 1x Apple M5 Ultra (256 GB), macOS
+
+Target `moss-image-sft-m5`: MOSS-Image-SFT BF16 (5B DiT + Qwen3.5 encoder + FLUX.2 Winograd VAE), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal; served as `moss-image-sft`. Recipe: [github.com/BobClawblaw/moss-image-base-bf16-m5-ultra](https://github.com/BobClawblaw/moss-image-base-bf16-m5-ultra). Latest: run `20261209-091302-images` (2026-12-09 09:13, plan images, done).
+
+Serving: engine_commit `5e4b1fcffa`; binary_sha256 `9ba0199012293bdcb4af4aee0f29542c245851644d1bd921a2e4f351531152e0`; served_model `{"object": "list", "data": [{"id": "moss-image-sft", "object": "model", "created": 1796829`; chip `Apple M5 Ultra; 274877906944; 27.2.1`
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 93%; total = 5120.00M  us; engine: {"schema_version": 1, "context_fitted": false, "process": {" |
+| images | pass: 6/6 images generated; 1024x1024 50-step Euler 46.18 s (0.924 s/step); dpm2m-28 25.09 s (1.84x 33.6 dB), dpm2m-28-cfg075 21.99 s (2.10x 32.1 dB), teacache-50 14.69 s (3.14x 22.6 dB), fast-combo 8.95 s (5.16x 22.6 dB); repeat identical 1/1; stream+previews identical 1/1; refusals 5/5 |
+| memory-after | measured: mac: System-wide memory free percentage: 87%; total = 5120.00M  us; engine: {"schema_version": 1, "context_fitted": false, "process": {" |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-09 09:13 | images | done |  |  |  |  |
 
 ## Nanbeige4.3-33B, affine 4bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
