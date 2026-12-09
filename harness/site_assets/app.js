@@ -524,7 +524,7 @@
     const recentAll = d.recent_runs || [];
     const recentUnique = (d.latest_per_target && d.latest_per_target.length) ? d.latest_per_target : recentAll;
     const recentRuns = state.recentMode === "all" ? recentAll : recentUnique;
-    const newestRun = recentAll[0] || null;
+    const newestRun = recentUnique[0] || recentAll[0] || null;
     const latestDay = m.date_max || (newestRun ? newestRun.day : "");
 
     // Pick compelling spotlights dynamically from actual ledger data (newest run always featured!)
@@ -567,6 +567,10 @@
           }
           if (newestRun.vision && !newestRun.vision.skipped && newestRun.vision.n) {
             bits.push(`Vision ${newestRun.vision.right}/${newestRun.vision.n}`);
+          }
+          if (newestRun.prefill && newestRun.prefill.peak_tps) {
+            const kTok = newestRun.prefill.max_tokens ? ` (${Math.round(newestRun.prefill.max_tokens / 1000)}K)` : "";
+            bits.push(`Prefill ${fmt(newestRun.prefill.peak_tps, 0)} tok/s${kTok}`);
           }
           return bits.length ? bits.join(" · ") : `Latest recorded run (${newestRun.run}) on ${newestRun.hw_short}.`;
         },
@@ -2349,7 +2353,7 @@
     let detail = state.detailCache[targetId];
     if (!detail) {
       try {
-        const resp = await fetch(`data/targets/${encodeURIComponent(targetId)}.json`);
+        const resp = await fetch(`data/targets/${encodeURIComponent(targetId)}.json`, { cache: "no-cache" });
         if (resp.ok) {
           detail = await resp.json();
           state.detailCache[targetId] = detail;
@@ -4449,7 +4453,7 @@
     });
 
     try {
-      const resp = await fetch("data/summary.json");
+      const resp = await fetch("data/summary.json", { cache: "no-cache" });
       if (!resp.ok) throw new Error("HTTP " + resp.status);
       state.data = await resp.json();
       state.byId = {};

@@ -168,6 +168,20 @@ class SiteBuildTest(unittest.TestCase):
             self.assertIn('property="og:image:width" content="1200"', t_stub_html)
             self.assertIn('property="og:image:height" content="630"', t_stub_html)
 
+    def test_utc_chronological_order(self) -> None:
+        self.assertEqual(
+            site._run_stamp({"started": "20261209-145126", "started_utc": "2026-12-09T20:51:26Z"}),
+            "20261209-205126",
+        )
+        self.assertEqual(
+            site._run_stamp({"started": "20261209-180240"}),
+            "20261209-180240",
+        )
+        self.assertGreater(
+            site._run_stamp({"started": "20261209-145126", "started_utc": "2026-12-09T20:51:26Z"}),
+            site._run_stamp({"started": "20261209-180240", "started_utc": "2026-12-09T18:02:40Z"}),
+        )
+
     def test_no_em_dashes_in_site_sources(self) -> None:
         from harness import og as og_mod
 

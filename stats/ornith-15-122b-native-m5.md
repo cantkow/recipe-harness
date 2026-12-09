@@ -2,7 +2,7 @@
 
 Target `ornith-15-122b-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra). Rendered from `stats/ornith-15-122b-native-m5.json` (79 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-05 16:40: run `20261205-164026-logic`
+## 2026-12-05 22:40: run `20261205-164026-logic`
 
 Plan logic, done; served as `Ornith-1.5-122B`.
 

@@ -2,7 +2,7 @@
 
 Target `cyber-frost-35b-nvfp4-5090`: Cyber-Frost-35B-NVFP4 (Blackfrost-AI/Cyber-Frost-35B-NVFP4, Qwen4-35B-A3B DERISKED) + embedded NVFP4-packed MTP + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 196k, 1 stream, vision). Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090](https://github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090). Rendered from `stats/cyber-frost-35b-nvfp4-5090.json` (2 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-05 16:51: run `20261205-165134-logic`
+## 2026-12-05 22:51: run `20261205-165134-logic`
 
 Plan logic, done; served as `Cyber-Frost-35B-NVFP4`.
 
@@ -12,8 +12,8 @@ Serving: served_model `{"object": "list", "data": [{"id": "Cyber-Frost-35B-NVFP4
 
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 9/10 (90.0%) | 286.1 | 4096 | 472.1 | 0.0 | 1.65 | river-capacity |
-| thinking on | 10/10 (100.0%) | 280.3 | 50176 | 611.0 | 797.0 | 2.18 | - |
+| thinking off | 9/10 (90.0%) | 286.0 | 4096 | 472.1 | 0.0 | 1.65 | river-capacity |
+| thinking on | 10/10 (100.0%) | 280.9 | 50176 | 611.0 | 797.0 | 2.18 | - |
 
 ### checks
 

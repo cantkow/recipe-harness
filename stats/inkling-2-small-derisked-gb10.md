@@ -2,7 +2,7 @@
 
 Target `inkling-2-small-derisked-gb10`: Inkling-2-Small-DERISKED (512k context, vision + reasoning + structured output), TensorFold native CUDA v1.2 (0001-0089) on 2x NVIDIA DGX Spark (TP=2 over dual-rail RoCE, 2350 MHz cap). Engine: TensorFold native (Zig, CUDA): Inkling-2-Small EXL3 2.55bpw v1.2 (patches 0001-0089), DSpark drafts, libtfgrammar, vision, 4 slots. Rendered from `stats/inkling-2-small-derisked-gb10.json` (3 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-07 10:19: run `20261207-101935-dsv41-speed`
+## 2026-12-07 16:19: run `20261207-101935-dsv41-speed`
 
 Plan dsv41-speed, done; served as `Inkling-2-Small-DERISKED`.
 
@@ -30,7 +30,7 @@ Engine rounds (ruler-streams):
 |---|---|
 | memory-idle | measured: head 7.9 GiB available; worker 11.0 GiB available |
 
-## 2026-12-07 10:13: run `20261207-101334-logic`
+## 2026-12-07 16:13: run `20261207-101334-logic`
 
 Plan logic, done; served as `Inkling-2-Small-DERISKED`.
 
@@ -66,7 +66,7 @@ Serving: image `0cd9211448c7f024`; patches `9cca3ac84a84`; suite_commit `b3b0ef3
 | vision | FAIL: vision: 5/6 right (missed: ocr-code); 0 errors, 1 cut, 51.5 tok/s |
 | speculative | FAIL: drafted 53.7 vs plain 29.4 tok/s (1.83x); greedy parity 0/4 (diff: prose, code, structured, list); engine 1.60 tok/rnd, 62% accept, 29.8 ms/rnd |
 
-## 2026-12-05 16:46: run `20261205-164648-logic`
+## 2026-12-05 22:46: run `20261205-164648-logic`
 
 Plan logic, done; served as `Inkling-2-Small-DERISKED`.
 

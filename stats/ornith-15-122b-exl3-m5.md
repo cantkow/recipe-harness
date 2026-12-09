@@ -2,7 +2,7 @@
 
 Target `ornith-15-122b-exl3-m5`: Ornith-1.5-122B EXL3 4bpw routed MoE + KL-safe LoRA 8-bit g64 backbone (AvgKL 0.02829 vs BF16, dPPL -2.66%) + verbatim BF16 vision + DFlash2 4-bit, static YaRN x4 (1M context, 1 stream, 12 GiB cache), TensorFold native Metal 4 NAX (d9e384fb6e, 4096-row NAX prefill + zero-spill RM=4 8-bit + streaming FA2 + chunkwise WY GDN) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/ornith-15-122b-exl3-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-exl3-m5-ultra). Rendered from `stats/ornith-15-122b-exl3-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-09 05:04: run `20261209-050452-prefill`
+## 2026-12-09 11:04: run `20261209-050452-prefill`
 
 Plan prefill, done; served as `Ornith-1.5-122B`.
 
@@ -17,7 +17,7 @@ Serving: engine_commit `d9e384fb6e`; binary_sha256 `ded876b93d9a918c766e94b81015
 | prefill-thinking | measured: 2235 tokens 3032.6 tok/s (0.737 s), 8762 tokens 3550.2 tok/s (2.468 s), 35061 tokens 3040.3 tok/s (11.532 s), 139871 tokens 1753.4 tok/s (79.771 s) |
 | memory-busy | measured: mac: System-wide memory free percentage: 48%; total = 38912.00M  u |
 
-## 2026-12-09 05:01: run `20261209-050150-quick`
+## 2026-12-09 11:01: run `20261209-050150-quick`
 
 Plan quick, done; served as `Ornith-1.5-122B`.
 

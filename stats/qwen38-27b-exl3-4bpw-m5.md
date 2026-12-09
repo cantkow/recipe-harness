@@ -2,7 +2,7 @@
 
 Target `qwen38-27b-exl3-4bpw-m5`: Qwen/Qwen3.8-27B EXL3 4bpw (mul1, native Metal quantizer, 6bpw lm_head, verbatim BF16 vision/embeddings) + z-lab DFlash2 drafter + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, 1 stream, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-27b-exl3-4bpw-metal](https://github.com/BobClawblaw/qwen38-27b-exl3-4bpw-metal). Rendered from `stats/qwen38-27b-exl3-4bpw-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-07 14:22: run `20261207-142258-logic`
+## 2026-12-07 20:22: run `20261207-142258-logic`
 
 Plan logic, done; served as `Qwen3.8-27B-EXL3-4bpw`.
 
@@ -38,7 +38,7 @@ Serving: engine_commit `cc4271a6e5`; served_model `{"object": "list", "data": [{
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 94.7 tok/s |
 | speculative | pass: drafted 184.5 vs plain 36.1 tok/s (5.11x); greedy parity 4/4 exact; engine 5.33 tok/rnd, 29% accept, 28.9 ms/rnd |
 
-## 2026-12-07 11:20: run `20261207-112052-logic`
+## 2026-12-07 17:20: run `20261207-112052-logic`
 
 Plan logic, done; served as `Qwen3.8-27B-EXL3-4bpw`.
 

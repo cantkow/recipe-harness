@@ -2,7 +2,7 @@
 
 Target `qwen4-35b-a3b-exl3-8bpw-m5`: Qwen/Qwen4-35B-A3B EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, BF16/OTF-Q8 decode backbone, verbatim BF16 NAX prefill/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (7387aba30, gu_fused + TF_QWEN4_Q8_BACKBONE=1, 10,066 tok/s warm HTTP prefill + 220.2 tok/s drafted / 137.0 tok/s plain decode) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-8bpw-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-8bpw-metal). Rendered from `stats/qwen4-35b-a3b-exl3-8bpw-m5.json` (8 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-09 00:12: run `20261209-001234-logic`
+## 2026-12-09 06:12: run `20261209-001234-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-8bpw`.
 
@@ -38,7 +38,7 @@ Serving: engine_commit `7387aba30`; served_model `{"object": "list", "data": [{"
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 145.4 tok/s |
 | speculative | pass: drafted 220.2 vs plain 137.0 tok/s (1.61x); greedy parity 4/4 exact; engine 2.97 tok/rnd, 44% accept, 13.5 ms/rnd |
 
-## 2026-12-08 22:46: run `20261208-224647-logic`
+## 2026-12-09 04:46: run `20261208-224647-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-8bpw`.
 
@@ -74,7 +74,7 @@ Serving: engine_commit `044578755`; served_model `{"object": "list", "data": [{"
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 128.3 tok/s |
 | speculative | pass: drafted 208.3 vs plain 107.5 tok/s (1.94x); greedy parity 4/4 exact; engine 3.00 tok/rnd, 43% accept, 14.4 ms/rnd |
 
-## 2026-12-08 22:14: run `20261208-221459-logic`
+## 2026-12-09 04:14: run `20261208-221459-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-8bpw`.
 
@@ -110,7 +110,7 @@ Serving: engine_commit `5c0d6d280`; served_model `{"object": "list", "data": [{"
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 118.0 tok/s |
 | speculative | pass: drafted 203.2 vs plain 103.4 tok/s (1.97x); greedy parity 4/4 exact; engine 2.99 tok/rnd, 44% accept, 14.7 ms/rnd |
 
-## 2026-12-08 19:14: run `20261208-191457-logic`
+## 2026-12-09 01:14: run `20261208-191457-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-8bpw`.
 
@@ -146,7 +146,7 @@ Serving: engine_commit `c012818ec`; served_model `{"object": "list", "data": [{"
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 105.3 tok/s |
 | speculative | pass: drafted 173.2 vs plain 99.6 tok/s (1.74x); greedy parity 4/4 exact; engine 3.00 tok/rnd, 43% accept, 17.3 ms/rnd |
 
-## 2026-12-08 17:35: run `20261208-173522-logic`
+## 2026-12-08 23:35: run `20261208-173522-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-8bpw`.
 
@@ -182,7 +182,7 @@ Serving: engine_commit `52df8ca5e`; served_model `{"object": "list", "data": [{"
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 88.8 tok/s |
 | speculative | pass: drafted 160.4 vs plain 99.8 tok/s (1.61x); greedy parity 4/4 exact; engine 3.09 tok/rnd, 41% accept, 19.3 ms/rnd |
 
-## 2026-12-07 15:11: run `20261207-151124-logic`
+## 2026-12-07 21:11: run `20261207-151124-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-8bpw`.
 
@@ -218,7 +218,7 @@ Serving: engine_commit `c64096cd10`; served_model `{"object": "list", "data": [{
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 64.5 tok/s |
 | speculative | pass: drafted 177.8 vs plain 108.2 tok/s (1.64x); greedy parity 4/4 exact; engine 3.13 tok/rnd, 42% accept, 17.6 ms/rnd |
 
-## 2026-12-07 14:46: run `20261207-144638-logic`
+## 2026-12-07 20:46: run `20261207-144638-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-8bpw`.
 
@@ -254,7 +254,7 @@ Serving: engine_commit `69bfb503bf`; served_model `{"object": "list", "data": [{
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 63.2 tok/s |
 | speculative | pass: drafted 178.6 vs plain 108.2 tok/s (1.65x); greedy parity 4/4 exact; engine 3.12 tok/rnd, 43% accept, 17.5 ms/rnd |
 
-## 2026-12-07 09:16: run `20261207-091648-logic`
+## 2026-12-07 15:16: run `20261207-091648-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-8bpw`.
 

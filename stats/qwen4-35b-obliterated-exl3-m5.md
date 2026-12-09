@@ -2,7 +2,7 @@
 
 Target `qwen4-35b-obliterated-exl3-m5`: Qwen4-35B-A3B-OBLITERATED EXL3 4bpw (mul1 routed experts, 250x2048 Hessian calibrated, lossless BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (52df8ca5e2, 2048-row NAX prefill + fused HC down+inject + GDN-v3 + GQA-8 sparse QSA) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-obliterated-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-metal). Rendered from `stats/qwen4-35b-obliterated-exl3-m5.json` (1 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-08 16:39: run `20261208-163903-logic`
+## 2026-12-08 22:39: run `20261208-163903-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-OBLITERATED-EXL3-4bpw`.
 

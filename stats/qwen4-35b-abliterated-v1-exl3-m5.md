@@ -2,7 +2,7 @@
 
 Target `qwen4-35b-abliterated-v1-exl3-m5`: Qwen4-35B-A3B-Abliterated-v1 EXL3 4.00 bpw (mul1 routed experts, 2D biprojected norm-preserving abliteration L11..L39, fresh 65K Hessians, 4-domain KL 0.05305, 4.7%/2.5% Brutal Sweep refusal, verbatim BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (d9e384fb6e, gu_fused + TF_QWEN4_Q8_BACKBONE=1) on one Apple M5 Ultra (1M native BF16 KV, 2 streams, 16 GiB cache, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-metal). Rendered from `stats/qwen4-35b-abliterated-v1-exl3-m5.json` (4 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-09 08:15: run `20261209-081554-prefill`
+## 2026-12-09 14:15: run `20261209-081554-prefill`
 
 Plan prefill, done; served as `Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw`.
 
@@ -17,7 +17,7 @@ Serving: engine_commit `d9e384fb6e`; binary_sha256 `ded876b93d9a918c766e94b81015
 | prefill-thinking | measured: 2226 tokens 5047.6 tok/s (0.441 s), 8805 tokens 8957.3 tok/s (0.983 s), 34979 tokens 9945.7 tok/s (3.517 s), 139959 tokens 9963.6 tok/s (14.047 s) |
 | memory-busy | measured: mac: System-wide memory free percentage: 48%; total = 38912.00M  u |
 
-## 2026-12-09 08:13: run `20261209-081358-quick`
+## 2026-12-09 14:13: run `20261209-081358-quick`
 
 Plan quick, done; served as `Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw`.
 
@@ -81,7 +81,7 @@ Engine rounds (ruler-after):
 | turns | measured: resumed == again: True; cold (padded) not compared: 5651 prompt tokens (cached 4995) against 5650; cached 5639 of 5650; ttft resumed 0.158s, cold 0.292s |
 | urls | pass: public 200; loopback 400; http 400 |
 
-## 2026-12-09 07:50: run `20261209-075005-prefill`
+## 2026-12-09 13:50: run `20261209-075005-prefill`
 
 Plan prefill, done; served as `Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw`.
 
@@ -96,7 +96,7 @@ Serving: engine_commit `d9e384fb6e`; binary_sha256 `ded876b93d9a918c766e94b81015
 | prefill-thinking | measured: 2231 tokens 6029.7 tok/s (0.37 s), 8820 tokens 9545.5 tok/s (0.924 s), 35005 tokens 10175.9 tok/s (3.44 s), 139958 tokens 9933.8 tok/s (14.089 s) |
 | memory-busy | measured: mac: System-wide memory free percentage: 65%; total = 38912.00M  u |
 
-## 2026-12-09 07:47: run `20261209-074754-quick`
+## 2026-12-09 13:47: run `20261209-074754-quick`
 
 Plan quick, done; served as `Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw`.
 

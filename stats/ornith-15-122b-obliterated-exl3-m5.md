@@ -2,7 +2,7 @@
 
 Target `ornith-15-122b-obliterated-exl3-m5`: Ornith-1.5-122B-OBLITERATED EXL3 4bpw routed MoE + KL-safe LoRA (a=0.40) 8-bit g64 backbone (L7_L22_42_1D_HIGH_NO_FA norm-preserving biprojected abliteration: 1.0-2.0% live held-out refusal, 0-0.9% benign over-refusal) + verbatim BF16 vision + Ornith-1.5-122B-DFlash2 (4-bit), TensorFold native Metal 4 NAX on one Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/ornith-15-122b-obliterated-exl3-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-obliterated-exl3-m5-ultra). Rendered from `stats/ornith-15-122b-obliterated-exl3-m5.json` (4 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-09 08:48: run `20261209-084806-quick`
+## 2026-12-09 14:48: run `20261209-084806-quick`
 
 Plan quick, done; served as `Ornith-1.5-122B-OBLITERATED-EXL3-4bpw`.
 
@@ -65,7 +65,7 @@ Engine rounds (ruler-after):
 | sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
 | turns | FAIL: resumed == again: True; cold (after a restart): False; cached 5595 of 5614; ttft resumed 0.08s, cold 1.967s |
 
-## 2026-12-09 07:43: run `20261209-074357-quick`
+## 2026-12-09 13:43: run `20261209-074357-quick`
 
 Plan quick, done; served as `Ornith-1.5-122B-OBLITERATED-EXL3-4bpw`.
 
@@ -128,7 +128,7 @@ Engine rounds (ruler-after):
 | sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
 | turns | FAIL: resumed == again: True; cold (after a restart): False; cached 5593 of 5612; ttft resumed 0.079s, cold 1.986s |
 
-## 2026-12-09 07:14: run `20261209-071452-quick`
+## 2026-12-09 13:14: run `20261209-071452-quick`
 
 Plan quick, done; served as `Ornith-1.5-122B-OBLITERATED-EXL3-4bpw`.
 
@@ -191,7 +191,7 @@ Engine rounds (ruler-after):
 | sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
 | turns | FAIL: resumed == again: True; cold (after a restart): False; cached 5624 of 5643; ttft resumed 0.082s, cold 2.002s |
 
-## 2026-12-09 05:01: run `20261209-050130-quick`
+## 2026-12-09 11:01: run `20261209-050130-quick`
 
 Plan quick, done; served as `Ornith-1.5-122B-OBLITERATED-EXL3-4bpw`.
 

@@ -2,7 +2,7 @@
 
 Target `dsv41-1017-gb10-native-vision8`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw (EAQ v1) on latest native TensorFold (main e31eeb976 + CUDA vision, video_url, libtfgrammar, sm_121 x3gm v3), TP=2 on two DGX Sparks, 8 slots, 1M context and pool. Engine: TensorFold native (Zig, CUDA): main e31eeb976 + CUDA vision tower, video_url (libtfvideo), libtfgrammar, DSpark drafts, 8 slots. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Rendered from `stats/dsv41-1017-gb10-native-vision8.json` (8 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-07 02:00: run `20261207-020034-logic`
+## 2026-12-07 08:00: run `20261207-020034-logic`
 
 Plan logic, done; served as `DeepSeek-V4.1-Flash-TF`.
 
@@ -38,7 +38,7 @@ Serving: image `080df92c41fa7e75`; engine_commit `e31eeb976`; pack `6c4679e64078
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 41.5 tok/s |
 | speculative | pass: drafted 74.3 vs plain 46.5 tok/s (1.60x); greedy parity 4/4 exact; engine 1.58 tok/rnd, 67% accept, 21.3 ms/rnd |
 
-## 2026-12-07 01:55: run `20261207-015516-dsv41-speed8`
+## 2026-12-07 07:55: run `20261207-015516-dsv41-speed8`
 
 Plan dsv41-speed8, done; served as `DeepSeek-V4.1-Flash-TF`.
 
@@ -68,7 +68,7 @@ Engine rounds (ruler-streams):
 |---|---|
 | memory-idle | measured: head 6.5 GiB available; worker 7.0 GiB available |
 
-## 2026-12-07 01:48: run `20261207-014826-dsv41-speed8`
+## 2026-12-07 07:48: run `20261207-014826-dsv41-speed8`
 
 Plan dsv41-speed8, done; served as `DeepSeek-V4.1-Flash-TF`.
 
@@ -98,7 +98,7 @@ Engine rounds (ruler-streams):
 |---|---|
 | memory-idle | measured: head 6.5 GiB available; worker 7.0 GiB available |
 
-## 2026-12-07 01:43: run `20261207-014338-logic`
+## 2026-12-07 07:43: run `20261207-014338-logic`
 
 Plan logic, done; served as `DeepSeek-V4.1-Flash-TF`.
 
@@ -134,7 +134,7 @@ Serving: image `080df92c41fa7e75`; engine_commit `e31eeb976`; pack `6c4679e64078
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 34.8 tok/s |
 | speculative | pass: drafted 72.5 vs plain 46.1 tok/s (1.57x); greedy parity 4/4 exact; engine 1.56 tok/rnd, 67% accept, 21.5 ms/rnd |
 
-## 2026-12-07 00:44: run `20261207-004438-dsv41-speed8`
+## 2026-12-07 06:44: run `20261207-004438-dsv41-speed8`
 
 Plan dsv41-speed8, done; served as `DeepSeek-V4.1-Flash-TF`.
 
@@ -164,7 +164,7 @@ Engine rounds (ruler-streams):
 |---|---|
 | memory-idle | measured: head 6.5 GiB available; worker 6.5 GiB available |
 
-## 2026-12-07 00:38: run `20261207-003805-dsv41-speed8`
+## 2026-12-07 06:38: run `20261207-003805-dsv41-speed8`
 
 Plan dsv41-speed8, done; served as `DeepSeek-V4.1-Flash-TF`.
 
@@ -194,7 +194,7 @@ Engine rounds (ruler-streams):
 |---|---|
 | memory-idle | measured: head 6.2 GiB available; worker 6.9 GiB available |
 
-## 2026-12-07 00:32: run `20261207-003255-logic`
+## 2026-12-07 06:32: run `20261207-003255-logic`
 
 Plan logic, done; served as `DeepSeek-V4.1-Flash-TF`.
 

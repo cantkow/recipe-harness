@@ -1,8 +1,8 @@
 # Qwen4-35B-A3B EXL3 4bpw v2 + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-35b-a3b-exl3-m5`: Qwen/Qwen4-35B-A3B EXL3 4bpw v2 (Empirical Bayes shrunk-Hessian mul1 routed experts, L24..L39 BF16 Sponge Healing, BF16/OTF-Q8 decode backbone, verbatim BF16 PLE/vision/MTP) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (7387aba30, gu_fused + TF_QWEN4_Q8_BACKBONE=1, 10,137 tok/s warm HTTP prefill + 231.8 tok/s drafted / 145.4 tok/s plain decode) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Rendered from `stats/qwen4-35b-a3b-exl3-m5.json` (8 runs); aggregate tok/s, total (a stream).
+Target `qwen4-35b-a3b-exl3-m5`: Qwen/Qwen4-35B-A3B EXL3 4bpw v2 (Empirical Bayes shrunk-Hessian mul1 routed experts, L24..L39 BF16 Sponge Healing, BF16/OTF-Q8 decode backbone, verbatim BF16 PLE/vision/MTP) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (7387aba30, gu_fused + TF_QWEN4_Q8_BACKBONE=1, 10,137 tok/s warm HTTP prefill + 231.8 tok/s drafted / 145.4 tok/s plain decode) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Rendered from `stats/qwen4-35b-a3b-exl3-m5.json` (9 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-09 00:14: run `20261209-001415-logic`
+## 2026-12-09 06:14: run `20261209-001415-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
 
@@ -38,7 +38,7 @@ Serving: engine_commit `7387aba30`; served_model `{"object": "list", "data": [{"
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 165.2 tok/s |
 | speculative | pass: drafted 231.8 vs plain 145.4 tok/s (1.59x); greedy parity 4/4 exact; engine 2.86 tok/rnd, 40% accept, 12.3 ms/rnd |
 
-## 2026-12-08 22:13: run `20261208-221318-logic`
+## 2026-12-09 04:13: run `20261208-221318-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
 
@@ -74,7 +74,7 @@ Serving: engine_commit `5c0d6d280`; served_model `{"object": "list", "data": [{"
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 164.8 tok/s |
 | speculative | pass: drafted 232.8 vs plain 112.1 tok/s (2.08x); greedy parity 4/4 exact; engine 3.02 tok/rnd, 40% accept, 13.0 ms/rnd |
 
-## 2026-12-08 19:12: run `20261208-191242-logic`
+## 2026-12-09 01:12: run `20261208-191242-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
 
@@ -110,7 +110,7 @@ Serving: engine_commit `c012818ec`; served_model `{"object": "list", "data": [{"
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 150.0 tok/s |
 | speculative | pass: drafted 209.8 vs plain 106.9 tok/s (1.96x); greedy parity 4/4 exact; engine 3.02 tok/rnd, 38% accept, 14.4 ms/rnd |
 
-## 2026-12-08 17:32: run `20261208-173257-logic`
+## 2026-12-08 23:32: run `20261208-173257-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
 
@@ -146,7 +146,7 @@ Serving: engine_commit `52df8ca5e`; served_model `{"object": "list", "data": [{"
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 101.9 tok/s |
 | speculative | pass: drafted 179.4 vs plain 106.1 tok/s (1.69x); greedy parity 4/4 exact; engine 3.02 tok/rnd, 39% accept, 16.8 ms/rnd |
 
-## 2026-12-08 08:38: run `20261208-083844-logic`
+## 2026-12-08 14:38: run `20261208-083844-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
 
@@ -182,7 +182,25 @@ Serving: engine_commit `c64096cd10`; served_model `{"object": "list", "data": [{
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 76.0 tok/s |
 | speculative | pass: drafted 216.7 vs plain 116.2 tok/s (1.86x); greedy parity 4/4 exact; engine 2.93 tok/rnd, 38% accept, 13.5 ms/rnd |
 
-## 2026-12-07 15:09: run `20261207-150929-logic`
+## 2026-12-08 14:15: run `20261208-141545-speculative`
+
+Plan speculative, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
+
+Serving: engine_commit `38b93e9847`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-EXL3-4bpw", "object": "model", "created"`
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 112.9 | 54.2 | 2.08x | 4/4 | 3.14 tok/rnd (33%) |
+
+### checks
+
+| check | result |
+|---|---|
+| speculative | pass: drafted 112.9 vs plain 54.2 tok/s (2.08x); greedy parity 4/4 exact; engine 3.14 tok/rnd, 33% accept, 27.8 ms/rnd |
+
+## 2026-12-07 21:09: run `20261207-150929-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
 
@@ -218,7 +236,7 @@ Serving: engine_commit `cf51e8072c`; served_model `{"object": "list", "data": [{
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 83.3 tok/s |
 | speculative | pass: drafted 188.2 vs plain 113.8 tok/s (1.65x); greedy parity 4/4 exact; engine 2.99 tok/rnd, 38% accept, 15.9 ms/rnd |
 
-## 2026-12-07 14:44: run `20261207-144416-logic`
+## 2026-12-07 20:44: run `20261207-144416-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
 
@@ -254,7 +272,7 @@ Serving: engine_commit `69bfb503bf`; served_model `{"object": "list", "data": [{
 | vision | pass: vision: 6/6 right; 0 errors, 0 cut, 82.3 tok/s |
 | speculative | pass: drafted 191.4 vs plain 115.4 tok/s (1.66x); greedy parity 4/4 exact; engine 2.99 tok/rnd, 39% accept, 15.6 ms/rnd |
 
-## 2026-12-07 09:21: run `20261207-092135-logic`
+## 2026-12-07 15:21: run `20261207-092135-logic`
 
 Plan logic, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
 

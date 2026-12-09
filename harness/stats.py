@@ -57,6 +57,16 @@ def _recipe_for(book: dict, facts: dict) -> dict[str, str] | None:
     )
 
 
+def _utc_stamp(r: dict) -> str:
+    """Normalized YYYYMMDD-HHMMSS UTC timestamp for chronological sorting (falls back to started)."""
+    u = str(r.get("started_utc") or "").strip()
+    if len(u) >= 19 and u[4] == "-" and u[7] == "-" and u[10] in ("T", " "):
+        return f"{u[0:4]}{u[5:7]}{u[8:10]}-{u[11:13]}{u[14:16]}{u[17:19]}"
+    if len(u) >= 15 and u[8] == "-":
+        return u[:15]
+    return str(r.get("started") or "")
+
+
 def entry(run: Path) -> dict | None:
     """A run folder as a ledger entry; None for a run that measured nothing (aborted before its first check)."""
     meta = _json(run / "meta.json")
@@ -67,6 +77,8 @@ def entry(run: Path) -> dict | None:
          "started": meta.get("started"), "finished": meta.get("finished"), "status": meta.get("status"),
          "identity": {k: (v.get("value", v.get("got")) if isinstance(v, dict) else v) for k, v in ident.items()},
          "rulers": {}, "rounds": {}, "suite": {}, "checks": {}, **target_facts(meta.get("target") or "")}
+    if meta.get("started_utc"):
+        e["started_utc"] = meta["started_utc"]
     if not e.get("recipe"):
         rec = recipes.resolve_recipe(
             e.get("target") or "",
@@ -204,11 +216,11 @@ def record(run: Path, render_after: bool = True) -> Path | None:
     book = _json(path) or {"target": e["target"], "runs": []}
     prev = next((r for r in book["runs"] if r.get("run") == e["run"]), None)
     if isinstance(prev, dict):
-        for k in ("model_name", "hardware", "engine", "description", "recipe", "source"):
+        for k in ("model_name", "hardware", "engine", "description", "recipe", "source", "started_utc"):
             if prev.get(k) and not e.get(k):
                 e[k] = prev[k]
     book["runs"] = [r for r in book["runs"] if r.get("run") != e["run"]] + [e]
-    book["runs"].sort(key=lambda r: (r.get("started") or "", r.get("run") or ""))
+    book["runs"].sort(key=lambda r: (_utc_stamp(r), r.get("run") or ""))
     path.write_text(json.dumps(book, indent=1) + "\n")
     _record_logic_transcripts(run, e["target"])
     if render_after:
@@ -260,7 +272,7 @@ def import_evidence(recipe: Path, target: str, source: str, facts: dict) -> int:
         if e:
             book["runs"] = [r for r in book["runs"] if r.get("run") != e["run"]] + [e]
             n += 1
-    book["runs"].sort(key=lambda r: (r.get("started") or "", r.get("run") or ""))
+    book["runs"].sort(key=lambda r: (_utc_stamp(r), r.get("run") or ""))
     path.write_text(json.dumps(book, indent=1) + "\n")
     return n
 
@@ -348,7 +360,7 @@ def section(b: dict) -> list[str]:
     rec_s = f" Recipe: [github.com/{rec['repo']}]({rec['url']})." if rec else ""
     out = [f"## {facts.get('model_name') or last.get('model')} on {facts.get('hardware') or b['target']}", "",
             f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}; served as `{last.get('model')}`.{rec_s} "
-            f"Latest: run `{last['run']}` ({_when(last.get('started'))}, plan {last.get('plan')}, {last.get('status')}).", ""]
+            f"Latest: run `{last['run']}` ({_when(_utc_stamp(last))}, plan {last.get('plan')}, {last.get('status')}).", ""]
     out += _run_lines(last, "###")
     out += ["### history", "", "| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |",
             "|---|---|---|---:|---:|---:|---|"]
@@ -360,7 +372,7 @@ def section(b: dict) -> list[str]:
         suite = next(iter(r["suite"].values()), {})
         passed = sum(v.get("passed") or 0 for v in suite.values())
         cases = sum(v.get("cases") or 0 for v in suite.values())
-        out.append(f"| {_when(r.get('started'))} | {r.get('plan')} | {r.get('status')} | {one['agg'] if one else ''} | "
+        out.append(f"| {_when(_utc_stamp(r))} | {r.get('plan')} | {r.get('status')} | {one['agg'] if one else ''} | "
                    f"{sixteen['agg'] if sixteen else ''} | {f'{min(ttft16):.2f}-{max(ttft16):.2f} s' if ttft16 else ''} | "
                    f"{f'{passed}/{cases}' if cases else ''} |")
     out.append("")
@@ -426,7 +438,7 @@ def target_markdown(b: dict) -> str:
            f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}.{rec_s} Rendered from "
            f"`stats/{b['target']}.json` ({len(b['runs'])} runs); aggregate tok/s, total (a stream).", ""]
     for r in reversed(b["runs"]):
-        out += [f"## {_when(r.get('started'))}: run `{r['run']}`", "",
+        out += [f"## {_when(_utc_stamp(r))}: run `{r['run']}`", "",
                 f"Plan {r.get('plan')}, {r.get('status')}; served as `{r.get('model')}`.", ""]
         out += _run_lines(r, "###") or ["No ruler, suite or check results.", ""]
     return "\n".join(out) + "\n"
@@ -483,7 +495,7 @@ def overview(books: list[dict]) -> list[str]:
         rows.append((m_label, facts.get("hardware") or "?",
                      f"| {m_cell} | {facts.get('hardware', '?')} | {one_stream} | "
                      f"{f'{top}: ' + fmt(top) if top and top > 1 else ''} | {f'{min(t1):.2f}' if t1 else ''}{f' / {min(tt):.2f}-{max(tt):.2f}' if tt and top and top > 1 else ''} | "
-                     f"{head} | {_when(last.get('started'))[:10]} |"))
+                     f"{head} | {_when(_utc_stamp(last))[:10]} |"))
     if not rows:
         return []
     rows.sort(key=lambda r: (r[0], r[1]))

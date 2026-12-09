@@ -122,12 +122,14 @@ def parse(out: str) -> dict:
 
 
 def run(target: Target, publish_it: bool = True) -> Path:
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    now_utc = time.gmtime()
+    stamp = time.strftime("%Y%m%d-%H%M%S", now_utc)
+    started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", now_utc)
     run_dir = ROOT / "runs" / target.name / f"{stamp}-leaderboard"
     run_dir.mkdir(parents=True, exist_ok=True)
     to(run_dir / "run.log")
     receipt = run_dir / "receipt.json"
-    meta = {"target": target.name, "plan": "leaderboard", "started": stamp, "status": "running"}
+    meta = {"target": target.name, "plan": "leaderboard", "started": stamp, "started_utc": started_utc, "status": "running"}
     write = lambda: (run_dir / "meta.json").write_text(json.dumps(meta, indent=1))
     write()
     try:
@@ -157,7 +159,7 @@ def run(target: Target, publish_it: bool = True) -> Path:
         meta["status"] = f"aborted: {e}"
         warn(str(e))
     finally:
-        meta["finished"] = time.strftime("%Y%m%d-%H%M%S")
+        meta["finished"] = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
         write()
     log(f"leaderboard {meta['status']}: {run_dir}")
     to(None)

@@ -2,7 +2,7 @@
 
 Target `dsv41-1017-gb10-sparks`: DeepSeek-V4.1-Flash-1017 (1M context window), TensorFold native CUDA on 2x NVIDIA DGX Spark (TP=2 over RoCE). Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Rendered from `stats/dsv41-1017-gb10-sparks.json` (1 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-05 16:46: run `20261205-164649-logic`
+## 2026-12-05 22:46: run `20261205-164649-logic`
 
 Plan logic, done; served as `DeepSeek-V4.1-Flash-1017`.
 
@@ -13,7 +13,7 @@ Serving: served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
 | thinking off | 10/10 (100.0%) | 44.2 | 4096 | 562.6 | 0.0 | 12.74 | - |
-| thinking on | 10/10 (100.0%) | 40.6 | 50176 | 603.1 | 1770.4 | 14.84 | - |
+| thinking on | 10/10 (100.0%) | 40.7 | 50176 | 603.1 | 1770.4 | 14.84 | - |
 
 ### checks
 

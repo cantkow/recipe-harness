@@ -2,7 +2,7 @@
 
 Target `dsv41-1017-keys-gb10`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw + zero-copy Keys L10-35 wo_b EXL3 overlay on native TensorFold (main e31eeb976 + 7 sm_121 patches, CUDA vision, video_url, libtfgrammar), TP=2 over dual-rail MTU-4096 RoCE, 8 slots, 1M context and pool. Engine: TensorFold native (Zig, CUDA): main e31eeb976 + 7 sm_121 patches, KEYS_OVERLAY=1, CUDA vision, video_url, libtfgrammar, DSpark drafts, 8 slots. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Rendered from `stats/dsv41-1017-keys-gb10.json` (2 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-07 10:45: run `20261207-104529-dsv41-speed8`
+## 2026-12-07 16:45: run `20261207-104529-dsv41-speed8`
 
 Plan dsv41-speed8, done; served as `DeepSeek-V4.1-Flash-1017`.
 
@@ -32,7 +32,7 @@ Engine rounds (ruler-streams):
 |---|---|
 | memory-idle | measured: head 6.4 GiB available; worker 7.8 GiB available |
 
-## 2026-12-07 10:41: run `20261207-104134-logic`
+## 2026-12-07 16:41: run `20261207-104134-logic`
 
 Plan logic, done; served as `DeepSeek-V4.1-Flash-1017`.
 

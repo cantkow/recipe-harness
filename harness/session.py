@@ -153,12 +153,14 @@ def identity(target: Target) -> dict:
 
 
 def run(target: Target, plan: dict, plan_name: str, out_root: Path | None = None, restart: bool | None = None) -> Path:
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    now_utc = time.gmtime()
+    stamp = time.strftime("%Y%m%d-%H%M%S", now_utc)
+    started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", now_utc)
     run_dir = (out_root or ROOT / "runs" / target.name) / f"{stamp}-{plan_name}"
     run_dir.mkdir(parents=True, exist_ok=True)
     to(run_dir / "run.log")
     meta = {"target": target.name, "plan": plan_name, "url": target.url, "model": target.model, "started": stamp,
-            "status": "running", "checks": []}
+            "started_utc": started_utc, "status": "running", "checks": []}
     write = lambda: (run_dir / "meta.json").write_text(json.dumps(meta, indent=1))
     write()
     restart = plan.get("restart", True) if restart is None else restart
@@ -201,7 +203,7 @@ def run(target: Target, plan: dict, plan_name: str, out_root: Path | None = None
                 except Abort as e2:
                     warn(f"could not leave the recipe up: {e2}")
         finally:
-            meta["finished"] = time.strftime("%Y%m%d-%H%M%S")
+            meta["finished"] = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
             write()
     log(f"run {meta['status']}: {run_dir}")
     to(None)

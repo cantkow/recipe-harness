@@ -2,7 +2,7 @@
 
 Target `ergo-exl3-2x-m5-ultra`: Amazon Ergo 1.1T EXL3 4.0 bpw mcg + Q4_64 dense + Ergo-dspark, TensorFold native Metal TP=2+EP=2 over TB5 RDMA on 2x M5 Ultra 512 GB. Engine: TensorFold native, Metal 4 (families/ergo MTL4CommandQueue + A/B ping-pong INT8 RDMA + EXL3 4.0bpw + Ergo-dspark). Recipe: [github.com/BobClawblaw/ergo-exl3-2x-m5-ultra](https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra). Rendered from `stats/ergo-exl3-2x-m5-ultra.json` (22 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-07 21:00: run `20261207-210000-speed`
+## 2026-12-08 03:00: run `20261207-210000-speed`
 
 Plan speed, done; served as `amazon-ergo`.
 
@@ -29,7 +29,7 @@ Serving: engine_commit `437821fd2`; binary_sha256 `5db3ba700be630cb7f1a32de2be66
 | turns | measured: resumed == again: True; cold (padded) not compared: 5576 prompt tokens (cached 0) against 5575; cached 5491 of 5575; ttft resumed 0.32s, cold 4.417s |
 | memory-busy | measured: mac_rank0: System-wide memory free percentage: 28%; total = 1024.00M  us |
 
-## 2026-12-07 20:52: run `20261207-205221-logic`
+## 2026-12-08 02:52: run `20261207-205221-logic`
 
 Plan logic, done; served as `amazon-ergo`.
 
@@ -59,7 +59,7 @@ Serving: engine_commit `5743ce6ff`; binary_sha256 `5db3ba700be630cb7f1a32de2be66
 | vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
 | speculative | pass: drafted 35.9 vs plain 26.2 tok/s (1.37x); greedy parity 4/4 exact |
 
-## 2026-12-06 06:50: run `20261206-065035-logic`
+## 2026-12-06 12:50: run `20261206-065035-logic`
 
 Plan logic, done; served as `amazon-ergo`.
 
@@ -89,7 +89,7 @@ Serving: engine_commit `3f6c93580`; binary_sha256 `f89d8b3e983cf806cd95a53bc9507
 | vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
 | speculative | pass: drafted 22.2 vs plain 10.2 tok/s (2.18x); greedy parity 4/4 exact |
 
-## 2026-12-06 06:43: run `20261206-064331-speculative`
+## 2026-12-06 12:43: run `20261206-064331-speculative`
 
 Plan speculative, done; served as `amazon-ergo`.
 
@@ -107,7 +107,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `f89d8b3e983cf806cd95a53bc9507
 |---|---|
 | speculative | pass: drafted 23.8 vs plain 13.6 tok/s (1.75x); greedy parity 4/4 exact |
 
-## 2026-12-06 06:35: run `20261206-063504-tools`
+## 2026-12-06 12:35: run `20261206-063504-tools`
 
 Plan tools, done; served as `amazon-ergo`.
 
@@ -119,7 +119,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `d5b841df9eedd579f1306470ac048
 |---|---|
 | tools | pass: 5/5 tool cases right |
 
-## 2026-12-06 06:31: run `20261206-063155-structured`
+## 2026-12-06 12:31: run `20261206-063155-structured`
 
 Plan structured, done; served as `amazon-ergo`.
 
@@ -132,7 +132,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `d5b841df9eedd579f1306470ac048
 | structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
 | tools | pass: 5/5 tool cases right |
 
-## 2026-12-06 06:28: run `20261206-062853-speculative`
+## 2026-12-06 12:28: run `20261206-062853-speculative`
 
 Plan speculative, done; served as `amazon-ergo`.
 
@@ -150,7 +150,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `d5b841df9eedd579f1306470ac048
 |---|---|
 | speculative | pass: drafted 22.6 vs plain 9.9 tok/s (2.28x); greedy parity 4/4 exact |
 
-## 2026-12-06 06:16: run `20261206-061626-speculative`
+## 2026-12-06 12:16: run `20261206-061626-speculative`
 
 Plan speculative, done; served as `amazon-ergo`.
 
@@ -168,7 +168,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `5357cc97eacbe6c3bba0389852cf0
 |---|---|
 | speculative | FAIL: drafted 23.0 vs plain 10.2 tok/s (2.25x); greedy parity 2/4 (diff: code, list) |
 
-## 2026-12-06 05:47: run `20261206-054743-logic-only`
+## 2026-12-06 11:47: run `20261206-054743-logic-only`
 
 Plan logic-only, done; served as `amazon-ergo`.
 
@@ -188,7 +188,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `8ac173b0075b4af77e31300dc15c4
 | logic-off | FAIL: logic (thinking off): 6/10 right (missed: river-capacity, knights-knaves, state-tracking, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
 | logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1770 chars), 0 leaks |
 
-## 2026-12-06 05:45: run `20261206-054508-speculative`
+## 2026-12-06 11:45: run `20261206-054508-speculative`
 
 Plan speculative, done; served as `amazon-ergo`.
 
@@ -206,7 +206,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `8ac173b0075b4af77e31300dc15c4
 |---|---|
 | speculative | pass: drafted 21.0 vs plain 10.2 tok/s (2.06x); greedy parity 4/4 exact |
 
-## 2026-12-06 05:29: run `20261206-052940-structured`
+## 2026-12-06 11:29: run `20261206-052940-structured`
 
 Plan structured, done; served as `amazon-ergo`.
 
@@ -219,7 +219,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `6973fbf202cad9d277f162ef66b50
 | structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
 | tools | pass: 5/5 tool cases right |
 
-## 2026-12-06 05:29: run `20261206-052900-tools`
+## 2026-12-06 11:29: run `20261206-052900-tools`
 
 Plan tools, done; served as `amazon-ergo`.
 
@@ -231,7 +231,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `6973fbf202cad9d277f162ef66b50
 |---|---|
 | tools | pass: 5/5 tool cases right |
 
-## 2026-12-06 05:26: run `20261206-052627-speculative`
+## 2026-12-06 11:26: run `20261206-052627-speculative`
 
 Plan speculative, done; served as `amazon-ergo`.
 
@@ -249,7 +249,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `6973fbf202cad9d277f162ef66b50
 |---|---|
 | speculative | pass: drafted 21.4 vs plain 10.2 tok/s (2.10x); greedy parity 4/4 exact |
 
-## 2026-12-06 02:22: run `20261206-022208-logic`
+## 2026-12-06 08:22: run `20261206-022208-logic`
 
 Plan logic, done; served as `amazon-ergo`.
 
@@ -279,7 +279,7 @@ Serving: engine_commit `f870e3fbc`; binary_sha256 `24a46fc30d68af604a1ccf496906f
 | vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
 | speculative | pass: drafted 21.2 vs plain 10.0 tok/s (2.12x); greedy parity 4/4 exact |
 
-## 2026-12-06 02:00: run `20261206-020001-logic`
+## 2026-12-06 08:00: run `20261206-020001-logic`
 
 Plan logic, done; served as `amazon-ergo`.
 
@@ -309,7 +309,7 @@ Serving: engine_commit `01eed5e91`; binary_sha256 `d80a439d573b27d4fb27e6b696d00
 | vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
 | speculative | pass: drafted 19.9 vs plain 10.4 tok/s (1.91x); greedy parity 4/4 exact |
 
-## 2026-12-06 01:46: run `20261206-014643-speculative`
+## 2026-12-06 07:46: run `20261206-014643-speculative`
 
 Plan speculative, done; served as `amazon-ergo`.
 
@@ -327,7 +327,7 @@ Serving: engine_commit `44a6fb403`; binary_sha256 `d80a439d573b27d4fb27e6b696d00
 |---|---|
 | speculative | pass: drafted 19.2 vs plain 10.4 tok/s (1.85x); greedy parity 4/4 exact |
 
-## 2026-12-06 01:28: run `20261206-012835-speculative`
+## 2026-12-06 07:28: run `20261206-012835-speculative`
 
 Plan speculative, done; served as `amazon-ergo`.
 
@@ -345,7 +345,7 @@ Serving: engine_commit `44a6fb403`; binary_sha256 `d80a439d573b27d4fb27e6b696d00
 |---|---|
 | speculative | pass: drafted 21.0 vs plain 10.4 tok/s (2.02x); greedy parity 4/4 exact |
 
-## 2026-12-06 01:20: run `20261206-012047-speculative`
+## 2026-12-06 07:20: run `20261206-012047-speculative`
 
 Plan speculative, done; served as `amazon-ergo`.
 
@@ -363,7 +363,7 @@ Serving: engine_commit `44a6fb403`; binary_sha256 `d80a439d573b27d4fb27e6b696d00
 |---|---|
 | speculative | pass: drafted 20.8 vs plain 10.3 tok/s (2.02x); greedy parity 4/4 exact |
 
-## 2026-12-05 23:26: run `20261205-232640-logic`
+## 2026-12-06 05:26: run `20261205-232640-logic`
 
 Plan logic, done; served as `amazon-ergo`.
 
@@ -393,7 +393,7 @@ Serving: engine_commit `44a6fb403`; binary_sha256 `402ee1fc676be075209db2ed9dd87
 | vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
 | speculative | pass: drafted 19.6 vs plain 10.2 tok/s (1.92x); greedy parity 4/4 exact |
 
-## 2026-12-05 23:10: run `20261205-231007-logic`
+## 2026-12-06 05:10: run `20261205-231007-logic`
 
 Plan logic, done; served as `amazon-ergo`.
 
@@ -423,7 +423,7 @@ Serving: engine_commit `44a6fb403`; binary_sha256 `402ee1fc676be075209db2ed9dd87
 | vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
 | speculative | pass: drafted 19.8 vs plain 10.1 tok/s (1.96x); greedy parity 4/4 exact |
 
-## 2026-12-05 22:20: run `20261205-222024-logic`
+## 2026-12-06 04:20: run `20261205-222024-logic`
 
 Plan logic, done; served as `amazon-ergo`.
 
@@ -453,7 +453,7 @@ Serving: engine_commit `765a92ed3`; binary_sha256 `e8f7fa1a8d87430116dc01ad80246
 | vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
 | speculative | pass: drafted 14.8 vs plain 9.6 tok/s (1.54x); greedy parity 4/4 exact |
 
-## 2026-12-05 20:40: run `20261205-204039-logic`
+## 2026-12-06 02:40: run `20261205-204039-logic`
 
 Plan logic, done; served as `amazon-ergo`.
 

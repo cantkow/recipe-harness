@@ -647,7 +647,9 @@ def quick_run(
     from ..log import to
 
     base_root = root or ROOT
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    now_utc = time.gmtime()
+    stamp = time.strftime("%Y%m%d-%H%M%S", now_utc)
+    started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", now_utc)
     run_dir = Path(out_dir) if out_dir else (base_root / "runs" / target.name / f"{stamp}-logic")
     run_dir.mkdir(parents=True, exist_ok=True)
     to(run_dir / "run.log")
@@ -666,6 +668,7 @@ def quick_run(
         "model": target.model,
         "plan": "logic",
         "started": stamp,
+        "started_utc": started_utc,
         "status": "running",
         "identity": {"served_model": info["raw"]} if info.get("raw") else {},
         "checks": [],
@@ -676,7 +679,7 @@ def quick_run(
     log(f"logic quick_run: target={target.name} url={target.url} model={target.model} mode={mode} include_caps={include_caps}")
     if not info.get("ok"):
         meta["status"] = f"aborted: endpoint {target.url}/v1/models did not answer (status {info.get('status')})"
-        meta["finished"] = time.strftime("%Y%m%d-%H%M%S")
+        meta["finished"] = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
         write_meta()
         log(meta["status"])
         to(None)
@@ -741,7 +744,7 @@ def quick_run(
 
         meta["status"] = "done"
     finally:
-        meta["finished"] = time.strftime("%Y%m%d-%H%M%S")
+        meta["finished"] = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
         write_meta()
         to(None)
 

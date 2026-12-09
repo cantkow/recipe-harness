@@ -193,6 +193,16 @@ def _target_toml(name: str, root: Path = ROOT) -> dict:
         return {}
 
 
+def _run_stamp(r: dict) -> str:
+    """Normalized YYYYMMDD-HHMMSS UTC timestamp for chronological sorting and display."""
+    u = str(r.get("started_utc") or "").strip()
+    if len(u) >= 19 and u[4] == "-" and u[7] == "-" and u[10] in ("T", " "):
+        return f"{u[0:4]}{u[5:7]}{u[8:10]}-{u[11:13]}{u[14:16]}{u[17:19]}"
+    if len(u) >= 15 and u[8] == "-":
+        return u[:15]
+    return str(r.get("started") or "")
+
+
 def _fmt_date(stamp: str | None) -> str:
     if not stamp or len(stamp) < 8:
         return ""
@@ -562,7 +572,7 @@ def _extract_commit(r: dict) -> str:
 def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     """Compile (summary_record, full_detail_record) for one target ledger."""
     target = book["target"]
-    runs = book.get("runs") or []
+    runs = sorted(book.get("runs") or [], key=lambda r: (_run_stamp(r), r.get("run") or ""))
     tf = _target_toml(target, root)
     last = runs[-1] if runs else {}
 
@@ -655,7 +665,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
                         "cases": int(cases),
                         "pct": round(100.0 * passed / cases, 1),
                         "run": r["run"],
-                        "date": _day(r.get("started")),
+                        "date": _day(_run_stamp(r)),
                     }
 
     # Composite quality across core general benchmarks (ignoring vision 0/6 on text-only models)
@@ -697,7 +707,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
                 parsed["ok"] = ck.get("ok")
                 parsed["run"] = r["run"]
                 parsed["plan"] = r.get("plan")
-                parsed["date"] = _fmt_date(r.get("started"))
+                parsed["date"] = _fmt_date(_run_stamp(r))
                 parsed["commit"] = _extract_commit(r)
                 ocr_trend.append(parsed)
         if ocr_trend:
@@ -720,13 +730,13 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             if "speech-edit" in cks:
                 ck = cks["speech-edit"]
                 parsed = _parse_speech(ck.get("summary") or "", is_edit=True)
-                parsed.update({"ok": ck.get("ok"), "run": r["run"], "plan": pl, "date": _fmt_date(r.get("started")), "commit": _extract_commit(r)})
+                parsed.update({"ok": ck.get("ok"), "run": r["run"], "plan": pl, "date": _fmt_date(_run_stamp(r)), "commit": _extract_commit(r)})
                 speech_plans[pl] = parsed
                 speech_trend.append(parsed)
             elif "speech" in cks:
                 ck = cks["speech"]
                 parsed = _parse_speech(ck.get("summary") or "", is_edit=False)
-                parsed.update({"ok": ck.get("ok"), "run": r["run"], "plan": pl, "date": _fmt_date(r.get("started")), "commit": _extract_commit(r)})
+                parsed.update({"ok": ck.get("ok"), "run": r["run"], "plan": pl, "date": _fmt_date(_run_stamp(r)), "commit": _extract_commit(r)})
                 speech_plans[pl] = parsed
                 speech_trend.append(parsed)
 
@@ -744,7 +754,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
                         "ok": ck.get("ok"),
                         "run": r["run"],
                         "plan": r.get("plan"),
-                        "date": _fmt_date(r.get("started")),
+                        "date": _fmt_date(_run_stamp(r)),
                         "commit": _extract_commit(r),
                     })
                     agentic_runs.append(parsed)
@@ -759,13 +769,13 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
                 "ok": ck_val.get("ok"),
                 "summary": ck_val.get("summary") or "",
                 "run": r["run"],
-                "date": _day(r.get("started")),
+                "date": _day(_run_stamp(r)),
             }
 
     # Longitudinal performance trend for this target (across all runs)
     trend = []
     for r in runs:
-        dt = _fmt_date(r.get("started"))
+        dt = _fmt_date(_run_stamp(r))
         commit = _extract_commit(r)
         if has_ocr and "ocr" in (r.get("checks") or {}):
             po = _parse_ocr(r["checks"]["ocr"].get("summary") or "")
@@ -861,7 +871,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
                 **({"questions": qs_out} if qs_out else {}),
                 "avg_tps": avg_tps,
                 "run": r["run"],
-                "date": _day(r.get("started")),
+                "date": _day(_run_stamp(r)),
             }
     has_logic_transcripts = (root / "stats" / "logic" / f"{target}.json").is_file()
 
@@ -876,7 +886,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
                 fast_s = [v["s"] for k, v in cases.items() if k != "euler-50" and v.get("dims") == [1024, 1024] and v.get("s")]
                 images_latest = {
                     "run": r["run"],
-                    "date": _day(r.get("started")),
+                    "date": _day(_run_stamp(r)),
                     "cases": cases,
                     "cases_passed": sum(1 for v in cases.values() if v.get("status") == 200 and v.get("dims")),
                     "cases_total": len(cases),
@@ -891,21 +901,21 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     vision_latest = None
     for r in runs:
         if r.get("vision"):
-            vision_latest = {**r["vision"], "run": r["run"], "date": _day(r.get("started"))}
+            vision_latest = {**r["vision"], "run": r["run"], "date": _day(_run_stamp(r))}
 
     # Latest built-in speculative decoding measurement
     speculative_latest = None
     for r in runs:
         if r.get("speculative"):
-            speculative_latest = {**r["speculative"], "run": r["run"], "date": _day(r.get("started"))}
+            speculative_latest = {**r["speculative"], "run": r["run"], "date": _day(_run_stamp(r))}
 
     # Check pass/fail tally across latest checks
     checks_pass = sum(1 for v in latest_checks.values() if v.get("ok") is True)
     checks_fail = sum(1 for v in latest_checks.values() if v.get("ok") is False)
 
-    # Dates
-    started_days = [d for r in runs if (d := _day(r.get("started")))]
-    started_raws = [str(r.get("started") or "") for r in runs if r.get("started")]
+    # Dates (normalized to UTC when started_utc is available)
+    started_days = [d for r in runs if (d := _day(_run_stamp(r)))]
+    started_raws = [st for r in runs if (st := _run_stamp(r))]
     first_date = min(started_days) if started_days else ""
     last_date = max(started_days) if started_days else ""
     last_started = max(started_raws) if started_raws else ""
@@ -987,7 +997,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         compact_runs.append({
             "run": r.get("run"),
             "plan": r.get("plan"),
-            "started": _fmt_date(r.get("started")),
+            "started": _fmt_date(_run_stamp(r)),
             "finished": _fmt_date(r.get("finished")),
             "status": r.get("status"),
             "model": r.get("model"),
@@ -1293,12 +1303,12 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         modality_counts[s["modality"]] += 1
         family_counts[s["family"]] += 1
         for r in book["runs"]:
-            day = _day(r.get("started"))
+            started_raw = _run_stamp(r)
+            day = _day(started_raw)
             if day:
                 activity_by_day[day][s["hw_key"]] += 1
                 all_days.append(day)
             # Collect compact feed item for the Latest Benchmark Runs strip on Overview
-            started_raw = str(r.get("started") or "")
             if not started_raw:
                 continue
             r_cks = r.get("checks") or {}

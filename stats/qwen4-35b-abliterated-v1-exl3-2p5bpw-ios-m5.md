@@ -2,7 +2,7 @@
 
 Target `qwen4-35b-abliterated-v1-exl3-2p5bpw-ios-m5`: Qwen4-35B-A3B-Abliterated-v1 EXL3 2.5 bpw iOS/iPadOS Pack (31.66 GiB: MLX Q4 g64 backbone 1.25 GiB + EXL3 2.5 bpw mul1 routed experts 9.53 GiB + FP8 PLE 19.07 GiB + BF16 vision 0.83 GiB), TensorFold native Metal 4 NAX (8957066113: fused Q4 HC/shared, mixed-format projectPacked, NAX16 + wide dispatch, vectorized 2.5 bpw decode GEMV, 8192-row prefill) on one Apple M5 Ultra (64K BF16 KV, 1 stream, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/tensorfold-qwen4-ios](https://github.com/BobClawblaw/tensorfold-qwen4-ios). Rendered from `stats/qwen4-35b-abliterated-v1-exl3-2p5bpw-ios-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
-## 2026-12-09 14:51: run `20261209-145126-prefill-32k`
+## 2026-12-09 20:51: run `20261209-145126-prefill-32k`
 
 Plan prefill-32k, done; served as `Qwen4-35B-A3B-Abliterated-v1-EXL3-2p5bpw-iOS`.
 
@@ -17,7 +17,7 @@ Serving: engine_commit `8957066113`; binary_sha256 `de2301dca54c9f5a834d9b76f6b3
 | prefill-thinking | measured: 2208 tokens 3901.1 tok/s (0.566 s), 8754 tokens 4226.9 tok/s (2.071 s), 17526 tokens 4344.6 tok/s (4.034 s), 32872 tokens 4402.3 tok/s (7.467 s) |
 | memory-busy | measured: mac: System-wide memory free percentage: 75%; total = 5120.00M  us |
 
-## 2026-12-09 14:48: run `20261209-144801-quick`
+## 2026-12-09 20:48: run `20261209-144801-quick`
 
 Plan quick, done; served as `Qwen4-35B-A3B-Abliterated-v1-EXL3-2p5bpw-iOS`.
 
