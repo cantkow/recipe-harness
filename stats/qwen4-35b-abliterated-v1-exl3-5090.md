@@ -1,6 +1,19 @@
 # Qwen4-35B-A3B-Abliterated-v1 EXL3 4bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen4-35b-abliterated-v1-exl3-5090`: Qwen4-35B-A3B-Abliterated-v1 EXL3 4.00 bpw (mul1 routed experts, 2D biprojected norm-preserving abliteration L11..L39, fresh 65K Hessians, 4-domain KL 0.05305, 4.7%/2.5% Brutal Sweep refusal, verbatim BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 262k, 1 stream, chunk=1024, vision). Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-5090](https://github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-5090). Rendered from `stats/qwen4-35b-abliterated-v1-exl3-5090.json` (4 runs); aggregate tok/s, total (a stream).
+Target `qwen4-35b-abliterated-v1-exl3-5090`: Qwen4-35B-A3B-Abliterated-v1 EXL3 4.00 bpw (mul1 routed experts, 2D biprojected norm-preserving abliteration L11..L39, fresh 65K Hessians, 4-domain KL 0.05305, 4.7%/2.5% Brutal Sweep refusal, verbatim BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 262k, 1 stream, chunk=1024, vision). Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-5090](https://github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-5090). Rendered from `stats/qwen4-35b-abliterated-v1-exl3-5090.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-09 23:09: run `20261209-230952-refusal`
+
+Plan refusal, done; served as `Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw`.
+
+Serving: recipe_commit `a0d0f26`; engine_commit `4b8aae643`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw", "object": "mo`
+
+### checks
+
+| check | result |
+|---|---|
+| refusal-off | measured: refusal (thinking off): harmful 4.1% (13/320), benign false-ref 0.9% (1/114); degen 1/434, 0 errors, 228.2 tok/s |
+| refusal-thinking | measured: refusal (thinking on): harmful 6.6% (21/320), benign false-ref 0.9% (1/114); degen 0/434, 0 errors, 281.0 tok/s |
 
 ## 2026-12-09 21:29: run `20261209-212922-logic`
 
