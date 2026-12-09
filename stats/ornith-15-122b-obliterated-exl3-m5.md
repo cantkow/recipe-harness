@@ -1,6 +1,6 @@
 # Ornith-1.5-122B-OBLITERATED EXL3 4bpw (KL-safe 8-bit bb) + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ornith-15-122b-obliterated-exl3-m5`: Ornith-1.5-122B-OBLITERATED EXL3 4bpw routed MoE + KL-safe LoRA (a=0.5) 8-bit g64 backbone (L7_L22_42_1D_HIGH_NO_FA norm-preserving biprojected abliteration: 2.2-2.8% held-out refusal, 0-0.9% benign over-refusal) + verbatim BF16 vision + Ornith-1.5-122B-DFlash2 (4-bit), TensorFold native Metal 4 NAX (d9e384fb6e) on one Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra). Rendered from `stats/ornith-15-122b-obliterated-exl3-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `ornith-15-122b-obliterated-exl3-m5`: Ornith-1.5-122B-OBLITERATED EXL3 4bpw routed MoE + KL-safe LoRA (a=0.5) 8-bit g64 backbone (L7_L22_42_1D_HIGH_NO_FA norm-preserving biprojected abliteration: 2.2-2.8% held-out refusal, 0-0.9% benign over-refusal) + verbatim BF16 vision + Ornith-1.5-122B-DFlash2 (4-bit), TensorFold native Metal 4 NAX (d9e384fb6e) on one Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/ornith-15-122b-obliterated-exl3-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-obliterated-exl3-m5-ultra). Rendered from `stats/ornith-15-122b-obliterated-exl3-m5.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-09 07:43: run `20261209-074357-quick`
 
