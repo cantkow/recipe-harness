@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-09 13:51 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-09 13:53 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -60,7 +60,6 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Ornith-1.5-122B, 4-bit MLX affine (g64), YaRN x4 to 1M context](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 78/161/106/111 | 4: 447/774/555/871 | 0.06 / 1.58-3.32 | gsm8k 247/250 | 2026-10-26 |
 | [Ornith-1.5-122B, 8-bit MLX affine (g64)](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 57/111/91/83 | 4: 148/232/186/243 | 0.08 / 0.19-0.27 |  | 2026-10-31 |
 | [Ornith-1.5-122B-OBLITERATED EXL3 4bpw (KL-safe 8-bit bb) + DFlash2](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 98/205/154/131 |  | 0.05 | logic 8/10 -> 10/10, vis 5/6 | 2026-12-09 |
-| Ornith-1.5-122B-OBLITERATED-EXL3-4bpw | ? | logic 206.1 |  |  | logic 0/1 -> 0/1 | 2026-12-09 |
 | [Qwen3.8-27B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen38-27b-exl3-4bpw-metal) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 184.5 (5.11x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-07 |
 | [Qwen3.8-27B, EXL3 4.00 bpw + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 217/452/307/264 |  | 0.03 |  | 2026-11-09 |
 | [Qwen3.8-27B, EXL3 5.00 bpw + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 191/366/240/256 |  | 0.03 | humaneval 151/164 | 2026-11-08 |
@@ -76,6 +75,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Qwen4-35B-A3B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) | spec 293.4 (1.92x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-07 |
 | [Qwen4-35B-A3B EXL3 4bpw v2 + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 231.8 (1.59x) |  |  | logic 9/10 -> 10/10, vis 6/6 | 2026-12-09 |
 | [Qwen4-35B-A3B EXL3 8bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-8bpw-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 220.2 (1.61x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-09 |
+| [Qwen4-35B-A3B-Abliterated-v1 EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-metal) | 1x Apple M5 Ultra (256 GB unified), macOS | 217/342/281/337 |  | 0.10 | logic 9/10 -> 10/10, vis 6/6 | 2026-12-09 |
 | [Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 171.2 (1.60x) |  |  | logic 9/10 -> 10/10, vis 6/6 | 2026-12-08 |
 | [Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) | spec 296.7 (1.94x) |  |  | logic 9/10 -> 10/10, vis 6/6 | 2026-12-06 |
 | [Qwen4-35B-A3B-OBLITERATED EXL3 8bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-8bpw-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 209.2 (1.53x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-09 |
@@ -100,32 +100,6 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | ricursiveAI Ripple-65B-Preview (bf16) + DFlash2 drafter | 1x Apple M5 Ultra (256 GB unified), macOS | 13/31/13/19 | 2: 26/63/26/55 | 0.39 / 3.24-7.98 |  | 2026-11-06 |
 | [ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention)](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 10/10/10/10 | 2: 19/19/19/19 | 0.61 / 0.93-1.10 |  | 2026-11-06 |
 | [ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention) + DFlash2 drafter](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 15/26/17/19 | 2: 21/35/25/37 | 0.55 / 0.83-1.12 |  | 2026-11-06 |
-
-## Ornith-1.5-122B-OBLITERATED-EXL3-4bpw on 127.0.0.1_8892
-
-Target `127.0.0.1_8892`: . Engine: ?; served as `Ornith-1.5-122B-OBLITERATED-EXL3-4bpw`. Latest: run `20261209-071932-logic` (2026-12-09 07:19, plan logic, done).
-
-Serving: served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B-OBLITERATED-EXL3-4bpw", "object": "mod`
-
-### logic
-
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 0/1 (0.0%) | 206.1 | 4096 | 396.0 | 0.0 | 1.92 | state-tracking |
-| thinking on | 0/1 (0.0%) | 224.7 | 50176 | 665.0 | 682.0 | 2.96 | state-tracking |
-
-### checks
-
-| check | result |
-|---|---|
-| logic-off | FAIL: logic (thinking off): 0/1 right (missed: state-tracking); 0 errors, 0 cut at 4096 tok |
-| logic-thinking | FAIL: logic (thinking on): 0/1 right (missed: state-tracking); 0 errors, 0 cut at 50176 tok, 1/1 reasoned (avg 682 chars), 0 leaks |
-
-### history
-
-| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
-|---|---|---|---:|---:|---:|---|
-| 2026-12-09 07:19 | logic | done |  |  |  |  |
 
 ## Bimo-7B-CyberAgent, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
@@ -3300,6 +3274,76 @@ Serving: engine_commit `7387aba30`; served_model `{"object": "list", "data": [{"
 | 2026-12-07 15:09 | logic | done |  |  |  |  |
 | 2026-12-07 14:44 | logic | done |  |  |  |  |
 | 2026-12-07 09:21 | logic | done |  |  |  |  |
+
+## Qwen4-35B-A3B-Abliterated-v1 EXL3 4bpw + DFlash2 on 1x Apple M5 Ultra (256 GB unified), macOS
+
+Target `qwen4-35b-abliterated-v1-exl3-m5`: Qwen4-35B-A3B-Abliterated-v1 EXL3 4.00 bpw (mul1 routed experts, 2D biprojected norm-preserving abliteration L11..L39, fresh 65K Hessians, 4-domain KL 0.05305, 4.7%/2.5% Brutal Sweep refusal, verbatim BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (d9e384fb6e, gu_fused + TF_QWEN4_Q8_BACKBONE=1) on one Apple M5 Ultra (262k BF16 KV, 2 streams, 16 GiB cache, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-abliterated-v1-exl3-metal). Latest: run `20261209-074754-quick` (2026-12-09 07:47, plan quick, done).
+
+Serving: engine_commit `d9e384fb6e`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Abliterated-v1-EXL3-4bpw", "object": "mo`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 217.4 (217.4) | 342.2 (342.2) | 281.2 (281.2) | 336.9 (336.9) | 0.10-0.11 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4.018 | 4.945 | 61% | 13.65 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 241.1 (241.1) | 372.6 (372.6) | 304.3 (304.3) | 373.4 (373.4) | 0.09-0.11 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4.018 | 4.782 | 63% | 12.45 | 1 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 132.6 | 4096 | 622.5 | 0.0 | 4.69 | river-capacity |
+| thinking on | 10/10 (100.0%) | 159.8 | 50176 | 596.4 | 700.1 | 3.73 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 129.3 | 52.7 | 0.41 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 225.3 | 155.1 | 1.45x | 4/4 | 1.09 tok/rnd (49%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 93%; total = 38912.00M  u |
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 700 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 129.3 tok/s |
+| speculative | pass: drafted 225.3 vs plain 155.1 tok/s (1.45x); greedy parity 4/4 exact; engine 1.09 tok/rnd, 49% accept, 4.8 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5651 prompt tokens (cached 4995) against 5650; cached 5639 of 5650; ttft resumed 0.1s, cold 0.251s |
+| urls | pass: public 200; loopback 400; http 400 |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-09 07:47 | quick | done | 342.2 |  |  |  |
 
 ## Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
