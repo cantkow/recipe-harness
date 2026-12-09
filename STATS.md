@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-09 14:19 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-09 14:52 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -59,8 +59,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Ornith-1.5-122B, 4-bit MLX affine (g64)](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 94/94/95/94 | 4: 214/216/219/224 | 0.05 / 0.12-0.16 | logic 8/10 -> 10/10 | 2026-11-11 |
 | [Ornith-1.5-122B, 4-bit MLX affine (g64), YaRN x4 to 1M context](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 78/161/106/111 | 4: 447/774/555/871 | 0.06 / 1.58-3.32 | gsm8k 247/250 | 2026-10-26 |
 | [Ornith-1.5-122B, 8-bit MLX affine (g64)](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 57/111/91/83 | 4: 148/232/186/243 | 0.08 / 0.19-0.27 |  | 2026-10-31 |
-| [Ornith-1.5-122B-OBLITERATED EXL3 4bpw (KL-safe 8-bit bb) + DFlash2](https://github.com/BobClawblaw/ornith-15-122b-obliterated-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 98/205/154/131 |  | 0.05 | logic 8/10 -> 10/10, vis 5/6 | 2026-12-09 |
-| Ornith-1.5-122B-OBLITERATED-EXL3-4bpw | ? | logic 206.1 |  |  | logic 0/1 -> 0/1 | 2026-12-09 |
+| [Ornith-1.5-122B-OBLITERATED EXL3 4bpw (KL-safe 8-bit bb) + DFlash2](https://github.com/BobClawblaw/ornith-15-122b-obliterated-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 99/223/131/129 |  | 0.05 | logic 9/10 -> 10/10, vis 5/6 | 2026-12-09 |
 | [Qwen3.8-27B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen38-27b-exl3-4bpw-metal) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 184.5 (5.11x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-07 |
 | [Qwen3.8-27B, EXL3 4.00 bpw + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 217/452/307/264 |  | 0.03 |  | 2026-11-09 |
 | [Qwen3.8-27B, EXL3 5.00 bpw + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 191/366/240/256 |  | 0.03 | humaneval 151/164 | 2026-11-08 |
@@ -101,32 +100,6 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | ricursiveAI Ripple-65B-Preview (bf16) + DFlash2 drafter | 1x Apple M5 Ultra (256 GB unified), macOS | 13/31/13/19 | 2: 26/63/26/55 | 0.39 / 3.24-7.98 |  | 2026-11-06 |
 | [ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention)](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 10/10/10/10 | 2: 19/19/19/19 | 0.61 / 0.93-1.10 |  | 2026-11-06 |
 | [ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention) + DFlash2 drafter](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 15/26/17/19 | 2: 21/35/25/37 | 0.55 / 0.83-1.12 |  | 2026-11-06 |
-
-## Ornith-1.5-122B-OBLITERATED-EXL3-4bpw on 127.0.0.1_8892
-
-Target `127.0.0.1_8892`: . Engine: ?; served as `Ornith-1.5-122B-OBLITERATED-EXL3-4bpw`. Latest: run `20261209-071932-logic` (2026-12-09 07:19, plan logic, done).
-
-Serving: served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B-OBLITERATED-EXL3-4bpw", "object": "mod`
-
-### logic
-
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 0/1 (0.0%) | 206.1 | 4096 | 396.0 | 0.0 | 1.92 | state-tracking |
-| thinking on | 0/1 (0.0%) | 224.7 | 50176 | 665.0 | 682.0 | 2.96 | state-tracking |
-
-### checks
-
-| check | result |
-|---|---|
-| logic-off | FAIL: logic (thinking off): 0/1 right (missed: state-tracking); 0 errors, 0 cut at 4096 tok |
-| logic-thinking | FAIL: logic (thinking on): 0/1 right (missed: state-tracking); 0 errors, 0 cut at 50176 tok, 1/1 reasoned (avg 682 chars), 0 leaks |
-
-### history
-
-| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
-|---|---|---|---:|---:|---:|---|
-| 2026-12-09 07:19 | logic | done |  |  |  |  |
 
 ## Bimo-7B-CyberAgent, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
@@ -2371,7 +2344,7 @@ Serving: served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "ob
 
 ## Ornith-1.5-122B-OBLITERATED EXL3 4bpw (KL-safe 8-bit bb) + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ornith-15-122b-obliterated-exl3-m5`: Ornith-1.5-122B-OBLITERATED EXL3 4bpw routed MoE + KL-safe LoRA (a=0.5) 8-bit g64 backbone (L7_L22_42_1D_HIGH_NO_FA norm-preserving biprojected abliteration: 2.2-2.8% held-out refusal, 0-0.9% benign over-refusal) + verbatim BF16 vision + Ornith-1.5-122B-DFlash2 (4-bit), TensorFold native Metal 4 NAX (d9e384fb6e) on one Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX; served as `Ornith-1.5-122B-OBLITERATED-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/ornith-15-122b-obliterated-exl3-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-obliterated-exl3-m5-ultra). Latest: run `20261209-074357-quick` (2026-12-09 07:43, plan quick, done).
+Target `ornith-15-122b-obliterated-exl3-m5`: Ornith-1.5-122B-OBLITERATED EXL3 4bpw routed MoE + KL-safe LoRA (a=0.40) 8-bit g64 backbone (L7_L22_42_1D_HIGH_NO_FA norm-preserving biprojected abliteration: 1.0-2.0% live held-out refusal, 0-0.9% benign over-refusal) + verbatim BF16 vision + Ornith-1.5-122B-DFlash2 (4-bit), TensorFold native Metal 4 NAX on one Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX; served as `Ornith-1.5-122B-OBLITERATED-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/ornith-15-122b-obliterated-exl3-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-obliterated-exl3-m5-ultra). Latest: run `20261209-084806-quick` (2026-12-09 08:48, plan quick, done).
 
 Serving: engine_commit `d9e384fb6e`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B-OBLITERATED-EXL3-4bpw", "object": "mod`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
 
@@ -2379,63 +2352,64 @@ Serving: engine_commit `d9e384fb6e`; binary_sha256 `ded876b93d9a918c766e94b81015
 
 | streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 98.1 (98.1) | 205.0 (205.0) | 153.8 (153.8) | 131.3 (131.3) | 0.05-0.08 s |
+| 1 | 98.7 (98.7) | 222.9 (222.9) | 130.9 (130.9) | 129.0 (129.0) | 0.05-0.08 s |
 
 Engine rounds (ruler-fresh):
 
 | streams | tokens a round | drafts a round | accepted | ms a round | requests |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 4.283 | 15.0 | 22% | 29.13 | 1 |
+| 1 | 4.231 | 15.0 | 22% | 29.1 | 1 |
 
 ### ruler-after
 
 | streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 97.9 (97.9) | 203.9 (203.9) | 153.2 (153.2) | 131.1 (131.1) | 0.05-0.08 s |
+| 1 | 98.9 (98.9) | 223.5 (223.5) | 131.2 (131.2) | 129.3 (129.3) | 0.05-0.08 s |
 
 Engine rounds (ruler-after):
 
 | streams | tokens a round | drafts a round | accepted | ms a round | requests |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 4.283 | 15.0 | 22% | 29.23 | 1 |
+| 1 | 4.231 | 15.0 | 22% | 29.03 | 1 |
 
 ### logic
 
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 8/10 (80.0%) | 124.2 | 4096 | 635.9 | 0.0 | 5.12 | river-capacity, modular-crt |
-| thinking on | 10/10 (100.0%) | 70.7 | 50176 | 843.0 | 1571.7 | 11.92 | - |
+| thinking off | 9/10 (90.0%) | 65.9 | 4096 | 270.3 | 0.0 | 4.1 | adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 70.5 | 50176 | 897.0 | 1574.5 | 12.73 | - |
 
 ### vision
 
 | score | tok/s | avg tok | avg s | missed |
 |---:|---:|---:|---:|---|
-| 5/6 (83.3%) | 107.7 | 47.8 | 0.44 | ocr-code |
+| 5/6 (83.3%) | 99.8 | 52.7 | 0.53 | ocr-code |
 
 ### speculative
 
 | drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
 |---:|---:|---:|---|---|
-| 151.8 | 61.2 | 2.48x | 4/4 | 4.70 tok/rnd (25%) |
+| 169.5 | 60.7 | 2.79x | 4/4 | 5.20 tok/rnd (28%) |
 
 ### checks
 
 | check | result |
 |---|---|
 | memory-idle | measured: mac: System-wide memory free percentage: 79%; total = 1024.00M  us |
-| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, modular-crt); 0 errors, 1 cut at 4096 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1571 chars), 0 leaks |
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1574 chars), 0 leaks |
 | structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | FAIL: 4/5 tool cases right; failed named/thinking (calls ['book_flight', 'book_flight']) |
-| vision | FAIL: vision: 5/6 right (missed: ocr-code); 0 errors, 0 cut, 107.7 tok/s |
-| speculative | pass: drafted 151.8 vs plain 61.2 tok/s (2.48x); greedy parity 4/4 exact; engine 4.70 tok/rnd, 25% accept, 30.9 ms/rnd |
+| tools | pass: 5/5 tool cases right |
+| vision | FAIL: vision: 5/6 right (missed: ocr-code); 0 errors, 0 cut, 99.8 tok/s |
+| speculative | pass: drafted 169.5 vs plain 60.7 tok/s (2.79x); greedy parity 4/4 exact; engine 5.20 tok/rnd, 28% accept, 30.7 ms/rnd |
 | sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
-| turns | FAIL: resumed == again: True; cold (after a restart): False; cached 5593 of 5612; ttft resumed 0.079s, cold 1.986s |
+| turns | FAIL: resumed == again: True; cold (after a restart): False; cached 5595 of 5614; ttft resumed 0.08s, cold 1.967s |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-09 08:48 | quick | done | 222.9 |  |  |  |
 | 2026-12-09 07:43 | quick | done | 205.0 |  |  |  |
 | 2026-12-09 07:14 | quick | done | 201.4 |  |  |  |
 | 2026-12-09 05:01 | quick | done | 134.5 |  |  |  |
