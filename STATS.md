@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-09 06:20 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-09 11:08 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -54,6 +54,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Nanbeige4.3-33B, bf16](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 16/16/16/16 | 2: 32/28/31/32 | 0.23 / 0.34-0.39 |  | 2026-10-28 |
 | [Nanbeige4.3-33B-INT4 (QAT int4 g32), drafted by Nanbeige4.1-3B bf16](https://github.com/BobClawblaw/nanbeige43-33b-int4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 88/87/88/86 |  | 0.27 |  | 2026-10-31 |
 | [Nanbeige4.3-33B-INT4, int4 g32 (QAT)](https://github.com/BobClawblaw/nanbeige43-33b-int4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 48/47/48/48 | 2: 82/57/81/82 | 0.27 / 0.40-0.45 |  | 2026-11-04 |
+| [Ornith-1.5-122B EXL3 4bpw (KL-safe 8-bit bb) + DFlash2, YaRN 1M](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 116/225/145/127 |  | 0.05 | logic 8/10 -> 10/10, vis 5/6 | 2026-12-09 |
 | [Ornith-1.5-122B, 4-bit MLX affine (g64)](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 66/67/66/67 | 4: 176/178/178/180 | 0.08 / 0.25-0.35 |  | 2026-10-20 |
 | [Ornith-1.5-122B, 4-bit MLX affine (g64)](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 94/94/95/94 | 4: 214/216/219/224 | 0.05 / 0.12-0.16 | logic 8/10 -> 10/10 | 2026-11-11 |
 | [Ornith-1.5-122B, 4-bit MLX affine (g64), YaRN x4 to 1M context](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 78/161/106/111 | 4: 447/774/555/871 | 0.06 / 1.58-3.32 | gsm8k 247/250 | 2026-10-26 |
@@ -2153,6 +2154,76 @@ Serving: engine_commit `a410eb56`; binary_sha256 `462b6a0c6d60b2743eb88fdbf0db93
 | 2026-10-29 02:14 | speed | done | 111.7 |  |  |  |
 | 2026-10-29 02:00 | glm-vision | done |  |  |  | 20/22 |
 | 2026-10-29 01:52 | quick | done | 112.5 |  |  | 114/114 |
+
+## Ornith-1.5-122B EXL3 4bpw (KL-safe 8-bit bb) + DFlash2, YaRN 1M on 1x Apple M5 Ultra (256 GB unified), macOS
+
+Target `ornith-15-122b-exl3-m5`: Ornith-1.5-122B EXL3 4bpw routed MoE + KL-safe LoRA 8-bit g64 backbone (AvgKL 0.02829 vs BF16, dPPL -2.66%) + verbatim BF16 vision + DFlash2 4-bit, static YaRN x4 (1M context, 1 stream, 12 GiB cache), TensorFold native Metal 4 NAX (d9e384fb6e, 4096-row NAX prefill + zero-spill RM=4 8-bit + streaming FA2 + chunkwise WY GDN) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX; served as `Ornith-1.5-122B`. Recipe: [github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra). Latest: run `20261209-050150-quick` (2026-12-09 05:01, plan quick, done).
+
+Serving: engine_commit `d9e384fb6e`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179681`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 115.9 (115.9) | 224.6 (224.6) | 145.2 (145.2) | 127.1 (127.1) | 0.05-0.08 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4.036 | 15.0 | 20% | 26.34 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 115.7 (115.7) | 224.5 (224.5) | 144.9 (144.9) | 126.9 (126.9) | 0.05-0.08 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4.036 | 15.0 | 20% | 26.38 | 1 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 207.0 | 4096 | 291.4 | 0.0 | 1.41 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 202.0 | 50176 | 671.9 | 1194.0 | 3.33 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 5/6 (83.3%) | 96.1 | 38.5 | 0.4 | ocr-code |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 160.4 | 63.7 | 2.52x | 4/4 | 1.02 tok/rnd (27%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 47%; total = 38912.00M  u |
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1194 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | FAIL: 4/5 tool cases right; failed named/thinking (finish length) |
+| vision | FAIL: vision: 5/6 right (missed: ocr-code); 0 errors, 0 cut, 96.1 tok/s |
+| speculative | pass: drafted 160.4 vs plain 63.7 tok/s (2.52x); greedy parity 4/4 exact; engine 1.02 tok/rnd, 27% accept, 6.4 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | pass: resumed == again: True; cold (padded): True; cached 5566 of 5584; ttft resumed 0.066s, cold 0.066s |
+| urls | pass: public 200; loopback 400; http 400 |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-09 05:01 | quick | done | 224.6 |  |  |  |
 
 ## Ornith-1.5-122B, 4-bit MLX affine (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
