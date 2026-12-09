@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-09 21:19 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-09 21:21 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -55,8 +55,6 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Nanbeige4.3-33B, bf16](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 16/16/16/16 | 2: 32/28/31/32 | 0.23 / 0.34-0.39 |  | 2026-10-28 |
 | [Nanbeige4.3-33B-INT4 (QAT int4 g32), drafted by Nanbeige4.1-3B bf16](https://github.com/BobClawblaw/nanbeige43-33b-int4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 88/87/88/86 |  | 0.27 |  | 2026-10-31 |
 | [Nanbeige4.3-33B-INT4, int4 g32 (QAT)](https://github.com/BobClawblaw/nanbeige43-33b-int4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 48/47/48/48 | 2: 82/57/81/82 | 0.27 / 0.40-0.45 |  | 2026-11-04 |
-| Ornith-1.5-122B | ? | spec 161.4 (2.50x) |  |  | logic 8/10 -> 10/10, vis 5/6 | 2026-12-09 |
-| Ornith-1.5-122B | ? | spec 155.5 (2.42x) |  |  | logic 8/10 -> 10/10, vis 5/6 | 2026-12-09 |
 | [Ornith-1.5-122B EXL3 4bpw (KL-safe 8-bit bb) + DFlash2, YaRN 1M](https://github.com/BobClawblaw/ornith-15-122b-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 116/225/145/127 |  | 0.05 | logic 8/10 -> 10/10, vis 5/6 | 2026-12-09 |
 | [Ornith-1.5-122B, 4-bit MLX affine (g64)](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 66/67/66/67 | 4: 176/178/178/180 | 0.08 / 0.25-0.35 |  | 2026-10-20 |
 | [Ornith-1.5-122B, 4-bit MLX affine (g64)](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 94/94/95/94 | 4: 214/216/219/224 | 0.05 / 0.12-0.16 | logic 8/10 -> 10/10 | 2026-11-11 |
@@ -105,98 +103,6 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | ricursiveAI Ripple-65B-Preview (bf16) + DFlash2 drafter | 1x Apple M5 Ultra (256 GB unified), macOS | 13/31/13/19 | 2: 26/63/26/55 | 0.39 / 3.24-7.98 |  | 2026-11-06 |
 | [ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention)](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 10/10/10/10 | 2: 19/19/19/19 | 0.61 / 0.93-1.10 |  | 2026-11-06 |
 | [ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention) + DFlash2 drafter](https://github.com/BobClawblaw/ripple-65b-nvfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 15/26/17/19 | 2: 21/35/25/37 | 0.55 / 0.83-1.12 |  | 2026-11-06 |
-
-## Ornith-1.5-122B on 127.0.0.1_8888
-
-Target `127.0.0.1_8888`: . Engine: ?; served as `Ornith-1.5-122B`. Latest: run `20261209-031906-logic` (2026-12-09 03:19, plan logic, done).
-
-Serving: served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179680`
-
-### logic
-
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 8/10 (80.0%) | 207.5 | 4096 | 291.4 | 0.0 | 1.4 | river-capacity, adversarial-pigeonhole |
-| thinking on | 10/10 (100.0%) | 208.6 | 50176 | 671.9 | 1194.0 | 3.22 | - |
-
-### vision
-
-| score | tok/s | avg tok | avg s | missed |
-|---:|---:|---:|---:|---|
-| 5/6 (83.3%) | 96.4 | 38.5 | 0.4 | ocr-code |
-
-### speculative
-
-| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
-|---:|---:|---:|---|---|
-| 161.4 | 64.5 | 2.50x | 4/4 |  |
-
-### checks
-
-| check | result |
-|---|---|
-| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1194 chars), 0 leaks |
-| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | FAIL: 4/5 tool cases right; failed named/thinking (finish length) |
-| vision | FAIL: vision: 5/6 right (missed: ocr-code); 0 errors, 0 cut, 96.4 tok/s |
-| speculative | pass: drafted 161.4 vs plain 64.5 tok/s (2.50x); greedy parity 4/4 exact |
-
-### history
-
-| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
-|---|---|---|---:|---:|---:|---|
-| 2026-12-09 03:19 | logic | done |  |  |  |  |
-| 2026-12-09 02:25 | logic | done |  |  |  |  |
-
-## Ornith-1.5-122B on 127.0.0.1_8891
-
-Target `127.0.0.1_8891`: . Engine: ?; served as `Ornith-1.5-122B`. Latest: run `20261209-002733-logic` (2026-12-09 00:27, plan logic, done).
-
-Serving: served_model `{"object": "list", "data": [{"id": "Ornith-1.5-122B", "object": "model", "created": 179679`
-
-### logic
-
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 8/10 (80.0%) | 57.3 | 4096 | 254.6 | 0.0 | 4.45 | river-capacity, adversarial-pigeonhole |
-| thinking on | 10/10 (100.0%) | 69.3 | 50176 | 679.4 | 1213.7 | 9.8 | - |
-
-### vision
-
-| score | tok/s | avg tok | avg s | missed |
-|---:|---:|---:|---:|---|
-| 5/6 (83.3%) | 98.9 | 36.7 | 0.37 | ocr-code |
-
-### speculative
-
-| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
-|---:|---:|---:|---|---|
-| 155.5 | 64.3 | 2.42x | 4/4 |  |
-
-### checks
-
-| check | result |
-|---|---|
-| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1213 chars), 0 leaks |
-| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | FAIL: 4/5 tool cases right; failed named/thinking (finish length) |
-| vision | FAIL: vision: 5/6 right (missed: ocr-code); 0 errors, 0 cut, 98.9 tok/s |
-| speculative | pass: drafted 155.5 vs plain 64.3 tok/s (2.42x); greedy parity 4/4 exact |
-
-### history
-
-| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
-|---|---|---|---:|---:|---:|---|
-| 2026-12-09 00:27 | logic | done |  |  |  |  |
-| 2026-12-09 00:19 | logic | done |  |  |  |  |
-| 2026-12-08 23:33 | logic | done |  |  |  |  |
-| 2026-12-08 22:56 | logic | done |  |  |  |  |
-| 2026-12-08 22:19 | logic | done |  |  |  |  |
-| 2026-12-08 21:26 | logic | done |  |  |  |  |
-| 2026-12-08 21:21 | logic | done |  |  |  |  |
-| 2026-12-08 19:12 | logic | done |  |  |  |  |
 
 ## Bimo-7B-CyberAgent, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
