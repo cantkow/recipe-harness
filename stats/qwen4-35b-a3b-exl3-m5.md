@@ -1,6 +1,42 @@
 # Qwen4-35B-A3B EXL3 4bpw v2 + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-35b-a3b-exl3-m5`: Qwen/Qwen4-35B-A3B EXL3 4bpw v2 (Empirical Bayes shrunk-Hessian mul1 routed experts, L24..L39 BF16 Sponge Healing, verbatim BF16 PLE/vision/MTP) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (5c0d6d280, 10,142 tok/s warm HTTP / 10,810 tok/s GPU prefill + 232.8 tok/s drafted / 112.1 tok/s plain decode) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Rendered from `stats/qwen4-35b-a3b-exl3-m5.json` (7 runs); aggregate tok/s, total (a stream).
+Target `qwen4-35b-a3b-exl3-m5`: Qwen/Qwen4-35B-A3B EXL3 4bpw v2 (Empirical Bayes shrunk-Hessian mul1 routed experts, L24..L39 BF16 Sponge Healing, BF16/OTF-Q8 decode backbone, verbatim BF16 PLE/vision/MTP) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (7387aba30, gu_fused + TF_QWEN4_Q8_BACKBONE=1, 10,137 tok/s warm HTTP prefill + 231.8 tok/s drafted / 145.4 tok/s plain decode) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-metal). Rendered from `stats/qwen4-35b-a3b-exl3-m5.json` (8 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-09 00:14: run `20261209-001415-logic`
+
+Plan logic, done; served as `Qwen4-35B-A3B-EXL3-4bpw`.
+
+Serving: engine_commit `7387aba30`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-EXL3-4bpw", "object": "model", "created"`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 167.1 | 4096 | 431.0 | 0.0 | 2.58 | river-capacity |
+| thinking on | 10/10 (100.0%) | 166.2 | 50176 | 605.5 | 849.4 | 3.64 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 165.2 | 62.0 | 0.38 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 231.8 | 145.4 | 1.59x | 4/4 | 2.86 tok/rnd (40%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 849 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 165.2 tok/s |
+| speculative | pass: drafted 231.8 vs plain 145.4 tok/s (1.59x); greedy parity 4/4 exact; engine 2.86 tok/rnd, 40% accept, 12.3 ms/rnd |
 
 ## 2026-12-08 22:13: run `20261208-221318-logic`
 
