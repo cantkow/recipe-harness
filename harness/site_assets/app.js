@@ -636,6 +636,10 @@
       if (!pills.length && r.ruler_c1) {
         pills.push(`<span class="pill pill-info">1s ${fmt(r.ruler_c1, 1)} tok/s</span>`);
       }
+      if (r.prefill && r.prefill.peak_tps) {
+        const kLabel = r.prefill.max_tokens >= 1024 ? `${Math.round(r.prefill.max_tokens / 1024)}K` : `${r.prefill.max_tokens} tok`;
+        pills.push(`<span class="pill pill-info" title="Peak prefill ${fmt(r.prefill.peak_tps, 1)} tok/s; ${r.prefill.max_tokens} tokens in ${fmt(r.prefill.max_seconds, 2)}s">prefill ${fmt(r.prefill.peak_tps, 0)} tok/s (${kLabel}, ${fmt(r.prefill.max_seconds, 2)}s)</span>`);
+      }
       if (r.suite_count) {
         pills.push(`<span class="pill">${r.suite_count} suites</span>`);
       }

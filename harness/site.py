@@ -583,6 +583,8 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
 
     has_rulers = any(r.get("rulers") for r in runs)
     has_suite = any(r.get("suite") for r in runs)
+    has_logic = any(r.get("logic") for r in runs)
+    has_speculative = any(r.get("speculative") for r in runs)
     has_rounds = any(r.get("rounds") for r in runs)
     has_ocr = "ocr" in all_checks
     has_speech = "speech" in all_checks or "speech-edit" in all_checks
@@ -597,7 +599,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         modality = "ocr"
     elif has_agentic and not has_rulers:
         modality = "agentic"
-    elif not has_rulers and not has_suite and any("prefill" in c for c in all_checks):
+    elif not has_rulers and not has_suite and not has_logic and not has_speculative and any("prefill" in c for c in all_checks):
         modality = "prefill"
     else:
         modality = "llm"
@@ -1327,6 +1329,19 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
                 rs = _summarize_ruler(r_cells)
                 c1 = rs.get("c1") or {}
                 r_c1 = c1.get("code") or c1.get("avg") or rs.get("peak_agg")
+            r_prefill = None
+            pf_pts = []
+            for pk in ("prefill-off", "prefill-thinking", "prefill-245k", "prefill"):
+                if pk in r_cks and r_cks[pk].get("summary"):
+                    pf_pts.extend(_parse_prefill(r_cks[pk]["summary"]))
+            if pf_pts:
+                peak_pt = max(pf_pts, key=lambda x: x["tps"])
+                max_pt = max(pf_pts, key=lambda x: x["tokens"])
+                r_prefill = {
+                    "peak_tps": peak_pt["tps"],
+                    "max_tokens": max_pt["tokens"],
+                    "max_seconds": max_pt["seconds"],
+                }
             recent_pool.append({
                 "target": s["target"],
                 "model_name": s["model_name"],
@@ -1349,6 +1364,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
                 "structured_ok": r_cks["structured"].get("ok") if "structured" in r_cks else None,
                 "tools_ok": r_cks["tools"].get("ok") if "tools" in r_cks else None,
                 "ruler_c1": r_c1,
+                "prefill": r_prefill,
                 "suite_count": sum(len(sc) for sc in (r.get("suite") or {}).values()),
             })
 
