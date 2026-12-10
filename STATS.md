@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-10 12:37 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-10 19:58 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -39,7 +39,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
 | [Ling-3.2-flash EXL3 4bpw](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 37/39/39/36 |  | 0.44 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-10 |
 | [MOSS-Image-SFT](https://github.com/BobClawblaw/moss-image-base-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-12-09 |
-| Magenta RealTime 3 (mrt3_base) | 1x Apple M5 Ultra (512 GB), macOS | 1.84x RT |  |  | music 4/4 | 2026-12-10 |
+| [Magenta RealTime 3 (mrt3_base)](https://github.com/BobClawblaw/magenta-rt3-m5-ultra) | 1x Apple M5 Ultra (512 GB), macOS | 1.84x RT |  |  | music 4/4 | 2026-12-10 |
 | [MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context](https://github.com/BobClawblaw/minimax-m31-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 32/34/31/32 | 2: 30/39/31/45 | 1.46 / 2.19-2.33 |  | 2026-10-29 |
 | MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 32k context | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 25/40/30/30 |  | 0.59 |  | 2026-10-28 |
 | [MiniMax-M3.1-Flash, MLX mixed 3-bit (mix256k), 144k context](https://github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 44/58/48/52 |  | 0.31 |  | 2026-10-27 |
@@ -1347,7 +1347,7 @@ Engine rounds (ruler-after):
 
 ## Magenta RealTime 3 (mrt3_base) on 1x Apple M5 Ultra (512 GB), macOS
 
-Target `magenta-rt3-m5`: Magenta RealTime 3 (mrt3_base), BF16 Depthformer + FP32 SpectroStream + MusicCoCa flow mapper, TensorFold native Metal on one M5 Ultra (25 Hz 48 kHz stereo music + full-duplex A2A). Engine: TensorFold native, Metal; served as `mrt3_base`. Latest: run `20261210-084454-music` (2026-12-10 08:44, plan music, done).
+Target `magenta-rt3-m5`: Magenta RealTime 3 (mrt3_base), BF16 Depthformer + FP32 SpectroStream + MusicCoCa flow mapper, TensorFold native Metal on one M5 Ultra (25 Hz 48 kHz stereo music + full-duplex A2A). Engine: TensorFold native, Metal; served as `mrt3_base`. Recipe: [github.com/BobClawblaw/magenta-rt3-m5-ultra](https://github.com/BobClawblaw/magenta-rt3-m5-ultra). Latest: run `20261210-084454-music` (2026-12-10 08:44, plan music, done).
 
 Serving: engine_commit `7cae8b66`; binary_sha256 `292436fffaf3b8f67284ac3e108f150507ed8115e4f97db117d58a8173797e51`; served_info `{"model":"mrt3_base","depthformer_mb":4613.1,"codec":true,"musiccoca":true,"mapper":true,"`; chip `Apple M5 Ultra; 549755813888; 27.2.1`
 
