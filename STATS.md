@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-10 02:04 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-10 03:23 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -37,7 +37,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Gemma 4 31B, MLX 4-bit + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 87/158/157/130 |  | 0.08 |  | 2026-10-16 |
 | Gemma 4 31B, oQ8e (8-bit) + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 40/63/52/55 | 4: 110/173/142/180 | 0.10 / 0.24-0.27 |  | 2026-10-16 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
-| Ling-3.2-flash EXL3 4bpw | 1x Apple M5 Ultra (512 GB unified), macOS | 20/38/38/35 |  | 0.51 | logic 10/10 -> 10/10 | 2026-12-10 |
+| Ling-3.2-flash EXL3 4bpw | 1x Apple M5 Ultra (512 GB unified), macOS | 56/63/63/60 |  | 0.51 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-10 |
 | [MOSS-Image-SFT](https://github.com/BobClawblaw/moss-image-base-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-12-09 |
 | [MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context](https://github.com/BobClawblaw/minimax-m31-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 32/34/31/32 | 2: 30/39/31/45 | 1.46 / 2.19-2.33 |  | 2026-10-29 |
 | MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 32k context | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 25/40/30/30 |  | 0.59 |  | 2026-10-28 |
@@ -1268,58 +1268,74 @@ Engine rounds (ruler-streams):
 
 ## Ling-3.2-flash EXL3 4bpw on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-32-flash-exl3-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE) EXL3 4.00 bpw (mul1 routed experts, streaming 65,536-token multi-domain Hessian calibration, BF16 text backbone, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX; served as `Ling-3.2-flash-EXL3-4bpw-metal`. Latest: run `20261210-014822-quick` (2026-12-10 01:48, plan quick, done).
+Target `ling-32-flash-exl3-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + Layer 72 native MTP + BF16 Qwen3-VL Vision) EXL3 4.00 bpw (mul1 routed experts, streaming 65,536-token multi-domain Hessian calibration, q4_g64 OTF backbone / Q8 lm_head, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX; served as `Ling-3.2-flash-EXL3-4bpw-metal`. Latest: run `20261210-031324-quick` (2026-12-10 03:13, plan quick, done).
 
-Serving: engine_commit `1cd85d84`; binary_sha256 `3bb02edf45916b4c602aa9b6ab8f451132dae2630fb7f830ef5118d578e09ed2`; served_model `{"object": "list", "data": [{"id": "Ling-3.2-flash-EXL3-4bpw-metal", "object": "model", "c`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+Serving: engine_commit `e653285a`; binary_sha256 `7dbef85a5c8199610ef521367d6fcbae4a860b1bfa0c2346638a4b12920af4f0`; served_model `{"object": "list", "data": [{"id": "Ling-3.2-flash-EXL3-4bpw-metal", "object": "model", "c`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
 
 ### ruler-fresh
 
 | streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 20.5 (20.5) | 37.7 (37.7) | 37.8 (37.8) | 34.8 (34.8) | 0.51-3.88 s |
+| 1 | 56.5 (56.5) | 63.1 (63.1) | 62.8 (62.8) | 60.0 (60.0) | 0.51-0.63 s |
 
 Engine rounds (ruler-fresh):
 
 | streams | tokens a round | drafts a round | accepted | ms a round | requests |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 1.004 | 0.0 |  | 30.68 | 1 |
+| 1 | 1.004 | 0.0 |  | 16.57 | 1 |
 
 ### ruler-after
 
 | streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 34.8 (34.8) | 34.7 (34.7) | 34.3 (34.3) | 34.8 (34.8) | 0.26-0.63 s |
+| 1 | 56.5 (56.5) | 63.0 (63.0) | 62.7 (62.7) | 59.7 (59.7) | 0.50-0.62 s |
 
 Engine rounds (ruler-after):
 
 | streams | tokens a round | drafts a round | accepted | ms a round | requests |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 1.004 | 0.0 |  | 28.98 | 1 |
+| 1 | 1.004 | 0.0 |  | 16.59 | 1 |
 
 ### logic
 
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 26.3 | 4096 | 725.8 | 0.0 | 27.56 | - |
-| thinking on | 10/10 (100.0%) | 26.8 | 50176 | 1704.8 | 4500.2 | 63.59 | - |
+| thinking off | 10/10 (100.0%) | 35.4 | 4096 | 700.8 | 0.0 | 19.81 | - |
+| thinking on | 10/10 (100.0%) | 39.4 | 50176 | 1183.1 | 2642.6 | 30.03 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 34.0 | 49.5 | 1.46 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 60.3 | 38.0 | 1.59x | 4/4 |  |
 
 ### checks
 
 | check | result |
 |---|---|
-| memory-idle | measured: mac: System-wide memory free percentage: 29%; total = 1024.00M  us |
+| memory-idle | measured: mac: System-wide memory free percentage: 27%; total = 1024.00M  us |
 | logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 4500 chars), 0 leaks |
-| structured | pass: 18/18 obey; a bad regex -> 400 |
-| tools | FAIL: 4/5 tool cases right; failed auto (finish length) |
-| vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
-| sampling | pass: 9/9 seeded replies equal on repeat; 0 errors |
-| turns | measured: resumed == again: True; cold (padded) not compared: 5590 prompt tokens (cached 0) against 5589; cached 5576 of 5589; ttft resumed 0.354s, cold 19.768s |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2642 chars), 0 leaks |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 34.0 tok/s |
+| speculative | pass: drafted 60.3 vs plain 38.0 tok/s (1.59x); greedy parity 4/4 exact; engine 1.00 tok/rnd, 16.6 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5590 prompt tokens (cached 0) against 5589; cached 5576 of 5589; ttft resumed 0.339s, cold 5.119s |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-10 03:13 | quick | done | 63.1 |  |  |  |
+| 2026-12-10 02:57 | quick | done | 62.9 |  |  |  |
+| 2026-12-10 02:31 | quick | done | 58.4 |  |  |  |
 | 2026-12-10 01:48 | quick | done | 37.7 |  |  |  |
 | 2026-12-09 23:22 | quick | done | 33.0 |  |  |  |
 | 2026-12-09 23:06 | quick | done | 26.3 |  |  |  |
