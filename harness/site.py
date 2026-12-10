@@ -514,6 +514,13 @@ def _parse_agentic(summary: str) -> dict:
         out["peak_prompt"] = int(m.group(1))
     if m := re.search(r"([\d.]+)\s*s\s*$", s):
         out["seconds"] = float(m.group(1))
+    if m := re.search(r"turn1\s+(\d+)\s+tok\s+@\s+([\d.]+)\s+tok/s\s+\(([\d.]+)s\)", s):
+        out["turn1_prompt"] = int(m.group(1))
+        out["turn1_prefill_tps"] = float(m.group(2))
+        out["turn1_ttft"] = float(m.group(3))
+    if m := re.search(r"warm cache\s+([\d.]+)%\s+\(avg ttft\s+([\d.]+)s\)", s):
+        out["warm_cache_pct"] = float(m.group(1))
+        out["warm_ttft_avg"] = float(m.group(2))
     return out
 
 
@@ -600,7 +607,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     has_speech = "speech" in all_checks or "speech-edit" in all_checks
     has_images = "images" in all_checks or any(r.get("images") for r in runs)
     has_music = "music" in all_checks or any(r.get("music") for r in runs)
-    has_agentic = bool({"agentic-off", "agentic-thinking"} & all_checks)
+    has_agentic = bool({"agentic-off", "agentic-thinking", "agentic-hermes"} & all_checks)
 
     if has_music:
         modality = "music"
@@ -748,7 +755,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     if has_agentic:
         for r in runs:
             cks = r.get("checks") or {}
-            for mode_key, mode_label in (("agentic-off", "thinking-off"), ("agentic-thinking", "thinking-on")):
+            for mode_key, mode_label in (("agentic-off", "thinking-off"), ("agentic-thinking", "thinking-on"), ("agentic-hermes", "hermes")):
                 if mode_key in cks:
                     ck = cks[mode_key]
                     parsed = _parse_agentic(ck.get("summary") or "")

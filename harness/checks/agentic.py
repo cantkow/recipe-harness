@@ -60,6 +60,83 @@ def _module(rng: random.Random, tokens: int) -> list[str]:
     return lines
 
 
+HANDBOOK_TOPICS = (
+    ("Tool Invocation Discipline",
+     "Read only the specific files required to answer the user's request. Keep track of every path you have already "
+     "inspected so you do not issue redundant reads. When a tool returns an error or missing path, verify the exact "
+     "relative path before retrying rather than guessing variations."),
+    ("Multi-Step Reasoning & State Tracking",
+     "Maintain a concise running summary of verified facts across turns: symbol names, line-level findings, and "
+     "unresolved dependencies. Distinguish clearly between superseded constants and the active definition reached "
+     "from the program entry point."),
+    ("Code Reading & Symbol Tracing",
+     "When a constant or helper is re-exported or moved across files, follow the explicit pointer one hop at a time "
+     "until you reach the final live definition. Do not extrapolate a value from comments in earlier files if they "
+     "indicate the definition moved elsewhere."),
+    ("Response Hygiene & Final Submission",
+     "Avoid speculative tool bursts. Once you have directly observed the authoritative value in the final target "
+     "module, immediately call the submission tool with the exact integer value instead of continuing to explore "
+     "unrelated files."),
+    ("Error Recovery & Boundary Checks",
+     "Check edge cases such as integer overflow, empty collections, null responses, and permission denials. Prefer "
+     "deterministic parsing over regex heuristics when structured JSON arguments are expected by a tool schema."),
+    ("Workspace Isolation & Safety",
+     "Never assume files exist outside the paths reported by repository tools. Treat every workspace as isolated: "
+     "rely strictly on tool outputs observed in the current conversation rather than prior training assumptions."),
+    ("Latency & Context Budget Awareness",
+     "Large system prompts and long tool outputs accumulate quickly in multi-turn sessions. Keep assistant commentary "
+     "brief between tool calls so context stays focused on actual code evidence and tool responses."),
+    ("Verification Before Completion",
+     "Before submitting a final answer, double-check that the chain of references from the starting file to the "
+     "destination file is unbroken and that no later redirect supersedes the value you are about to report."),
+)
+
+
+_RB_VERBS = ("validate", "reconcile", "snapshot", "dispatch", "serialize", "throttle", "checkpoint", "compress",
+             "verify", "rotate", "audit", "index", "hydrate", "drain", "rebalance", "quarantine")
+_RB_NOUNS = ("manifest", "lease", "cursor", "shard", "ledger", "digest", "envelope", "pipeline",
+             "broker", "socket", "journal", "quota", "webhook", "artifact", "beacon", "catalogue")
+_RB_ADJS = ("stale", "pending", "bounded", "transient", "durable", "canonical", "ephemeral", "signed",
+            "incremental", "detached", "idempotent", "monotonic", "striped", "buffered", "isolated", "deferred")
+_RB_SUBS = ("ingress", "egress", "billing", "search", "metrics", "storage", "identity", "compute",
+            "routing", "archive", "notify", "catalog", "deploy", "sandbox", "mirror", "gateway")
+
+
+def _agent_system_prompt(rng: random.Random, target_tokens: int) -> str:
+    """Build a realistic non-repetitive Hermes-style initial agent system prompt (~target_tokens tokens):
+    core operating rules followed by unique operational runbooks, CLI flags, and error-handling specs
+    without repeating paragraphs verbatim or colliding with repository filenames."""
+    if target_tokens <= 0:
+        return SYSTEM
+    parts = [SYSTEM, "", "# Hermes Agent Operating Handbook", ""]
+    for i, (title, body) in enumerate(HANDBOOK_TOPICS, 1):
+        parts.extend([f"## Guideline {i}: {title}", body, ""])
+    parts.extend(["# Subsystem Runbooks & Error Reference", ""])
+    chars = sum(len(p) + 1 for p in parts)
+    sec = 1
+    while chars < target_tokens * 4.5:
+        s1, s2 = rng.sample(_RB_SUBS, 2)
+        v1, v2, v3 = rng.sample(_RB_VERBS, 3)
+        n1, n2, n3 = rng.sample(_RB_NOUNS, 3)
+        a1, a2, a3 = rng.sample(_RB_ADJS, 3)
+        code = f"ERR_{s1.upper()}_{sec:03d}"
+        flag = f"--{a1}-{n1}-{sec}"
+        ms = rng.randint(50, 9500)
+        lim = rng.randint(4, 512)
+        block = [
+            f"## Runbook {sec:03d}: {s1.title()} -> {s2.title()} ({code})",
+            f"When the {s1} subsystem encounters a {a1} {n1}, {v1} the incoming {n2} before handing control to {s2}. "
+            f"Configure `{flag}` with a ceiling of {lim} entries and a timeout of {ms} ms so {a2} {n3} records "
+            f"do not stall downstream workers. If {code} persists across two health intervals, {v2} the {a3} {n2} "
+            f"and {v3} the {s2} state table prior to resuming normal traffic.",
+            "",
+        ]
+        parts.extend(block)
+        chars += sum(len(l) + 1 for l in block)
+        sec += 1
+    return "\n".join(parts)
+
+
 def workspace(seed: str, hops: int, file_tokens: int) -> tuple[dict[str, str], list[str], int]:
     """(files, the trail from app/main.py, the live value). Every module on the trail but the last holds a superseded
     RETRY_LIMIT naming the next; the last holds the live one. As many modules again sit off the trail."""
@@ -95,14 +172,19 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     tool, or `max_turns` replies without an answer. `tool_choice` is "auto" (as an agent sends it); "required" makes a
     grammar force every reply to be a call, which tests the long session on a model that rarely calls a tool unforced."""
     # the target's whole window by default (#847's loops began past 190k); a plan's `context` caps it
-    served = int(target.vars.get("context", 0) or 0)
+    served = int(target.vars.get("context", 0) or 0) or (api.context_length(target.url, target.model) or 0)
     context = min(c for c in (served, int(spec.get("context", 0) or 0)) if c) if served or spec.get("context") else 131072
     file_tokens = int(spec.get("file_tokens", 6000))
+    system_tokens = int(spec.get("system_tokens", 0) or 0)
+    if system_tokens > 0 and context < system_tokens + file_tokens * 2 + 2048:
+        system_tokens = max(0, (context - 2048) // 3)
     max_tokens = int(spec.get("max_tokens", 8192 if spec.get("thinking") else 1024))
     # the trail fills about 80% of the window, leaving room for replies and a turn's max_tokens
-    hops = int(spec.get("hops", max(2, (int(context * 0.8) - max_tokens) // file_tokens)))
+    avail = max(file_tokens * 2, int(context * 0.8) - max_tokens - system_tokens)
+    hops = int(spec.get("hops", max(2, avail // file_tokens)))
     seed = str(spec.get("seed", "agentic-1"))
     files, trail, want = workspace(f"{seed}-{hops}-{file_tokens}", hops, file_tokens)
+    sys_prompt = _agent_system_prompt(random.Random(f"{run_dir.name}-{name}-{seed}-sys"), system_tokens)
     max_turns = int(spec.get("max_turns", 3 * len(trail) + 10))
     loop, max_reads, max_nudges = int(spec.get("loop", 3)), int(spec.get("max_reads", 3)), int(spec.get("max_nudges", 3))
     kw = {"max_tokens": max_tokens, "temperature": float(spec.get("temperature", 0)), "tools": TOOLS,
@@ -110,7 +192,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     if "seed_sampling" in spec:
         kw["seed"] = spec["seed_sampling"]
 
-    msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": TASK}]
+    msgs = [{"role": "system", "content": sys_prompt}, {"role": "user", "content": TASK}]
     turns, reads, prints = [], {}, []
     answer, why, nudges, streak, longest = None, None, 0, 0, 0
     t0 = time.time()
@@ -118,16 +200,17 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
         if len(turns) >= max_turns:
             why = f"no answer after {max_turns} replies"
             break
-        r = api.chat(target.url, target.model, msgs, timeout=float(spec.get("timeout", 3600)), **kw)
+        r = api.stream(target.url, target.model, msgs, timeout=float(spec.get("timeout", 3600)), **kw)
         u = r.get("usage") or {}
         fp = _fingerprint(r) if r["status"] == 200 else None
         streak = streak + 1 if fp and prints and prints[-1] == fp else 1
         longest = max(longest, streak)
         prints.append(fp)
         calls = r.get("tool_calls") or []
+        ttft = r.get("ttft_any") or r.get("ttft")
         turns.append({"status": r["status"], "finish": r.get("finish"), "prompt_tokens": u.get("prompt_tokens"),
                       "cached_tokens": (u.get("prompt_tokens_details") or {}).get("cached_tokens"),
-                      "completion_tokens": u.get("completion_tokens"), "seconds": r.get("s"), "fingerprint": fp,
+                      "completion_tokens": u.get("completion_tokens"), "ttft": ttft, "seconds": r.get("s"), "fingerprint": fp,
                       "text": (r.get("text") or "")[:2000], "reasoning_chars": len(r.get("reasoning") or ""),
                       "calls": [c.get("function") for c in calls], "error": (r.get("error") or "")[:500] or None})
         if r["status"] != 200:
@@ -143,7 +226,10 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
                 break
             msgs += [{"role": "assistant", "content": r.get("text") or ""}, {"role": "user", "content": NUDGE}]
             continue
-        msgs.append({"role": "assistant", "content": r.get("text") or "", "tool_calls": calls})
+        assistant_msg = {"role": "assistant", "content": r.get("text") or "", "tool_calls": calls}
+        if r.get("reasoning"):
+            assistant_msg["reasoning_content"] = r["reasoning"]
+        msgs.append(assistant_msg)
         for i, c in enumerate(calls):
             f = c.get("function") or {}
             try:
@@ -179,13 +265,34 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     on_trail = sum(p in reads for p in trail[1:])
     repeats = sum(n - 1 for n in reads.values())
     seconds = round(time.time() - t0, 1)
+    t1_pt = turns[0]["prompt_tokens"] if turns else None
+    t1_ttft = turns[0].get("ttft") if turns else None
+    t1_tps = round(t1_pt / t1_ttft, 1) if t1_pt and t1_ttft else None
+    warm_turns = [t for t in turns[1:] if t.get("prompt_tokens")]
+    warm_cached = sum((t.get("cached_tokens") or 0) for t in warm_turns)
+    warm_prompt = sum((t.get("prompt_tokens") or 0) for t in warm_turns)
+    cache_pct = round(100.0 * warm_cached / warm_prompt, 1) if warm_prompt else None
+    warm_ttfts = [t["ttft"] for t in warm_turns if t.get("ttft") is not None]
+    warm_ttft_avg = round(sum(warm_ttfts) / len(warm_ttfts), 2) if warm_ttfts else None
+    min_t1_tps = float(spec.get("min_turn1_prefill_tps", 0) or 0)
+    if why is None and min_t1_tps > 0 and (t1_tps is None or t1_tps < min_t1_tps):
+        why = f"turn-1 prefill {t1_tps} tok/s < {min_t1_tps} tok/s floor"
     (run_dir / f"{name}.json").write_text(json.dumps({
-        "spec": {"context": context, "hops": hops, "file_tokens": file_tokens, "max_tokens": max_tokens, "seed": seed,
-                 "thinking": bool(spec.get("thinking")), "temperature": kw["temperature"], "tool_choice": kw["tool_choice"]},
+        "spec": {"context": context, "hops": hops, "file_tokens": file_tokens, "system_tokens": system_tokens,
+                 "max_tokens": max_tokens, "seed": seed, "thinking": bool(spec.get("thinking")),
+                 "temperature": kw["temperature"], "tool_choice": kw["tool_choice"]},
         "trail": trail, "want": want, "answer": answer, "why": why, "reads": reads, "turns": turns}, indent=1))
+    perf_bits = []
+    if t1_tps is not None:
+        perf_bits.append(f"turn1 {t1_pt} tok @ {t1_tps} tok/s ({t1_ttft}s)")
+    if cache_pct is not None:
+        perf_bits.append(f"warm cache {cache_pct}% (avg ttft {warm_ttft_avg}s)")
+    perf_str = ("; " + ", ".join(perf_bits)) if perf_bits else ""
     summary = (f"{'right' if why is None else 'FAILED: ' + why}; {len(turns)} replies, {on_trail}/{hops} trail modules read, "
-               f"{repeats} repeat reads, longest identical run {longest}, peak prompt {peak} tokens, {seconds} s")
+               f"{repeats} repeat reads, longest identical run {longest}, peak prompt {peak} tokens{perf_str}, {seconds} s")
     return {"ok": why is None, "summary": summary,
             "metrics": {"right": got == want, "why": why, "replies": len(turns), "hops": hops, "trail_read": on_trail,
                         "repeat_reads": repeats, "longest_identical": longest, "nudges": nudges, "peak_prompt_tokens": peak,
+                        "turn1_prompt_tokens": t1_pt, "turn1_ttft": t1_ttft, "turn1_prefill_tps": t1_tps,
+                        "warm_cache_pct": cache_pct, "warm_ttft_avg": warm_ttft_avg,
                         "completion_tokens": sum(t["completion_tokens"] or 0 for t in turns), "seconds": seconds}}
