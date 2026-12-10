@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-10 03:23 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-10 07:04 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -37,7 +37,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Gemma 4 31B, MLX 4-bit + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 87/158/157/130 |  | 0.08 |  | 2026-10-16 |
 | Gemma 4 31B, oQ8e (8-bit) + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 40/63/52/55 | 4: 110/173/142/180 | 0.10 / 0.24-0.27 |  | 2026-10-16 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
-| Ling-3.2-flash EXL3 4bpw | 1x Apple M5 Ultra (512 GB unified), macOS | 56/63/63/60 |  | 0.51 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-10 |
+| [Ling-3.2-flash EXL3 4bpw](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 56/63/63/60 |  | 0.51 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-10 |
 | [MOSS-Image-SFT](https://github.com/BobClawblaw/moss-image-base-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-12-09 |
 | [MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context](https://github.com/BobClawblaw/minimax-m31-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 32/34/31/32 | 2: 30/39/31/45 | 1.46 / 2.19-2.33 |  | 2026-10-29 |
 | MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 32k context | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 25/40/30/30 |  | 0.59 |  | 2026-10-28 |
@@ -1268,7 +1268,7 @@ Engine rounds (ruler-streams):
 
 ## Ling-3.2-flash EXL3 4bpw on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-32-flash-exl3-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + Layer 72 native MTP + BF16 Qwen3-VL Vision) EXL3 4.00 bpw (mul1 routed experts, streaming 65,536-token multi-domain Hessian calibration, q4_g64 OTF backbone / Q8 lm_head, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX; served as `Ling-3.2-flash-EXL3-4bpw-metal`. Latest: run `20261210-031324-quick` (2026-12-10 03:13, plan quick, done).
+Target `ling-32-flash-exl3-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + Layer 72 native MTP + BF16 Qwen3-VL Vision) EXL3 4.00 bpw (mul1 routed experts, streaming 65,536-token multi-domain Hessian calibration, q4_g64 OTF backbone / Q8 lm_head, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX; served as `Ling-3.2-flash-EXL3-4bpw-metal`. Recipe: [github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra). Latest: run `20261210-031324-quick` (2026-12-10 03:13, plan quick, done).
 
 Serving: engine_commit `e653285a`; binary_sha256 `7dbef85a5c8199610ef521367d6fcbae4a860b1bfa0c2346638a4b12920af4f0`; served_model `{"object": "list", "data": [{"id": "Ling-3.2-flash-EXL3-4bpw-metal", "object": "model", "c`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
 
