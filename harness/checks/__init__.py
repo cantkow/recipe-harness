@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..config import Target
-from . import agentic, capacity, images, logic, memory, ocr, recipe, refusal, server, speculative, speech, speech_edit, thinking, vision
+from . import agentic, capacity, images, logic, memory, music, ocr, recipe, refusal, server, speculative, speech, speech_edit, thinking, vision
 
 REGISTRY = {
     "suite": recipe.suite,
@@ -30,6 +30,7 @@ REGISTRY = {
     "speech": speech.run,
     "speech-edit": speech_edit.run,
     "images": images.run,
+    "music": music.run,
 }
 
 # a check whose feature the target turns off is skipped (e.g. a greedy-only engine has no sampling)

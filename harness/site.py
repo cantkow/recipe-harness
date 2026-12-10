@@ -599,9 +599,12 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     has_ocr = "ocr" in all_checks
     has_speech = "speech" in all_checks or "speech-edit" in all_checks
     has_images = "images" in all_checks or any(r.get("images") for r in runs)
+    has_music = "music" in all_checks or any(r.get("music") for r in runs)
     has_agentic = bool({"agentic-off", "agentic-thinking"} & all_checks)
 
-    if has_speech:
+    if has_music:
+        modality = "music"
+    elif has_speech:
         modality = "speech"
     elif has_images:
         modality = "image"
@@ -897,6 +900,35 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
                     "ok": not (im.get("failures") or []),
                 }
 
+    # Latest music generation metrics
+    music_latest = None
+    if has_music:
+        for r in runs:
+            mm = r.get("music")
+            if isinstance(mm, dict) and (mm.get("cases") or mm.get("ws")):
+                cases = mm.get("cases") or {}
+                ws = mm.get("ws") if isinstance(mm.get("ws"), dict) else None
+                rts = [v.get("steady_rt") or v.get("times_real_time") for v in cases.values() if v.get("status") == 200]
+                mss = [v["steady_ms"] for v in cases.values() if v.get("steady_ms")]
+                if ws and ws.get("steady_rt"):
+                    rts.append(ws["steady_rt"])
+                if ws and ws.get("steady_ms"):
+                    mss.append(ws["steady_ms"])
+                music_latest = {
+                    "run": r["run"],
+                    "date": _day(_run_stamp(r)),
+                    "cases": cases,
+                    "ws": ws,
+                    "cases_passed": sum(1 for v in cases.values() if v.get("status") == 200 and v.get("audio_s")),
+                    "cases_total": len(cases),
+                    "peak_rt": round(max(rts), 2) if rts else None,
+                    "best_ms": round(min(mss), 2) if mss else None,
+                    "ws_rt": ws.get("steady_rt") if ws else None,
+                    "ws_ttff_s": ws.get("first_s") if ws else None,
+                    "refusals": mm.get("refusals") or {},
+                    "ok": not (mm.get("failures") or []),
+                }
+
     # Latest built-in offline vision check result
     vision_latest = None
     for r in runs:
@@ -971,6 +1003,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "ocr": ocr_latest,
         "speech": speech_summary,
         "images": images_latest,
+        "music": music_latest,
         "agentic": agentic_runs,
         "logic": logic_latest or None,
         "has_logic_transcripts": has_logic_transcripts,
@@ -1064,7 +1097,9 @@ def _build_models(targets: list[dict]) -> list[dict]:
 
         # Primary modality
         mods = [x["modality"] for x in ordered]
-        if all(m == "speech" for m in mods):
+        if all(m == "music" for m in mods):
+            modality = "music"
+        elif all(m == "speech" for m in mods):
             modality = "speech"
         elif all(m == "ocr" for m in mods):
             modality = "ocr"
@@ -1095,7 +1130,16 @@ def _build_models(targets: list[dict]) -> list[dict]:
         best_speed = None
         for x in ordered:
             cand = None
-            if modality == "speech" and x.get("speech") and x["speech"].get("peak_rt"):
+            if modality == "music" and x.get("music") and x["music"].get("peak_rt"):
+                cand = {
+                    "value": round(float(x["music"]["peak_rt"]), 2),
+                    "unit": "x RT",
+                    "source": "music",
+                    "target": x["target"],
+                    "hw_short": x["hw_short"],
+                    "hw_key": x["hw_key"],
+                }
+            elif modality == "speech" and x.get("speech") and x["speech"].get("peak_rt"):
                 cand = {
                     "value": round(float(x["speech"]["peak_rt"]), 1),
                     "unit": "x RT",
@@ -1756,6 +1800,9 @@ def _build_permalinks(
         if isinstance(t.get("images"), dict):
             im = t["images"]
             t_parts.append(f"Images: {im.get('cases_passed', 0)}/{im.get('cases_total', 0)}, 50-step {im.get('euler_50_s', 0):.2f} s, fast {im.get('best_1024_s', 0):.2f} s.")
+        if isinstance(t.get("music"), dict):
+            mm = t["music"]
+            t_parts.append(f"Music: {mm.get('peak_rt', 0):.2f}x RT ({mm.get('best_ms', 0):.1f} ms/frame), {mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)} cases.")
         if isinstance(t.get("speech"), dict):
             sp = t["speech"]
             t_parts.append(f"Speech: {sp.get('peak_conc_rt', 0)}x RT concurrent, {sp.get('plans_passed', 0)}/{sp.get('plans_total', 0)} plans.")

@@ -610,7 +610,16 @@ def _render_target(t: dict, questions: list[dict], out_path: Path) -> str:
     kpis: list[tuple[str, str, str, tuple[int, int, int]]] = []
     drawn_strip = False
 
-    if modality == "image" and isinstance(t.get("images"), dict):
+    if modality == "music" and isinstance(t.get("music"), dict):
+        mm = t["music"]
+        kpis = [
+            ("REALTIME SPEED", _fmt_num(mm.get("peak_rt"), "x RT", 2), f"{_fmt_num(mm.get('best_ms'), ' ms/frame', 1)} vs 40 ms", accent),
+            ("WS 25 HZ STREAM", _fmt_num(mm.get("ws_rt"), "x RT", 2), f"TTFF {_fmt_num(mm.get('ws_ttff_s'), ' s', 2)}", C_5090),
+            ("MUSIC GATES", f"{mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)}", "48 kHz stereo WAV", C_PASS),
+            ("REFUSALS", f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})}", "PASS" if mm.get("ok") else "CHECK", C_SPARK),
+        ]
+        _draw_kpi_row(draw, kpis, y=260, h=162)
+    elif modality == "image" and isinstance(t.get("images"), dict):
         im = t["images"]
         cases = im.get("cases") or {}
         dpm_cfg = cases.get("dpm2m-28-cfg075") or cases.get("dpm2m-28") or {}

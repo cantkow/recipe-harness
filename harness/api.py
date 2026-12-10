@@ -75,12 +75,24 @@ def chat(base: str, model: str, messages: list, timeout: float = 600, **extra) -
     return out
 
 
+def context_length(base: str, model: str) -> int | None:
+    """Served model context_length from /v1/models, or None if unavailable."""
+    status, d = request(f"{base}/v1/models", timeout=10)
+    if status == 200 and isinstance(d, dict):
+        for m in d.get("data") or []:
+            if m.get("id") == model:
+                val = m.get("context_length") or m.get("max_model_len")
+                if isinstance(val, int) and val > 0:
+                    return val
+    return None
+
+
 def stream(base: str, model: str, messages: list, timeout: float = 600, **extra) -> dict:
-    """One streamed completion: text, time to the first content token (and to the first token of any kind), usage,
-    finish, and tool calls joined from their deltas."""
+    """One streamed completion: text, reasoning, time to the first content token (and to the first token of any kind),
+    usage, finish, and tool calls joined from their deltas."""
     body = {"model": model, "messages": messages, "stream": True, "stream_options": {"include_usage": True}, **honoured(base, model, extra)}
     req = urllib.request.Request(f"{base}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
-    t0, first, first_any, text, usage, finish, calls = time.time(), None, None, "", {}, None, {}
+    t0, first, first_any, text, reasoning, usage, finish, calls = time.time(), None, None, "", "", {}, None, {}
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             for line in r:
@@ -92,8 +104,10 @@ def stream(base: str, model: str, messages: list, timeout: float = 600, **extra)
                     usage = d["usage"]
                 for c in d.get("choices", []):
                     delta = c.get("delta") or {}
-                    if first_any is None and (delta.get("content") or delta.get("reasoning_content")):
+                    if first_any is None and (delta.get("content") or delta.get("reasoning_content") or delta.get("tool_calls")):
                         first_any = time.time() - t0
+                    if delta.get("reasoning_content"):
+                        reasoning += delta["reasoning_content"]
                     piece = delta.get("content")
                     if piece:
                         first = first if first is not None else time.time() - t0
@@ -109,7 +123,7 @@ def stream(base: str, model: str, messages: list, timeout: float = 600, **extra)
         return {"status": e.code, "error": e.read().decode(errors="replace")[:2000]}
     except Exception as e:
         return {"status": -1, "error": repr(e)[:500]}
-    return {"status": 200, "text": text, "ttft": round(first, 3) if first is not None else None,
+    return {"status": 200, "text": text, "reasoning": reasoning, "ttft": round(first, 3) if first is not None else None,
             "ttft_any": round(first_any, 3) if first_any is not None else None, "usage": usage,
             "s": round(time.time() - t0, 3), "finish": finish, "tool_calls": [calls[i] for i in sorted(calls)] or None}
 
@@ -178,3 +192,136 @@ def images_stream(base: str, body: dict, timeout: float = 600) -> dict:
         return {"status": -1, "s": round(time.time() - t0, 3), "error": repr(e)[:500], "progress": progress, "previews": previews, "pngs": pngs}
     return {"status": 200, "s": round(time.time() - t0, 3), "first": round(first, 3) if first is not None else None,
             "progress": progress, "previews": previews, "pngs": pngs}
+
+
+def music(base: str, body: dict, timeout: float = 600) -> dict:
+    """One POST /v1/audio/music call: returns WAV bytes, elapsed seconds, and X-MRT3-* server headers."""
+    req = urllib.request.Request(f"{base}/v1/audio/music", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            hdrs = {k.lower(): v for k, v in r.headers.items()}
+            return {"status": r.status, "audio": raw, "s": round(time.time() - t0, 3), "headers": hdrs}
+    except urllib.error.HTTPError as e:
+        return {"status": e.code, "audio": b"", "s": round(time.time() - t0, 3), "error": e.read().decode(errors="replace")[:2000], "headers": {}}
+    except Exception as e:
+        return {"status": -1, "audio": b"", "s": round(time.time() - t0, 3), "error": repr(e)[:500], "headers": {}}
+
+
+def music_ws(
+    base: str,
+    ctrl: dict,
+    frames: int = 25,
+    mid_ctrl: dict | None = None,
+    input_frames: list[bytes] | None = None,
+    timeout: float = 120,
+) -> dict:
+    """One RFC 6455 WebSocket session on /v1/stream (stdlib sockets): sends config + optional PCM16 frames, reads N PCM16 frames."""
+    import base64 as _b64
+    import os as _os
+    import socket as _socket
+    import struct as _struct
+    from urllib.parse import urlparse as _urlparse
+
+    u = _urlparse(base)
+    host = u.hostname or "127.0.0.1"
+    port = u.port or (443 if u.scheme == "https" else 80)
+    t0 = time.time()
+    sock = None
+    try:
+        sock = _socket.create_connection((host, port), timeout=timeout)
+        sock.settimeout(timeout)
+        key = _b64.b64encode(_os.urandom(16)).decode()
+        hs = (
+            f"GET /v1/stream HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\n"
+            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        )
+        sock.sendall(hs.encode())
+        resp = b""
+        while b"\r\n\r\n" not in resp:
+            chunk = sock.recv(4096)
+            if not chunk:
+                return {"status": -1, "error": "EOF during WS handshake", "s": round(time.time() - t0, 3)}
+            resp += chunk
+        if b"101 " not in resp.split(b"\r\n", 1)[0]:
+            return {"status": 400, "error": resp.decode(errors="replace")[:200], "s": round(time.time() - t0, 3)}
+
+        def send_frame(op: int, payload: bytes) -> None:
+            mask = _os.urandom(4)
+            hdr = bytearray([0x80 | op])
+            n = len(payload)
+            if n < 126:
+                hdr.append(0x80 | n)
+            elif n <= 0xFFFF:
+                hdr.extend([0x80 | 126, (n >> 8) & 0xFF, n & 0xFF])
+            else:
+                hdr.append(0x80 | 127)
+                hdr.extend(_struct.pack("!Q", n))
+            hdr.extend(mask)
+            masked = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+            sock.sendall(bytes(hdr) + masked)
+
+        def recv_exact(n: int) -> bytes:
+            buf = bytearray()
+            while len(buf) < n:
+                c = sock.recv(n - len(buf))
+                if not c:
+                    raise EOFError("WS stream closed early")
+                buf.extend(c)
+            return bytes(buf)
+
+        def recv_frame() -> tuple[int, bytes]:
+            b2 = recv_exact(2)
+            op = b2[0] & 0x0F
+            n = b2[1] & 0x7F
+            if n == 126:
+                n = _struct.unpack("!H", recv_exact(2))[0]
+            elif n == 127:
+                n = _struct.unpack("!Q", recv_exact(8))[0]
+            return op, recv_exact(n)
+
+        t_req = time.time()
+        send_frame(1, json.dumps(ctrl).encode())
+        pcm_chunks: list[bytes] = []
+        stats_msgs: list[dict] = []
+        first_s: float | None = None
+        mid_sent = False
+        while len(pcm_chunks) < frames:
+            if input_frames and len(pcm_chunks) < len(input_frames):
+                send_frame(2, input_frames[len(pcm_chunks)])
+            op, pay = recv_frame()
+            if op == 2:
+                if first_s is None:
+                    first_s = time.time() - t_req
+                pcm_chunks.append(pay)
+                if mid_ctrl and not mid_sent and len(pcm_chunks) == max(1, frames // 2):
+                    send_frame(1, json.dumps(mid_ctrl).encode())
+                    mid_sent = True
+            elif op == 1:
+                try:
+                    stats_msgs.append(json.loads(pay.decode()))
+                except ValueError:
+                    pass
+            elif op == 8:
+                break
+            elif op == 9:
+                send_frame(10, pay)
+        send_frame(8, b"")
+        elapsed = time.time() - t_req
+        return {
+            "status": 200,
+            "s": round(elapsed, 3),
+            "first": round(first_s, 3) if first_s is not None else None,
+            "frames": len(pcm_chunks),
+            "pcm": b"".join(pcm_chunks),
+            "stats": stats_msgs,
+        }
+    except Exception as e:
+        return {"status": -1, "s": round(time.time() - t0, 3), "error": repr(e)[:500], "frames": 0, "pcm": b"", "stats": []}
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except Exception:
+                pass

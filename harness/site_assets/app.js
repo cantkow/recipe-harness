@@ -127,6 +127,9 @@
 
   function targetHeadlineSpeed(t) {
     if (!t) return null;
+    if (t.modality === "music" && t.music && t.music.peak_rt) {
+      return { value: t.music.peak_rt, unit: "x RT", sub: "25 Hz 48 kHz stereo music" };
+    }
     if (t.modality === "speech" && t.speech && t.speech.peak_rt) {
       return { value: t.speech.peak_rt, unit: "x RT", sub: "speech real-time factor" };
     }
@@ -1001,6 +1004,7 @@
       ["llm", "LLM / Vision"],
       ["ocr", "OCR"],
       ["speech", "Speech"],
+      ["music", "Music"],
       ["image", "Image"],
       ["agentic", "Agentic"],
       ["prefill", "Prefill"],
@@ -1122,7 +1126,13 @@
           let aggCell = `<span class="delta-neu">-</span>`;
           let ttftCell = `<span class="delta-neu">-</span>`;
 
-          if (t.modality === "speech" && t.speech) {
+          if (t.modality === "music" && t.music) {
+            c1Cell = `<span class="mono" style="color:var(--c-m5);font-weight:600">${fmt(t.music.peak_rt, 2)}x RT</span>`;
+            aggCell = t.music.best_ms
+              ? `<span class="mono" style="font-weight:600">${fmt(t.music.best_ms, 1)} ms</span> <span class="pill">25 Hz</span>`
+              : "-";
+            ttftCell = t.music.ws_ttff_s !== null && t.music.ws_ttff_s !== undefined ? `${fmt(t.music.ws_ttff_s, 2)} s` : "-";
+          } else if (t.modality === "speech" && t.speech) {
             c1Cell = `<span class="mono" style="color:var(--c-draft);font-weight:600">${fmt(t.speech.peak_rt, 1)}x RT</span>`;
             aggCell = t.speech.peak_conc_rt
               ? `<span class="mono" style="font-weight:600">${fmt(t.speech.peak_conc_rt, 1)}x RT</span> <span class="pill">4x</span>`
@@ -1194,7 +1204,9 @@
 
           // Quality / Modality headline pills
           let qualCell = "";
-          if (t.modality === "speech" && t.speech) {
+          if (t.modality === "music" && t.music) {
+            qualCell = `<span class="pill ${t.music.ok ? "pill-pass" : "pill-fail"}">${t.music.cases_passed}/${t.music.cases_total} music</span>`;
+          } else if (t.modality === "speech" && t.speech) {
             qualCell = `<span class="pill pill-pass">${t.speech.plans_passed}/${t.speech.plans_total} speech plans</span>`;
           } else if (t.modality === "ocr" && t.ocr) {
             qualCell = `<div class="suite-pills">
@@ -3645,6 +3657,7 @@
       ["llm", "LLM / Vision"],
       ["ocr", "OCR"],
       ["speech", "Speech"],
+      ["music", "Music"],
       ["image", "Image"],
     ];
 

@@ -172,6 +172,13 @@ def entry(run: Path) -> dict | None:
                 "refusals": m.get("refusals"),
                 "failures": m.get("failures") or [],
             }
+        if c.get("type") == "music" and (m.get("cases") or m.get("ws")):
+            e["music"] = {
+                "cases": m.get("cases") or {},
+                "ws": m.get("ws"),
+                "refusals": m.get("refusals") or {},
+                "failures": m.get("failures") or [],
+            }
     return e
 
 
@@ -349,8 +356,8 @@ def markdown() -> str:
 
 
 def _measured(r: dict) -> bool:
-    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, images, logic, vision, or speculative."""
-    return bool(r.get("rulers") or r.get("suite") or {"ocr", "speech", "images", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools"} & set(r.get("checks", {})))
+    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, images, music, logic, vision, or speculative."""
+    return bool(r.get("rulers") or r.get("suite") or r.get("music") or {"ocr", "speech", "images", "music", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools"} & set(r.get("checks", {})))
 
 
 def _shown() -> list[dict]:
@@ -428,6 +435,27 @@ def _run_lines(r: dict, h: str) -> list[str]:
         out += [f"{h} speculative", "", "| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |",
                 "|---:|---:|---:|---|---|",
                 f"| {sm.get('drafted_tps', '')} | {sm.get('plain_tps', '')} | {sp} | {par} | {eng_s} |", ""]
+    if r.get("music"):
+        mm = r["music"]
+        cases = mm.get("cases") or {}
+        if cases:
+            out += [f"{h} music", "", "| case | audio (s) | wall (s) | steady ms/frame | x RT | rms L/R | repeat |",
+                    "|---|---:|---:|---:|---:|---|---|"]
+            for cname, cv in cases.items():
+                ms_s = f"{cv['steady_ms']:.2f}" if cv.get("steady_ms") is not None else ""
+                rt_v = cv.get("steady_rt") or cv.get("times_real_time")
+                rt_s = f"{rt_v:.2f}x" if rt_v is not None else ""
+                rms_s = f"{cv.get('rms_l', 0):.3f}/{cv.get('rms_r', 0):.3f}" if cv.get("rms_l") is not None else ""
+                rep_s = "identical" if cv.get("repeat_identical") is True else ("DIFF" if cv.get("repeat_identical") is False else "-")
+                out.append(f"| {cname} | {cv.get('audio_s', '')} | {cv.get('s', '')} | {ms_s} | {rt_s} | {rms_s} | {rep_s} |")
+            ws = mm.get("ws")
+            if isinstance(ws, dict) and ws.get("frames"):
+                ws_ms = f"{ws['steady_ms']:.2f}" if ws.get("steady_ms") is not None else ""
+                ws_rt = f"{ws['steady_rt']:.2f}x" if ws.get("steady_rt") is not None else ""
+                ws_rms = f"{ws.get('rms_l', 0):.3f}/{ws.get('rms_r', 0):.3f}" if ws.get("rms_l") is not None else ""
+                morph = "morphed" if ws.get("tokens_morphed") is True else "-"
+                out.append(f"| ws_stream ({ws['frames']}f) | {ws.get('audio_s', '')} | {ws.get('s', '')} | {ws_ms} | {ws_rt} | {ws_rms} | {morph} |")
+            out.append("")
     other = {k: v for k, v in r.get("checks", {}).items() if not k.startswith(("ruler", "suite"))}
     if other:
         out += [f"{h} checks", "", "| check | result |", "|---|---|"]
@@ -484,10 +512,23 @@ def overview(books: list[dict]) -> list[str]:
         if visions:
             vm = visions[-1]["vision"]
             head_bits.append(f"vis {vm['right']}/{vm['n']}")
+        musics = [r for r in b["runs"] if r.get("music")]
+        if musics:
+            mm = musics[-1]["music"]
+            mc = mm.get("cases") or {}
+            m_ok = sum(1 for v in mc.values() if v.get("status") == 200 and v.get("audio_s"))
+            head_bits.append(f"music {m_ok}/{len(mc)}")
         head = ", ".join(head_bits)
         specs = [r for r in b["runs"] if r.get("speculative") and r["speculative"].get("drafted_tps")]
         one_stream = fmt(1) if cells else ""
-        if not one_stream and specs:
+        if not one_stream and musics:
+            mm = musics[-1]["music"]
+            rts = [v.get("steady_rt") or v.get("times_real_time") for v in (mm.get("cases") or {}).values() if v.get("status") == 200]
+            if isinstance(mm.get("ws"), dict) and mm["ws"].get("steady_rt"):
+                rts.append(mm["ws"]["steady_rt"])
+            if rts:
+                one_stream = f"{max(rts):.2f}x RT"
+        elif not one_stream and specs:
             sp = specs[-1]["speculative"]
             one_stream = f"spec {sp['drafted_tps']:.1f}" + (f" ({sp['speedup']:.2f}x)" if sp.get("speedup") else "")
         elif not one_stream and logics:
