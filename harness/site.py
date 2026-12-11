@@ -1748,7 +1748,12 @@ def build(
                 (logic_out_dir / p.name).write_text(json.dumps(obj, separators=(",", ":")))
 
     # Generate 1200x630 Open Graph / Twitter Card social graphics before stamping HTML
-    og_manifest = og_cards.generate_all(out_dir, summary_payload)
+    og_manifest = og_cards.generate_all(
+        out_dir,
+        summary_payload,
+        recipe_details=recipe_details,
+        raw_root=(out_dir / "raw") if (out_dir / "raw").is_dir() else None,
+    )
     home_og = _og_image_url("og/home.png", og_manifest)
     if idx_path.is_file():
         html = idx_path.read_text()
@@ -1791,6 +1796,7 @@ def _write_permalink_stub(
     title: str,
     description: str,
     og_image_url: str | None = None,
+    site_name: str = "recipe-harness",
 ) -> bool:
     clean = _clean_parts(rel_parts)
     if not clean:
@@ -1800,7 +1806,8 @@ def _write_permalink_stub(
     prefix = "../" * len(clean)
     dest = f"{prefix}#/{spa_hash.lstrip('/')}"
     canonical = f"{SITE_URL}/{'/'.join(clean)}/"
-    t_esc = html_lib.escape(f"{title} | recipe-harness", quote=True)
+    t_esc = html_lib.escape(f"{title} | {site_name}", quote=True)
+    sn_esc = html_lib.escape(site_name, quote=True)
     og_t = html_lib.escape(title, quote=True)
     d_esc = html_lib.escape(description, quote=True)
     c_esc = html_lib.escape(canonical, quote=True)
@@ -1825,7 +1832,7 @@ def _write_permalink_stub(
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         f"<title>{t_esc}</title>\n"
         f'<meta name="description" content="{d_esc}">\n'
-        '<meta property="og:site_name" content="recipe-harness">\n'
+        f'<meta property="og:site_name" content="{sn_esc}">\n'
         f'<meta property="og:title" content="{og_t}">\n'
         f'<meta property="og:description" content="{d_esc}">\n'
         '<meta property="og:type" content="website">\n'
@@ -1860,7 +1867,7 @@ def _build_permalinks(
 
     top_views = [
         ("overview", "Overview", "Measured local inference across every recipe and machine.", "og/home.png"),
-        ("recipes", "Published Recipes", "Turnkey serving recipes with full READMEs, pinned recipe.toml configs, quickstart commands, and live verified benchmarks.", "og/models.png"),
+        ("recipes", "Published Recipes", "Turnkey serving recipes with full READMEs, pinned recipe.toml configs, quickstart commands, and live verified benchmarks.", "og/recipes.png"),
         ("models", "All Tested Models", "Directory of every model tested by recipe-harness with links to per-model details, hardware configs, and GitHub recipes.", "og/models.png"),
         ("logic", "10-Question Logic Assessment", "Default initial quality benchmark: 10 orthogonal logic questions tested with Thinking Off and Thinking On, plus side-by-side Chain-of-Thought traces.", "og/logic.png"),
         ("leaderboard", "Master Leaderboard", "Every model and hardware target tracked in the recipe-harness ledger.", "og/leaderboard.png"),
@@ -1871,7 +1878,8 @@ def _build_permalinks(
         ("notes", "Methodology & Field Notes", "How recipe-harness measures models reproducibly, grader notes, and off-harness records.", "og/notes.png"),
     ]
     for slug, title, desc, img_rel in top_views:
-        if _write_permalink_stub(out_dir, (slug,), slug, title, desc, _img(img_rel)):
+        sn = "recipes.c21r.com" if slug == "recipes" else "recipe-harness"
+        if _write_permalink_stub(out_dir, (slug,), slug, title, desc, _img(img_rel), site_name=sn):
             count += 1
 
     # Individual recipe permalinks (/recipe/<slug>/, /BobClawblaw/<slug>/, and /<slug>/)
@@ -1886,7 +1894,8 @@ def _build_permalinks(
         "recipes",
         "BobClawblaw Recipes Mirror",
         "Mirrored GitHub recipe repositories, full source trees, downloadable archives, and working git clones on recipes.c21r.com.",
-        _img("og/models.png"),
+        _img("og/recipes.png"),
+        site_name="recipes.c21r.com",
     ):
         count += 1
     if _write_permalink_stub(
@@ -1930,13 +1939,13 @@ def _build_permalinks(
             rbits.append(f"Measured: {bs['value']} {bs['unit']}.")
         rdesc = " ".join(rbits)[:280]
         pt = rec.get("primary_target")
-        r_img = _img(f"og/target/{pt}.png") if pt else _img("og/models.png")
-        if _write_permalink_stub(out_dir, ("recipe", rslug), f"recipe/{rslug}", f"{rtitle} - Recipe", rdesc, r_img):
+        r_img = _img(f"og/recipe/{rslug}.png") if f"og/recipe/{rslug}.png" in (og_manifest or {}) else (_img(f"og/target/{pt}.png") if pt else _img("og/recipes.png"))
+        if _write_permalink_stub(out_dir, ("recipe", rslug), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
             count += 1
-        if _write_permalink_stub(out_dir, ("BobClawblaw", rslug), f"recipe/{rslug}", f"{rtitle} - Recipe", rdesc, r_img):
+        if _write_permalink_stub(out_dir, ("BobClawblaw", rslug), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
             count += 1
         if rslug.lower() not in reserved_top:
-            if _write_permalink_stub(out_dir, (rslug,), f"recipe/{rslug}", f"{rtitle} - Recipe", rdesc, r_img):
+            if _write_permalink_stub(out_dir, (rslug,), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
                 count += 1
 
     for sec, title, desc in (

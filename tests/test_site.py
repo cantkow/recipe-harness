@@ -168,6 +168,18 @@ class SiteBuildTest(unittest.TestCase):
             self.assertIn('property="og:image:width" content="1200"', t_stub_html)
             self.assertIn('property="og:image:height" content="630"', t_stub_html)
 
+            # Verify dedicated per-recipe OG banners and recipe-specific Open Graph tags
+            if summary.get("recipes"):
+                self.assertTrue((out / "og" / "recipes.png").is_file())
+                recipes_idx = (out / "recipes" / "index.html").read_text()
+                self.assertIn("og/recipes.png?v=", recipes_idx)
+                for rec in summary["recipes"][:5]:
+                    rslug = rec["slug"]
+                    self.assertTrue((out / "og" / "recipe" / f"{rslug}.png").is_file(), f"missing og/recipe/{rslug}.png")
+                    rstub_html = (out / "recipe" / rslug / "index.html").read_text()
+                    self.assertIn(f"og/recipe/{rslug}.png?v=", rstub_html)
+                    self.assertIn('property="og:site_name" content="recipes.c21r.com"', rstub_html)
+
     def test_utc_chronological_order(self) -> None:
         self.assertEqual(
             site._run_stamp({"started": "20261209-145126", "started_utc": "2026-12-09T20:51:26Z"}),

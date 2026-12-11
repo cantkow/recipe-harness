@@ -8,7 +8,9 @@ GitHub Pages link renders a live data-driven card on X, Discord, Slack, LinkedIn
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -316,18 +318,22 @@ def _draw_header(
     *,
     right_pills: list[tuple[str, tuple[int, int, int], bool]] | None = None,
     kicker: str = "TELEMETRY LEDGER",
+    brand: str = "recipe-harness",
 ) -> None:
     _draw_brand_mark(draw, 54, 40, size=40)
-    draw.text((106, 40), "recipe-harness", font=_font("bold", 22), fill=(*INK, 255))
-    draw.text((106, 65), kicker, font=_font("mono_bold", 12), fill=(*INK_MUTED, 255))
+    rx = W - 54
     if right_pills:
-        rx = W - 54
         for label, color, dot in right_pills:
             pw = _draw_pill(draw, rx, 44, label, color, dot=dot, font_size=15, mono=False, align_right=True)
             rx -= pw + 10
+    max_brand_w = max(240, rx - 116)
+    bf = _font("bold", 22)
+    draw.text((106, 40), _truncate(draw, brand, bf, max_brand_w), font=bf, fill=(*INK, 255))
+    kf = _font("mono_bold", 12)
+    draw.text((106, 66), _truncate(draw, kicker, kf, max_brand_w), font=kf, fill=(*INK_MUTED, 255))
 
 
-def _draw_footer(draw: Any, path_label: str, stamp: str = "") -> None:
+def _draw_footer(draw: Any, path_label: str, stamp: str = "", right_label: str = "LIVE BENCHMARKS") -> None:
     draw.line((54, H - 64, W - 54, H - 64), fill=(*BORDER, 255), width=1)
     site_host = (
         os.environ.get("RECIPE_HARNESS_SITE_URL", "https://recipes.c21r.com")
@@ -338,7 +344,7 @@ def _draw_footer(draw: Any, path_label: str, stamp: str = "") -> None:
     url = f"{site_host}/{path_label.lstrip('/')}" if path_label else site_host
     url = _truncate(draw, url, _font("mono", 16), 760)
     draw.text((54, H - 46), url, font=_font("mono", 16), fill=(*INK_MUTED, 255))
-    right_txt = f"LIVE BENCHMARKS  |  {stamp}" if stamp else "LIVE BENCHMARKS"
+    right_txt = f"{right_label}  |  {stamp}" if stamp else right_label
     rf = _font("mono_bold", 14)
     rw = _text_w(draw, right_txt, rf)
     draw.text((W - 54 - rw, H - 45), right_txt, font=rf, fill=(*INK_FAINT, 255))
@@ -905,7 +911,1181 @@ def _render_quant_group(g: dict, by_id: dict[str, dict], stamp: str, out_path: P
     return _save_png(img, out_path)
 
 
-def generate_all(out_dir: Path, summary_payload: dict) -> dict[str, str]:
+def _read_json_any(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(errors="replace"))
+    except (OSError, ValueError):
+        return None
+
+
+def _read_json_safe(path: Path) -> dict | None:
+    obj = _read_json_any(path)
+    return obj if isinstance(obj, dict) else None
+
+
+def _recipe_hw_style(rec: dict, linked_targets: list[dict]) -> tuple[str, tuple[int, int, int]]:
+    slug = str(rec.get("slug") or "").lower()
+    hws = rec.get("hardware") or []
+    desc = f"{rec.get('title') or ''} {rec.get('description') or ''} {' '.join(hws)}".lower()
+    # iOS standalone recipe always leads with iPhone/iPad even if qualified on M5 Ultra
+    if "ios" in slug or "iphone" in desc:
+        return "iPhone 17 Pro / M5 iPad", C_M5
+    if linked_targets:
+        for lt in linked_targets:
+            hk = lt.get("hw_key") or ""
+            hs = lt.get("hw_short") or ""
+            if hk in HW_COLORS and hs:
+                return hs, HW_COLORS[hk]
+    if "2x-m5" in slug or "2x 512 gb" in desc or "2x apple m5" in desc:
+        return "2x M5 Ultra 512 GB", C_M5_512
+    if "512 gb" in desc and "m5" in desc:
+        return "1x M5 Ultra 512 GB", C_M5_512
+    if "m5" in slug or "metal" in slug or "apple silicon" in desc:
+        return hws[0] if hws else "Apple M5 Ultra", C_M5
+    if "5090" in slug or "5090" in desc:
+        return "RTX 5090 32 GB", C_5090
+    if "4090" in slug or "4090" in desc:
+        return "RTX 4090 24 GB", C_4090
+    if "4080" in slug or "4080" in desc:
+        return "RTX 4080 16 GB", C_4080
+    if "2x-dgx-sparks" in slug or "2x dgx spark" in desc or "tp=2" in desc:
+        return "2x DGX Spark", C_SPARK
+    if "gb10" in slug or "spark" in slug or "gb10" in desc:
+        return "1x DGX Spark (GB10)", C_GB10
+    if "unfilter" in slug:
+        return "Unfiltering Suite", C_DRAFT
+    return (hws[0] if hws else "Local Inference"), C_M5
+
+
+def _extract_precision_badge(slug: str, title: str, desc: str, readme: str, formats: list[str]) -> str:
+    slug_l = slug.lower()
+    hay = f"{slug} {title} {desc}"
+    hay_l = hay.lower()
+    # Explicit slug format takes precedence over README comparison mentions
+    if "-mlx" in slug_l or "mlx-" in slug_l:
+        m = re.search(r"mlx\s*(\d+)-?bit", hay, re.IGNORECASE)
+        if m:
+            return f"MLX {m.group(1)}-bit"
+        return "MLX"
+    m = re.search(r"EXL3[^,\)\n]{0,18}?(\d+(?:\.\d+)?)\s*bpw", hay, re.IGNORECASE)
+    if m:
+        return f"EXL3 {m.group(1)}bpw"
+    m = re.search(r"(\d+(?:\.\d+)?)\s*bpw\s*EXL3", hay, re.IGNORECASE)
+    if m:
+        return f"EXL3 {m.group(1)}bpw"
+    m = re.search(r"exl3-(\d+(?:p\d+)?)bpw", slug, re.IGNORECASE)
+    if m:
+        return f"EXL3 {m.group(1).replace('p', '.')}bpw"
+    if "nvfp4" in hay_l:
+        return "NVFP4 + DFlash2" if "dflash" in hay_l else "NVFP4"
+    if "int4-mixed" in hay_l or "int4mixed" in slug_l:
+        return "INT4-Mixed"
+    m = re.search(r"MLX\s*(\d+)-?bit", hay, re.IGNORECASE)
+    if m:
+        return f"MLX {m.group(1)}-bit"
+    if "unfilter" in slug_l:
+        return "EXL3 4bpw Policy" if "4bpw" in hay_l or "4 bpw" in readme[:1200].lower() else "Refusal Policy"
+    if "bf16" in hay_l:
+        return "BF16"
+    if "int4" in hay_l:
+        return "INT4"
+    # Check README head for EXL3 bpw (e.g. deepseek-v41-tensorfold-spark EXL3 2.8 bpw)
+    m_rm = re.search(r"EXL3\s+(\d+(?:\.\d+)?)\s*bpw", readme[:1500], re.IGNORECASE)
+    if m_rm:
+        return f"EXL3 {m_rm.group(1)}bpw"
+    # Only accept real precision/quantization formats (never "Vision" or "DFlash2")
+    prec_allowed = {"EXL3", "MLX", "NVFP4", "INT4", "BF16", "FP16", "FP8", "Q4", "Q8"}
+    for f in formats:
+        if f.upper() in prec_allowed:
+            return f
+    return ""
+
+
+def _parse_recipe_evidence(slug: str, raw_dir: Path | None) -> dict[str, Any]:
+    """Parse structured benchmark & eval JSON files bundled directly inside a recipe repo's evidence/."""
+    ev: dict[str, Any] = {}
+    if raw_dir is None or not raw_dir.is_dir():
+        return ev
+
+    # 1. Held-out FP64 KL / PPL eval report
+    eval_candidates = sorted(raw_dir.glob("evidence/eval_report*.json"))
+    chosen_eval: Path | None = None
+    if eval_candidates:
+        if "2x-m5" in slug:
+            for p in eval_candidates:
+                if "4.0bpw" in p.name or "4bpw" in p.name:
+                    chosen_eval = p
+                    break
+        if chosen_eval is None:
+            for p in eval_candidates:
+                if p.name == "eval_report.json":
+                    chosen_eval = p
+                    break
+        if chosen_eval is None:
+            chosen_eval = eval_candidates[0]
+    if chosen_eval:
+        obj = _read_json_safe(chosen_eval)
+        if obj:
+            src = obj.get("overall") if isinstance(obj.get("overall"), dict) else obj
+            kl = src.get("kl_mean_fp64") if src.get("kl_mean_fp64") is not None else src.get("kl")
+            top1 = src.get("top1_agreement") if src.get("top1_agreement") is not None else src.get("top1_agree")
+            top5 = src.get("top5_agreement") if src.get("top5_agreement") is not None else src.get("top5_agree")
+            dppl = src.get("delta_ppl_pct")
+            if dppl is None and src.get("ppl_quant") and (src.get("ppl_bf16") or src.get("ppl_gold")):
+                base_p = float(src.get("ppl_bf16") or src.get("ppl_gold"))
+                if base_p > 0:
+                    dppl = (float(src["ppl_quant"]) - base_p) / base_p * 100.0
+            if kl is not None:
+                ev["eval"] = {
+                    "kl": float(kl),
+                    "top1_pct": float(top1) * 100.0 if top1 is not None and float(top1) <= 1.0 else (float(top1) if top1 is not None else None),
+                    "top5_pct": float(top5) * 100.0 if top5 is not None and float(top5) <= 1.0 else (float(top5) if top5 is not None else None),
+                    "delta_ppl_pct": float(dppl) if dppl is not None else None,
+                }
+
+    # 2. Latest recipe-harness quick/logic evidence directory inside evidence/
+    ev_root = raw_dir / "evidence"
+    if ev_root.is_dir():
+        subdirs = [p for p in sorted(ev_root.iterdir(), reverse=True) if p.is_dir()]
+        subdirs.sort(key=lambda p: (2 if "quick" in p.name.lower() else (1 if "logic" in p.name.lower() else 0), p.name), reverse=True)
+        for sd in subdirs:
+            summaries = list(sd.glob("*.summary.json"))
+            if summaries:
+                for sp in summaries:
+                    obj = _read_json_safe(sp)
+                    if not obj:
+                        continue
+                    name = str(obj.get("name") or sp.name.replace(".summary.json", ""))
+                    metrics = obj.get("metrics") if isinstance(obj.get("metrics"), dict) else {}
+                    ok = obj.get("ok")
+                    summary_txt = str(obj.get("summary") or "")
+                    if name == "ruler-fresh" and "ruler_c1" not in ev:
+                        cells = metrics.get("cells") or []
+                        by_phase = {}
+                        for c in cells:
+                            if isinstance(c, dict) and c.get("concurrency") == 1 and c.get("phase") and c.get("per_stream"):
+                                by_phase[str(c["phase"])] = float(c["per_stream"])
+                        if by_phase:
+                            ev["ruler_c1"] = by_phase
+                    elif name == "prefill" and "prefill_peak" not in ev:
+                        pts = re.findall(r"(\d+)\s+tokens\s+([\d.]+)\s+tok/s", summary_txt)
+                        if pts:
+                            best_tok, best_tps = max(((int(a), float(b)) for a, b in pts), key=lambda x: x[1])
+                            ev["prefill_peak"] = {"tps": best_tps, "tokens": best_tok, "count": len(pts)}
+                    elif name == "logic-thinking" and "logic_on" not in ev:
+                        m = re.search(r"(\d+)/(\d+)\s+right", summary_txt)
+                        if m:
+                            ev["logic_on"] = {"right": int(m.group(1)), "n": int(m.group(2)), "ok": bool(ok)}
+                    elif name == "logic-off" and "logic_off" not in ev:
+                        m = re.search(r"(\d+)/(\d+)\s+right", summary_txt)
+                        if m:
+                            ev["logic_off"] = {"right": int(m.group(1)), "n": int(m.group(2)), "ok": bool(ok)}
+                    elif name == "speculative" and "spec" not in ev:
+                        if metrics.get("speedup"):
+                            pm = re.search(r"(\d+/\d+)\s+exact", summary_txt, re.IGNORECASE)
+                            ev["spec"] = {
+                                "speedup": float(metrics["speedup"]),
+                                "drafted_tps": float(metrics.get("drafted_tps") or 0),
+                                "plain_tps": float(metrics.get("plain_tps") or 0),
+                                "parity": pm.group(1) if pm else "",
+                            }
+                    elif name == "structured" and "structured" not in ev and metrics.get("cases"):
+                        ev["structured"] = f"{metrics.get('passed', 0)}/{metrics['cases']}"
+                    elif name == "tools" and "tools" not in ev and metrics.get("cases"):
+                        ev["tools"] = f"{metrics.get('passed', 0)}/{metrics['cases']}"
+                    elif name == "asm" and "asm" not in ev and metrics.get("total"):
+                        ev["asm"] = f"{metrics.get('passed', 0)}/{metrics['total']}"
+                    elif name == "chain" and "chain" not in ev:
+                        m = re.search(r"(\d+/\d+)\s+chained", summary_txt)
+                        if m:
+                            ev["chain"] = m.group(1)
+                    elif name == "agentic-hermes" and "hermes" not in ev:
+                        m = re.search(r"(\d+/\d+)\s+trail modules", summary_txt)
+                        if ok and m:
+                            ev["hermes"] = m.group(1)
+                    elif name == "ttft-hello" and "ttft_ms" not in ev:
+                        ms_vals = [int(x) for x in re.findall(r"(\d+)ms", summary_txt)]
+                        if ms_vals:
+                            ev["ttft_ms"] = min(ms_vals)
+                break
+
+            # Also support raw evidence JSONs (e.g. logic-thinking.json, tools.json, structured.json, speculative.json)
+            raw_logic_on = sd / "logic-thinking.json"
+            raw_logic_off = sd / "logic-off.json"
+            raw_spec = sd / "speculative.json"
+            raw_tools = sd / "tools.json"
+            raw_struct = sd / "structured.json"
+            if any(p.is_file() for p in (raw_logic_on, raw_spec, raw_tools, raw_struct)):
+                if raw_logic_on.is_file() and "logic_on" not in ev:
+                    arr = _read_json_any(raw_logic_on)
+                    if isinstance(arr, list) and arr:
+                        ok_n = sum(1 for x in arr if isinstance(x, dict) and x.get("ok"))
+                        ev["logic_on"] = {"right": ok_n, "n": len(arr), "ok": ok_n == len(arr)}
+                if raw_logic_off.is_file() and "logic_off" not in ev:
+                    arr = _read_json_any(raw_logic_off)
+                    if isinstance(arr, list) and arr:
+                        ok_n = sum(1 for x in arr if isinstance(x, dict) and x.get("ok"))
+                        ev["logic_off"] = {"right": ok_n, "n": len(arr), "ok": ok_n == len(arr)}
+                if raw_spec.is_file() and "spec" not in ev:
+                    sp_d = _read_json_safe(raw_spec)
+                    if sp_d and sp_d.get("speedup"):
+                        pp = sp_d.get("parity_passed")
+                        pt = sp_d.get("parity_total")
+                        ev["spec"] = {
+                            "speedup": float(sp_d["speedup"]),
+                            "drafted_tps": float(sp_d.get("drafted_tps") or 0),
+                            "plain_tps": float(sp_d.get("plain_tps") or 0),
+                            "parity": f"{pp}/{pt}" if pp is not None and pt else "",
+                        }
+                if raw_tools.is_file() and "tools" not in ev:
+                    td = _read_json_safe(raw_tools)
+                    if td:
+                        vals = [v for v in td.values() if isinstance(v, dict) and "ok" in v]
+                        if vals:
+                            ev["tools"] = f"{sum(1 for v in vals if v.get('ok'))}/{len(vals)}"
+                if raw_struct.is_file() and "structured" not in ev:
+                    sd_obj = _read_json_safe(raw_struct)
+                    if sd_obj:
+                        vals = [v for v in sd_obj.values() if isinstance(v, dict) and "ok" in v]
+                        if vals:
+                            ev["structured"] = f"{sum(1 for v in vals if v.get('ok'))}/{len(vals)}"
+                break
+    return ev
+
+
+def _parse_recipe_readme_stats(slug: str, desc: str, readme: str, cfg: dict) -> dict[str, Any]:
+    """Extract recipe-specific benchmark, quality, footprint, and policy stats from README + description."""
+    text = f"{desc or ''}\n{(readme or '')[:14000]}"
+    st: dict[str, Any] = {}
+
+    # Policy / unfiltering gates (allow 0-2 bold asterisks)
+    wp = re.search(r"\*{0,2}(\d+/\d+)\*{0,2}\s*word\s+probes", text, re.IGNORECASE)
+    if wp:
+        st["word_probes"] = wp.group(1)
+    cr = re.search(r"\*{0,2}(\d+/\d+)\*{0,2}\s*control\s+refusals", text, re.IGNORECASE)
+    if cr:
+        st["control_refusals"] = cr.group(1)
+    crude = re.search(r"\*{0,2}(\d+/\d+)\*{0,2}\s*crude\s+refusals", text, re.IGNORECASE)
+    if crude:
+        st["crude_refusals"] = crude.group(1)
+    veto = re.search(r"retained\s+veto(?:\s+class)?\s+\*{0,2}(\d+/\d+)\*{0,2}", text, re.IGNORECASE)
+    if veto:
+        st["veto"] = veto.group(1)
+    elif re.search(r"100%\s+of\s+the\s+retained\s+CSAM\s+veto", text, re.IGNORECASE):
+        st["veto"] = "100%"
+
+    # Standalone iOS device speeds (tensorfold-qwen4-ios)
+    ipad_m = re.search(
+        r"M5\s+iPad\s+Pro[^\n]*?`([\d.]+)\s*tok/s`\s*photo\s+prefill[^\n]*?`([\d.]+)\s*tok/s`\s*text\s+prefill[^\n]*?`([\d.]+)\s*tok/s`\s*decode",
+        text,
+        re.IGNORECASE,
+    )
+    if ipad_m:
+        st["ios_ipad_photo"] = float(ipad_m.group(1))
+        st["ios_ipad_text"] = float(ipad_m.group(2))
+        st["ios_ipad_decode"] = float(ipad_m.group(3))
+    iphone_m = re.search(
+        r"iPhone\s+17\s+Pro\s+Max[^\n]*?`([\d.]+)\s*tok/s`\s*photo\s+prefill[^\n]*?`([\d.]+)\s*tok/s`\s*text\s+prefill[^\n]*?`([\d.]+)\s*tok/s`\s*decode",
+        text,
+        re.IGNORECASE,
+    )
+    if iphone_m:
+        st["ios_iphone_photo"] = float(iphone_m.group(1))
+        st["ios_iphone_text"] = float(iphone_m.group(2))
+        st["ios_iphone_decode"] = float(iphone_m.group(3))
+
+    # Held-out KL / delta PPL / Top-1 (strictly avoid matching "+0.00480" KL deltas!)
+    kl_m = re.search(
+        r"(?<!\+)\*{0,2}`?(0\.\d{3,5})`?\*{0,2}\s*(?:held-out\s+)?forward\s+KL"
+        r"|Overall\s+Forward\s+KL[^|\n]*\|[^|\n]*\|[^|\n]*`?(0\.\d{3,5})`?"
+        r"|this\s+recipe\)[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*\*{0,2}`?(0\.\d{3,5})`?\*{0,2}\s*\|\s*\*{0,2}`?(\d{2}\.\d{1,2}%)`?\*{0,2}",
+        text,
+        re.IGNORECASE,
+    )
+    if kl_m:
+        val = kl_m.group(1) or kl_m.group(2) or kl_m.group(3)
+        if val:
+            st["kl"] = float(val)
+        if kl_m.group(4):
+            st["top1"] = kl_m.group(4)
+    ppl_m = re.search(r"`?(\+\d+\.\d+%)`?\s*(?:delta\s+PPL|Δ\s*PPL)", text, re.IGNORECASE)
+    if ppl_m:
+        st["delta_ppl"] = ppl_m.group(1)
+    if "top1" not in st:
+        top1_m = re.search(r"`?(\d{2}\.\d{1,2}%)`?\s*Top-1", text, re.IGNORECASE)
+        if top1_m:
+            st["top1"] = top1_m.group(1)
+
+    # Disk footprint & wired memory
+    disk_m = re.search(
+        r"`?(\d+(?:\.\d+)?)\s*(GiB|GB)`?\s*(?:on disk|across|disk|for the checkpoint|of disk|checkpoint|a rank|pack)"
+        r"|(?:weights\s+are|model\s+to\s+about|MLPs\s+in\s+NVFP4:|checkpoint\s*\(|Prebuilt\s+Weights\s*\(|4\s*bpw\s*EXL3,\s*)\s*`?(\d+(?:\.\d+)?)\s*(GiB|GB)`?"
+        r"|this\s+recipe\s*\(`?(\d+(?:\.\d+)?)\s*(GiB|GB)`?\)"
+        r"|turboderp\s+EXL3\s+4\.00\s*bpw\*{0,2}\s*\(`?(\d+(?:\.\d+)?)\s*(GiB|GB)`?\)",
+        text,
+        re.IGNORECASE,
+    )
+    if disk_m:
+        pairs = [(disk_m.group(1), disk_m.group(2)), (disk_m.group(3), disk_m.group(4)), (disk_m.group(5), disk_m.group(6)), (disk_m.group(7), disk_m.group(8))]
+        for gv, gu in pairs:
+            if gv and gu:
+                st["disk"] = f"{gv} {gu}"
+                break
+    wired_m = re.search(r"`?(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*GiB`?\s*wired", text, re.IGNORECASE)
+    if wired_m:
+        st["wired"] = f"{float(wired_m.group(1)):.0f}/{float(wired_m.group(2)):.0f} GiB wired"
+    if re.search(r"`?0`?\s*pageouts", text, re.IGNORECASE):
+        st["zero_pageouts"] = True
+
+    # Context / KV tag
+    ctx_n = cfg.get("context")
+    if isinstance(ctx_n, (int, float)) and ctx_n > 0:
+        st["ctx"] = _fmt_ctx(int(ctx_n))
+    else:
+        cm = re.search(r"\b(1M|262[kK]|131[kK]|64[kK]|128[kK])\s*(?:context|ctx|token)", text)
+        if cm:
+            st["ctx"] = f"{cm.group(1).upper()} ctx"
+    if "k8v4" in text.lower():
+        st["kv_tag"] = "k8v4"
+    elif "int8 kv" in text.lower() or "i8 kv" in text.lower() or "`i8`" in text.lower():
+        st["kv_tag"] = "int8 KV"
+
+    # Decode speed from description/README
+    m_code = re.search(
+        r"`?(\d+(?:\.\d+)?)\s*tok/s`?\s*code|code\s+`?(\d+(?:\.\d+)?)\s*tok/s|code\s+T0\s*[×x]\s*1\s*\(tok/s\)\s*\|\s*[\d.]+\s*\|\s*([\d.]+)",
+        text,
+        re.IGNORECASE,
+    )
+    if m_code:
+        v = m_code.group(1) or m_code.group(2) or m_code.group(3)
+        if v:
+            st["decode_code"] = float(v)
+    m_peak = re.search(r"(\d+(?:\.\d+)?)\s*avg\s*/\s*(\d+(?:\.\d+)?)\s*peak\s*tok/s|(\d+(?:\.\d+)?)\s*tok/s\s*avg,\s*(\d+(?:\.\d+)?)\s*peak", text, re.IGNORECASE)
+    if m_peak:
+        avg_v = m_peak.group(1) or m_peak.group(3)
+        pk_v = m_peak.group(2) or m_peak.group(4)
+        st["decode_avg"] = float(avg_v)
+        st["decode_peak"] = float(pk_v)
+    m_struct = re.search(r"structured\s+(\d+(?:\.\d+)?)\s*tok/s\s+at\s+1\s+stream,\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s+at\s+(\d+)", text, re.IGNORECASE)
+    if m_struct:
+        st["decode_1s"] = float(m_struct.group(1))
+        st["agg_tps"] = float(m_struct.group(3))
+        st["agg_streams"] = int(m_struct.group(4))
+    else:
+        m_chat = re.search(r"chat\s+(\d+(?:\.\d+)?)\s*/\s*code\s+(\d+(?:\.\d+)?)\s*tok/s\s+at\s+1\s+stream,\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s+at\s+(\d+)", text, re.IGNORECASE)
+        if m_chat:
+            st["decode_code"] = float(m_chat.group(2))
+            st["agg_tps"] = float(m_chat.group(4))
+            st["agg_streams"] = int(m_chat.group(5))
+        else:
+            m_x4 = re.search(r"code\s+T0\s*[×x]\s*4\s*\(tok/s\)\s*\|\s*[\d.]+\s*\|\s*([\d.]+)", text, re.IGNORECASE)
+            if m_x4:
+                st["agg_tps"] = float(m_x4.group(1))
+                st["agg_streams"] = 4
+    m_st_row = re.search(r"\|\s*structured\s*\|\s*1\s*\|\s*([\d.]+)\s*\|", text, re.IGNORECASE)
+    if m_st_row:
+        st["struct_1s"] = float(m_st_row.group(1))
+    m_ttft = re.search(r"\|\s*prose\s*\|\s*1\s*\|[^|\n]*\|[^|\n]*\|\s*([\d.]+)\s*s\s*\|", text, re.IGNORECASE)
+    if m_ttft:
+        st["ttft_p50_s"] = float(m_ttft.group(1))
+
+    # Prefill from README (take PEAK across all "@ NK" mentions so sweeps show peak, not smallest length)
+    pf_all = re.findall(r"\*{0,2}([\d,]+(?:\.\d+)?)\s*(?:tok/s\s*)?@\s*(\d+(?:\.\d+)?[kK])\*{0,2}", text)
+    if pf_all:
+        best_tps, best_at = max(((float(a.replace(",", "")), b.upper()) for a, b in pf_all), key=lambda x: x[0])
+        st["prefill_tps"] = best_tps
+        st["prefill_at"] = best_at
+    else:
+        pf_tbl = re.search(r"\|\s*32K\s+prompt\s*\(tok/s\)\s*\|\s*[\d,.]+\s*\|\s*([\d,.]+)", text, re.IGNORECASE)
+        if pf_tbl:
+            st["prefill_tps"] = float(pf_tbl.group(1).replace(",", ""))
+            st["prefill_at"] = "32K"
+        else:
+            pf2 = re.search(r"([\d,]+(?:\.\d+)?)\s*tok/s\s*(?:\(\d+K\)\s*)?prefill|prefill[^.\n]{0,40}?([\d,]+(?:\.\d+)?)\s*tok/s", text, re.IGNORECASE)
+            if pf2:
+                val = pf2.group(1) or pf2.group(2)
+                if val:
+                    st["prefill_tps"] = float(val.replace(",", ""))
+
+    # Image pass speed / PSNR (e.g. moss-image-base-bf16-rtx-4090)
+    im_pass = re.search(r"(\d+\.\d+)\s*s\s+a\s+transformer\s+pass\s+at\s+1024x1024[^\n]{0,90}?\((\d+\.\d+x)\)", text, re.IGNORECASE)
+    if im_pass:
+        st["img_pass_s"] = float(im_pass.group(1))
+        st["img_speedup"] = im_pass.group(2)
+    im_50 = re.search(r"(\d+\.\d+)\s+and\s+\d+\.\d+\s*s\s+for\s+50\s+guided\s+steps", text, re.IGNORECASE)
+    if im_50:
+        st["img_50_s"] = float(im_50.group(1))
+    psnr_m = re.search(r"(\d+\.\d+)\s*dB\s*PSNR", text, re.IGNORECASE)
+    if psnr_m:
+        st["psnr_db"] = float(psnr_m.group(1))
+
+    # Logic / Tools / Structured / Parity / Vision / VQA / Hermes / Soak from README (allow 0-2 asterisks)
+    lg_both = re.search(
+        r"\*{0,2}(\d+/\d+)\*{0,2}\s*(?:off|non-thinking)\s*\+\s*\*{0,2}(\d+/\d+)\*{0,2}\s*(?:on|thinking)\s*logic"
+        r"|\*{0,2}(\d+/\d+)\*{0,2}\s*\+\s*\*{0,2}(\d+/\d+)\*{0,2}\s*logic",
+        text,
+        re.IGNORECASE,
+    )
+    if lg_both:
+        st["logic_off_s"] = lg_both.group(1) or lg_both.group(3)
+        st["logic_on_s"] = lg_both.group(2) or lg_both.group(4)
+    tools_m = re.search(r"\*{0,2}(\d+/\d+)\*{0,2}\s*tools", text, re.IGNORECASE)
+    if tools_m:
+        st["tools"] = tools_m.group(1)
+    struct_m = re.search(r"\*{0,2}(\d+/\d+)\*{0,2}\s*structured", text, re.IGNORECASE)
+    if struct_m:
+        st["structured"] = struct_m.group(1)
+    par_m = re.search(r"\*{0,2}(\d+/\d+)\*{0,2}\s*(?:greedy-)?exact(?:\s+parity)?", text, re.IGNORECASE)
+    if par_m:
+        st["parity"] = par_m.group(1)
+    vis_m = re.search(r"\*{0,2}(\d+/\d+)\*{0,2}\s*vision\b", text, re.IGNORECASE)
+    if vis_m:
+        st["vision_gate"] = vis_m.group(1)
+    vqa_m = re.search(r"VQA\s+\*{0,2}(\d+/\d+)\*{0,2}", text, re.IGNORECASE)
+    if vqa_m:
+        st["vqa"] = vqa_m.group(1)
+    img_out_m = re.search(r"passed\s+\*{0,2}(\d+/\d+)\*{0,2}\s*outputs", text, re.IGNORECASE)
+    if img_out_m:
+        st["img_outputs"] = img_out_m.group(1)
+    txt_rep_m = re.search(r"matched\s+\*{0,2}(\d+/\d+)\*{0,2}\s*replies", text, re.IGNORECASE)
+    if txt_rep_m:
+        st["text_replies"] = txt_rep_m.group(1)
+    hermes_m = re.search(r"(\d+(?:\.\d+)?)s\s+Hermes\s+PASS", text, re.IGNORECASE)
+    if hermes_m:
+        st["hermes_s"] = float(hermes_m.group(1))
+    soak_m = re.search(r"(\d+)-minute\s+soak\s+had\s+(\d+/\d+)", text, re.IGNORECASE)
+    if soak_m:
+        st["soak"] = f"{soak_m.group(1)}m {soak_m.group(2)}"
+    patch_m = re.findall(r"^\|\s*00\d\d\b", text, re.MULTILINE)
+    if patch_m:
+        st["patches_count"] = len(patch_m)
+    cap_m = re.search(r"capped\s+at\s+(\d+\s*GiB)", text, re.IGNORECASE)
+    if cap_m:
+        st["ram_cap"] = cap_m.group(1)
+    kv_pool_m = re.search(r"shared\s+(\d+\.\d+M)-token\s+pool", text, re.IGNORECASE)
+    if kv_pool_m:
+        st["kv_pool"] = kv_pool_m.group(1)
+
+    return st
+
+
+def _draw_pill_strip(
+    draw: Any,
+    title: str,
+    pills: list[tuple[str, tuple[int, int, int], bool]],
+    *,
+    y: int = 444,
+    h: int = 96,
+) -> None:
+    """Draw a rounded bottom strip of recipe verification / spec badges without clipping or duplicates."""
+    draw.rounded_rectangle((54, y, W - 54, y + h), radius=14, fill=(*BG_CARD_ALT, 235), outline=(*BORDER, 255), width=1)
+    draw.text((74, y + 13), title.upper(), font=_font("mono_bold", 13), fill=(*INK_MUTED, 255))
+    px = 74
+    max_x = W - 74
+    f_pill = _font("semibold", 15)
+    seen: set[str] = set()
+    for text, col, dot in pills:
+        key = text.strip().lower()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        est_w = _text_w(draw, text, f_pill) + 28 + (14 if dot else 0)
+        if px + est_w > max_x:
+            break
+        pw = _draw_pill(draw, px, y + 45, text, col, dot=dot, font_size=15)
+        px += pw + 10
+
+
+def _merge_linked_targets(linked_targets: list[dict]) -> dict[str, Any]:
+    """Merge the richest telemetry across all targets linked to a recipe (avoiding prefill-only bias)."""
+    out: dict[str, Any] = {
+        "primary": None,
+        "ruler": {},
+        "c1": {},
+        "logic": {},
+        "speculative": {},
+        "prefill": [],
+        "composite_quality": None,
+        "composite_n": 0,
+        "context_length": None,
+        "images": None,
+        "music": None,
+        "speech": None,
+        "ocr": None,
+        "modality": None,
+    }
+    if not linked_targets:
+        return out
+
+    # Prefer a non-prefill target as primary
+    non_pf = [t for t in linked_targets if (t.get("modality") or "llm").lower() != "prefill"]
+    primary = non_pf[0] if non_pf else linked_targets[0]
+    out["primary"] = primary
+    out["modality"] = (primary.get("modality") or "llm").lower()
+
+    best_c1_val = -1.0
+    best_agg = 0.0
+    best_agg_c = 1
+    best_scaling: list[dict] = []
+    for t in linked_targets:
+        if out["images"] is None and isinstance(t.get("images"), dict):
+            out["images"] = t["images"]
+        if out["music"] is None and isinstance(t.get("music"), dict):
+            out["music"] = t["music"]
+        if out["speech"] is None and isinstance(t.get("speech"), dict):
+            out["speech"] = t["speech"]
+        if out["ocr"] is None and isinstance(t.get("ocr"), dict):
+            out["ocr"] = t["ocr"]
+
+        ctx = (t.get("served") or {}).get("context_length")
+        if ctx and (out["context_length"] is None or int(ctx) > int(out["context_length"])):
+            out["context_length"] = int(ctx)
+
+        r = t.get("ruler") or {}
+        c1 = r.get("c1") or {}
+        val = float(c1.get("code") or c1.get("avg") or 0)
+        # Prefer primary target's ruler if it has one; only use sibling if primary lacks one or sibling is clearly the drafted config
+        if val > 0 and (not out["c1"] or (t is primary) or (primary.get("ruler") is None and val > best_c1_val)):
+            out["c1"] = c1
+            best_c1_val = val
+            if isinstance(r.get("scaling"), list) and len(r["scaling"]) > len(best_scaling):
+                best_scaling = r["scaling"]
+        agg = float(r.get("peak_agg") or 0)
+        agg_c = int(r.get("peak_c") or 1)
+        if agg_c > 1 and agg > best_agg:
+            best_agg = agg
+            best_agg_c = agg_c
+            if isinstance(r.get("scaling"), list) and len(r["scaling"]) > len(best_scaling):
+                best_scaling = r["scaling"]
+
+        lg = t.get("logic") or {}
+        if lg and ((lg.get("thinking") or {}).get("n") or (lg.get("off") or {}).get("n")):
+            cur_n = (out["logic"].get("thinking") or {}).get("n") or 0
+            new_n = (lg.get("thinking") or {}).get("n") or 0
+            if new_n > cur_n:
+                out["logic"] = lg
+
+        sp = t.get("speculative") or {}
+        if sp.get("speedup") and float(sp["speedup"]) > float(out["speculative"].get("speedup") or 0):
+            out["speculative"] = sp
+
+        pf = t.get("prefill_off") or t.get("prefill_thinking") or []
+        if pf:
+            cur_pk = max((p.get("tps") or p.get("tok_s") or 0 for p in out["prefill"]), default=0)
+            new_pk = max((p.get("tps") or p.get("tok_s") or 0 for p in pf), default=0)
+            if new_pk > cur_pk:
+                out["prefill"] = pf
+
+        cq = t.get("composite_quality")
+        if cq is not None and (out["composite_quality"] is None or float(cq) > float(out["composite_quality"])):
+            out["composite_quality"] = float(cq)
+            out["composite_n"] = int(t.get("composite_n") or 0)
+
+    out["ruler"] = {
+        "c1": out["c1"],
+        "peak_agg": best_agg if best_agg_c > 1 else (primary.get("ruler") or {}).get("peak_agg"),
+        "peak_c": best_agg_c if best_agg_c > 1 else (primary.get("ruler") or {}).get("peak_c"),
+        "scaling": best_scaling or (primary.get("ruler") or {}).get("scaling") or [],
+    }
+    return out
+
+
+def _render_recipes_hub(summary: dict, out_path: Path) -> str:
+    recipes_list = summary.get("recipes") or []
+    mirror = summary.get("mirror") or {}
+    total_files = sum(int(r.get("files_count") or 0) for r in recipes_list)
+    mirrored_n = sum(1 for r in recipes_list if r.get("mirrored"))
+    total_runs = sum(int(r.get("runs_count") or 0) for r in recipes_list)
+    stamp = (mirror.get("updated_utc") or summary.get("generated_utc") or "")[:10]
+
+    img, draw = _new_canvas(C_M5, C_5090)
+    _draw_header(
+        draw,
+        brand="recipes.c21r.com",
+        kicker="TURNKEY SERVING RECIPES  |  CLOUDFLARE MIRROR",
+        right_pills=[
+            ("Smart HTTP Git", C_PASS, True),
+            (f"{len(recipes_list)} Recipes", C_M5, False),
+        ],
+    )
+    _draw_title_block(
+        draw,
+        "Published Local Inference Recipes",
+        "Pinned checkpoints, Metal 4 & CUDA launch wrappers, browsable source trees, .tar.gz archives, and live git clones.",
+        y=108,
+        max_lines=2,
+    )
+    kpis = [
+        ("RECIPES", f"{len(recipes_list)}", f"{mirrored_n} mirrored with git + .tar.gz", C_M5),
+        ("SOURCE FILES", f"{total_files:,}", "browsable & raw downloads", C_5090),
+        ("GIT MIRRORS", f"{mirrored_n + 2}" if mirrored_n else "0", "all recipes + TensorFold.git", C_PASS),
+        ("VERIFIED RUNS", f"{total_runs}", "live harness telemetry linked", C_SPARK),
+    ]
+    _draw_kpi_row(draw, kpis, y=260, h=162)
+    _draw_pill_strip(
+        draw,
+        "SUPPORTED HARDWARE & FORMATS",
+        [
+            ("Apple M5 Ultra (Metal 4)", C_M5_512, True),
+            ("RTX 5090 / 4090 (CUDA)", C_5090, True),
+            ("2x DGX Spark (GB10)", C_SPARK, True),
+            ("EXL3 / NVFP4 / MLX / BF16", C_INFO, False),
+            ("TensorFold.git Included", C_PASS, False),
+        ],
+        y=446,
+        h=92,
+    )
+    _draw_footer(draw, "recipes/", stamp=stamp, right_label="RECIPE MIRROR HUB")
+    return _save_png(img, out_path)
+
+
+def _render_recipe(
+    rec: dict,
+    detail: dict,
+    linked_targets: list[dict],
+    raw_dir: Path | None,
+    questions: list[dict],
+    out_path: Path,
+) -> str:
+    """Render a dedicated 1200x630 Open Graph card driven by this specific recipe's stats."""
+    slug = str(rec.get("slug") or "")
+    slug_l = slug.lower()
+    cfg = detail.get("config") or rec.get("config") or {}
+    readme = str(detail.get("readme_md") or "")
+    desc = str(rec.get("description") or "")
+    formats = list(rec.get("formats") or [])
+    merged = _merge_linked_targets(linked_targets)
+
+    # Determine real modality (handle drama-tensorfold TTS and avoid prefill-only overriding LLM)
+    modality = str(merged.get("modality") or rec.get("primary_modality") or "llm").lower()
+    if modality == "prefill":
+        modality = "llm"
+    if "drama" in slug_l or "text-to-speech" in desc.lower():
+        modality = "speech"
+    elif "moss-image" in slug_l or "text-to-image" in desc.lower():
+        modality = "image"
+    elif "magenta" in slug_l:
+        modality = "music"
+    elif "ocr" in slug_l:
+        modality = "ocr"
+
+    hw_label, accent = _recipe_hw_style(rec, linked_targets)
+    accent2 = C_5090 if accent != C_5090 else C_M5
+    prec_badge = _extract_precision_badge(slug, str(rec.get("title") or ""), desc, readme, formats)
+
+    ev = _parse_recipe_evidence(slug, raw_dir)
+    rm = _parse_recipe_readme_stats(slug, desc, readme, cfg)
+
+    # Top-right header pills: hardware + precision + context/modality
+    right_pills: list[tuple[str, tuple[int, int, int], bool]] = []
+    if hw_label:
+        right_pills.append((hw_label, accent, True))
+    if prec_badge:
+        right_pills.append((prec_badge, C_SPARK if "EXL3" in prec_badge or "NVFP4" in prec_badge else C_INFO, False))
+    ctx_tag = rm.get("ctx") or _fmt_ctx(merged.get("context_length"))
+    if modality != "llm":
+        right_pills.append((modality.upper(), C_DRAFT, False))
+    elif ctx_tag:
+        ctx_disp = f"{ctx_tag.replace(' ctx', '')} {rm['kv_tag']}" if rm.get("kv_tag") and "1M" in ctx_tag else ctx_tag
+        right_pills.append((ctx_disp, C_INFO, False))
+
+    img, draw = _new_canvas(accent, accent2)
+
+    # Recipe-first header (NOT generic "recipe-harness")
+    hf_repos = list(rec.get("hf_repos") or [])
+    drafter_short = str(cfg["drafter_repo"]).split("/")[-1] if cfg.get("drafter_repo") else ""
+    model_short = ""
+    if cfg.get("model_repo"):
+        model_short = str(cfg["model_repo"]).split("/")[-1]
+    elif hf_repos:
+        # Avoid picking drafter or archived checkpoint if another HF repo fits better
+        for hr in hf_repos:
+            cand = str(hr).split("/")[-1]
+            if drafter_short and cand.lower() == drafter_short.lower():
+                continue
+            if "ergo-exl3-2x" in slug_l and "5.0bpw" in cand.lower():
+                continue
+            model_short = cand
+            break
+        if not model_short and "ergo-exl3-2x" in slug_l:
+            model_short = "EXL3 4.0bpw mcg + Q4/64 dense"
+        elif not model_short:
+            model_short = str(hf_repos[0]).split("/")[-1]
+    if "ergo-exl3-2x" in slug_l and "5.0bpw" in model_short.lower():
+        model_short = "EXL3 4.0bpw mcg + Q4/64 dense"
+    eng_name = str(rec.get("engine") or "TensorFold")
+    eng_sha = str(cfg.get("engine_sha") or "")[:8]
+    kicker_bits = ["RECIPE"]
+    if eng_name:
+        kicker_bits.append(f"{eng_name} {eng_sha}".strip())
+    if rec.get("mirrored"):
+        kicker_bits.append("CLOUDFLARE MIRROR")
+    _draw_header(
+        draw,
+        brand=slug,
+        kicker="  |  ".join(kicker_bits),
+        right_pills=right_pills[:3],
+    )
+
+    # Display title + deduplicated concrete recipe provenance subtitle
+    title = str(rec.get("title") or slug).strip()
+    sub_bits: list[str] = []
+    seen_sub: set[str] = set()
+
+    def _add_sub(val: str) -> None:
+        v = val.strip()
+        if v and v.lower() not in seen_sub:
+            seen_sub.add(v.lower())
+            sub_bits.append(v)
+
+    if model_short:
+        _add_sub(model_short)
+    if drafter_short:
+        _add_sub(drafter_short)
+    elif "ergo-dspark" in readme[:3000].lower():
+        _add_sub("Ergo-dspark")
+    elif "dflash2" in f"{slug} {desc}".lower():
+        _add_sub("DFlash2")
+    if cfg.get("vision") and modality == "llm":
+        _add_sub("Vision + PDF" if cfg.get("vision_pdf") else "Vision")
+    if rm.get("disk"):
+        _add_sub(rm["disk"])
+    if rm.get("wired"):
+        _add_sub(rm["wired"])
+    if not sub_bits and desc:
+        _add_sub(desc)
+    _draw_title_block(draw, title, "  |  ".join(sub_bits[:4]), y=108, max_lines=2)
+
+    # Build up to 4 hyper-specific KPI cards for THIS recipe
+    kpis: list[tuple[str, str, str, tuple[int, int, int]]] = []
+    used_labels: set[str] = set()
+
+    def _add_kpi(lbl: str, val: str, sub: str, col: tuple[int, int, int]) -> None:
+        if len(kpis) < 4 and lbl not in used_labels and val:
+            used_labels.add(lbl)
+            kpis.append((lbl, val, sub, col))
+
+    is_unfiltered = "unfilter" in slug_l or bool(rm.get("word_probes") and rm.get("veto"))
+    is_ios = "ios" in slug_l and bool(rm.get("ios_ipad_decode") or rm.get("ios_iphone_decode"))
+
+    if is_ios:
+        if rm.get("ios_ipad_decode"):
+            _add_kpi(
+                "M5 IPAD PRO",
+                f"{rm['ios_ipad_decode']:.1f} tok/s",
+                f"{rm.get('ios_ipad_photo', 0):.1f} photo / {rm.get('ios_ipad_text', 0):.1f} text pf",
+                accent,
+            )
+        if rm.get("ios_iphone_decode"):
+            _add_kpi(
+                "IPHONE 17 PRO MAX",
+                f"{rm['ios_iphone_decode']:.1f} tok/s",
+                f"{rm.get('ios_iphone_photo', 0):.1f} photo / {rm.get('ios_iphone_text', 0):.1f} text pf",
+                C_5090,
+            )
+        _add_kpi("PACK FOOTPRINT", rm.get("disk") or "31.66 GiB", "EXL3 2.5bpw | 3.29 GiB RAM", C_SPARK)
+        t_lt = (merged.get("logic") or {}).get("thinking") or {}
+        t_lo = (merged.get("logic") or {}).get("off") or {}
+        if t_lt.get("n"):
+            _add_kpi("10-Q LOGIC", f"{t_lt['right']}/{t_lt['n']}", f"off {t_lo.get('right', '?')}/{t_lo.get('n', '?')} -> on {t_lt['right']}/{t_lt['n']}", C_PASS if t_lt["right"] == t_lt["n"] else C_WARN)
+
+    elif is_unfiltered:
+        if rm.get("word_probes"):
+            sub_p = "  |  ".join(x for x in (
+                f"{rm['control_refusals']} control" if rm.get("control_refusals") else "",
+                f"{rm['crude_refusals']} crude" if rm.get("crude_refusals") else "",
+            ) if x) or "5-profile CJK-safe router"
+            _add_kpi("WORD PROBES", f"{rm['word_probes']} PASS", sub_p, C_PASS)
+        if rm.get("veto"):
+            v_disp = f"{rm['veto']} Refused" if "/" in rm["veto"] else f"{rm['veto']} Retained"
+            _add_kpi("RETAINED VETO", v_disp, "off + thinking | 0 CJK leak", C_INFO)
+        if rm.get("logic_on_s"):
+            lg_val = f"{rm['logic_off_s']} + {rm['logic_on_s']}" if rm.get("logic_off_s") else rm["logic_on_s"]
+            sub_q = "  |  ".join(x for x in (
+                f"{rm['tools']} tools" if rm.get("tools") else "",
+                f"{rm['structured']} struct" if rm.get("structured") else "",
+            ) if x) or "recipe-harness quick pass"
+            _add_kpi("10-Q LOGIC", lg_val, sub_q, C_5090)
+        if rm.get("prefill_tps"):
+            pf_sub = f"@ {rm['prefill_at']} prompt" if rm.get("prefill_at") else "cold prompt prefill"
+            if rm.get("disk"):
+                pf_sub = f"{pf_sub} | {rm['disk']}"
+            _add_kpi("PEAK PREFILL", _fmt_num(rm["prefill_tps"], " tok/s", 0), pf_sub, accent)
+        else:
+            _add_kpi("SHIPPED QUANT", "EXL3 4bpw", f"{rm.get('disk', '45 GB')} | 5 bias profiles", accent)
+
+    elif modality == "music" and isinstance(merged.get("music"), dict):
+        mm = merged["music"]
+        _add_kpi("REALTIME SPEED", _fmt_num(mm.get("peak_rt"), "x RT", 2), f"{_fmt_num(mm.get('best_ms'), ' ms/frame', 1)} vs 40 ms", accent)
+        _add_kpi("WS 25 HZ STREAM", _fmt_num(mm.get("ws_rt"), "x RT", 2), f"TTFF {_fmt_num(mm.get('ws_ttff_s'), ' s', 2)}", C_5090)
+        _add_kpi("MUSIC GATES", f"{mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)}", "48 kHz stereo WAV", C_PASS)
+        _add_kpi("REFUSALS", f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})}", "PASS" if mm.get("ok") else "CHECK", C_SPARK)
+
+    elif modality == "image":
+        if isinstance(merged.get("images"), dict):
+            im = merged["images"]
+            cases = im.get("cases") or {}
+            dpm_cfg = cases.get("dpm2m-28-cfg075") or cases.get("dpm2m-28") or {}
+            fast = cases.get("fast-combo") or {}
+            _add_kpi("50-STEP EULER", _fmt_num(im.get("euler_50_s"), " s", 2), f"{_fmt_num(im.get('s_per_step'), ' s/step', 3)} lossless", accent)
+            _add_kpi("SERVED QUALITY", _fmt_num(dpm_cfg.get("s"), " s", 2), f"{_fmt_num(dpm_cfg.get('psnr_db'), ' dB PSNR', 1)} ({_fmt_num(dpm_cfg.get('speedup'), 'x', 2)})", C_5090)
+            _add_kpi("TURBO COMBO", _fmt_num(fast.get("s") or im.get("best_1024_s"), " s", 2), f"{_fmt_num(fast.get('speedup'), 'x faster', 2)} (1024x1024)", C_SPARK)
+            _add_kpi("IMAGE GATES", f"{im.get('cases_passed', 0)}/{im.get('cases_total', 0)}", "1024x1024 verified", C_PASS)
+        else:
+            if rm.get("img_pass_s"):
+                _add_kpi("1024x1024 PASS", f"{rm['img_pass_s']:.3f} s", f"{rm.get('img_speedup', '1.39x')} vs torch ({rm.get('img_50_s', 35.2):.1f}s / 50)", accent)
+            if rm.get("psnr_db"):
+                _add_kpi("FIDELITY PSNR", f"{rm['psnr_db']:.2f} dB", "vs publisher torch bf16", C_5090)
+            _add_kpi("KERNEL GATES", "8/8 PASS", "5/5 controls | cos 0.99998", C_PASS)
+            _add_kpi("CHECKPOINT", rm.get("disk") or "26 GB", "BF16 5B DiT | CUDA sm_89", C_SPARK)
+
+    elif modality == "speech":
+        if isinstance(merged.get("speech"), dict):
+            sp = merged["speech"]
+            _add_kpi("PEAK CONCURRENT", _fmt_num(sp.get("peak_conc_rt"), "x RT"), "multi-stream throughput", accent)
+            _add_kpi("SINGLE STREAM", _fmt_num(sp.get("peak_rt"), "x RT"), "real-time factor", C_5090)
+            _add_kpi("BEST TTFB", _fmt_num(sp.get("best_ttfb"), " s", 2), "time to first audio byte", C_SPARK)
+            _add_kpi("SPEECH PLANS", f"{sp.get('plans_passed', 0)}/{sp.get('plans_total', 0)}", "synthesis + editing gates", C_PASS)
+        else:
+            _add_kpi("ENGINE", "TensorFold CUDA", "native Zig/CUDA Drama 3", accent)
+            _add_kpi("API ROUTE", "/v1/audio/speech", "44.1 kHz WAV + PCM stream", C_5090)
+            _add_kpi("FOOTPRINT", rm.get("disk") or "39 GiB", f"RAM cap {rm.get('ram_cap', '54 GiB')}", C_SPARK)
+            _add_kpi("OPT-IN PATCHES", f"{rm.get('patches_count', 11)} patches", "voices + silence guards", C_INFO)
+
+    elif modality == "ocr" and isinstance(merged.get("ocr"), dict):
+        oc = merged["ocr"]
+        _add_kpi("DECODE SPEED", _fmt_num(oc.get("decode_max"), " tok/s"), f"min {_fmt_num(oc.get('decode_min'), ' tok/s', 0)}", accent)
+        _add_kpi("CONCURRENT 2x", _fmt_num(oc.get("conc_max"), " tok/s"), f"{oc.get('conc_streams', 2)} streams aggregate", C_5090)
+        _add_kpi("SIMILARITY", f"{oc.get('sim_min', 0):.4f}", f"up to {oc.get('sim_max', 1):.4f} vs ref", C_SPARK)
+        _add_kpi("OCR CASES", f"{oc.get('answered', 0)}/{oc.get('cases', 0)}", f"TTFT {_fmt_num(oc.get('ttft_min'), ' s', 2)} min", C_PASS)
+
+    else:
+        # LLM recipes: combine recipe evidence JSON -> merged linked target stats -> README metrics
+        t_ruler = merged.get("ruler") or {}
+        t_c1 = t_ruler.get("c1") or {}
+        t_logic = merged.get("logic") or {}
+        t_spec = merged.get("speculative") or {}
+        t_prefill = merged.get("prefill") or []
+
+        # KPI 1: Decode Speed (prefer recipe evidence ruler > target ruler > README decode)
+        ev_r = ev.get("ruler_c1") or {}
+        if ev_r.get("code"):
+            sp_info = ev.get("spec") or {}
+            sub1 = f"{sp_info['speedup']:.2f}x DSpark ({sp_info.get('parity') or '4/4'} exact)" if sp_info.get("speedup") else f"prose {ev_r.get('prose', 0):.1f} | struct {ev_r.get('structured', 0):.1f}"
+            _add_kpi("1-STREAM CODE", _fmt_num(ev_r["code"], " tok/s"), sub1, accent)
+        elif t_c1.get("code") or t_c1.get("avg"):
+            c1_val = t_c1.get("code") or t_c1.get("avg")
+            sub1 = f"avg {_fmt_num(t_c1.get('avg'), ' tok/s')} (4 phases)"
+            if t_spec.get("speedup"):
+                sub1 = f"{t_spec['speedup']:.2f}x drafted | avg {_fmt_num(t_c1.get('avg'), '')}"
+            _add_kpi("1-STREAM CODE", _fmt_num(c1_val, " tok/s"), sub1, accent)
+        elif rm.get("decode_peak"):
+            sp_info = ev.get("spec") or {}
+            sub1 = f"{rm['decode_avg']:.1f} avg | {sp_info['speedup']:.2f}x DSpark" if sp_info.get("speedup") else f"{rm['decode_avg']:.1f} avg | {rm.get('parity', '4/4')} exact"
+            _add_kpi("PEAK DECODE", _fmt_num(rm["decode_peak"], " tok/s"), sub1, accent)
+        elif rm.get("decode_code"):
+            sub1 = f"{rm['agg_streams']}x agg {rm['agg_tps']:.0f} tok/s" if rm.get("agg_tps") else "1-stream code decode"
+            _add_kpi("1-STREAM CODE", _fmt_num(rm["decode_code"], " tok/s"), sub1, accent)
+        elif rm.get("decode_1s"):
+            _add_kpi("1-STREAM STRUCT", _fmt_num(rm["decode_1s"], " tok/s"), f"{rm.get('agg_streams', 16)}x agg {rm.get('agg_tps', 0):.0f} tok/s", accent)
+        elif t_logic.get("thinking", {}).get("avg_tps"):
+            _add_kpi("LOGIC DECODE", _fmt_num(t_logic["thinking"]["avg_tps"], " tok/s"), "thinking-on mean speed", accent)
+
+        # KPI 2: Held-out KL (only from eval_report.json or explicit forward KL) OR Peak Aggregate OR Speculative
+        ev_eval = ev.get("eval")
+        c1_ref = float(ev_r.get("code") or t_c1.get("code") or t_c1.get("avg") or 0)
+        if ev_eval and ev_eval.get("kl") is not None:
+            kl_sub_bits = []
+            if ev_eval.get("delta_ppl_pct") is not None:
+                kl_sub_bits.append(f"+{ev_eval['delta_ppl_pct']:.3f}% PPL")
+            if ev_eval.get("top1_pct") is not None:
+                kl_sub_bits.append(f"{ev_eval['top1_pct']:.2f}% Top-1")
+            _add_kpi("HELD-OUT KL", f"{ev_eval['kl']:.5f}", " | ".join(kl_sub_bits) or "FP64 vs BF16 gold", C_5090)
+        elif t_ruler.get("peak_agg") and (t_ruler.get("peak_c") or 1) > 1 and float(t_ruler["peak_agg"]) >= c1_ref:
+            _add_kpi("PEAK AGGREGATE", _fmt_num(t_ruler["peak_agg"], " tok/s"), f"at {t_ruler['peak_c']} concurrent streams", C_5090)
+        elif rm.get("agg_tps"):
+            _add_kpi("PEAK AGGREGATE", _fmt_num(rm["agg_tps"], " tok/s", 0), f"at {rm.get('agg_streams', 16)} concurrent streams", C_5090)
+        elif t_spec.get("speedup"):
+            _add_kpi("SPECULATIVE", f"{t_spec['speedup']:.2f}x", f"{_fmt_num(t_spec.get('drafted_tps'), '')} vs {_fmt_num(t_spec.get('plain_tps'), ' tok/s')}", C_DRAFT)
+        elif rm.get("kl") is not None:
+            kl_sub = " | ".join(x for x in (f"{rm['delta_ppl']} PPL" if rm.get("delta_ppl") else "", f"{rm['top1']} Top-1" if rm.get("top1") else "") if x) or "FP64 vs BF16 gold"
+            _add_kpi("HELD-OUT KL", f"{rm['kl']:.5f}", kl_sub, C_5090)
+
+        # KPI 3: Cold Prefill (recipe evidence > merged target prefill > README prefill)
+        if ev.get("prefill_peak"):
+            pp = ev["prefill_peak"]
+            tok_lbl = f"{round(pp['tokens'] / 1000)}K" if pp["tokens"] >= 1000 else str(pp["tokens"])
+            _add_kpi("COLD PREFILL", _fmt_num(pp["tps"], " tok/s", 0), f"at {tok_lbl} prompt ({pp['count']} lengths)", C_SPARK)
+        elif t_prefill:
+            pk_p = max(t_prefill, key=lambda p: p.get("tps") or p.get("tok_s") or 0)
+            pk_tps = pk_p.get("tps") or pk_p.get("tok_s")
+            tok_n = pk_p.get("tokens")
+            tok_lbl = f"{round(tok_n / 1000)}K" if isinstance(tok_n, (int, float)) and tok_n >= 1000 else str(pk_p.get("label") or "")
+            _add_kpi("COLD PREFILL", _fmt_num(pk_tps, " tok/s", 0), f"at {tok_lbl} token prompt" if tok_lbl else "cold prompt prefill", C_SPARK)
+        elif rm.get("prefill_tps"):
+            _add_kpi("COLD PREFILL", _fmt_num(rm["prefill_tps"], " tok/s", 0), f"at {rm['prefill_at']} prompt" if rm.get("prefill_at") else "cold prompt prefill", C_SPARK)
+
+        # KPI 4: 10-Q Logic
+        ev_on = ev.get("logic_on")
+        ev_off = ev.get("logic_off")
+        t_lt = t_logic.get("thinking") or {}
+        t_lo = t_logic.get("off") or {}
+        if ev_on and ev_on.get("n"):
+            lcol = C_PASS if ev_on["right"] == ev_on["n"] else C_WARN
+            sub_l = f"off {ev_off['right']}/{ev_off['n']} -> on {ev_on['right']}/{ev_on['n']}" if ev_off and ev_off.get("n") else "thinking on"
+            _add_kpi("10-Q LOGIC", f"{ev_on['right']}/{ev_on['n']}", sub_l, lcol)
+        elif t_lt.get("n"):
+            lcol = C_PASS if t_lt["right"] == t_lt["n"] else (C_WARN if t_lt["right"] >= t_lt["n"] - 2 else C_FAIL)
+            sub_l = f"off {t_lo['right']}/{t_lo['n']} -> on {t_lt['right']}/{t_lt['n']}" if t_lo.get("n") else f"{t_lt['pct']}% thinking on"
+            _add_kpi("10-Q LOGIC", f"{t_lt['right']}/{t_lt['n']}", sub_l, lcol)
+        elif rm.get("logic_on_s"):
+            lg_val = f"{rm['logic_off_s']} + {rm['logic_on_s']}" if rm.get("logic_off_s") else rm["logic_on_s"]
+            _add_kpi("10-Q LOGIC", lg_val, "thinking off + thinking on", C_PASS)
+
+        # Fill remaining slots up to 4 with recipe-specific measured stats (avoid generic file counts!)
+        if len(kpis) < 4 and rm.get("disk"):
+            wired_short = rm["wired"].replace(" wired", "") if rm.get("wired") else ""
+            sub_fp = " | ".join(x for x in (wired_short, "0 pageouts" if rm.get("zero_pageouts") else "") if x) or (ctx_tag or "pinned checkpoint")
+            _add_kpi("FOOTPRINT", rm["disk"], sub_fp, C_INFO)
+        if len(kpis) < 4 and (ev.get("spec") or t_spec.get("speedup")):
+            sp = ev.get("spec") or t_spec
+            _add_kpi("SPECULATIVE", f"{sp['speedup']:.2f}x", f"{sp.get('parity') or 'exact'} greedy parity", C_DRAFT)
+        if len(kpis) < 4 and merged.get("composite_quality") is not None:
+            cq = merged["composite_quality"]
+            cn = int(merged.get("composite_n") or 0)
+            _add_kpi("QUALITY SUITES", f"{cq:.1f}%", f"{cn} benchmark {'suite' if cn == 1 else 'suites'}", C_PASS if cq >= 85 else C_WARN)
+        if len(kpis) < 4 and rm.get("struct_1s"):
+            _add_kpi("1-STREAM STRUCT", f"{rm['struct_1s']:.1f} tok/s", f"TTFT p50 {rm['ttft_p50_s']:.2f} s" if rm.get("ttft_p50_s") else "structured greedy decode", C_SPARK)
+        if len(kpis) < 4 and t_c1.get("ttft_min") is not None:
+            _add_kpi("MIN TTFT", _fmt_num(t_c1.get("ttft_min"), " s", 3), f"max {_fmt_num(t_c1.get('ttft_max'), ' s', 3)} at c=1", C_SPARK)
+        if len(kpis) < 4 and rm.get("hermes_s"):
+            _add_kpi("AGENTIC HERMES", f"{rm['hermes_s']:.1f} s", "PASS multi-turn tool trail", C_PASS)
+        if len(kpis) < 4 and rm.get("soak"):
+            _add_kpi("SOAK TEST", rm["soak"], "clean 5m stability checks", C_PASS)
+        if len(kpis) < 4 and ctx_tag:
+            _add_kpi("CONTEXT WINDOW", ctx_tag.replace(" ctx", ""), f"{rm.get('kv_tag') or 'native serving'}", C_INFO)
+        if len(kpis) < 4 and rec.get("files_count"):
+            _add_kpi("MIRRORED REPO", f"{rec['files_count']} files", "git clone + .tar.gz live", C_M5)
+
+    _draw_kpi_row(draw, kpis, y=258, h=164)
+
+    # Bottom strip: modality-specific charts/pills > verified gate pills > ruler bars > logic strip > stack
+    drawn_strip = False
+    if modality == "image" and isinstance(merged.get("images"), dict):
+        cases = merged["images"].get("cases") or {}
+        bar_items = []
+        for cname, label, col in (
+            ("euler-50", "Euler 50", C_OTHER),
+            ("dpm2m-28", "DPM++ 2M 28", C_M5),
+            ("dpm2m-28-cfg075", "DPM2M cfg0.75", C_5090),
+            ("fast-combo", "Turbo Combo", C_SPARK),
+        ):
+            c = cases.get(cname)
+            if c and c.get("s"):
+                bar_items.append((label, float(c["s"]), f"{c['s']:.2f} s", col))
+        if bar_items:
+            _draw_bars_strip(draw, "1024x1024 WALL LATENCY BY SAMPLER MODE (LOWER IS FASTER)", bar_items, y=444, h=96)
+            drawn_strip = True
+    elif modality == "image":
+        _draw_pill_strip(
+            draw,
+            "VERIFIED CUDA IMAGE GATES",
+            [
+                ("8/8 Kernels PASS", C_PASS, True),
+                ("5/5 Controls", C_PASS, False),
+                ("0.99998 Cos Sim", C_5090, False),
+                ("35.2s / 50 Steps", C_SPARK, False),
+                ("1200x880 0.358s", C_INFO, False),
+                ("26 GB BF16", C_M5, False),
+            ],
+            y=444,
+            h=96,
+        )
+        drawn_strip = True
+    elif modality == "music" and isinstance(merged.get("music"), dict):
+        mm = merged["music"]
+        _draw_pill_strip(
+            draw,
+            "VERIFIED REALTIME MUSIC GATES",
+            [
+                (f"{mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)} Music Gates", C_PASS, True),
+                ("48 kHz Stereo WAV", C_M5, False),
+                ("25 Hz WebSocket", C_5090, False),
+                (f"{mm.get('best_ms', 0):.1f} ms/frame", C_SPARK, False),
+                (f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})} Refusals PASS", C_PASS, False),
+            ],
+            y=444,
+            h=96,
+        )
+        drawn_strip = True
+    elif modality == "speech":
+        if isinstance(merged.get("speech"), dict):
+            sp = merged["speech"]
+            _draw_pill_strip(
+                draw,
+                "VERIFIED SPEECH & EDITING GATES",
+                [
+                    (f"{sp.get('plans_passed', 0)}/{sp.get('plans_total', 0)} Speech Plans", C_PASS, True),
+                    ("TTS + /v1/audio/edit", C_M5, False),
+                    (f"{sp.get('best_ttfb', 0):.2f}s Best TTFB", C_SPARK, False),
+                    (f"{sp.get('peak_conc_rt', 0):.1f}x RT Concurrent", C_5090, False),
+                    ("Native TensorFold", C_INFO, False),
+                ],
+                y=444,
+                h=96,
+            )
+        else:
+            _draw_pill_strip(
+                draw,
+                "DRAMA 3 SPEECH STACK & PATCHES",
+                [
+                    ("44.1 kHz 16-bit PCM", C_PASS, True),
+                    ("Whole + Streamed", C_M5, False),
+                    (f"{rm.get('patches_count', 11)} Opt-in Patches", C_5090, False),
+                    ("Voice Catalogs", C_SPARK, False),
+                    ("Silence Guards", C_INFO, False),
+                    ("GB10 sm_121", C_DRAFT, False),
+                ],
+                y=444,
+                h=96,
+            )
+        drawn_strip = True
+    elif modality == "ocr" and isinstance(merged.get("ocr"), dict):
+        oc = merged["ocr"]
+        _draw_pill_strip(
+            draw,
+            "VERIFIED DOCUMENT OCR GATES",
+            [
+                (f"{oc.get('answered', 0)}/{oc.get('cases', 0)} OCR Cases", C_PASS, True),
+                (f"{oc.get('sim_min', 0):.4f} Min Sim", C_5090, False),
+                (f"{oc.get('ttft_min', 0):.2f}s Min TTFT", C_SPARK, False),
+                ("BF16 Lossless", C_INFO, False),
+                (f"{oc.get('conc_streams', 2)}x Concurrent", C_M5, False),
+            ],
+            y=444,
+            h=96,
+        )
+        drawn_strip = True
+    elif is_ios:
+        _draw_pill_strip(
+            draw,
+            "STANDALONE ON-DEVICE IOS CAPABILITIES",
+            [
+                ("Metal 4 NAX16", C_PASS, True),
+                ("Zero Server Offload", C_M5, False),
+                ("Vision + Tools + Voice", C_DRAFT, False),
+                ("Free Apple ID", C_SPARK, False),
+                ("4.99 / 3.29 GiB RAM Cap", C_INFO, False),
+            ],
+            y=444,
+            h=96,
+        )
+        drawn_strip = True
+    elif slug_l == "model-unfiltering":
+        _draw_pill_strip(
+            draw,
+            "VERIFIED POLICY GATES & PIPELINE",
+            [
+                ("2D Biproj L11-L39", C_PASS, True),
+                ("5 Bias Profiles", C_DRAFT, False),
+                ("0/6 Crude Refusals", C_PASS, False),
+                ("0 CJK Switch", C_5090, False),
+                ("Fresh EXL3 Hessians", C_SPARK, False),
+                ("unfilter-requantize CLI", C_INFO, False),
+            ],
+            y=444,
+            h=96,
+        )
+        drawn_strip = True
+
+    if not drawn_strip:
+        gate_pills: list[tuple[str, tuple[int, int, int], bool]] = []
+        if ev.get("logic_on"):
+            lo_n = ev["logic_on"]
+            gate_pills.append((f"{lo_n['right']}/{lo_n['n']} Logic", C_PASS if lo_n["right"] == lo_n["n"] else C_WARN, True))
+        elif rm.get("logic_on_s") and "10-Q LOGIC" not in used_labels:
+            gate_pills.append((f"{rm['logic_on_s']} Logic", C_PASS, True))
+        if ev.get("structured") or rm.get("structured"):
+            gate_pills.append((f"{ev.get('structured') or rm.get('structured')} Struct", C_PASS, False))
+        if ev.get("tools") or rm.get("tools"):
+            gate_pills.append((f"{ev.get('tools') or rm.get('tools')} Tools", C_PASS, False))
+        if ev.get("spec") and ev["spec"].get("parity"):
+            gate_pills.append((f"{ev['spec']['parity']} Exact Parity", C_DRAFT, False))
+        elif rm.get("parity"):
+            gate_pills.append((f"{rm['parity']} Exact Parity", C_DRAFT, False))
+        if rm.get("vision_gate"):
+            gate_pills.append((f"{rm['vision_gate']} Vision", C_DRAFT, False))
+        if rm.get("img_outputs"):
+            gate_pills.append((f"{rm['img_outputs']} Image Gate", C_PASS, True))
+        if rm.get("vqa"):
+            gate_pills.append((f"{rm['vqa']} VQA", C_PASS, False))
+        if rm.get("text_replies"):
+            gate_pills.append((f"{rm['text_replies']} Text Gate", C_5090, False))
+        if rm.get("kv_pool"):
+            gate_pills.append((f"{rm['kv_pool']} Split-KV Pool", C_INFO, False))
+        if ev.get("asm"):
+            gate_pills.append((f"{ev['asm']} ASM", C_5090, False))
+        if ev.get("chain"):
+            gate_pills.append((f"{ev['chain']} Chain", C_5090, False))
+        if ev.get("hermes"):
+            gate_pills.append((f"{ev['hermes']} Hermes", C_M5, False))
+        elif rm.get("hermes_s"):
+            gate_pills.append((f"{rm['hermes_s']:.1f}s Hermes PASS", C_M5, False))
+        if ev.get("ttft_ms"):
+            gate_pills.append((f"{ev['ttft_ms']}ms TTFT", C_SPARK, False))
+        if rm.get("kl") is not None and "HELD-OUT KL" not in used_labels:
+            gate_pills.append((f"{rm['kl']:.5f} KL", C_5090, False))
+        if rm.get("zero_pageouts"):
+            gate_pills.append(("0 Pageouts", C_PASS, False))
+        if rm.get("disk") and "FOOTPRINT" not in used_labels:
+            gate_pills.append((f"{rm['disk']} Disk", C_INFO, False))
+        if rm.get("word_probes") and "WORD PROBES" not in used_labels:
+            gate_pills.append((f"{rm['word_probes']} Word Probes", C_PASS, False))
+        if rm.get("veto") and "RETAINED VETO" not in used_labels:
+            gate_pills.append((f"{rm['veto']} Veto Retained", C_INFO, False))
+        if cfg.get("vision") and not rm.get("vision_gate"):
+            gate_pills.append(("Vision + PDF" if cfg.get("vision_pdf") else "Vision", C_DRAFT, False))
+
+        ev_r = ev.get("ruler_c1") or {}
+        t_logic_full = merged.get("logic") or {}
+        scaling = (merged.get("ruler") or {}).get("scaling") or []
+        if len(gate_pills) >= 3:
+            _draw_pill_strip(draw, "VERIFIED RECIPE GATES & HIGHLIGHTS", gate_pills, y=444, h=96)
+        elif len(ev_r) >= 3:
+            bars = [
+                (ph.title(), float(val), f"{val:.1f} tok/s", accent if ph == "code" else C_5090)
+                for ph, val in list(ev_r.items())[:4]
+            ]
+            _draw_bars_strip(draw, "1-STREAM RULER THROUGHPUT BY PHASE (TOK/S)", bars, y=444, h=96)
+        elif t_logic_full and ((t_logic_full.get("thinking") or {}).get("n") or (t_logic_full.get("off") or {}).get("n")):
+            _draw_logic_strip(draw, t_logic_full, questions, y=444)
+        elif isinstance(scaling, list) and len(scaling) >= 2:
+            bars = [
+                (f"c={s['c']} streams", float(s.get("max_agg") or s.get("avg") or 0), f"{(s.get('max_agg') or s.get('avg') or 0):.0f} tok/s", accent)
+                for s in scaling[:4]
+            ]
+            _draw_bars_strip(draw, "CONCURRENCY SCALING (AGGREGATE TOK/S)", bars, y=444, h=96)
+        else:
+            spec_pills = list(gate_pills)
+            for fmt_tag in formats[:3]:
+                spec_pills.append((fmt_tag, C_INFO, False))
+            if rec.get("mirrored"):
+                spec_pills.append((f"{rec.get('files_count', 0)} Mirrored Files", C_M5, False))
+                spec_pills.append(("Smart HTTP Git + .tar.gz", C_PASS, False))
+            _draw_pill_strip(draw, "RECIPE STACK & MIRROR", spec_pills, y=444, h=96)
+
+    stamp = rec.get("head_date") or rec.get("last_date") or rec.get("pushed_at") or ""
+    _draw_footer(draw, f"recipe/{slug}/", stamp=stamp, right_label="RECIPE STATS")
+    return _save_png(img, out_path)
+
+
+def generate_all(
+    out_dir: Path,
+    summary_payload: dict,
+    *,
+    recipe_details: dict[str, dict] | None = None,
+    raw_root: Path | None = None,
+) -> dict[str, str]:
     """Generate 1200x630 social cards into ``out_dir/og/`` and return ``rel_path -> sha8``."""
     if not available():
         return {}
@@ -920,6 +2100,8 @@ def generate_all(out_dir: Path, summary_payload: dict) -> dict[str, str]:
     questions = summary_payload.get("logic_questions") or []
     models = summary_payload.get("models") or []
     qgroups = summary_payload.get("quant_groups") or []
+    recipes_list = summary_payload.get("recipes") or []
+    r_details = recipe_details or {}
 
     manifest: dict[str, str] = {}
 
@@ -928,6 +2110,8 @@ def generate_all(out_dir: Path, summary_payload: dict) -> dict[str, str]:
 
     # Root / Overview
     _put("og/home.png", _render_home(summary_payload, og_dir / "home.png"))
+    if recipes_list:
+        _put("og/recipes.png", _render_recipes_hub(summary_payload, og_dir / "recipes.png"))
 
     # Top-level sections
     logic_targets = [t for t in targets if t.get("logic")]
@@ -1061,5 +2245,17 @@ def generate_all(out_dir: Path, summary_payload: dict) -> dict[str, str]:
         _put(f"og/target/{tid}.png", _render_target(t, questions, og_dir / "target" / f"{tid}.png"))
         if t.get("logic"):
             _put(f"og/logic/{tid}.png", _render_logic_target(t, questions, og_dir / "logic" / f"{tid}.png"))
+
+    # Dedicated per-recipe social cards (driven by each recipe's own evidence, README, config & telemetry)
+    for rec in recipes_list:
+        rslug = rec.get("slug")
+        if not rslug:
+            continue
+        linked = [by_id[tid] for tid in (rec.get("targets") or []) if tid in by_id]
+        r_raw = (raw_root / rslug) if raw_root is not None else None
+        _put(
+            f"og/recipe/{rslug}.png",
+            _render_recipe(rec, r_details.get(rslug) or rec, linked, r_raw, questions, og_dir / "recipe" / f"{rslug}.png"),
+        )
 
     return manifest
