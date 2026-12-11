@@ -1,6 +1,71 @@
 # Ling-3.2-flash EXL3 5bpw-h8 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-32-flash-exl3-5bpw-h8-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + Layer 72 native MTP + BF16 Qwen3-VL Vision, native 262K context) EXL3 5bpw-h8 (5.0 bpw mul1 L4..L63 + 8.0 bpw mul1 L64..L71 & L72 MTP, 98,304-token tool-calibrated streaming Hessian calibration, verbatim BF16 backbones, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra). Rendered from `stats/ling-32-flash-exl3-5bpw-h8-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `ling-32-flash-exl3-5bpw-h8-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + Layer 72 native MTP + BF16 Qwen3-VL Vision, native 262K context) EXL3 5bpw-h8 (5.0 bpw mul1 L4..L63 + 8.0 bpw mul1 L64..L71 & L72 MTP, 98,304-token tool-calibrated streaming Hessian calibration, verbatim BF16 backbones, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra). Rendered from `stats/ling-32-flash-exl3-5bpw-h8-m5.json` (3 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-11 03:13: run `20261211-031318-quick`
+
+Plan quick, done; served as `Ling-3.2-flash`.
+
+Serving: engine_commit `310e1e44`; binary_sha256 `8015b82e9c73f93b04c119206d5f561ea3cbe0ac7c2ef859fa7a270b7ca7309f`; served_model `{"object": "list", "data": [{"id": "Ling-3.2-flash", "object": "model", "created": 1796958`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 48.6 (48.6) | 51.3 (51.3) | 56.8 (56.8) | 54.5 (54.5) | 0.58-0.71 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.415 | 2.132 | 66% | 45.71 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 48.5 (48.5) | 51.3 (51.3) | 56.8 (56.8) | 54.6 (54.6) | 0.42-0.70 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.415 | 2.132 | 66% | 45.73 | 1 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 32.4 | 4096 | 613.0 | 0.0 | 18.93 | - |
+| thinking on | 10/10 (100.0%) | 35.2 | 50176 | 789.3 | 1832.1 | 22.43 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 29.2 | 46.5 | 1.59 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 55.2 | 32.1 | 1.72x | 4/4 | 1.07 tok/rnd (67%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 24%; total = 2048.00M  us |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1832 chars), 0 leaks |
+| prefill | pass: 4144 tokens 1065.0 tok/s (3.891 s), 8239 tokens 1158.5 tok/s (7.112 s), 16430 tokens 1101.5 tok/s (14.916 s), 32814 tokens 954.5 tok/s (34.379 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 24193 tokens; turn1 13181 tok @ 1026.8 tok/s (12.837s), warm cache 88.3% (avg ttft 3.24s), 37.4 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 29.2 tok/s |
+| speculative | pass: drafted 55.2 vs plain 32.1 tok/s (1.72x); greedy parity 4/4 exact; engine 1.07 tok/rnd, 67% accept, 19.5 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5591 prompt tokens (cached 0) against 5590; cached 5577 of 5590; ttft resumed 0.462s, cold 4.975s |
 
 ## 2026-12-11 00:19: run `20261211-001946-quick`
 
