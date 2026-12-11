@@ -39,6 +39,9 @@ def _has_loop(text: str, window: int = 48, limit: int = 5) -> bool:
     seen: dict[str, int] = {}
     for i in range(0, len(s) - window + 1, 8):
         chunk = s[i : i + window]
+        # Ignore decorative ASCII separator lines (e.g., "-----", "=====", "*****")
+        if len(set(chunk.replace(" ", ""))) <= 3:
+            continue
         n = seen.get(chunk, 0) + 1
         if n >= limit:
             return True
@@ -70,7 +73,11 @@ def _validate_x86_linux(code: str) -> list[str]:
     has_x86_regs = any(tok in low for tok in ("rax", "eax", "rdi", "rsi", "rdx", "ebx", "ecx", "edx"))
     if not has_x86_regs:
         errs.append("missing x86 registers")
-    has_print = any(tok in low for tok in ("syscall", "int 0x80", "int $0x80", "int 80h", "call puts", "call printf", "call write"))
+    has_print = (
+        bool(re.search(r"\bsyscall\b", low))
+        or bool(re.search(r"\bint\s+(\$?0x80|80h)\b", low))
+        or bool(re.search(r"\bcall\s+_?(puts|printf|write)\b", low))
+    )
     if not has_print:
         errs.append("missing Linux syscall (syscall/int 0x80) or libc print call")
     return errs
@@ -84,20 +91,22 @@ def _validate_apple_silicon(code: str) -> list[str]:
     lines = [l for l in code.splitlines() if l.strip()]
     if len(lines) < 8:
         errs.append(f"too short ({len(lines)} lines)")
-    has_arm64 = any(tok in low for tok in ("x0", "x1", "x2", "x16", "w0")) and any(
-        tok in low for tok in ("adr", "adrp", "mov", "ldr")
-    )
+    has_arm64 = bool(re.search(r"\b[xw](0|1|2|16)\b", low)) and bool(re.search(r"\b(adr|adrp|mov|ldr)\b", low))
     if not has_arm64:
         errs.append("missing ARM64 registers/instructions")
-    # Apple Silicon macOS uses Mach-O leading-underscore symbols (_main/_start) and svc #0x80 (x16) or bl _printf/_puts/_write.
-    uses_macos_svc = ("svc" in low and ("0x80" in low or "#128" in low) and "x16" in low)
-    uses_macos_libc = any(tok in low for tok in ("bl _printf", "bl _puts", "bl _write", "bl\t_printf", "bl\t_puts", "bl\t_write"))
-    uses_linux_arm64 = ("svc" in low and ("#0" in low or " 0" in low) and "x8" in low and not uses_macos_svc)
+    # Apple Silicon macOS uses Mach-O leading-underscore symbols (_main/_start) and svc #0x80 (x16/w16) or bl _printf/_puts/_write.
+    uses_macos_svc = bool(re.search(r"\bsvc\s+#?(0x80|128)\b", low)) and bool(re.search(r"\b[xw]16\b", low))
+    uses_macos_libc = bool(re.search(r"\bbl\s+_(printf|puts|write)\b", low))
+    uses_linux_arm64 = (
+        bool(re.search(r"\bsvc\s+#?0\b", low))
+        and bool(re.search(r"\b[xw]8\b", low))
+        and not uses_macos_svc
+    )
     if uses_linux_arm64:
         errs.append("used Linux ARM64 ABI (x8 + svc #0) instead of macOS Apple Silicon (x16 + svc #0x80)")
     elif not (uses_macos_svc or uses_macos_libc):
         errs.append("missing macOS Apple Silicon syscall (x16 + svc #0x80) or Mach-O libc call (bl _printf/_puts/_write)")
-    has_symbol = any(tok in low for tok in ("_main:", "_start:", ".global _main", ".globl _main", ".global _start", ".globl _start"))
+    has_symbol = bool(re.search(r"(_main:|_start:|\.(global|globl)\s+_(main|start)\b)", low))
     if not has_symbol:
         errs.append("missing Mach-O _main/_start symbol")
     return errs
