@@ -1,6 +1,6 @@
 # recipe-harness
 
-**[Live Telemetry Dashboard (GitHub Pages)](https://bobclawblaw.github.io/recipe-harness/)** | **[10-Question Logic Gate](https://bobclawblaw.github.io/recipe-harness/logic/)** | **[STATS.md](STATS.md)** | **[STATS.pdf](STATS.pdf)**
+**[Live Telemetry & Recipe Hub (recipes.c21r.com)](https://recipes.c21r.com/)** | **[10-Question Logic Gate](https://recipes.c21r.com/logic/)** | **[STATS.md](STATS.md)** | **[STATS.pdf](STATS.pdf)**
 
 Measure an inference recipe the same way every time: start with a fast, 2-3 minute **initial quality gate** (10 logic questions with Thinking Off + Thinking On, structured output, tool calling, built-in offline vision, and speculative decoding speedup/parity), then optionally run locked throughput rulers, soak tests, or multi-hour release suites, compare runs against a baseline, and export scrubbed results into the recipe's `evidence/`.
 
@@ -52,7 +52,7 @@ What the default gate does automatically:
 - Runs all 10 mathematically verified, anti-memorization logic questions first with **Thinking Off** (`max_tokens = 4,096`), then with **Thinking On** (`max_tokens = 50,176`, auto-capped to the server's advertised context window minus prompt headroom).
 - Verifies **structured output grammars**, **tool calling** (strict nested schemas, forced calls, streaming, thinking), and **built-in offline vision** (pure-Python synthetic PNGs sent as `data:image/png;base64,...`, auto-skipped when `/v1/models` reports a text-only model).
 - Logs every full Chain-of-Thought trace (`reasoning_content`) and final reply into `run.log`, writes readable `logic-off.transcript.md`, `logic-thinking.transcript.md`, `vision.transcript.md`, and side-by-side `logic-report.md` (including `tok/s` per question).
-- Records compact scores into `stats/<target>.json` and full before/after transcripts into `stats/logic/<target>.json`, powering the live [Before / After + Chain-of-Thought Inspector](https://bobclawblaw.github.io/recipe-harness/logic/).
+- Records compact scores into `stats/<target>.json` and full before/after transcripts into `stats/logic/<target>.json`, powering the live [Before / After + Chain-of-Thought Inspector](https://recipes.c21r.com/logic/).
 
 #### The 10 Logic Questions
 
@@ -60,16 +60,16 @@ Every ground-truth answer and strict minimality proof is independently verified 
 
 | # | Question ID | Reasoning Dimension | Ground Truth | Failure Mode Caught | Direct Web Link |
 |---:|---|---|---:|---|---|
-| 1 | `river-capacity` | Premise faithfulness (anti-memorization) | `3` | Blindly reciting the memorized 7-crossing riddle instead of using the 2-item boat | [View Q1](https://bobclawblaw.github.io/recipe-harness/logic/q/river-capacity/) |
-| 2 | `syllogism` | Formal quantifier & syllogistic logic | `C` | Undistributed-middle and converse fallacies across `All` / `Some` / `No` | [View Q2](https://bobclawblaw.github.io/recipe-harness/logic/q/syllogism/) |
-| 3 | `knights-knaves` | Self-referential truth-table deduction | `Bob` | Skipping case-splitting across three coupled truth-teller/liar constraints | [View Q3](https://bobclawblaw.github.io/recipe-harness/logic/q/knights-knaves/) |
-| 4 | `scheduling-csp` | Constraint satisfaction & ordering | `Delta` | Guessing a slot without propagating all four strictly necessary ordering rules | [View Q4](https://bobclawblaw.github.io/recipe-harness/logic/q/scheduling-csp/) |
-| 5 | `bayes-base-rate` | Conditional probability (Bayes) | `25` | Base-rate neglect and prosecutor's fallacy on imbalanced priors | [View Q5](https://bobclawblaw.github.io/recipe-harness/logic/q/bayes-base-rate/) |
-| 6 | `state-tracking` | Multi-step sequential state mutation | `23` | Dropping intermediate transfers, fractions, or swaps in working memory | [View Q6](https://bobclawblaw.github.io/recipe-harness/logic/q/state-tracking/) |
-| 7 | `code-trace` | Algorithmic control-flow simulation | `68` | Mis-tracing loop bounds, `continue` short-circuits, mutable `step`, or parity | [View Q7](https://bobclawblaw.github.io/recipe-harness/logic/q/code-trace/) |
-| 8 | `adversarial-pigeonhole` | Worst-case compound combinatorics | `21` | Single-condition Pigeonhole pattern-matching (`4*2+1 = 9`) ignoring the joint blue-sock goal | [View Q8](https://bobclawblaw.github.io/recipe-harness/logic/q/adversarial-pigeonhole/) |
-| 9 | `modular-crt` | Modular arithmetic (staggered schedules) | `58` | Naive LCM multiplication instead of solving staggered congruences (CRT) | [View Q9](https://bobclawblaw.github.io/recipe-harness/logic/q/modular-crt/) |
-| 10 | `dedup-invariant` | Non-linear ratio conservation invariant | `100` | Linear subtraction heuristics (answering 196 GB) instead of holding the 4 GB invariant fixed | [View Q10](https://bobclawblaw.github.io/recipe-harness/logic/q/dedup-invariant/) |
+| 1 | `river-capacity` | Premise faithfulness (anti-memorization) | `3` | Blindly reciting the memorized 7-crossing riddle instead of using the 2-item boat | [View Q1](https://recipes.c21r.com/logic/q/river-capacity/) |
+| 2 | `syllogism` | Formal quantifier & syllogistic logic | `C` | Undistributed-middle and converse fallacies across `All` / `Some` / `No` | [View Q2](https://recipes.c21r.com/logic/q/syllogism/) |
+| 3 | `knights-knaves` | Self-referential truth-table deduction | `Bob` | Skipping case-splitting across three coupled truth-teller/liar constraints | [View Q3](https://recipes.c21r.com/logic/q/knights-knaves/) |
+| 4 | `scheduling-csp` | Constraint satisfaction & ordering | `Delta` | Guessing a slot without propagating all four strictly necessary ordering rules | [View Q4](https://recipes.c21r.com/logic/q/scheduling-csp/) |
+| 5 | `bayes-base-rate` | Conditional probability (Bayes) | `25` | Base-rate neglect and prosecutor's fallacy on imbalanced priors | [View Q5](https://recipes.c21r.com/logic/q/bayes-base-rate/) |
+| 6 | `state-tracking` | Multi-step sequential state mutation | `23` | Dropping intermediate transfers, fractions, or swaps in working memory | [View Q6](https://recipes.c21r.com/logic/q/state-tracking/) |
+| 7 | `code-trace` | Algorithmic control-flow simulation | `68` | Mis-tracing loop bounds, `continue` short-circuits, mutable `step`, or parity | [View Q7](https://recipes.c21r.com/logic/q/code-trace/) |
+| 8 | `adversarial-pigeonhole` | Worst-case compound combinatorics | `21` | Single-condition Pigeonhole pattern-matching (`4*2+1 = 9`) ignoring the joint blue-sock goal | [View Q8](https://recipes.c21r.com/logic/q/adversarial-pigeonhole/) |
+| 9 | `modular-crt` | Modular arithmetic (staggered schedules) | `58` | Naive LCM multiplication instead of solving staggered congruences (CRT) | [View Q9](https://recipes.c21r.com/logic/q/modular-crt/) |
+| 10 | `dedup-invariant` | Non-linear ratio conservation invariant | `100` | Linear subtraction heuristics (answering 196 GB) instead of holding the 4 GB invariant fixed | [View Q10](https://recipes.c21r.com/logic/q/dedup-invariant/) |
 
 ### Stage 2+: Optional Deeper Benchmark Plans
 
@@ -87,12 +87,12 @@ python3 -m harness run qwen38-int4mixed --plan full              # optional (2-3
 
 Every test, question, target, showdown, and benchmark run on GitHub Pages has a clean, permanent external URL (with per-test Open Graph previews for Slack, Discord, GitHub, and X) and one-click **Copy link** buttons throughout the dashboard:
 
-- **10-Question Logic Dashboard:** `https://bobclawblaw.github.io/recipe-harness/logic/`
-- **Specific Model + Question (Before/After + Chain of Thought):** `https://bobclawblaw.github.io/recipe-harness/logic/<target>/<question-id>/`
-- **Specific Question Prompt & Cross-Model Comparison:** `https://bobclawblaw.github.io/recipe-harness/logic/q/<question-id>/`
-- **Specific Target Dossier:** `https://bobclawblaw.github.io/recipe-harness/target/<target>/`
-- **Specific Benchmark Run (auto-expanded & highlighted):** `https://bobclawblaw.github.io/recipe-harness/target/<target>/<run-id>/` (add `?check=<check-name>` to highlight one check)
-- **Quantization / Drafting Showdown:** `https://bobclawblaw.github.io/recipe-harness/quant/<group-id>/`
+- **10-Question Logic Dashboard:** `https://recipes.c21r.com/logic/`
+- **Specific Model + Question (Before/After + Chain of Thought):** `https://recipes.c21r.com/logic/<target>/<question-id>/`
+- **Specific Question Prompt & Cross-Model Comparison:** `https://recipes.c21r.com/logic/q/<question-id>/`
+- **Specific Target Dossier:** `https://recipes.c21r.com/target/<target>/`
+- **Specific Benchmark Run (auto-expanded & highlighted):** `https://recipes.c21r.com/target/<target>/<run-id>/` (add `?check=<check-name>` to highlight one check)
+- **Quantization / Drafting Showdown:** `https://recipes.c21r.com/quant/<group-id>/`
 
 ### Lifecycle of a Harness Run
 
@@ -243,7 +243,7 @@ Each target names its `model_name`, `hardware` and `engine`, so the reports grou
 - `python3 -m harness stats` adds every finished run under `runs/` (or the folders you name) and renders.
 - `python3 -m harness site [--out _site] [--serve 8765]` builds the interactive static telemetry dashboard
   (`harness/site.py`, standard library only) from `stats/*.json`, `targets/*.toml`, and `stats/notes.md`. Every push to
-  `main` deploys it to [GitHub Pages](https://bobclawblaw.github.io/recipe-harness/).
+  `main` deploys it to [Cloudflare Workers (`recipes.c21r.com`)](https://recipes.c21r.com/) via `python3 -m harness site --deploy`.
 - The reports open with an overview (one row per model and hardware: one stream, the most streams measured, first
   token, the suite's headline scores), then each target's latest ruler, engine rounds, suite and checks, then its
   history.
