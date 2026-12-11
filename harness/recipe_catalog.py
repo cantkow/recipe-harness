@@ -20,6 +20,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from . import mirror as repo_mirror
 from . import recipes as recipe_registry
 
 _GH_USER_AGENT = "recipe-harness-site-builder/1.0"
@@ -301,6 +302,7 @@ def _fetch_one_recipe(
     *,
     fetch: bool,
     local_roots: list[Path],
+    mirror_bare_dir: Path | None = None,
 ) -> dict[str, Any]:
     branch = str((meta or {}).get("default_branch") or "main")
     readme = ""
@@ -308,20 +310,38 @@ def _fetch_one_recipe(
     toml_name = "recipe.toml"
     source = "registry"
 
-    # Prefer remote GitHub Contents API when fetch=True so CI & local builds match published HEAD
-    if fetch:
-        r = _fetch_repo_file(owner, slug, "README.md", branch, timeout=10.0)
-        if r:
-            readme = r
-            source = "github"
-        for cand in ("recipe.toml", "config.toml"):
-            t = _fetch_repo_file(owner, slug, cand, branch, timeout=8.0)
-            if t:
-                toml_raw = t
-                toml_name = cand
-                break
+    # 1. Prefer mirrored bare repo when available (fresh, offline-safe, works during GitHub outages)
+    if mirror_bare_dir is not None:
+        bare_repo = mirror_bare_dir / f"{slug}.git"
+        if bare_repo.is_dir():
+            branch = repo_mirror._repo_default_branch(bare_repo, branch)
+            r = repo_mirror.read_blob_text(bare_repo, branch, "README.md")
+            if r:
+                readme = r
+                source = "mirror"
+            for cand in ("recipe.toml", "config.toml"):
+                t = repo_mirror.read_blob_text(bare_repo, branch, cand)
+                if t:
+                    toml_raw = t
+                    toml_name = cand
+                    break
 
-    # Local fallback (also picks up local checkouts when offline / --no-fetch-recipes)
+    # 2. Remote GitHub Contents API when fetch=True and mirror did not already supply files
+    if fetch and (not readme or not toml_raw):
+        if not readme:
+            r = _fetch_repo_file(owner, slug, "README.md", branch, timeout=10.0)
+            if r:
+                readme = r
+                source = "github"
+        if not toml_raw:
+            for cand in ("recipe.toml", "config.toml"):
+                t = _fetch_repo_file(owner, slug, cand, branch, timeout=8.0)
+                if t:
+                    toml_raw = t
+                    toml_name = cand
+                    break
+
+    # 3. Local sibling checkout fallback (also picks up local checkouts when offline / --no-fetch-recipes)
     for base in local_roots:
         repo_dir = base / slug
         if not repo_dir.is_dir():
@@ -381,12 +401,51 @@ def _target_headline(t: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def build_mirror_quickstart(
+    quickstart: str,
+    owner: str,
+    slug: str,
+    site_url: str,
+    *,
+    uses_tensorfold: bool = False,
+) -> str:
+    """Rewrite a recipe quickstart snippet to clone from the Cloudflare mirror."""
+    base = site_url.rstrip("/")
+    git_base = f"{base}/git/"
+    mirror_url = f"{git_base}{slug}.git"
+    code = (quickstart or f"git clone https://github.com/{owner}/{slug}.git\ncd {slug}").strip()
+
+    # Rewrite direct GitHub clone URLs for this recipe (with or without .git)
+    code = re.sub(
+        rf"https://github\.com/{re.escape(owner)}/{re.escape(slug)}(?:\.git)?(?=\s|$)",
+        mirror_url,
+        code,
+        flags=re.IGNORECASE,
+    )
+    # Rewrite any other BobClawblaw git clone URLs inside the snippet
+    code = re.sub(
+        rf"https://github\.com/{re.escape(owner)}/([A-Za-z0-9_.-]+?)(?:\.git)?(?=\s|$)",
+        lambda m: f"{git_base}{m.group(1)}.git",
+        code,
+        flags=re.IGNORECASE,
+    )
+
+    if uses_tensorfold and "insteadOf" not in code:
+        header = (
+            f"# Route {owner} git clones (including TensorFold) through the Cloudflare mirror:\n"
+            f'git config --global url."{git_base}".insteadOf "https://github.com/{owner}/"\n\n'
+        )
+        code = header + code
+    return code
+
+
 def collect_recipes(
     summary_payload: dict[str, Any],
     root: Path,
     *,
     fetch: bool = True,
     max_workers: int = 8,
+    mirror_cache: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     """Build compact recipe catalog entries and per-recipe full detail bundles."""
     owner_default = recipe_registry.DEFAULT_OWNER
@@ -408,12 +467,40 @@ def collect_recipes(
         repo_specs.setdefault(k, (info["owner"], info["name"]))
         targets_by_slug.setdefault(k, []).append(t)
 
-    # Fetch GitHub repo list once per owner
+    # Load cached mirror repo metadata first (populated by gh repo list during mirror sync)
+    mirror_bare_dir: Path | None = None
+    cached_meta: dict[str, dict[str, Any]] = {}
+    if mirror_cache is not None and (mirror_cache / "bare").is_dir():
+        mirror_bare_dir = mirror_cache / "bare"
+        cached_meta = repo_mirror.load_cached_repos_meta(mirror_cache)
+        for k, meta in cached_meta.items():
+            if meta.get("private") or meta.get("fork"):
+                continue
+            if k in recipe_registry.NON_RECIPE_REPOS:
+                continue
+            rname = str(meta.get("name") or "")
+            if rname:
+                repo_specs.setdefault(k, (owner_default, rname))
+
+    # Fetch GitHub repo list once per owner (fills gaps when mirror cache is absent)
     owners = sorted({ow for ow, _ in repo_specs.values()})
     gh_meta_by_owner: dict[str, dict[str, dict[str, Any]]] = {}
+    if cached_meta:
+        gh_meta_by_owner[owner_default] = dict(cached_meta)
     if fetch:
         for ow in owners:
-            gh_meta_by_owner[ow] = _fetch_owner_repos(ow)
+            remote_meta = _fetch_owner_repos(ow)
+            if remote_meta:
+                merged = dict(gh_meta_by_owner.get(ow, {}))
+                merged.update(remote_meta)
+                gh_meta_by_owner[ow] = merged
+                if ow.lower() == owner_default.lower():
+                    for k, meta in remote_meta.items():
+                        if meta.get("private") or meta.get("fork") or k in recipe_registry.NON_RECIPE_REPOS:
+                            continue
+                        rname = str(meta.get("name") or "")
+                        if rname:
+                            repo_specs.setdefault(k, (owner_default, rname))
 
     local_roots = [p for p in (root.parent, Path.home() / "github") if p.is_dir()]
 
@@ -427,6 +514,7 @@ def collect_recipes(
                 gh_meta_by_owner.get(ow, {}).get(slug.lower()),
                 fetch=fetch,
                 local_roots=local_roots,
+                mirror_bare_dir=mirror_bare_dir,
             ): slug.lower()
             for ow, slug in repo_specs.values()
         }

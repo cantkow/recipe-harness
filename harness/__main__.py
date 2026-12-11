@@ -56,6 +56,10 @@ def main(argv=None) -> int:
     si.add_argument("--out", type=Path, default=ROOT / "_site", help="output directory (default: _site)")
     si.add_argument("--site-url", help="canonical site base URL (e.g. https://recipes.c21r.com)")
     si.add_argument("--no-fetch-recipes", action="store_true", help="skip fetching live README.md/recipe.toml from GitHub (use local checkouts & registry only)")
+    si.add_argument("--mirror", action="store_true", help="bundle full static GitHub repo mirrors (/git, /archives, /raw) from local mirror cache")
+    si.add_argument("--no-mirror", action="store_true", help="disable auto-mirroring even when --deploy is set and local mirror cache exists")
+    si.add_argument("--sync-mirrors", action="store_true", help="sync all public recipe repos plus TensorFold via gh/git into the mirror cache before building")
+    si.add_argument("--mirror-cache", type=Path, help="override mirror cache directory (default ~/.cache/recipe-harness/mirrors)")
     si.add_argument("--deploy", action="store_true", help="deploy built site directly to Cloudflare Workers (recipes.c21r.com) via wrangler")
     si.add_argument("--serve", nargs="?", const=8765, type=int, metavar="PORT", help="also serve the built site locally (default port 8765)")
     lg = sub.add_parser("logic", help="run the initial quality gate (10-Q logic off+on, structured, tools, vision, speculative) against any target or OpenAI URL")
@@ -208,14 +212,51 @@ def _load_cloudflare_env() -> dict[str, str]:
 
 def cmd_site(a) -> int:
     import subprocess
+    from . import mirror as repo_mirror
     from . import site
+
+    cache_dir = a.mirror_cache or repo_mirror.default_cache_dir()
+    if a.sync_mirrors:
+        synced = repo_mirror.sync_mirrors(cache_dir)
+        print(f"mirror: synced {len(synced)} repos into {cache_dir}")
+
+    include_mirror = False
+    if not a.no_mirror:
+        if a.mirror or a.sync_mirrors:
+            include_mirror = True
+        elif a.deploy and (cache_dir / "bare").is_dir():
+            include_mirror = True
+
     site_url = a.site_url or ("https://recipes.c21r.com" if a.deploy else None)
-    out = site.build(a.out, site_url=site_url, fetch_recipes=not a.no_fetch_recipes)
+    out = site.build(
+        a.out,
+        site_url=site_url,
+        fetch_recipes=not a.no_fetch_recipes,
+        include_mirror=include_mirror,
+        mirror_cache=cache_dir if include_mirror else None,
+    )
     n_targets = len(list((out / "data" / "targets").glob("*.json")))
     n_recipes = len(list((out / "data" / "recipes").glob("*.json")))
     n_links = sum(1 for p in out.rglob("index.html") if p != out / "index.html")
-    print(f"site: built {out} (summary + {n_targets} targets + {n_recipes} recipes + {n_links} shareable permalinks)")
+    all_assets = [p for p in out.rglob("*") if p.is_file()]
+    max_file = max(all_assets, key=lambda p: p.stat().st_size) if all_assets else None
+    max_mb = (max_file.stat().st_size / (1024 * 1024)) if max_file else 0.0
+    extra = ""
+    if include_mirror:
+        n_git = len(list((out / "git").glob("*.git"))) if (out / "git").is_dir() else 0
+        n_arc = len(list((out / "archives").glob("*.tar.gz"))) if (out / "archives").is_dir() else 0
+        extra = f" + {n_git} git mirrors + {n_arc} archives"
+    print(
+        f"site: built {out} (summary + {n_targets} targets + {n_recipes} recipes{extra} + "
+        f"{n_links} shareable permalinks; {len(all_assets)} assets, max file {max_mb:.2f} MiB)"
+    )
     if a.deploy:
+        if max_file and max_file.stat().st_size > 25 * 1024 * 1024:
+            print(
+                f"site: refusing deploy, asset exceeds Cloudflare 25 MiB limit: {max_file} ({max_mb:.2f} MiB)",
+                file=sys.stderr,
+            )
+            return 1
         env = _load_cloudflare_env()
         if not env.get("CLOUDFLARE_API_TOKEN") or not env.get("CLOUDFLARE_ACCOUNT_ID"):
             print("site: missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID (check ~/.config/recipe-harness/cloudflare.env)", file=sys.stderr)

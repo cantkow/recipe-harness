@@ -20,6 +20,7 @@ import tomllib
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from . import mirror as repo_mirror
 from . import og as og_cards
 from . import recipe_catalog
 from . import recipes
@@ -1587,6 +1588,8 @@ def build(
     *,
     site_url: str | None = None,
     fetch_recipes: bool = True,
+    include_mirror: bool = False,
+    mirror_cache: Path | None = None,
 ) -> Path:
     """Build the full static site into ``out_dir``."""
     global SITE_URL
@@ -1617,13 +1620,22 @@ def build(
                 html = html.replace(f'"{asset}"', f'"{asset}?v={hashes[asset]}"')
         idx_path.write_text(html)
 
-    # Mark nojekyll for GitHub Pages compatibility and add Cloudflare Pages _headers
+    # Mark nojekyll for GitHub Pages compatibility and add Cloudflare _headers
     (out_dir / ".nojekyll").write_text("")
     (out_dir / "_headers").write_text(
         "/og/*\n"
         "  Cache-Control: public, max-age=86400\n"
         "/data/*\n"
         "  Cache-Control: public, max-age=120, must-revalidate\n"
+        "/git/*\n"
+        "  Cache-Control: public, max-age=300, must-revalidate\n"
+        "  Access-Control-Allow-Origin: *\n"
+        "/archives/*\n"
+        "  Cache-Control: public, max-age=600, must-revalidate\n"
+        "  Content-Type: application/gzip\n"
+        "/raw/*\n"
+        "  Cache-Control: public, max-age=300, must-revalidate\n"
+        "  Access-Control-Allow-Origin: *\n"
         "/*\n"
         "  X-Content-Type-Options: nosniff\n"
         "  Referrer-Policy: strict-origin-when-cross-origin\n"
@@ -1636,16 +1648,84 @@ def build(
 
     summary_payload, details = compile_data(root)
 
+    cache_path = (
+        Path(mirror_cache).expanduser()
+        if mirror_cache is not None
+        else (repo_mirror.default_cache_dir() if include_mirror else None)
+    )
+
     # Collect published recipe catalog (README.md, recipe.toml, GitHub metadata, live benchmarks)
     recipe_entries, recipe_details = recipe_catalog.collect_recipes(
         summary_payload,
         root,
         fetch=fetch_recipes,
+        mirror_cache=cache_path if include_mirror else None,
     )
+
+    mirror_bundle: dict = {"recipes": {}, "core": {}, "summary": {"enabled": False}}
+    if include_mirror and cache_path is not None:
+        mirror_bundle = repo_mirror.build_site_mirrors(
+            out_dir,
+            [r["slug"] for r in recipe_entries],
+            SITE_URL,
+            root=root,
+            cache_dir=cache_path,
+        )
+        m_recipes = mirror_bundle.get("recipes") or {}
+        for entry in recipe_entries:
+            slug = entry["slug"]
+            minfo = m_recipes.get(slug.lower())
+            if not minfo:
+                continue
+            rdet = recipe_details.get(slug) or {}
+            uses_tf = (
+                "bobclawblaw/tensorfold" in (rdet.get("recipe_toml_raw") or "").lower()
+                or "bobclawblaw/tensorfold" in (rdet.get("readme_md") or "").lower()
+            )
+            m_fields = {
+                "mirrored": True,
+                "branch": minfo["branch"] or entry.get("branch") or "main",
+                "head_sha": minfo["head_sha"],
+                "head_date": minfo["head_date"],
+                "mirror_git_url": minfo["git_url"],
+                "mirror_clone_cmd": minfo["git_clone_cmd"],
+                "archive_url": minfo["archive_url"],
+                "archive_rel": minfo["archive_rel"],
+                "archive_bytes": minfo["archive_bytes"],
+                "archive_kind": minfo["archive_kind"],
+                "raw_base": minfo["raw_base"],
+                "files_count": minfo["files_count"],
+                "tree_bytes": minfo["tree_bytes"],
+                "uses_tensorfold_github": uses_tf,
+            }
+            entry.update(m_fields)
+            if slug in recipe_details:
+                recipe_details[slug].update(m_fields)
+                recipe_details[slug]["files"] = minfo["files"]
+                recipe_details[slug]["mirror_quickstart"] = recipe_catalog.build_mirror_quickstart(
+                    recipe_details[slug].get("quickstart") or entry.get("clone_cmd") or "",
+                    entry.get("owner") or recipes.DEFAULT_OWNER,
+                    slug,
+                    SITE_URL,
+                    uses_tensorfold=uses_tf,
+                )
+
     summary_payload["recipes"] = recipe_entries
     summary_payload["site_url"] = SITE_URL
+    summary_payload["mirror"] = mirror_bundle.get("summary") or {"enabled": False}
     if isinstance(summary_payload.get("overview"), dict):
         summary_payload["overview"]["recipes_count"] = len(recipe_entries)
+
+    # Write compact route resolution map used by worker.js for case-insensitive GitHub-mirror shortcuts
+    mirror_routes = {
+        "owner": recipes.DEFAULT_OWNER,
+        "recipes": {r["slug"].lower(): r["slug"] for r in recipe_entries},
+        "git": {
+            **{k: v["slug"] for k, v in (mirror_bundle.get("recipes") or {}).items()},
+            **{k.lower(): k for k in (mirror_bundle.get("core") or {}).keys()},
+        },
+    }
+    (data_dir / "mirror-routes.json").write_text(json.dumps(mirror_routes, separators=(",", ":")))
 
     recipes_dir = data_dir / "recipes"
     recipes_dir.mkdir(parents=True, exist_ok=True)
@@ -1794,7 +1874,49 @@ def _build_permalinks(
         if _write_permalink_stub(out_dir, (slug,), slug, title, desc, _img(img_rel)):
             count += 1
 
-    # Individual recipe permalinks (/recipe/<slug>/ and /recipes/<slug>/)
+    # Individual recipe permalinks (/recipe/<slug>/, /BobClawblaw/<slug>/, and /<slug>/)
+    reserved_top = {
+        "overview", "recipes", "recipe", "models", "logic", "leaderboard", "charts",
+        "quant", "modalities", "compare", "notes", "target", "data", "og", "git",
+        "raw", "archives", "bobclawblaw", "tensorfold", "recipe-harness",
+    }
+    if _write_permalink_stub(
+        out_dir,
+        ("BobClawblaw",),
+        "recipes",
+        "BobClawblaw Recipes Mirror",
+        "Mirrored GitHub recipe repositories, full source trees, downloadable archives, and working git clones on recipes.c21r.com.",
+        _img("og/models.png"),
+    ):
+        count += 1
+    if _write_permalink_stub(
+        out_dir,
+        ("BobClawblaw", "TensorFold"),
+        "recipes?mirror=tensorfold",
+        "TensorFold Git Mirror",
+        "Cloudflare static git mirror for BobClawblaw/TensorFold (all branches and commits).",
+        _img("og/home.png"),
+    ):
+        count += 1
+    if _write_permalink_stub(
+        out_dir,
+        ("TensorFold",),
+        "recipes?mirror=tensorfold",
+        "TensorFold Git Mirror",
+        "Cloudflare static git mirror for BobClawblaw/TensorFold (all branches and commits).",
+        _img("og/home.png"),
+    ):
+        count += 1
+    if _write_permalink_stub(
+        out_dir,
+        ("BobClawblaw", "recipe-harness"),
+        "overview",
+        "recipe-harness Mirror",
+        "Served model telemetry dashboard, 10-question logic ledger, and recipe-harness git mirror.",
+        _img("og/home.png"),
+    ):
+        count += 1
+
     for rec in summary_payload.get("recipes") or []:
         rslug = rec.get("slug")
         if not rslug:
@@ -1809,8 +1931,13 @@ def _build_permalinks(
         rdesc = " ".join(rbits)[:280]
         pt = rec.get("primary_target")
         r_img = _img(f"og/target/{pt}.png") if pt else _img("og/models.png")
-        if _write_permalink_stub(out_dir, ("recipe", rslug), f"recipe/{rslug}", f"{rtitle} — Recipe", rdesc, r_img):
+        if _write_permalink_stub(out_dir, ("recipe", rslug), f"recipe/{rslug}", f"{rtitle} - Recipe", rdesc, r_img):
             count += 1
+        if _write_permalink_stub(out_dir, ("BobClawblaw", rslug), f"recipe/{rslug}", f"{rtitle} - Recipe", rdesc, r_img):
+            count += 1
+        if rslug.lower() not in reserved_top:
+            if _write_permalink_stub(out_dir, (rslug,), f"recipe/{rslug}", f"{rtitle} - Recipe", rdesc, r_img):
+                count += 1
 
     for sec, title, desc in (
         ("image", "Image Generation Benchmarks", "MOSS-Image-SFT native Metal 4 diffusion latency, PSNR, streaming previews, and validation gates."),
@@ -1941,7 +2068,7 @@ def _build_permalinks(
             ):
                 count += 1
 
-    # Friendly 404.html fallback that routes deep paths into the SPA hash router
+    # Friendly 404.html fallback that routes deep paths and GitHub-style mirror URLs into the SPA
     fallback_html = (
         "<!DOCTYPE html>\n"
         '<html lang="en"><head><meta charset="utf-8">\n'
@@ -1953,6 +2080,26 @@ def _build_permalinks(
         "  var root = location.pathname.indexOf('/recipe-harness/') === 0 ? '/recipe-harness/' : '/';\n"
         "  if (/^(overview|recipes|recipe|models|logic|leaderboard|charts|quant|modalities|compare|notes|target)(\\/|$)/.test(p)) {\n"
         "    location.replace(root + '#/' + p + location.search);\n"
+        "    return;\n"
+        "  }\n"
+        "  var m = p.match(/^(?:bobclawblaw\\/)?([^\\/]+)(?:\\/(blob|tree)\\/[^\\/]+\\/(.+))?$/i);\n"
+        "  if (m && m[1]) {\n"
+        "    var slug = m[1].replace(/\\.git$/i, '');\n"
+        "    if (slug.toLowerCase() === 'tensorfold') {\n"
+        "      location.replace(root + '#/recipes?mirror=tensorfold');\n"
+        "      return;\n"
+        "    }\n"
+        "    if (slug.toLowerCase() === 'recipe-harness') {\n"
+        "      location.replace(root + '#/overview');\n"
+        "      return;\n"
+        "    }\n"
+        "    var q = '';\n"
+        "    if (m[2] === 'blob' && m[3]) q = '?tab=files&file=' + encodeURIComponent(m[3]);\n"
+        "    else if (m[2] === 'tree' && m[3]) q = '?tab=files&dir=' + encodeURIComponent(m[3]);\n"
+        "    if (p.toLowerCase().indexOf('bobclawblaw/') === 0 || m[2]) {\n"
+        "      location.replace(root + '#/recipe/' + encodeURIComponent(slug) + q);\n"
+        "      return;\n"
+        "    }\n"
         "  }\n"
         "})();\n"
         "</script>\n"

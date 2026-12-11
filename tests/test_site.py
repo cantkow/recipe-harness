@@ -155,7 +155,7 @@ class SiteBuildTest(unittest.TestCase):
             idx_html = (out / "index.html").read_text()
             self.assertNotIn("__OG_IMAGE_URL__", idx_html)
             self.assertIn('name="twitter:card" content="summary_large_image"', idx_html)
-            self.assertIn("https://bobclawblaw.github.io/recipe-harness/og/home.png?v=", idx_html)
+            self.assertIn("https://recipes.c21r.com/og/home.png?v=", idx_html)
             self.assertTrue((out / "og" / "home.png").is_file())
             self.assertTrue((out / "og" / "target" / "moss-image-sft-m5.png").is_file())
             self.assertTrue((out / "og" / "target" / "qwen4-35b-abliterated-v1-exl3-m5.png").is_file())
@@ -183,11 +183,14 @@ class SiteBuildTest(unittest.TestCase):
         )
 
     def test_no_em_dashes_in_site_sources(self) -> None:
+        from harness import mirror as mirror_mod
         from harness import og as og_mod
 
         files = [
             Path(site.__file__),
             Path(og_mod.__file__),
+            Path(mirror_mod.__file__),
+            site.ROOT / "worker.js",
             *sorted(site.ASSETS.iterdir()),
         ]
         for p in files:
