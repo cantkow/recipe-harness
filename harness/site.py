@@ -12,6 +12,7 @@ import hashlib
 import html as html_lib
 import http.server
 import json
+import os
 import re
 import shutil
 import time
@@ -28,7 +29,8 @@ from .checks import vision as vision_check
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = Path(__file__).resolve().parent / "site_assets"
 PHASES = ledger.PHASES
-SITE_URL = "https://bobclawblaw.github.io/recipe-harness"
+DEFAULT_SITE_URL = "https://bobclawblaw.github.io/recipe-harness"
+SITE_URL = os.environ.get("RECIPE_HARNESS_SITE_URL", DEFAULT_SITE_URL).rstrip("/")
 
 # Benchmarks included in the general LLM composite quality score (each weighted equally when present).
 COMPOSITE_BENCHMARKS = ("gsm8k", "humaneval", "ifeval", "mmlu", "math500", "tools", "json", "vision")
@@ -1595,6 +1597,8 @@ def build(out_dir: Path, root: Path = ROOT) -> Path:
     idx_path = out_dir / "index.html"
     if idx_path.is_file():
         html = idx_path.read_text()
+        if SITE_URL != DEFAULT_SITE_URL:
+            html = html.replace(DEFAULT_SITE_URL, SITE_URL)
         for asset in ("styles.css", "charts.js", "app.js"):
             if asset in hashes:
                 html = html.replace(f'"{asset}"', f'"{asset}?v={hashes[asset]}"')

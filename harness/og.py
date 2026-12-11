@@ -8,6 +8,7 @@ GitHub Pages link renders a live data-driven card on X, Discord, Slack, LinkedIn
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 from typing import Any
 
@@ -328,7 +329,13 @@ def _draw_header(
 
 def _draw_footer(draw: Any, path_label: str, stamp: str = "") -> None:
     draw.line((54, H - 64, W - 54, H - 64), fill=(*BORDER, 255), width=1)
-    url = f"bobclawblaw.github.io/recipe-harness/{path_label.lstrip('/')}" if path_label else "bobclawblaw.github.io/recipe-harness"
+    site_host = (
+        os.environ.get("RECIPE_HARNESS_SITE_URL", "https://bobclawblaw.github.io/recipe-harness")
+        .removeprefix("https://")
+        .removeprefix("http://")
+        .rstrip("/")
+    )
+    url = f"{site_host}/{path_label.lstrip('/')}" if path_label else site_host
     url = _truncate(draw, url, _font("mono", 16), 760)
     draw.text((54, H - 46), url, font=_font("mono", 16), fill=(*INK_MUTED, 255))
     right_txt = f"LIVE BENCHMARKS  |  {stamp}" if stamp else "LIVE BENCHMARKS"
