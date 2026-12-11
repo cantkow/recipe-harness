@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-11 05:05 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-11 11:58 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -37,7 +37,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Gemma 4 31B, MLX 4-bit + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 87/158/157/130 |  | 0.08 |  | 2026-10-16 |
 | Gemma 4 31B, oQ8e (8-bit) + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 40/63/52/55 | 4: 110/173/142/180 | 0.10 / 0.24-0.27 |  | 2026-10-16 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
-| [Ling-3.2-flash EXL3 4bpw](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 54/78/75/74 |  | 0.55 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-11 |
+| [Ling-3.2-flash EXL3 4bpw](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 56/86/75/78 |  | 0.54 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-11 |
 | [Ling-3.2-flash EXL3 5bpw-h8](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 48/66/66/73 |  | 0.58 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-11 |
 | [MOSS-Image-SFT](https://github.com/BobClawblaw/moss-image-base-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-12-09 |
 | [Magenta RealTime 3 (mrt3_base)](https://github.com/BobClawblaw/magenta-rt3-m5-ultra) | 1x Apple M5 Ultra (512 GB), macOS | 1.84x RT |  |  | music 4/4 | 2026-12-10 |
@@ -1345,73 +1345,76 @@ Engine rounds (ruler-after):
 
 ## Ling-3.2-flash EXL3 4bpw on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-32-flash-exl3-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + Layer 72 native MTP + BF16 Qwen3-VL Vision, native 262K context) EXL3 4.00 bpw (mul1 routed experts, streaming 65,536-token multi-domain Hessian calibration, verbatim BF16 backbones, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX; served as `Ling-3.2-flash-EXL3-4bpw-metal`. Recipe: [github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra). Latest: run `20261211-045616-quick` (2026-12-11 04:56, plan quick, done).
+Target `ling-32-flash-exl3-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + Layer 72 native MTP + BF16 Qwen3-VL Vision, native 262K context) EXL3 4.00 bpw (mul1 routed experts, streaming 65,536-token multi-domain Hessian calibration, verbatim BF16 backbones, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX; served as `Ling-3.2-flash-EXL3-4bpw-metal`. Recipe: [github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra). Latest: run `20261211-114843-quick` (2026-12-11 11:48, plan quick, done).
 
-Serving: engine_commit `03d01957`; binary_sha256 `da1155604b10b15e9841fc230371452ae48c89e1f40eb74b6002688a174f59db`; served_model `{"object": "list", "data": [{"id": "Ling-3.2-flash", "object": "model", "created": 1796964`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+Serving: engine_commit `2633269f`; binary_sha256 `6aafbc39ca6bcc1247e65f99854b7371426ae862601ef794c5d509b5c47404f4`; served_model `{"object": "list", "data": [{"id": "Ling-3.2-flash", "object": "model", "created": 1796989`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
 
 ### ruler-fresh
 
 | streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 54.5 (54.5) | 78.4 (78.4) | 74.9 (74.9) | 73.8 (73.8) | 0.55-0.67 s |
+| 1 | 56.4 (56.4) | 86.5 (86.5) | 75.2 (75.2) | 78.1 (78.1) | 0.54-0.65 s |
 
 Engine rounds (ruler-fresh):
 
 | streams | tokens a round | drafts a round | accepted | ms a round | requests |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 2.667 | 2.471 | 67% | 37.86 | 1 |
+| 1 | 4.0 | 6.688 | 45% | 54.0 | 1 |
 
 ### ruler-after
 
 | streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 55.3 (55.3) | 78.6 (78.6) | 75.0 (75.0) | 73.9 (73.9) | 0.42-0.66 s |
+| 1 | 60.0 (60.0) | 86.5 (86.5) | 75.2 (75.2) | 78.1 (78.1) | 0.38-0.64 s |
 
 Engine rounds (ruler-after):
 
 | streams | tokens a round | drafts a round | accepted | ms a round | requests |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 2.667 | 2.471 | 67% | 37.73 | 1 |
+| 1 | 4.0 | 6.688 | 45% | 53.36 | 1 |
 
 ### logic
 
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 45.8 | 4096 | 465.8 | 0.0 | 10.16 | - |
-| thinking on | 10/10 (100.0%) | 45.4 | 50176 | 697.9 | 1493.7 | 15.39 | - |
+| thinking off | 10/10 (100.0%) | 45.6 | 4096 | 392.7 | 0.0 | 8.61 | - |
+| thinking on | 10/10 (100.0%) | 45.2 | 50176 | 721.6 | 1528.6 | 15.98 | - |
 
 ### vision
 
 | score | tok/s | avg tok | avg s | missed |
 |---:|---:|---:|---:|---|
-| 6/6 (100.0%) | 40.8 | 53.2 | 1.3 | - |
+| 6/6 (100.0%) | 38.1 | 44.8 | 1.18 | - |
 
 ### speculative
 
 | drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
 |---:|---:|---:|---|---|
-| 71.9 | 33.6 | 2.14x | 4/4 | 2.67 tok/rnd (67%) |
+| 72.6 | 34.0 | 2.14x | 4/4 | 1.10 tok/rnd (53%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| memory-idle | measured: mac: System-wide memory free percentage: 36%; total = 2048.00M  us |
+| memory-idle | measured: mac: System-wide memory free percentage: 35%; total = 2048.00M  us |
 | logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1493 chars), 0 leaks |
-| prefill | pass: 4143 tokens 1070.5 tok/s (3.87 s), 8237 tokens 1186.5 tok/s (6.942 s), 16431 tokens 1141.9 tok/s (14.389 s), 32815 tokens 1005.2 tok/s (32.645 s) |
-| agentic-hermes | pass: right; 7 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 34786 tokens; turn1 13162 tok @ 1080.2 tok/s (12.185s), warm cache 83.2% (avg ttft 4.96s), 51.1 s |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1528 chars), 0 leaks |
+| prefill | pass: 4143 tokens 1131.0 tok/s (3.663 s), 8236 tokens 1260.7 tok/s (6.533 s), 16429 tokens 1203.9 tok/s (13.646 s), 32814 tokens 1041.4 tok/s (31.511 s) |
+| agentic-hermes | pass: right; 9 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 34969 tokens; turn1 13236 tok @ 1129.4 tok/s (11.72s), warm cache 86.1% (avg ttft 3.75s), 51.1 s |
+| story | pass: direct: 45.4 tok/s, 477w, ttft=1.05s [OK]; thinking: 48.7 tok/s, 466w, rt=277, ttft=6.10s [OK] |
 | structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
 | tools | pass: 5/5 tool cases right |
-| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 40.8 tok/s |
-| speculative | pass: drafted 71.9 vs plain 33.6 tok/s (2.14x); greedy parity 4/4 exact; engine 2.67 tok/rnd, 67% accept, 37.1 ms/rnd |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 38.1 tok/s |
+| speculative | pass: drafted 72.6 vs plain 34.0 tok/s (2.14x); greedy parity 4/4 exact; engine 1.10 tok/rnd, 53% accept, 15.2 ms/rnd |
 | sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
-| turns | measured: resumed == again: True; cold (padded) not compared: 5590 prompt tokens (cached 0) against 5589; cached 5576 of 5589; ttft resumed 0.453s, cold 4.829s |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5619 prompt tokens (cached 0) against 5618; cached 5605 of 5618; ttft resumed 0.483s, cold 4.609s |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-11 11:48 | quick | done | 86.5 |  |  |  |
+| 2026-12-11 11:19 | quick | done | 86.8 |  |  |  |
 | 2026-12-11 04:56 | quick | done | 78.4 |  |  |  |
 | 2026-12-11 03:00 | quick | done | 57.7 |  |  |  |
 | 2026-12-11 02:46 | quick | done | 33.7 |  |  |  |
