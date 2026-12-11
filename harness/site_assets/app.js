@@ -11,13 +11,21 @@
     data: null,
     byId: {},
     modelsBySlug: {},
+    recipesBySlug: {},
     detailCache: {},
+    recipeDetailCache: {},
     logicTranscriptCache: {},
     logicSelected: null,
     logicQuestionId: null,
     compareIds: [],
     // Overview recent feed mode ("targets" = latest per target, "all" = all recent runs)
     recentMode: "targets",
+    // Recipes directory controls
+    recipesQuery: "",
+    recipesHw: "all",
+    recipesFmt: "all",
+    recipesModality: "all",
+    recipesSort: "recent",
     // Models directory controls
     modelsQuery: "",
     modelsSort: "newest",
@@ -117,6 +125,10 @@
     navigate("#/models/" + encodeURIComponent(slug));
   }
 
+  function openRecipe(slug) {
+    navigate("#/recipe/" + encodeURIComponent(slug));
+  }
+
   function specMinTtft(sp) {
     if (!sp || !sp.by_phase) return null;
     const vals = Object.values(sp.by_phase)
@@ -181,6 +193,11 @@
 
   function recipeBtn(url, repo, label, cls) {
     if (!url) return "";
+    const slug = (repo || "").split("/").pop() || "";
+    if (slug && state.recipesBySlug && state.recipesBySlug[slug.toLowerCase()]) {
+      const rslug = state.recipesBySlug[slug.toLowerCase()].slug;
+      return `<a class="${cls || "icon-copy-btn"}" href="#/recipe/${encodeURIComponent(rslug)}" onclick="event.stopPropagation()" title="Open published recipe: ${esc(repo || rslug)}">${GH_SVG} ${esc(label || "Recipe")}</a>`;
+    }
     return `<a class="${cls || "icon-copy-btn"}" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open GitHub recipe: ${esc(repo || url)}">${GH_SVG} ${esc(label || "Recipe")}</a>`;
   }
 
@@ -369,6 +386,23 @@
     function renderResults(q) {
       if (!state.data) return;
       const needle = (q || "").trim().toLowerCase();
+      const recipeHits = (state.data.recipes || [])
+        .filter((rec) => {
+          if (!needle) return false;
+          const hay = [
+            rec.slug,
+            rec.title,
+            rec.repo,
+            rec.description,
+            ...(rec.hardware || []),
+            ...(rec.formats || []),
+            ...(rec.topics || []),
+          ].join(" ").toLowerCase();
+          return hay.includes(needle);
+        })
+        .slice(0, 6)
+        .map((rec) => ({ kind: "recipe", item: rec }));
+
       const modelHits = (state.data.models || [])
         .filter((mod) => {
           if (!needle) return true;
@@ -397,16 +431,30 @@
         .slice(0, 10)
         .map((t) => ({ kind: "target", item: t }));
 
-      currentMatches = [...modelHits, ...targetHits];
+      currentMatches = [...recipeHits, ...modelHits, ...targetHits];
 
       if (activeIdx >= currentMatches.length) activeIdx = 0;
       if (!currentMatches.length) {
-        list.innerHTML = `<div style="padding:18px;text-align:center;color:var(--ink-muted);font-size:13px">No matching models or targets.</div>`;
+        list.innerHTML = `<div style="padding:18px;text-align:center;color:var(--ink-muted);font-size:13px">No matching recipes, models, or targets.</div>`;
         return;
       }
 
       list.innerHTML = currentMatches
         .map((entry, i) => {
+          if (entry.kind === "recipe") {
+            const rec = entry.item;
+            const bs = rec.best_speed ? `${fmt(rec.best_speed.value, 1)} ${rec.best_speed.unit}` : `${(rec.targets || []).length} targets`;
+            return `<div class="search-result-row ${i === activeIdx ? "active" : ""}" data-idx="${i}">
+              <div>
+                <div style="font-weight:600;font-size:13.5px;display:flex;align-items:center;gap:6px">
+                  <span class="pill pill-pass" style="font-size:10px;padding:1px 6px">Recipe</span>
+                  <span>${esc(rec.slug)}</span>
+                </div>
+                <div style="font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)">${esc((rec.hardware || []).join(", ") || rec.engine || rec.repo)}</div>
+              </div>
+              <span class="pill">${esc(bs)}</span>
+            </div>`;
+          }
           if (entry.kind === "model") {
             const mod = entry.item;
             const bs = mod.best_speed ? `${fmt(mod.best_speed.value, 1)} ${mod.best_speed.unit}` : `${mod.runs_count} runs`;
@@ -439,7 +487,8 @@
           const entry = currentMatches[Number(row.dataset.idx)];
           close();
           if (!entry) return;
-          if (entry.kind === "model") openModel(entry.item.slug);
+          if (entry.kind === "recipe") openRecipe(entry.item.slug);
+          else if (entry.kind === "model") openModel(entry.item.slug);
           else openTarget(entry.item.target);
         });
       });
@@ -4401,6 +4450,568 @@
     }
   }
 
+  /* ==========================================================================
+     Unified Recipe Catalog & Full Recipe Documentation View
+     ========================================================================== */
+
+  function _resolveRepoUrl(href, owner, slug, branch, isImg) {
+    if (!href) return "#";
+    const s = href.trim();
+    if (/^(https?:|mailto:|#)/i.test(s)) return s;
+    const clean = s.replace(/^\.\//, "").replace(/^\/+/, "");
+    if (isImg) {
+      return `https://raw.githubusercontent.com/${owner}/${slug}/${branch || "main"}/${clean}`;
+    }
+    return `https://github.com/${owner}/${slug}/blob/${branch || "main"}/${clean}`;
+  }
+
+  function _mdInline(raw, owner, slug, branch) {
+    // Protect inline code spans first
+    const codes = [];
+    let s = raw.replace(/`([^`]+)`/g, (_, c) => {
+      codes.push(`<code>${esc(c)}</code>`);
+      return `\u0000C${codes.length - 1}\u0000`;
+    });
+    // Escape HTML
+    s = esc(s);
+    // Linked badge images: [![alt](img)](href)
+    s = s.replace(/\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)/g, (_, alt, img, href) => {
+      const iUrl = _resolveRepoUrl(img, owner, slug, branch, true);
+      const hUrl = _resolveRepoUrl(href, owner, slug, branch, false);
+      const targetAttr = hUrl.startsWith("#") ? "" : ' target="_blank" rel="noopener"';
+      return `<a href="${esc(hUrl)}"${targetAttr}><img src="${esc(iUrl)}" alt="${esc(alt)}" loading="lazy"></a>`;
+    });
+    // Standalone images: ![alt](img)
+    s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, img) => {
+      const iUrl = _resolveRepoUrl(img, owner, slug, branch, true);
+      return `<img src="${esc(iUrl)}" alt="${esc(alt)}" loading="lazy">`;
+    });
+    // Links: [text](href)
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, txt, href) => {
+      const hUrl = _resolveRepoUrl(href, owner, slug, branch, false);
+      const targetAttr = hUrl.startsWith("#") ? "" : ' target="_blank" rel="noopener"';
+      return `<a href="${esc(hUrl)}"${targetAttr}>${txt}</a>`;
+    });
+    // Bold & italic
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+    s = s.replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
+    // Restore inline code
+    s = s.replace(/\u0000C(\d+)\u0000/g, (_, idx) => codes[Number(idx)] || "");
+    return s;
+  }
+
+  function renderMarkdown(md, owner, slug, branch) {
+    if (!md || !md.trim()) {
+      return `<p style="color:var(--ink-muted)">No README.md content bundled for this recipe yet. <a href="https://github.com/${esc(owner)}/${esc(slug)}" target="_blank" rel="noopener">View on GitHub</a>.</p>`;
+    }
+    const lines = md.replace(/\r\n/g, "\n").split("\n");
+    const out = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+      const trim = line.trim();
+
+      // Skip bare layout wrapper tags
+      if (/^<\/?(div|center|p)(\s[^>]*)?>$/i.test(trim) || /^<!--.*-->$/.test(trim)) {
+        i += 1;
+        continue;
+      }
+
+      // Details / summary blocks
+      if (/^<details>/i.test(trim)) {
+        out.push("<details>");
+        i += 1;
+        continue;
+      }
+      if (/^<\/details>/i.test(trim)) {
+        out.push("</details>");
+        i += 1;
+        continue;
+      }
+      const sumM = trim.match(/^<summary>(.*)<\/summary>$/i);
+      if (sumM) {
+        const cleanSum = sumM[1].replace(/<\/?strong>/gi, "");
+        out.push(`<summary>${esc(cleanSum)}</summary>`);
+        i += 1;
+        continue;
+      }
+
+      if (!trim) {
+        i += 1;
+        continue;
+      }
+
+      // Fenced code blocks
+      const fenceM = trim.match(/^(`{3,}|~{3,})\s*([a-zA-Z0-9_+-]*)/);
+      if (fenceM) {
+        const fence = fenceM[1][0].repeat(fenceM[1].length);
+        const lang = fenceM[2] || "text";
+        const buf = [];
+        i += 1;
+        while (i < lines.length && !lines[i].trim().startsWith(fence)) {
+          buf.push(lines[i]);
+          i += 1;
+        }
+        i += 1;
+        const codeText = buf.join("\n");
+        out.push(
+          `<div class="md-code-wrap">` +
+            `<div class="md-code-head"><span>${esc(lang)}</span><button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(codeText)}">Copy</button></div>` +
+            `<pre><code>${esc(codeText)}</code></pre>` +
+          `</div>`
+        );
+        continue;
+      }
+
+      // Horizontal rule
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(trim)) {
+        out.push("<hr>");
+        i += 1;
+        continue;
+      }
+
+      // Headings
+      const hM = trim.match(/^(#{1,4})\s+(.+?)\s*#*$/);
+      if (hM) {
+        const lvl = hM[1].length;
+        const hid = hM[2].toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        out.push(`<h${lvl} id="${esc(hid)}">${_mdInline(hM[2], owner, slug, branch)}</h${lvl}>`);
+        i += 1;
+        continue;
+      }
+
+      // Blockquotes & GitHub Alerts
+      if (trim.startsWith(">")) {
+        const bq = [];
+        while (i < lines.length && lines[i].trim().startsWith(">")) {
+          bq.push(lines[i].trim().replace(/^>\s?/, ""));
+          i += 1;
+        }
+        let cls = "";
+        if (bq.length && /^\[!(IMPORTANT|NOTE|TIP|WARNING|CAUTION)\]/i.test(bq[0])) {
+          const kind = bq[0].match(/^\[!([A-Z]+)\]/i)[1].toLowerCase();
+          cls = ` class="md-alert-${kind}"`;
+          bq[0] = `**${kind.toUpperCase()}** ` + bq[0].replace(/^\[![A-Z]+\]\s*/i, "");
+        }
+        out.push(`<blockquote${cls}>${bq.filter(Boolean).map((l) => `<p>${_mdInline(l, owner, slug, branch)}</p>`).join("")}</blockquote>`);
+        continue;
+      }
+
+      // GFM Tables
+      if (trim.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
+        const splitRow = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        const headers = splitRow(line);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim().includes("|") && lines[i].trim()) {
+          rows.push(splitRow(lines[i]));
+          i += 1;
+        }
+        const th = headers.map((h) => `<th>${_mdInline(h, owner, slug, branch)}</th>`).join("");
+        const tb = rows
+          .map((r) => `<tr>${headers.map((_, ci) => `<td>${_mdInline(r[ci] || "", owner, slug, branch)}</td>`).join("")}</tr>`)
+          .join("");
+        out.push(`<div class="md-table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${tb}</tbody></table></div>`);
+        continue;
+      }
+
+      // Unordered lists
+      if (/^[-*+]\s+/.test(trim)) {
+        const items = [];
+        while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
+          items.push(lines[i].trim().replace(/^[-*+]\s+/, ""));
+          i += 1;
+        }
+        out.push(`<ul>${items.map((it) => `<li>${_mdInline(it, owner, slug, branch)}</li>`).join("")}</ul>`);
+        continue;
+      }
+
+      // Ordered lists
+      if (/^\d+\.\s+/.test(trim)) {
+        const items = [];
+        while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+          items.push(lines[i].trim().replace(/^\d+\.\s+/, ""));
+          i += 1;
+        }
+        out.push(`<ol>${items.map((it) => `<li>${_mdInline(it, owner, slug, branch)}</li>`).join("")}</ol>`);
+        continue;
+      }
+
+      // Badge line cluster
+      if (trim.startsWith("[![")) {
+        const bLines = [];
+        while (i < lines.length && lines[i].trim().startsWith("[![")) {
+          bLines.push(lines[i].trim());
+          i += 1;
+        }
+        out.push(`<div class="md-badges">${bLines.map((b) => _mdInline(b, owner, slug, branch)).join(" ")}</div>`);
+        continue;
+      }
+
+      // Regular paragraph
+      const pLines = [];
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        !/^(#{1,4}\s|`{3,}|~{3,}|>|[-*+]\s|\d+\.\s|-{3,}$|<\/?(div|details|summary|center))/i.test(lines[i].trim())
+      ) {
+        if (lines[i].trim().includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) break;
+        pLines.push(lines[i].trim());
+        i += 1;
+      }
+      if (pLines.length) {
+        out.push(`<p>${_mdInline(pLines.join(" "), owner, slug, branch)}</p>`);
+      } else {
+        i += 1;
+      }
+    }
+    return out.join("\n");
+  }
+
+  function bindRawCopyButtons(container) {
+    if (!container) return;
+    container.querySelectorAll("[data-copy-raw]").forEach((btn) => {
+      if (btn.dataset.rawBound) return;
+      btn.dataset.rawBound = "1";
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        copyText(btn.dataset.copyRaw, btn);
+      });
+    });
+  }
+
+  function renderRecipes(app) {
+    const all = state.data.recipes || [];
+    const totalRuns = all.reduce((s, r) => s + (r.runs_count || 0), 0);
+    const totalStars = all.reduce((s, r) => s + (r.stars || 0), 0);
+    const withReadme = all.filter((r) => r.has_readme).length;
+
+    // Collect distinct hardware & format facets
+    const hwSet = new Set();
+    const fmtSet = new Set();
+    all.forEach((r) => {
+      (r.hardware || []).forEach((h) => hwSet.add(h));
+      (r.formats || []).forEach((f) => fmtSet.add(f));
+    });
+    const hwOpts = ["all", ...Array.from(hwSet).sort()];
+    const fmtOpts = ["all", ...Array.from(fmtSet).sort()];
+
+    const q = state.recipesQuery.trim().toLowerCase();
+    let filtered = all.filter((r) => {
+      if (state.recipesHw !== "all" && !(r.hardware || []).includes(state.recipesHw)) return false;
+      if (state.recipesFmt !== "all" && !(r.formats || []).includes(state.recipesFmt)) return false;
+      if (state.recipesModality !== "all" && r.primary_modality !== state.recipesModality) return false;
+      if (q) {
+        const hay = [r.slug, r.title, r.repo, r.description, r.engine, ...(r.hardware || []), ...(r.formats || []), ...(r.topics || [])]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filtered = [...filtered].sort((a, b) => {
+      if (state.recipesSort === "stars") return (b.stars || 0) - (a.stars || 0) || (b.runs_count || 0) - (a.runs_count || 0);
+      if (state.recipesSort === "runs") return (b.runs_count || 0) - (a.runs_count || 0) || (b.stars || 0) - (a.stars || 0);
+      if (state.recipesSort === "alpha") return a.slug.localeCompare(b.slug);
+      return (b.last_date || b.pushed_at || "").localeCompare(a.last_date || a.pushed_at || "") || (b.runs_count || 0) - (a.runs_count || 0);
+    });
+
+    const cardsHtml = filtered.length
+      ? filtered
+          .map((r) => {
+            const spd = r.best_speed ? `${fmt(r.best_speed.value, 1)} ${r.best_speed.unit}` : "—";
+            const pf = r.best_prefill ? `${fmt(r.best_prefill.tps, 0)} tok/s` : "—";
+            const lg = r.best_logic ? `${r.best_logic.think_right}/${r.best_logic.think_n}` : (r.runs_count ? `${r.runs_count} runs` : "—");
+            const lgLbl = r.best_logic ? "10-Q Logic" : "Runs";
+            const tags = [
+              ...(r.hardware || []).slice(0, 2).map((h) => `<span class="pill pill-info">${esc(h)}</span>`),
+              ...(r.formats || []).slice(0, 3).map((f) => `<span class="pill">${esc(f)}</span>`),
+              r.has_toml ? `<span class="pill pill-pass">recipe.toml</span>` : "",
+            ].join("");
+            return `<article class="recipe-card" data-recipe-slug="${esc(r.slug)}">
+              <div class="recipe-card-head">
+                <div>
+                  <h3 class="recipe-card-title">${esc(r.title)}</h3>
+                  <div class="recipe-card-slug">${esc(r.repo)}</div>
+                </div>
+                ${r.stars ? `<span class="pill" title="GitHub stars">&#9733; ${r.stars}</span>` : ""}
+              </div>
+              <p class="recipe-card-desc">${esc(r.description || "Turnkey local serving recipe.")}</p>
+              <div class="recipe-card-tags">${tags}</div>
+              <div class="recipe-card-metrics">
+                <div><div class="recipe-metric-label">${esc(r.best_speed ? r.best_speed.label : "Speed")}</div><div class="recipe-metric-val">${esc(spd)}</div></div>
+                <div><div class="recipe-metric-label">Peak Prefill</div><div class="recipe-metric-val">${esc(pf)}</div></div>
+                <div><div class="recipe-metric-label">${lgLbl}</div><div class="recipe-metric-val">${esc(lg)}</div></div>
+              </div>
+              <div class="recipe-card-actions">
+                <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(r.clone_cmd)}">Copy git clone</button>
+                <div style="display:flex;gap:6px;align-items:center">
+                  <a class="btn btn-ghost btn-sm" href="${esc(r.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">GitHub</a>
+                  <a class="btn btn-primary btn-sm" href="#/recipe/${encodeURIComponent(r.slug)}" onclick="event.stopPropagation()">Open Recipe</a>
+                </div>
+              </div>
+            </article>`;
+          })
+          .join("")
+      : `<div class="card"><p style="color:var(--ink-muted);margin:0">No recipes match the current filters.</p></div>`;
+
+    app.innerHTML = `
+      <section class="page-head">
+        <div>
+          <h1 class="page-title">Published Recipes</h1>
+          <p class="page-sub">Turnkey serving recipes for Apple Silicon Metal, RTX 5090/4090, and 2x DGX Spark — full docs, pinned <code>recipe.toml</code> configs, quickstarts, and live verified benchmarks.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-copy-link="recipes/">Copy Permalink</button>
+        </div>
+      </section>
+
+      <section class="kpi-grid" style="margin-bottom:20px">
+        <div class="kpi"><div class="kpi-label">Published Recipes</div><div class="kpi-val">${all.length}</div><div class="kpi-sub">${withReadme} with full bundled README</div></div>
+        <div class="kpi"><div class="kpi-label">Verified Runs</div><div class="kpi-val">${totalRuns}</div><div class="kpi-sub">Linked directly to recipe pages</div></div>
+        <div class="kpi"><div class="kpi-label">Hardware Targets</div><div class="kpi-val">${hwSet.size}</div><div class="kpi-sub">Apple Silicon &amp; NVIDIA CUDA</div></div>
+        <div class="kpi"><div class="kpi-label">GitHub Stars</div><div class="kpi-val">${totalStars}</div><div class="kpi-sub">Across BobClawblaw recipes</div></div>
+      </section>
+
+      <section class="card" style="margin-bottom:18px;padding:14px 16px">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+          <input type="search" id="recipes-search" class="input" style="flex:1;min-width:220px" placeholder="Filter recipes by model, hardware, format, or repo..." value="${esc(state.recipesQuery)}">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <select id="recipes-hw" class="select">${hwOpts.map((h) => `<option value="${esc(h)}" ${state.recipesHw === h ? "selected" : ""}>${h === "all" ? "All Hardware" : esc(h)}</option>`).join("")}</select>
+            <select id="recipes-fmt" class="select">${fmtOpts.map((f) => `<option value="${esc(f)}" ${state.recipesFmt === f ? "selected" : ""}>${f === "all" ? "All Formats" : esc(f)}</option>`).join("")}</select>
+            <select id="recipes-sort" class="select">
+              <option value="recent" ${state.recipesSort === "recent" ? "selected" : ""}>Sort: Most Recent</option>
+              <option value="runs" ${state.recipesSort === "runs" ? "selected" : ""}>Sort: Most Benchmarked</option>
+              <option value="stars" ${state.recipesSort === "stars" ? "selected" : ""}>Sort: Most Stars</option>
+              <option value="alpha" ${state.recipesSort === "alpha" ? "selected" : ""}>Sort: A–Z</option>
+            </select>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--ink-muted);margin-top:8px">Showing ${filtered.length} of ${all.length} recipes</div>
+      </section>
+
+      <section class="recipes-grid">${cardsHtml}</section>
+    `;
+
+    bindCopyButtons(app);
+    bindRawCopyButtons(app);
+
+    const searchEl = document.getElementById("recipes-search");
+    if (searchEl) {
+      searchEl.addEventListener("input", () => {
+        state.recipesQuery = searchEl.value;
+        renderRecipes(app);
+      });
+    }
+    const hwEl = document.getElementById("recipes-hw");
+    if (hwEl) {
+      hwEl.addEventListener("change", () => {
+        state.recipesHw = hwEl.value;
+        renderRecipes(app);
+      });
+    }
+    const fmtEl = document.getElementById("recipes-fmt");
+    if (fmtEl) {
+      fmtEl.addEventListener("change", () => {
+        state.recipesFmt = fmtEl.value;
+        renderRecipes(app);
+      });
+    }
+    const sortEl = document.getElementById("recipes-sort");
+    if (sortEl) {
+      sortEl.addEventListener("change", () => {
+        state.recipesSort = sortEl.value;
+        renderRecipes(app);
+      });
+    }
+    app.querySelectorAll("[data-recipe-slug]").forEach((card) => {
+      card.addEventListener("click", () => openRecipe(card.dataset.recipeSlug));
+    });
+  }
+
+  async function renderRecipeDetail(app, slug) {
+    const cleanSlug = decodeURIComponent(slug || "").trim();
+    const entry = state.recipesBySlug[cleanSlug.toLowerCase()];
+    if (!entry) {
+      app.innerHTML = `<div class="card">
+        <h2 class="card-title">Recipe not found: ${esc(cleanSlug)}</h2>
+        <p class="card-sub"><a href="#/recipes">Browse all published recipes</a></p>
+      </div>`;
+      return;
+    }
+
+    app.innerHTML = `<div class="loading-shell"><div class="spinner"></div><p>Loading ${esc(entry.repo)}...</p></div>`;
+
+    let detail = state.recipeDetailCache[entry.slug];
+    if (!detail) {
+      try {
+        const resp = await fetch(`data/recipes/${encodeURIComponent(entry.slug)}.json`, { cache: "no-cache" });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        detail = await resp.json();
+        state.recipeDetailCache[entry.slug] = detail;
+      } catch (err) {
+        detail = { ...entry, quickstart: entry.clone_cmd, readme_md: "", recipe_toml_raw: "" };
+      }
+    }
+
+    const linkedTargets = (detail.targets || []).map((id) => state.byId[id]).filter(Boolean);
+    const cfg = detail.config || {};
+    const cfgItems = [
+      ["Model Repo", cfg.model_repo],
+      ["Model Revision", cfg.model_revision ? cfg.model_revision.slice(0, 12) : ""],
+      ["Drafter Repo", cfg.drafter_repo],
+      ["Engine Branch", cfg.engine_branch],
+      ["Engine SHA", cfg.engine_sha ? cfg.engine_sha.slice(0, 12) : ""],
+      ["Context Window", cfg.context ? fmt(cfg.context, 0) + " tok" : ""],
+      ["Concurrency", cfg.parallel ? `${cfg.parallel} slots` : ""],
+      ["Backbone Quant", cfg.backbone_quant],
+      ["Prompt Cache", cfg.prompt_cache_gib ? `${cfg.prompt_cache_gib} GiB` : ""],
+      ["Vision / PDF", cfg.vision !== undefined ? `vision=${cfg.vision}` + (cfg.vision_pdf ? " + PDF" : "") : ""],
+      ["Bind Address", cfg.host && cfg.port ? `${cfg.host}:${cfg.port}` : ""],
+    ].filter(([, v]) => v);
+
+    const hfLinks = (detail.hf_repos || [])
+      .map((r) => `<a class="pill pill-info" href="https://huggingface.co/${esc(r)}" target="_blank" rel="noopener">HF: ${esc(r)}</a>`)
+      .join(" ");
+
+    const targetsHtml = linkedTargets.length
+      ? `<div class="card" style="margin-bottom:20px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <h2 style="margin:0;font-size:16px">Live Verified Telemetry (${linkedTargets.length} ${linkedTargets.length === 1 ? "target" : "targets"})</h2>
+            <span style="font-size:12px;color:var(--ink-muted)">Click any target for full run dossiers &amp; charts</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Target</th>
+                  <th>Hardware</th>
+                  <th>1-Stream Speed</th>
+                  <th>Cold Prefill</th>
+                  <th>10-Q Logic</th>
+                  <th>Runs</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${linkedTargets
+                  .map((t) => {
+                    const hs = targetHeadlineSpeed(t);
+                    const pf = (t.prefill || []).length ? `${fmt(Math.max(...t.prefill.map((p) => p.tps || 0)), 0)} tok/s` : "—";
+                    const lg = t.logic && t.logic.thinking && t.logic.thinking.n
+                      ? `${t.logic.off ? t.logic.off.right + "/" + t.logic.off.n + " → " : ""}${t.logic.thinking.right}/${t.logic.thinking.n}`
+                      : "—";
+                    return `<tr style="cursor:pointer" data-open-target="${esc(t.target)}">
+                      <td><strong>${esc(t.target)}</strong><div style="font-size:11.5px;color:var(--ink-muted)">${esc(t.model_name)}</div></td>
+                      <td>${hwBadge(t)}</td>
+                      <td class="num">${hs ? `${fmt(hs.value, 1)} ${esc(hs.unit)}` : "—"}</td>
+                      <td class="num">${esc(pf)}</td>
+                      <td class="num">${esc(lg)}</td>
+                      <td class="num">${t.runs_count}</td>
+                      <td>
+                        <div style="display:flex;gap:6px;justify-content:flex-end">
+                          ${t.logic ? `<a class="btn btn-ghost btn-sm" href="#/logic/${encodeURIComponent(t.target)}" onclick="event.stopPropagation()">Logic</a>` : ""}
+                          <a class="btn btn-primary btn-sm" href="#/target/${encodeURIComponent(t.target)}" onclick="event.stopPropagation()">Dossier</a>
+                        </div>
+                      </td>
+                    </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>`
+      : "";
+
+    const readmeHtml = renderMarkdown(detail.readme_md, detail.owner, detail.slug, detail.branch);
+    const hasToml = Boolean(detail.recipe_toml_raw);
+
+    app.innerHTML = `
+      <div style="margin-bottom:12px">
+        <a href="#/recipes" class="btn btn-ghost btn-sm">&larr; All Recipes</a>
+      </div>
+
+      <section class="page-head">
+        <div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+            ${(detail.hardware || []).map((h) => `<span class="pill pill-info">${esc(h)}</span>`).join("")}
+            ${(detail.formats || []).map((f) => `<span class="pill">${esc(f)}</span>`).join("")}
+            ${detail.engine ? `<span class="pill pill-pass">${esc(detail.engine)}</span>` : ""}
+          </div>
+          <h1 class="page-title">${esc(detail.title)}</h1>
+          <p class="page-sub">${esc(detail.description || detail.repo)}</p>
+          ${hfLinks ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${hfLinks}</div>` : ""}
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-copy-link="recipe/${encodeURIComponent(detail.slug)}/">Copy Permalink</button>
+          <a class="btn btn-primary btn-sm" href="${esc(detail.url)}" target="_blank" rel="noopener">${GH_SVG} View on GitHub</a>
+        </div>
+      </section>
+
+      <div class="recipe-quickstart" style="margin-bottom:20px">
+        <div class="recipe-quickstart-bar">
+          <span>Quickstart (${esc(detail.repo)})</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(detail.quickstart || detail.clone_cmd)}">Copy Commands</button>
+        </div>
+        <pre><code>${esc(detail.quickstart || detail.clone_cmd)}</code></pre>
+      </div>
+
+      ${targetsHtml}
+
+      <section class="card">
+        <div class="recipe-tabs">
+          <button type="button" class="recipe-tab-btn active" data-rtab="readme">Documentation (README.md)</button>
+          ${hasToml ? `<button type="button" class="recipe-tab-btn" data-rtab="toml">Pinned Config (${esc(detail.recipe_toml_name || "recipe.toml")})</button>` : ""}
+        </div>
+
+        <div id="rtab-readme" class="recipe-prose">
+          ${readmeHtml}
+        </div>
+
+        ${
+          hasToml
+            ? `<div id="rtab-toml" hidden>
+                ${
+                  cfgItems.length
+                    ? `<div class="recipe-config-grid">${cfgItems.map(([k, v]) => `<div class="recipe-config-item"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join("")}</div>`
+                    : ""
+                }
+                <div class="recipe-quickstart">
+                  <div class="recipe-quickstart-bar">
+                    <span>${esc(detail.recipe_toml_name || "recipe.toml")}</span>
+                    <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(detail.recipe_toml_raw)}">Copy TOML</button>
+                  </div>
+                  <pre><code>${esc(detail.recipe_toml_raw)}</code></pre>
+                </div>
+              </div>`
+            : ""
+        }
+      </section>
+    `;
+
+    bindCopyButtons(app);
+    bindRawCopyButtons(app);
+
+    app.querySelectorAll("[data-open-target]").forEach((row) => {
+      row.addEventListener("click", () => openTarget(row.dataset.openTarget));
+    });
+
+    app.querySelectorAll("[data-rtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.rtab;
+        app.querySelectorAll("[data-rtab]").forEach((b) => b.classList.toggle("active", b === btn));
+        const rEl = document.getElementById("rtab-readme");
+        const tEl = document.getElementById("rtab-toml");
+        if (rEl) rEl.hidden = tab !== "readme";
+        if (tEl) tEl.hidden = tab !== "toml";
+      });
+    });
+  }
+
   /* Router Dispatch */
 
   async function render() {
@@ -4408,12 +5019,20 @@
     C.hideTooltip();
     const { name, arg, rest, params } = currentRoute();
     const app = document.getElementById("app");
-    updateActiveNav(name === "target" ? "models" : name);
+    updateActiveNav(name === "target" ? "models" : (name === "recipe" ? "recipes" : name));
     syncCompareUI();
 
     window.scrollTo({ top: 0, behavior: "instant" });
 
     switch (name) {
+      case "recipes":
+        if (arg) await renderRecipeDetail(app, arg);
+        else renderRecipes(app);
+        break;
+      case "recipe":
+        if (arg) await renderRecipeDetail(app, arg);
+        else renderRecipes(app);
+        break;
       case "models":
         if (arg) await renderModelDetail(app, arg);
         else renderModels(app);
@@ -4473,6 +5092,8 @@
       state.data.targets.forEach((t) => { state.byId[t.target] = t; });
       state.modelsBySlug = {};
       (state.data.models || []).forEach((mod) => { state.modelsBySlug[mod.slug] = mod; });
+      state.recipesBySlug = {};
+      (state.data.recipes || []).forEach((rec) => { state.recipesBySlug[rec.slug.toLowerCase()] = rec; });
       const stampEl = document.getElementById("footer-stamp");
       if (stampEl) stampEl.textContent = "Updated " + state.data.generated_utc;
       window.addEventListener("hashchange", render);

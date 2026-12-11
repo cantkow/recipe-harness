@@ -21,6 +21,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import og as og_cards
+from . import recipe_catalog
 from . import recipes
 from . import stats as ledger
 from .checks import logic as logic_check
@@ -1580,8 +1581,20 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
     return summary_payload, details
 
 
-def build(out_dir: Path, root: Path = ROOT) -> Path:
+def build(
+    out_dir: Path,
+    root: Path = ROOT,
+    *,
+    site_url: str | None = None,
+    fetch_recipes: bool = True,
+) -> Path:
     """Build the full static site into ``out_dir``."""
+    global SITE_URL
+    if site_url:
+        SITE_URL = site_url.rstrip("/")
+    else:
+        SITE_URL = os.environ.get("RECIPE_HARNESS_SITE_URL", DEFAULT_SITE_URL).rstrip("/")
+
     out_dir = Path(out_dir)
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -1604,8 +1617,17 @@ def build(out_dir: Path, root: Path = ROOT) -> Path:
                 html = html.replace(f'"{asset}"', f'"{asset}?v={hashes[asset]}"')
         idx_path.write_text(html)
 
-    # Mark nojekyll for GitHub Pages compatibility
+    # Mark nojekyll for GitHub Pages compatibility and add Cloudflare Pages _headers
     (out_dir / ".nojekyll").write_text("")
+    (out_dir / "_headers").write_text(
+        "/og/*\n"
+        "  Cache-Control: public, max-age=86400\n"
+        "/data/*\n"
+        "  Cache-Control: public, max-age=120, must-revalidate\n"
+        "/*\n"
+        "  X-Content-Type-Options: nosniff\n"
+        "  Referrer-Policy: strict-origin-when-cross-origin\n"
+    )
 
     # Write compiled JSON bundles
     data_dir = out_dir / "data"
@@ -1613,6 +1635,24 @@ def build(out_dir: Path, root: Path = ROOT) -> Path:
     targets_dir.mkdir(parents=True, exist_ok=True)
 
     summary_payload, details = compile_data(root)
+
+    # Collect published recipe catalog (README.md, recipe.toml, GitHub metadata, live benchmarks)
+    recipe_entries, recipe_details = recipe_catalog.collect_recipes(
+        summary_payload,
+        root,
+        fetch=fetch_recipes,
+    )
+    summary_payload["recipes"] = recipe_entries
+    summary_payload["site_url"] = SITE_URL
+    if isinstance(summary_payload.get("overview"), dict):
+        summary_payload["overview"]["recipes_count"] = len(recipe_entries)
+
+    recipes_dir = data_dir / "recipes"
+    recipes_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "recipes.json").write_text(json.dumps(recipe_entries, separators=(",", ":")))
+    for slug, rdet in recipe_details.items():
+        (recipes_dir / f"{slug}.json").write_text(json.dumps(rdet, separators=(",", ":")))
+
     (data_dir / "summary.json").write_text(json.dumps(summary_payload, separators=(",", ":")))
     for tid, detail in details.items():
         (targets_dir / f"{tid}.json").write_text(json.dumps(detail, separators=(",", ":")))
@@ -1740,6 +1780,7 @@ def _build_permalinks(
 
     top_views = [
         ("overview", "Overview", "Measured local inference across every recipe and machine.", "og/home.png"),
+        ("recipes", "Published Recipes", "Turnkey serving recipes with full READMEs, pinned recipe.toml configs, quickstart commands, and live verified benchmarks.", "og/models.png"),
         ("models", "All Tested Models", "Directory of every model tested by recipe-harness with links to per-model details, hardware configs, and GitHub recipes.", "og/models.png"),
         ("logic", "10-Question Logic Assessment", "Default initial quality benchmark: 10 orthogonal logic questions tested with Thinking Off and Thinking On, plus side-by-side Chain-of-Thought traces.", "og/logic.png"),
         ("leaderboard", "Master Leaderboard", "Every model and hardware target tracked in the recipe-harness ledger.", "og/leaderboard.png"),
@@ -1751,6 +1792,24 @@ def _build_permalinks(
     ]
     for slug, title, desc, img_rel in top_views:
         if _write_permalink_stub(out_dir, (slug,), slug, title, desc, _img(img_rel)):
+            count += 1
+
+    # Individual recipe permalinks (/recipe/<slug>/ and /recipes/<slug>/)
+    for rec in summary_payload.get("recipes") or []:
+        rslug = rec.get("slug")
+        if not rslug:
+            continue
+        rtitle = rec.get("title") or rslug
+        rbits = [rec.get("description") or f"Serving recipe {rec.get('repo', rslug)}."]
+        if rec.get("hardware"):
+            rbits.append("Hardware: " + ", ".join(rec["hardware"]) + ".")
+        bs = rec.get("best_speed")
+        if bs:
+            rbits.append(f"Measured: {bs['value']} {bs['unit']}.")
+        rdesc = " ".join(rbits)[:280]
+        pt = rec.get("primary_target")
+        r_img = _img(f"og/target/{pt}.png") if pt else _img("og/models.png")
+        if _write_permalink_stub(out_dir, ("recipe", rslug), f"recipe/{rslug}", f"{rtitle} — Recipe", rdesc, r_img):
             count += 1
 
     for sec, title, desc in (
@@ -1892,16 +1951,17 @@ def _build_permalinks(
         "(function(){\n"
         "  var p = location.pathname.replace(/^\\/recipe-harness\\//, '/').replace(/^\\/+|\\/+$/g, '');\n"
         "  var root = location.pathname.indexOf('/recipe-harness/') === 0 ? '/recipe-harness/' : '/';\n"
-        "  if (/^(overview|models|logic|leaderboard|charts|quant|modalities|compare|notes|target)(\\/|$)/.test(p)) {\n"
+        "  if (/^(overview|recipes|recipe|models|logic|leaderboard|charts|quant|modalities|compare|notes|target)(\\/|$)/.test(p)) {\n"
         "    location.replace(root + '#/' + p + location.search);\n"
         "  }\n"
         "})();\n"
         "</script>\n"
         "</head>"
         '<body style="background:#080c14;color:#e6eef9;font-family:system-ui,sans-serif;padding:32px;max-width:640px;margin:0 auto">'
-        "<h1>recipe-harness Telemetry Ledger</h1>"
-        '<p>Page not found. <a style="color:#38bdf8" href="/recipe-harness/">Open Dashboard</a> or '
-        '<a style="color:#38bdf8" href="/recipe-harness/logic/">Open 10-Question Logic Assessment</a>.</p>'
+        "<h1>recipe-harness Telemetry &amp; Recipe Hub</h1>"
+        '<p>Page not found. <a style="color:#38bdf8" href="/">Open Dashboard</a>, '
+        '<a style="color:#38bdf8" href="/recipes/">Browse Recipes</a>, or '
+        '<a style="color:#38bdf8" href="/logic/">Open 10-Question Logic Assessment</a>.</p>'
         "</body></html>\n"
     )
     (out_dir / "404.html").write_text(fallback_html)
