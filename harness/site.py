@@ -30,7 +30,7 @@ from .checks import vision as vision_check
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = Path(__file__).resolve().parent / "site_assets"
 PHASES = ledger.PHASES
-DEFAULT_SITE_URL = "https://bobclawblaw.github.io/recipe-harness"
+DEFAULT_SITE_URL = "https://recipes.c21r.com"
 SITE_URL = os.environ.get("RECIPE_HARNESS_SITE_URL", DEFAULT_SITE_URL).rstrip("/")
 
 # Benchmarks included in the general LLM composite quality score (each weighted equally when present).

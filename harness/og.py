@@ -330,7 +330,7 @@ def _draw_header(
 def _draw_footer(draw: Any, path_label: str, stamp: str = "") -> None:
     draw.line((54, H - 64, W - 54, H - 64), fill=(*BORDER, 255), width=1)
     site_host = (
-        os.environ.get("RECIPE_HARNESS_SITE_URL", "https://bobclawblaw.github.io/recipe-harness")
+        os.environ.get("RECIPE_HARNESS_SITE_URL", "https://recipes.c21r.com")
         .removeprefix("https://")
         .removeprefix("http://")
         .rstrip("/")

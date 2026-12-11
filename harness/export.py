@@ -12,7 +12,7 @@ from .compare import rulers, suites
 
 PHASES = ["prose", "code", "structured", "list"]
 HARNESS_FILES = {"run.log", "meta.json", "*.log", "compare-*.md", "*_images"}   # logs carry local paths
-PAGES_URL = "https://bobclawblaw.github.io/recipe-harness"
+PAGES_URL = "https://recipes.c21r.com"
 
 
 def ruler_table(cells: dict) -> str:

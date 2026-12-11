@@ -56,6 +56,7 @@ def main(argv=None) -> int:
     si.add_argument("--out", type=Path, default=ROOT / "_site", help="output directory (default: _site)")
     si.add_argument("--site-url", help="canonical site base URL (e.g. https://recipes.c21r.com)")
     si.add_argument("--no-fetch-recipes", action="store_true", help="skip fetching live README.md/recipe.toml from GitHub (use local checkouts & registry only)")
+    si.add_argument("--deploy", action="store_true", help="deploy built site directly to Cloudflare Workers (recipes.c21r.com) via wrangler")
     si.add_argument("--serve", nargs="?", const=8765, type=int, metavar="PORT", help="also serve the built site locally (default port 8765)")
     lg = sub.add_parser("logic", help="run the initial quality gate (10-Q logic off+on, structured, tools, vision, speculative) against any target or OpenAI URL")
     lg.add_argument("endpoint", help="configured target name or base URL (e.g. http://127.0.0.1:8000)")
@@ -188,13 +189,41 @@ def cmd_check(a) -> int:
     return 0 if ok else 1
 
 
+def _load_cloudflare_env() -> dict[str, str]:
+    import os
+    env = dict(os.environ)
+    env_file = Path.home() / ".config" / "recipe-harness" / "cloudflare.env"
+    if env_file.is_file():
+        for raw in env_file.read_text().splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip().strip('"').strip("'")
+            if k and k not in env:
+                env[k] = v
+    return env
+
+
 def cmd_site(a) -> int:
+    import subprocess
     from . import site
-    out = site.build(a.out, site_url=a.site_url, fetch_recipes=not a.no_fetch_recipes)
+    site_url = a.site_url or ("https://recipes.c21r.com" if a.deploy else None)
+    out = site.build(a.out, site_url=site_url, fetch_recipes=not a.no_fetch_recipes)
     n_targets = len(list((out / "data" / "targets").glob("*.json")))
     n_recipes = len(list((out / "data" / "recipes").glob("*.json")))
     n_links = sum(1 for p in out.rglob("index.html") if p != out / "index.html")
     print(f"site: built {out} (summary + {n_targets} targets + {n_recipes} recipes + {n_links} shareable permalinks)")
+    if a.deploy:
+        env = _load_cloudflare_env()
+        if not env.get("CLOUDFLARE_API_TOKEN") or not env.get("CLOUDFLARE_ACCOUNT_ID"):
+            print("site: missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID (check ~/.config/recipe-harness/cloudflare.env)", file=sys.stderr)
+            return 1
+        env.setdefault("CI", "1")
+        r = subprocess.run(["npx", "--yes", "wrangler", "deploy"], cwd=str(ROOT), env=env)
+        if r.returncode != 0:
+            return r.returncode
     if a.serve:
         site.serve(out, port=a.serve)
     return 0
