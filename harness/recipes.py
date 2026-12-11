@@ -164,6 +164,7 @@ TARGET_RECIPES: dict[str, str] = {
     "qwen4-35b-obliterated-exl3-5090": "qwen4-35b-obliterated-exl3-5090",
     "qwen4-35b-obliterated-exl3-m5": "qwen4-35b-obliterated-exl3-metal",
     "qwen4-35b-obliterated-exl3-8bpw-m5": "qwen4-35b-obliterated-exl3-8bpw-metal",
+    "qwen4-unfiltered-exl3-4bpw-m5": "qwen4-35b-unfiltered-exl3-metal",
     "ripple-65b-nvfp4-m5": "ripple-65b-nvfp4-m5-ultra",
     "ripple-65b-nvfp4-dflash2-m5": "ripple-65b-nvfp4-m5-ultra",
     "spark-x26-4b-m5": "spark-x26-4b-bf16-m5-ultra",
