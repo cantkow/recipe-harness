@@ -14,6 +14,7 @@ import concurrent.futures
 import json
 import os
 import re
+import textwrap
 import tomllib
 import urllib.error
 import urllib.request
@@ -98,7 +99,7 @@ def _extract_quickstart(readme: str, owner: str, slug: str) -> str:
         lang_l = (lang or "").strip().lower()
         if lang_l not in ("bash", "sh", "zsh", "shell", ""):
             continue
-        code = body.strip()
+        code = textwrap.dedent(body).strip()
         if not code:
             continue
         if f"git clone https://github.com/{owner}/{slug}" in code or "python3 -m " in code:
@@ -429,6 +430,9 @@ def build_mirror_quickstart(
         code,
         flags=re.IGNORECASE,
     )
+
+    if mirror_url not in code and f"/{slug}" not in code:
+        code = f"git clone {mirror_url}\ncd {slug}\n\n" + code
 
     if uses_tensorfold and "insteadOf" not in code:
         header = (
