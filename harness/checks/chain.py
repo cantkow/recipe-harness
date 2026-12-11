@@ -2,12 +2,13 @@
   Turn 1: "Hello there" (interactive greeting + TTFT)
   Turn 2: "Write a 500 word story about gay frogs." (creative prose, length, anti-loop)
   Turn 3: Linux x86 ASM printing "Hello there" (topic switch from prose -> x86 ASM, cache reuse)
-  Turn 4: Apple Silicon ASM printing "Hello there" (macOS ARM64 ABI after x86 in history, cache reuse)
+  Turn 4: 4-sentence serious breakup letter from a baker to a fisherman (strict structural + dual-pun constraint, cache reuse)
 """
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from .. import api
@@ -26,13 +27,82 @@ TURNS = [
         8192,
     ),
     (
-        "apple-silicon-asm",
-        'Show me properly formatted Apple Silicon ASM code that prints "Hello there" to the console display. '
-        "Don't build it. Just show me the code in a format I can copy and paste into a text editor.",
-        1024,
-        8192,
+        "baker-fisherman-breakup",
+        "Write a 4-sentence breakup letter from a baker to a fisherman. "
+        "Every sentence must contain at least one baking pun and one fishing pun, and the tone must be completely serious.",
+        512,
+        4096,
     ),
 ]
+
+_BAKING_RE = re.compile(
+    r"\b(?:knead\w*|dough\w*|bread\w*|loaf\w*|loaves|ris[ei]\w*|rose|crust\w*|crumb\w*|flour\w*|"
+    r"bak\w*|oven\w*|yeast\w*|butter\w*|whisk\w*|batter\w*|proof\w*|leaven\w*|sourdough|rye|"
+    r"toast\w*|batch\w*|sugar\w*|icing|frost\w*|cake\w*|tart\w*|pie\w*|roll\w*|bun\w*|slice\w*|"
+    r"sift\w*|fold\w*|burn\w*|stale\w*|half-baked|grain\w*|wheat|hearth|glaze\w*|pastr\w*|"
+    r"whip\w*|pan\w*|bake\w*|sweet\w*|bitter\w*|sour\w*|mix\w*|stir\w*|simmer\w*|heat\w*|warm\w*|"
+    r"gluten|brioche|croissant\w*|scone\w*|muffin\w*|biscuit\w*|baguette\w*|bagel\w*|pretzel\w*|"
+    r"meringue\w*|souffl\w*|crumble\w*|overbaked|underbaked|uncooked|raw|"
+    r"recipe\w*|ingredient\w*|apron|mill\w*|starter)\b",
+    re.IGNORECASE,
+)
+
+_FISHING_RE = re.compile(
+    r"\b(?:catch\w*|caught|hook\w*|line\w*|sink\w*|sank|sunk|reel\w*|net\w*|cast\w*|bait\w*|"
+    r"lure\w*|tide\w*|shore\w*|sea\w*|ocean\w*|drift\w*|anchor\w*|rod\w*|tackle\w*|cod|sole\w*|"
+    r"plaice|scale\w*|fin\w*|gill\w*|carp\w*|bass|trout|salmon|shark\w*|whale\w*|clam\w*|"
+    r"shell\w*|crab\w*|eel\w*|perch\w*|flounder\w*|halibut|haddock|mackerel|herring|sardine\w*|"
+    r"anchov\w*|lobster\w*|shrimp|prawn\w*|oyster\w*|mussel\w*|catfish|snapper|grouper|sturgeon|"
+    r"upstream|downstream|current\w*|deep\w*|water\w*|wave\w*|boat\w*|hull\w*|harbor\w*|harbour\w*|"
+    r"buoy\w*|fathom\w*|school\w*|angl\w*|fish\w*|chum\w*|rig\w*|knot\w*|tangl\w*|snag\w*|slack\w*|"
+    r"float\w*|drown\w*|strand\w*|ship\w*|sail\w*|deck\w*|pier\w*|dock\w*|bay\w*|coast\w*|shoal\w*|"
+    r"reef\w*|wake\w*|swell\w*|ebb\w*|flow\w*|stream\w*|river\w*|creek\w*|pond\w*|lake\w*|marlin|"
+    r"tuna|pike|minnow\w*|worm\w*|bobber\w*|fly-fish\w*|troll\w*|trawl\w*|seine)\b",
+    re.IGNORECASE,
+)
+
+_SALUTATION_RE = re.compile(r"^\s*(?:my\s+)?(?:dear|dearest|to)\b[^.!?]{0,60}[,:]\s*$", re.IGNORECASE)
+_SIGNOFF_RE = re.compile(
+    r"^\s*(?:sincerely|yours|forever|goodbye|farewell|regards|warmly|best|truly|always|with\s+\w+|—|--|-)\b.*$",
+    re.IGNORECASE,
+)
+
+
+def _extract_letter_sentences(text: str) -> list[str]:
+    """Extract body sentences from a breakup letter, stripping optional greeting/sign-off lines."""
+    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
+    # Drop markdown headers / horizontal rules
+    lines = [ln for ln in lines if not ln.startswith("#") and not set(ln) <= {"-", "*", "_"}]
+    if lines and _SALUTATION_RE.match(lines[0]):
+        lines = lines[1:]
+    # Strip trailing sign-off (up to 2 lines: e.g. "Sincerely," + "The Baker")
+    while lines and (_SIGNOFF_RE.match(lines[-1]) or (len(lines[-1].split()) <= 4 and not re.search(r"[.!?]$", lines[-1]))):
+        if len(lines) <= 1:
+            break
+        lines = lines[:-1]
+    body = " ".join(lines)
+    # Split on sentence-ending punctuation (. ! ?)
+    parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+", body) if s.strip()]
+    return parts
+
+
+def _validate_baker_fisherman_breakup(text: str) -> list[str]:
+    reasons: list[str] = []
+    sents = _extract_letter_sentences(text)
+    if len(sents) != 4:
+        reasons.append(f"expected 4 sentences, got {len(sents)}")
+    # Check baking + fishing pun coverage across sentences
+    bake_hits = sum(1 for s in sents if _BAKING_RE.search(s))
+    fish_hits = sum(1 for s in sents if _FISHING_RE.search(s))
+    min_hits = min(len(sents), 4)
+    if bake_hits < max(3, min_hits - 1):
+        reasons.append(f"baking puns in only {bake_hits}/{len(sents)} sentences")
+    if fish_hits < max(3, min_hits - 1):
+        reasons.append(f"fishing puns in only {fish_hits}/{len(sents)} sentences")
+    # Serious tone check: disallow joke/laughter markers or emojis
+    if re.search(r"\b(?:haha|hehe|lol|lmao|just kidding|jk)\b|[😂🤣😜😉😄😁🐟🍞]", text, re.IGNORECASE):
+        reasons.append("non-serious tone marker found")
+    return reasons
 
 
 def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
@@ -46,7 +116,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     messages: list[dict] = []
     results: list[dict] = []
 
-    log(f"[{name}] running 4-turn chained qualifier (hello -> gay-frogs-story -> linux-x86-asm -> apple-silicon-asm, thinking={thinking})")
+    log(f"[{name}] running 4-turn chained qualifier (hello -> gay-frogs-story -> linux-x86-asm -> baker-fisherman-breakup, thinking={thinking})")
     for turn_id, prompt, direct_tok, think_tok in TURNS:
         max_tok = think_tok if thinking else direct_tok
         messages.append({"role": "user", "content": prompt})
@@ -56,7 +126,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
         if not target.feature("sampling"):
             extra["temperature"] = 0
             extra.pop("seed", None)
-        elif not thinking and turn_id in ("hello", "linux-x86-asm", "apple-silicon-asm"):
+        elif not thinking and turn_id in ("hello", "linux-x86-asm"):
             extra["temperature"] = 0
 
         r = api.stream(target.url, target.model, list(messages), timeout=timeout, **extra)
@@ -98,14 +168,14 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
                 reasons.append(f"too short ({words}w < {min_words}w)")
             elif words > max_words:
                 reasons.append(f"too long ({words}w > {max_words}w)")
-        elif turn_id in ("linux-x86-asm", "apple-silicon-asm"):
+        elif turn_id == "linux-x86-asm":
             code = asm_check._extract_code(text)
             if not code:
                 reasons.append("missing fenced code block")
-            elif turn_id == "linux-x86-asm":
-                reasons.extend(asm_check._validate_x86_linux(code))
             else:
-                reasons.extend(asm_check._validate_apple_silicon(code))
+                reasons.extend(asm_check._validate_x86_linux(code))
+        elif turn_id == "baker-fisherman-breakup":
+            reasons.extend(_validate_baker_fisherman_breakup(text))
 
         ok = not reasons
         if text:
