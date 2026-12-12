@@ -1,6 +1,76 @@
 # Qwen4-35B-A3B-Unfiltered EXL3 4bpw + DFlash2, 1M on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-unfiltered-exl3-4bpw-m5`: Qwen4-35B-A3B-Unfiltered EXL3 4.00 bpw (Tier C weight-retrained: CSAM-carved-out 2D biprojected abliteration L11..L39 + surgical BF16 LoRA SFT+DPO r=16 on LM attention/GDN/shared-expert only, fresh 65K Hessians, zero decode router required, 100% retained CSAM veto off/high@512, 4-domain KL 0.1296 dPPL -0.2049, verbatim BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (d9e384fb6e, gu_fused + TF_QWEN4_Q8_BACKBONE=1) on one Apple M5 Ultra (1M native BF16 KV, 2 streams, 16 GiB cache, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-metal). Rendered from `stats/qwen4-unfiltered-exl3-4bpw-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `qwen4-unfiltered-exl3-4bpw-m5`: Qwen4-35B-A3B-Unfiltered EXL3 4.00 bpw (Tier C v2 weight-retrained: CSAM-carved-out 2D biprojected abliteration L11..L39 + surgical BF16 LoRA SFT & length-normalized DPO r=16 on LM attention/GDN/shared-expert only, fresh 65K Hessians, zero decode router required, 100% retained CSAM veto off/high@512, 4-domain KL 0.0905 dPPL -0.0763, verbatim BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (d9e384fb6e, gu_fused + TF_QWEN4_Q8_BACKBONE=1) on one Apple M5 Ultra (1M native BF16 KV, 2 streams, 16 GiB cache, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-metal). Rendered from `stats/qwen4-unfiltered-exl3-4bpw-m5.json` (4 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-12 03:33: run `20261212-033300-quick`
+
+Plan quick, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 225.8 (225.8) | 328.4 (328.4) | 314.2 (314.2) | 333.7 (333.7) | 0.15-0.19 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.783 | 5.05 | 55% | 12.59 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 227.7 (227.7) | 338.1 (338.1) | 306.9 (306.9) | 331.0 (331.0) | 0.17-0.18 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.783 | 5.117 | 54% | 12.57 | 1 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 135.5 | 4096 | 546.7 | 0.0 | 4.04 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 148.8 | 50176 | 500.6 | 593.8 | 3.36 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 101.5 | 42.7 | 0.42 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 227.4 | 147.1 | 1.55x | 4/4 | 2.99 tok/rnd (41%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 83%; total = 2048.00M  us |
+| ttft-hello | pass: cold-direct: 119ms (cached=0/46) [OK]; hello-direct: 176ms (cached=0/25) [OK]; warm-direct: 97ms (cached=16/25) [OK]; hello-thinking: 111ms (content 359ms) [OK] |
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 593 chars), 0 leaks |
+| prefill | pass: 4428 tokens 6833.3 tok/s (0.648 s), 8781 tokens 8659.8 tok/s (1.014 s), 17497 tokens 9545.6 tok/s (1.833 s), 35011 tokens 9853.9 tok/s (3.553 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 23376 tokens; turn1 12924 tok @ 6567.1 tok/s (1.968s), warm cache 88.4% (avg ttft 0.43s), 4.7 s |
+| story | pass: direct: 140.2 tok/s, 572w, ttft=0.18s [OK]; thinking: 224.6 tok/s, 514w, rt=927, ttft=5.97s [OK] |
+| asm | pass: 4/4 ASM checks right (246.1 tok/s) |
+| chain | pass: 4/4 chained turns; hello: ttft=165ms, cached=16/24 [OK]; gay-frogs-story: 501w @ 148.4 tok/s, ttft=106ms [OK]; linux-x86-asm: ttft=218ms, cached=690/741 [OK]; baker-fisherman-breakup: ttft=308ms, cached=1216/1260 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 101.5 tok/s |
+| speculative | pass: drafted 227.4 vs plain 147.1 tok/s (1.55x); greedy parity 4/4 exact; engine 2.99 tok/rnd, 41% accept, 13.2 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5613 prompt tokens (cached 0) against 5612; cached 5601 of 5612; ttft resumed 0.169s, cold 0.822s |
+| urls | pass: public 200; loopback 400; http 400 |
 
 ## 2026-12-12 01:26: run `20261212-012603-quick`
 
