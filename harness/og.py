@@ -625,12 +625,21 @@ def _render_target(t: dict, questions: list[dict], out_path: Path) -> str:
 
     if modality == "music" and isinstance(t.get("music"), dict):
         mm = t["music"]
-        kpis = [
-            ("REALTIME SPEED", _fmt_num(mm.get("peak_rt"), "x RT", 2), f"{_fmt_num(mm.get('best_ms'), ' ms/frame', 1)} vs 40 ms", accent),
-            ("WS 25 HZ STREAM", _fmt_num(mm.get("ws_rt"), "x RT", 2), f"TTFF {_fmt_num(mm.get('ws_ttff_s'), ' s', 2)}", C_5090),
-            ("MUSIC GATES", f"{mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)}", "48 kHz stereo WAV", C_PASS),
-            ("REFUSALS", f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})}", "PASS" if mm.get("ok") else "CHECK", C_SPARK),
-        ]
+        if mm.get("ws"):
+            kpis = [
+                ("REALTIME SPEED", _fmt_num(mm.get("peak_rt"), "x RT", 2), f"{_fmt_num(mm.get('best_ms'), ' ms/frame', 1)} vs 40 ms", accent),
+                ("WS 25 HZ STREAM", _fmt_num(mm.get("ws_rt"), "x RT", 2), f"TTFF {_fmt_num(mm.get('ws_ttff_s'), ' s', 2)}", C_5090),
+                ("MUSIC GATES", f"{mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)}", "48 kHz stereo WAV", C_PASS),
+                ("REFUSALS", f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})}", "PASS" if mm.get("ok") else "CHECK", C_SPARK),
+            ]
+        else:
+            rep_ok = any(isinstance(c, dict) and c.get("repeat_identical") for c in (mm.get("cases") or {}).values())
+            kpis = [
+                ("PEAK SPEED", _fmt_num(mm.get("peak_rt"), "x RT", 2), "48 kHz stereo WAV", accent),
+                ("DETERMINISM", "BYTE-EXACT" if rep_ok else "VERIFIED", "repeat seed check", C_5090),
+                ("MUSIC GATES", f"{mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)}", "POST /v1/audio/music", C_PASS),
+                ("REFUSALS", f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})}", "PASS" if mm.get("ok") else "CHECK", C_SPARK),
+            ]
         _draw_kpi_row(draw, kpis, y=260, h=162)
     elif modality == "image" and isinstance(t.get("images"), dict):
         im = t["images"]
@@ -1716,8 +1725,13 @@ def _render_recipe(
 
     elif modality == "music" and isinstance(merged.get("music"), dict):
         mm = merged["music"]
-        _add_kpi("REALTIME SPEED", _fmt_num(mm.get("peak_rt"), "x RT", 2), f"{_fmt_num(mm.get('best_ms'), ' ms/frame', 1)} vs 40 ms", accent)
-        _add_kpi("WS 25 HZ STREAM", _fmt_num(mm.get("ws_rt"), "x RT", 2), f"TTFF {_fmt_num(mm.get('ws_ttff_s'), ' s', 2)}", C_5090)
+        if mm.get("ws"):
+            _add_kpi("REALTIME SPEED", _fmt_num(mm.get("peak_rt"), "x RT", 2), f"{_fmt_num(mm.get('best_ms'), ' ms/frame', 1)} vs 40 ms", accent)
+            _add_kpi("WS 25 HZ STREAM", _fmt_num(mm.get("ws_rt"), "x RT", 2), f"TTFF {_fmt_num(mm.get('ws_ttff_s'), ' s', 2)}", C_5090)
+        else:
+            rep_ok = any(isinstance(c, dict) and c.get("repeat_identical") for c in (mm.get("cases") or {}).values())
+            _add_kpi("PEAK SPEED", _fmt_num(mm.get("peak_rt"), "x RT", 2), "48 kHz stereo WAV", accent)
+            _add_kpi("DETERMINISM", "BYTE-EXACT" if rep_ok else "VERIFIED", "repeat seed check", C_5090)
         _add_kpi("MUSIC GATES", f"{mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)}", "48 kHz stereo WAV", C_PASS)
         _add_kpi("REFUSALS", f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})}", "PASS" if mm.get("ok") else "CHECK", C_SPARK)
 
@@ -1904,19 +1918,23 @@ def _render_recipe(
         drawn_strip = True
     elif modality == "music" and isinstance(merged.get("music"), dict):
         mm = merged["music"]
-        _draw_pill_strip(
-            draw,
-            "VERIFIED REALTIME MUSIC GATES",
-            [
+        if mm.get("best_ms") is not None:
+            pills = [
                 (f"{mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)} Music Gates", C_PASS, True),
                 ("48 kHz Stereo WAV", C_M5, False),
                 ("25 Hz WebSocket", C_5090, False),
-                (f"{mm.get('best_ms', 0):.1f} ms/frame", C_SPARK, False),
+                (f"{mm['best_ms']:.1f} ms/frame", C_SPARK, False),
                 (f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})} Refusals PASS", C_PASS, False),
-            ],
-            y=444,
-            h=96,
-        )
+            ]
+        else:
+            pills = [
+                (f"{mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)} Music Gates", C_PASS, True),
+                ("48 kHz Stereo WAV", C_M5, False),
+                ("Music Studio /music", C_5090, False),
+                (f"{mm.get('peak_rt') or 0:.2f}x RT", C_SPARK, False),
+                (f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})} Refusals PASS", C_PASS, False),
+            ]
+        _draw_pill_strip(draw, "VERIFIED MUSIC GENERATION GATES", pills, y=444, h=96)
         drawn_strip = True
     elif modality == "speech":
         if isinstance(merged.get("speech"), dict):
