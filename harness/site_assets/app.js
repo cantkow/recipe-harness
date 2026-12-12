@@ -113,8 +113,54 @@
     return s ? s.pct : null;
   }
 
+  const SITE_ROOT = (function () {
+    if (typeof window.__SITE_ROOT__ === "string" && window.__SITE_ROOT__) {
+      return window.__SITE_ROOT__.endsWith("/") ? window.__SITE_ROOT__ : window.__SITE_ROOT__ + "/";
+    }
+    const p = window.location.pathname || "/";
+    if (p === "/recipe-harness" || p.startsWith("/recipe-harness/")) return "/recipe-harness/";
+    return "/";
+  })();
+
+  const SPA_ROUTES = new Set([
+    "overview", "recipes", "recipe", "models", "logic", "leaderboard",
+    "charts", "quant", "modalities", "compare", "notes", "target",
+  ]);
+  let _initialRoutePending = typeof window.__INITIAL_ROUTE__ === "string" ? window.__INITIAL_ROUTE__ : null;
+
+  function assetUrl(rel) {
+    const s = String(rel || "");
+    if (!s || /^(https?:|mailto:|data:|#)/i.test(s)) return s;
+    return SITE_ROOT + s.replace(/^\/+/, "");
+  }
+
+  function routeUrl(target) {
+    const raw = String(target || "").replace(/^#\/?/, "");
+    const qIdx = raw.indexOf("?");
+    const pathPart = (qIdx >= 0 ? raw.slice(0, qIdx) : raw).replace(/^\/+|\/+$/g, "");
+    const queryPart = qIdx >= 0 ? raw.slice(qIdx) : "";
+    if (!pathPart || pathPart === "overview") {
+      return SITE_ROOT + queryPart;
+    }
+    return SITE_ROOT + pathPart + "/" + queryPart;
+  }
+
   function navigate(hash) {
-    window.location.hash = hash;
+    if (window.location.protocol === "file:") {
+      window.location.hash = hash;
+      return;
+    }
+    _initialRoutePending = null;
+    const nextUrl = routeUrl(hash);
+    try {
+      if (window.location.pathname + window.location.search !== nextUrl || window.location.hash) {
+        window.history.pushState(null, "", nextUrl);
+      }
+    } catch (_) {
+      window.location.hash = hash;
+      return;
+    }
+    render();
   }
 
   function openTarget(id) {
@@ -191,7 +237,7 @@
     const slug = (repo || "").split("/").pop() || "";
     if (slug && state.recipesBySlug && state.recipesBySlug[slug.toLowerCase()]) {
       const rslug = state.recipesBySlug[slug.toLowerCase()].slug;
-      return `<a class="recipe-pill" href="#/recipe/${encodeURIComponent(rslug)}" onclick="event.stopPropagation()" title="Open mirrored recipe: ${esc(repo || rslug)}">${GH_SVG} ${esc(label || "recipe")}</a>`;
+      return `<a class="recipe-pill" href="${esc(routeUrl("recipe/" + encodeURIComponent(rslug)))}" onclick="event.stopPropagation()" title="Open mirrored recipe: ${esc(repo || rslug)}">${GH_SVG} ${esc(label || "recipe")}</a>`;
     }
     return `<a class="recipe-pill" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="GitHub recipe: ${esc(repo || url)}">${GH_SVG} ${esc(label || "recipe")}</a>`;
   }
@@ -201,7 +247,7 @@
     const slug = (repo || "").split("/").pop() || "";
     if (slug && state.recipesBySlug && state.recipesBySlug[slug.toLowerCase()]) {
       const rslug = state.recipesBySlug[slug.toLowerCase()].slug;
-      return `<a class="${cls || "icon-copy-btn"}" href="#/recipe/${encodeURIComponent(rslug)}" onclick="event.stopPropagation()" title="Open published recipe: ${esc(repo || rslug)}">${GH_SVG} ${esc(label || "Recipe")}</a>`;
+      return `<a class="${cls || "icon-copy-btn"}" href="${esc(routeUrl("recipe/" + encodeURIComponent(rslug)))}" onclick="event.stopPropagation()" title="Open published recipe: ${esc(repo || rslug)}">${GH_SVG} ${esc(label || "Recipe")}</a>`;
     }
     return `<a class="${cls || "icon-copy-btn"}" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open GitHub recipe: ${esc(repo || url)}">${GH_SVG} ${esc(label || "Recipe")}</a>`;
   }
@@ -227,28 +273,40 @@
   }
 
   function siteBaseUrl() {
-    const u = new URL(window.location.href);
-    u.hash = "";
-    u.search = "";
-    if (u.pathname.endsWith("/index.html")) {
-      u.pathname = u.pathname.slice(0, -"index.html".length);
-    } else if (!u.pathname.endsWith("/")) {
-      u.pathname += "/";
+    if (window.location.protocol === "file:") {
+      const u = new URL(window.location.href);
+      u.hash = "";
+      u.search = "";
+      if (u.pathname.endsWith("/index.html")) {
+        u.pathname = u.pathname.slice(0, -"index.html".length);
+      } else if (!u.pathname.endsWith("/")) {
+        u.pathname += "/";
+      }
+      return u.href;
     }
-    return u.href;
+    return window.location.origin + SITE_ROOT;
   }
 
   function permalinkUrl(cleanPath) {
     if (!cleanPath) return siteBaseUrl();
     if (/^https?:\/\//i.test(cleanPath)) return cleanPath;
-    if (cleanPath.startsWith("#")) return siteBaseUrl() + cleanPath;
+    if (cleanPath.startsWith("#")) return window.location.origin + routeUrl(cleanPath);
     return siteBaseUrl() + cleanPath.replace(/^\/+/, "");
   }
 
   function syncHash(hashPath) {
-    if (!hashPath || window.location.hash === hashPath) return;
+    if (!hashPath) return;
+    if (window.location.protocol === "file:") {
+      if (window.location.hash === hashPath) return;
+      try {
+        window.history.replaceState(null, "", hashPath);
+      } catch (_) {}
+      return;
+    }
+    const nextUrl = routeUrl(hashPath);
+    if (window.location.pathname + window.location.search === nextUrl && !window.location.hash) return;
     try {
-      window.history.replaceState(null, "", hashPath);
+      window.history.replaceState(null, "", nextUrl);
     } catch (_) {
       // Ignore history API restrictions in opaque origins
     }
@@ -567,10 +625,39 @@
   /* Routing */
 
   function currentRoute() {
-    const raw = (window.location.hash || "#/overview").replace(/^#\/?/, "");
-    const [pathPart, queryPart] = raw.split("?");
+    let raw = "";
+    const hash = window.location.hash || "";
+    if (hash.startsWith("#/")) {
+      raw = hash.replace(/^#\/?/, "");
+      _initialRoutePending = null;
+      if (window.location.protocol !== "file:") {
+        try {
+          window.history.replaceState(null, "", routeUrl(raw));
+        } catch (_) {}
+      }
+    } else if (_initialRoutePending) {
+      raw = _initialRoutePending;
+      _initialRoutePending = null;
+      if (window.location.search) {
+        raw += (raw.includes("?") ? "&" : "?") + window.location.search.slice(1);
+      }
+    } else if (window.location.protocol !== "file:") {
+      let rel = window.location.pathname || "/";
+      if (rel.startsWith(SITE_ROOT)) {
+        rel = rel.slice(SITE_ROOT.length);
+      } else {
+        rel = rel.replace(/^\/+/, "");
+      }
+      rel = rel.replace(/\/?index\.html$/i, "").replace(/^\/+|\/+$/g, "");
+      raw = (rel || "overview") + (window.location.search || "");
+    } else {
+      raw = "overview";
+    }
+    const qIdx = raw.indexOf("?");
+    const pathPart = qIdx >= 0 ? raw.slice(0, qIdx) : raw;
+    const queryPart = qIdx >= 0 ? raw.slice(qIdx + 1) : "";
     const parts = pathPart.split("/").filter(Boolean);
-    const params = new URLSearchParams(queryPart || "");
+    const params = new URLSearchParams(queryPart);
     const name = parts[0] || "overview";
     const rest = parts.slice(1).map((p) => {
       try { return decodeURIComponent(p); } catch (_) { return p; }
@@ -2439,7 +2526,7 @@
     let detail = state.detailCache[targetId];
     if (!detail) {
       try {
-        const resp = await fetch(`data/targets/${encodeURIComponent(targetId)}.json`, { cache: "no-cache" });
+        const resp = await fetch(assetUrl(`data/targets/${encodeURIComponent(targetId)}.json`), { cache: "no-cache" });
         if (resp.ok) {
           detail = await resp.json();
           state.detailCache[targetId] = detail;
@@ -2517,7 +2604,7 @@
             ${recipeBtn(t.recipe_url, t.recipe_repo, "GitHub Recipe", "btn btn-primary")}
             <button type="button" class="btn copy-link-btn" data-copy-link="target/${esc(t.target)}/">${LINK_SVG} Copy target link</button>
             <button type="button" class="btn ${inCmp ? "btn-primary" : ""}" id="dossier-cmp-btn">${inCmp ? "In Comparator" : "+ Add to Comparator"}</button>
-            <a href="${mirrorEnabled() ? `raw/recipe-harness/stats/${encodeURIComponent(t.target)}.md` : `https://github.com/BobClawblaw/recipe-harness/blob/main/stats/${encodeURIComponent(t.target)}.md`}" target="_blank" rel="noopener" class="btn">Raw Ledger (.md)</a>
+            <a href="${mirrorEnabled() ? assetUrl(`raw/recipe-harness/stats/${encodeURIComponent(t.target)}.md`) : `https://github.com/BobClawblaw/recipe-harness/blob/main/stats/${encodeURIComponent(t.target)}.md`}" target="_blank" rel="noopener" class="btn">Raw Ledger (.md)</a>
           </div>
         </div>
       </section>
@@ -3053,8 +3140,8 @@
   function renderNotes(app) {
     const d = state.data;
     const sections = d.notes_sections || [];
-    const statsMdHref = mirrorEnabled() ? "raw/recipe-harness/STATS.md" : "https://github.com/BobClawblaw/recipe-harness/blob/main/STATS.md";
-    const statsPdfHref = mirrorEnabled() ? "raw/recipe-harness/STATS.pdf" : "https://github.com/BobClawblaw/recipe-harness/blob/main/STATS.pdf";
+    const statsMdHref = mirrorEnabled() ? assetUrl("raw/recipe-harness/STATS.md") : "https://github.com/BobClawblaw/recipe-harness/blob/main/STATS.md";
+    const statsPdfHref = mirrorEnabled() ? assetUrl("raw/recipe-harness/STATS.pdf") : "https://github.com/BobClawblaw/recipe-harness/blob/main/STATS.pdf";
 
     app.innerHTML = `<div class="view-enter">
       <div class="section-head" style="margin-top:0">
@@ -3065,7 +3152,7 @@
         <div style="display:flex;gap:8px">
           <a class="btn btn-sm" href="${statsMdHref}" target="_blank" rel="noopener">STATS.md</a>
           <a class="btn btn-sm" href="${statsPdfHref}" target="_blank" rel="noopener">STATS.pdf</a>
-          <a class="btn btn-sm" href="data/summary.json" download="recipe-harness-summary.json">Download JSON</a>
+          <a class="btn btn-sm" href="${esc(assetUrl("data/summary.json"))}" download="recipe-harness-summary.json">Download JSON</a>
         </div>
       </div>
 
@@ -3125,7 +3212,7 @@
     if (!tid) return null;
     if (state.logicTranscriptCache[tid] !== undefined) return state.logicTranscriptCache[tid];
     try {
-      const resp = await fetch(`data/logic/${encodeURIComponent(tid)}.json`);
+      const resp = await fetch(assetUrl(`data/logic/${encodeURIComponent(tid)}.json`));
       if (!resp.ok) {
         state.logicTranscriptCache[tid] = null;
         return null;
@@ -3434,7 +3521,7 @@
           <div class="permalink-bar">
             <div class="permalink-left">
               <span class="permalink-label">Direct Test Link</span>
-              <a class="permalink-url" href="${esc(testRelLink)}" title="Clean external permalink to this exact Before/After test">${esc(testFullUrl)}</a>
+              <a class="permalink-url" href="${esc(assetUrl(testRelLink))}" title="Clean external permalink to this exact Before/After test">${esc(testFullUrl)}</a>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${recipeBtn(activeTarget.recipe_url, activeTarget.recipe_repo, "GitHub Recipe", "btn btn-sm")}
@@ -4067,7 +4154,7 @@
       primaryDetail = state.detailCache[singleTarget.target];
       if (!primaryDetail) {
         try {
-          const resp = await fetch(`data/targets/${encodeURIComponent(singleTarget.target)}.json`);
+          const resp = await fetch(assetUrl(`data/targets/${encodeURIComponent(singleTarget.target)}.json`));
           if (resp.ok) {
             primaryDetail = await resp.json();
             state.detailCache[singleTarget.target] = primaryDetail;
@@ -4496,7 +4583,7 @@
     const ghpM = s.match(/^https?:\/\/bobclawblaw\.github\.io\/recipe-harness\/?(.*)$/i);
     if (ghpM) {
       const rest = (ghpM[1] || "").replace(/^\/+|\/+$/g, "");
-      return rest ? `#/${rest}` : "#/overview";
+      return rest ? routeUrl(rest) : routeUrl("overview");
     }
 
     // Rewrite raw.githubusercontent.com/<owner>/<repo>/<branch>/<path> to local mirror raw files
@@ -4504,10 +4591,10 @@
     if (rawM && rawM[1].toLowerCase() === ownerLow) {
       const targetRec = state.recipesBySlug && state.recipesBySlug[rawM[2].toLowerCase()];
       if (targetRec && targetRec.mirrored) {
-        return `raw/${encodeURIComponent(targetRec.slug)}/${encodePathSegments(rawM[3])}`;
+        return assetUrl(`raw/${encodeURIComponent(targetRec.slug)}/${encodePathSegments(rawM[3])}`);
       }
       if (isMirrored && rawM[2].toLowerCase() === slug.toLowerCase()) {
-        return `raw/${encodeURIComponent(slug)}/${encodePathSegments(rawM[3])}`;
+        return assetUrl(`raw/${encodeURIComponent(slug)}/${encodePathSegments(rawM[3])}`);
       }
     }
 
@@ -4519,26 +4606,26 @@
       const mode = (ghM[3] || "").toLowerCase();
       const subPath = (ghM[4] || "").replace(/^\/+|\/+$/g, "");
       if (repoLow === "tensorfold") {
-        return "#/recipes?mirror=tensorfold";
+        return routeUrl("recipes?mirror=tensorfold");
       }
       if (repoLow === "recipe-harness") {
-        if (subPath === "STATS.md" && mirrorEnabled()) return "raw/recipe-harness/STATS.md";
-        if (subPath === "STATS.pdf" && mirrorEnabled()) return "raw/recipe-harness/STATS.pdf";
-        return "#/overview";
+        if (subPath === "STATS.md" && mirrorEnabled()) return assetUrl("raw/recipe-harness/STATS.md");
+        if (subPath === "STATS.pdf" && mirrorEnabled()) return assetUrl("raw/recipe-harness/STATS.pdf");
+        return routeUrl("overview");
       }
       const targetRec = state.recipesBySlug && state.recipesBySlug[repoLow];
       if (targetRec) {
         if (mode === "raw" && subPath && targetRec.mirrored) {
-          return `raw/${encodeURIComponent(targetRec.slug)}/${encodePathSegments(subPath)}`;
+          return assetUrl(`raw/${encodeURIComponent(targetRec.slug)}/${encodePathSegments(subPath)}`);
         }
         if (mode === "blob" && subPath && targetRec.mirrored) {
-          if (isImg) return `raw/${encodeURIComponent(targetRec.slug)}/${encodePathSegments(subPath)}`;
-          return `#/recipe/${encodeURIComponent(targetRec.slug)}?tab=files&file=${encodeURIComponent(subPath)}`;
+          if (isImg) return assetUrl(`raw/${encodeURIComponent(targetRec.slug)}/${encodePathSegments(subPath)}`);
+          return routeUrl(`recipe/${encodeURIComponent(targetRec.slug)}?tab=files&file=${encodeURIComponent(subPath)}`);
         }
         if (mode === "tree" && subPath && targetRec.mirrored) {
-          return `#/recipe/${encodeURIComponent(targetRec.slug)}?tab=files&dir=${encodeURIComponent(subPath)}`;
+          return routeUrl(`recipe/${encodeURIComponent(targetRec.slug)}?tab=files&dir=${encodeURIComponent(subPath)}`);
         }
-        return `#/recipe/${encodeURIComponent(targetRec.slug)}`;
+        return routeUrl(`recipe/${encodeURIComponent(targetRec.slug)}`);
       }
     }
 
@@ -4547,19 +4634,19 @@
     const clean = s.split("#")[0].split("?")[0].replace(/^\.\//, "").replace(/^\/+/, "");
     if (isMirrored && clean) {
       if (isImg) {
-        return `raw/${encodeURIComponent(slug)}/${encodePathSegments(clean)}`;
+        return assetUrl(`raw/${encodeURIComponent(slug)}/${encodePathSegments(clean)}`);
       }
       if (ctx.filesByPath && ctx.filesByPath[clean]) {
         const meta = ctx.filesByPath[clean];
         if (meta.kind === "image" || meta.kind === "audio" || meta.kind === "pdf") {
-          return `raw/${encodeURIComponent(slug)}/${encodePathSegments(clean)}`;
+          return assetUrl(`raw/${encodeURIComponent(slug)}/${encodePathSegments(clean)}`);
         }
-        return `#/recipe/${encodeURIComponent(slug)}?tab=files&file=${encodeURIComponent(clean)}`;
+        return routeUrl(`recipe/${encodeURIComponent(slug)}?tab=files&file=${encodeURIComponent(clean)}`);
       }
       if (ctx.dirs && ctx.dirs.has(clean.replace(/\/+$/, ""))) {
-        return `#/recipe/${encodeURIComponent(slug)}?tab=files&dir=${encodeURIComponent(clean.replace(/\/+$/, ""))}`;
+        return routeUrl(`recipe/${encodeURIComponent(slug)}?tab=files&dir=${encodeURIComponent(clean.replace(/\/+$/, ""))}`);
       }
-      return `raw/${encodeURIComponent(slug)}/${encodePathSegments(clean)}`;
+      return assetUrl(`raw/${encodeURIComponent(slug)}/${encodePathSegments(clean)}`);
     }
     if (isImg) {
       return `https://raw.githubusercontent.com/${owner}/${slug}/${branch || "main"}/${clean}`;
@@ -4884,8 +4971,8 @@
                     <div class="mirror-core-meta">Full harness + ledger git mirror (HEAD <code>${esc((mirror.recipe_harness.head_sha || "").slice(0, 10))}</code>, ${esc(mirror.recipe_harness.head_date || "")}).</div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">
                       <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(mirror.recipe_harness.clone_cmd)}">Copy git clone</button>
-                      <a class="btn btn-ghost btn-sm" href="raw/recipe-harness/STATS.md" target="_blank" rel="noopener">STATS.md</a>
-                      <a class="btn btn-ghost btn-sm" href="raw/recipe-harness/STATS.pdf" target="_blank" rel="noopener">STATS.pdf</a>
+                      <a class="btn btn-ghost btn-sm" href="${esc(assetUrl("raw/recipe-harness/STATS.md"))}" target="_blank" rel="noopener">STATS.md</a>
+                      <a class="btn btn-ghost btn-sm" href="${esc(assetUrl("raw/recipe-harness/STATS.pdf"))}" target="_blank" rel="noopener">STATS.pdf</a>
                     </div>
                   </div>`
                 : ""
@@ -4928,10 +5015,10 @@
                 <div style="display:flex;gap:6px;align-items:center">
                   ${
                     r.archive_rel
-                      ? `<a class="btn btn-ghost btn-sm" href="${esc(r.archive_rel)}" download="${esc(r.slug)}.tar.gz" onclick="event.stopPropagation()" title="Download ${r.archive_kind === "code-only" ? "code-only " : ""}archive (${fmtBytes(r.archive_bytes)})">.tar.gz</a>`
+                      ? `<a class="btn btn-ghost btn-sm" href="${esc(assetUrl(r.archive_rel))}" download="${esc(r.slug)}.tar.gz" onclick="event.stopPropagation()" title="Download ${r.archive_kind === "code-only" ? "code-only " : ""}archive (${fmtBytes(r.archive_bytes)})">.tar.gz</a>`
                       : `<a class="btn btn-ghost btn-sm" href="${esc(r.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">GitHub</a>`
                   }
-                  <a class="btn btn-primary btn-sm" href="#/recipe/${encodeURIComponent(r.slug)}" onclick="event.stopPropagation()">Open Recipe</a>
+                  <a class="btn btn-primary btn-sm" href="${esc(routeUrl("recipe/" + encodeURIComponent(r.slug)))}" onclick="event.stopPropagation()">Open Recipe</a>
                 </div>
               </div>
             </article>`;
@@ -5031,7 +5118,7 @@
     let detail = state.recipeDetailCache[entry.slug];
     if (!detail) {
       try {
-        const resp = await fetch(`data/recipes/${encodeURIComponent(entry.slug)}.json`, { cache: "no-cache" });
+        const resp = await fetch(assetUrl(`data/recipes/${encodeURIComponent(entry.slug)}.json`), { cache: "no-cache" });
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         detail = await resp.json();
         state.recipeDetailCache[entry.slug] = detail;
@@ -5165,7 +5252,7 @@
         <div class="page-actions" style="flex-wrap:wrap">
           ${
             detail.archive_rel
-              ? `<a class="btn btn-primary btn-sm" href="${esc(detail.archive_rel)}" download="${esc(detail.slug)}.tar.gz" title="${detail.archive_kind === "code-only" ? "Code-only archive (use git clone for large evidence images)" : "Download full repository snapshot"}">Download .tar.gz (${fmtBytes(detail.archive_bytes)})</a>`
+              ? `<a class="btn btn-primary btn-sm" href="${esc(assetUrl(detail.archive_rel))}" download="${esc(detail.slug)}.tar.gz" title="${detail.archive_kind === "code-only" ? "Code-only archive (use git clone for large evidence images)" : "Download full repository snapshot"}">Download .tar.gz (${fmtBytes(detail.archive_bytes)})</a>`
               : ""
           }
           <button type="button" class="btn ${detail.archive_rel ? "btn-ghost" : "btn-primary"} btn-sm" data-copy-raw="${esc(mirrorCloneCmd)}">Copy Mirror Clone</button>
@@ -5207,7 +5294,7 @@
                     <input type="search" id="fb-filter" class="input" style="min-width:210px;padding:6px 10px;font-size:12.5px" placeholder="Filter files in repo...">
                     ${
                       detail.archive_rel
-                        ? `<a class="btn btn-ghost btn-sm" href="${esc(detail.archive_rel)}" download="${esc(detail.slug)}.tar.gz">${detail.archive_kind === "code-only" ? "Code .tar.gz" : "Download .tar.gz"}</a>`
+                        ? `<a class="btn btn-ghost btn-sm" href="${esc(assetUrl(detail.archive_rel))}" download="${esc(detail.slug)}.tar.gz">${detail.archive_kind === "code-only" ? "Code .tar.gz" : "Download .tar.gz"}</a>`
                         : ""
                     }
                   </div>
@@ -5331,7 +5418,7 @@
           viewerEl.innerHTML = `<div class="file-viewer"><div class="file-viewer-head"><span>File not found: ${esc(relPath)}</span></div></div>`;
           return;
         }
-        const rawUrl = `raw/${encodeURIComponent(detail.slug)}/${encodePathSegments(relPath)}`;
+        const rawUrl = assetUrl(`raw/${encodeURIComponent(detail.slug)}/${encodePathSegments(relPath)}`);
         syncHash(`#/recipe/${encodeURIComponent(detail.slug)}?tab=files&file=${encodeURIComponent(relPath)}`);
 
         if (meta.kind === "image") {
@@ -5400,7 +5487,7 @@
         if (qf) {
           const matched = filesList.filter((f) => f.path.toLowerCase().includes(qf)).slice(0, 200);
           matched.forEach((f) => {
-            const rawUrl = `raw/${encodeURIComponent(detail.slug)}/${encodePathSegments(f.path)}`;
+            const rawUrl = assetUrl(`raw/${encodeURIComponent(detail.slug)}/${encodePathSegments(f.path)}`);
             rows.push(
               `<div class="file-row ${selectedFile === f.path ? "selected" : ""}" data-fb-file="${esc(f.path)}">
                 <span class="file-row-name">${esc(f.path)}</span>
@@ -5453,7 +5540,7 @@
             .sort((a, b) => a.path.localeCompare(b.path))
             .forEach((f) => {
               const fname = f.path.slice(prefix.length);
-              const rawUrl = `raw/${encodeURIComponent(detail.slug)}/${encodePathSegments(f.path)}`;
+              const rawUrl = assetUrl(`raw/${encodeURIComponent(detail.slug)}/${encodePathSegments(f.path)}`);
               rows.push(
                 `<div class="file-row ${selectedFile === f.path ? "selected" : ""}" data-fb-file="${esc(f.path)}">
                   <span class="file-row-name">${esc(fname)}</span>
@@ -5509,43 +5596,64 @@
 
     switch (name) {
       case "recipes":
-        if (arg) await renderRecipeDetail(app, arg, params);
-        else renderRecipes(app, params);
+        if (arg) {
+          await renderRecipeDetail(app, arg, params);
+          const recE = state.recipesBySlug[decodeURIComponent(arg || "").toLowerCase()];
+          if (recE) document.title = `${recE.title} | recipes.c21r.com`;
+        } else {
+          document.title = "Published Recipes | recipes.c21r.com";
+          renderRecipes(app, params);
+        }
         break;
       case "recipe":
-        if (arg) await renderRecipeDetail(app, arg, params);
-        else renderRecipes(app, params);
+        if (arg) {
+          await renderRecipeDetail(app, arg, params);
+          const recE = state.recipesBySlug[decodeURIComponent(arg || "").toLowerCase()];
+          if (recE) document.title = `${recE.title} | recipes.c21r.com`;
+        } else {
+          document.title = "Published Recipes | recipes.c21r.com";
+          renderRecipes(app, params);
+        }
         break;
       case "models":
         if (arg) await renderModelDetail(app, arg);
         else renderModels(app);
         break;
       case "leaderboard":
+        document.title = "Master Leaderboard | recipe-harness";
         renderLeaderboard(app);
         break;
       case "charts":
+        document.title = "Charts Studio | recipe-harness";
         renderCharts(app);
         break;
       case "quant":
+        document.title = "Quantization & Drafting Showdowns | recipe-harness";
         renderQuant(app, arg);
         break;
       case "logic":
+        document.title = "10-Question Logic Assessment | recipe-harness";
         await renderLogic(app, rest, params, { fromRoute: true });
         break;
       case "modalities":
+        document.title = "Specialized Modalities Hub | recipe-harness";
         renderModalities(app, arg);
         break;
       case "compare":
+        document.title = "Side-by-Side Target Comparator | recipe-harness";
         renderCompare(app, params);
         break;
       case "target":
         await renderTargetDossier(app, arg || "", rest.slice(1).join("/") || null, params);
+        if (arg && state.byId[arg]) document.title = `${state.byId[arg].model_name} (${arg}) | recipe-harness`;
         break;
       case "notes":
+        document.title = "Methodology & Field Notes | recipe-harness";
         renderNotes(app);
         break;
       case "overview":
       default:
+        document.title = "recipe-harness | Served Model Telemetry & Benchmark Ledger";
         updateActiveNav("overview");
         renderOverview(app);
         break;
@@ -5568,7 +5676,7 @@
     });
 
     try {
-      const resp = await fetch("data/summary.json", { cache: "no-cache" });
+      const resp = await fetch(assetUrl("data/summary.json"), { cache: "no-cache" });
       if (!resp.ok) throw new Error("HTTP " + resp.status);
       state.data = await resp.json();
       state.byId = {};
@@ -5581,16 +5689,46 @@
       if (stampEl) stampEl.textContent = "Updated " + state.data.generated_utc;
       if (mirrorEnabled()) {
         const mdEl = document.getElementById("footer-stats-md");
-        if (mdEl) mdEl.href = "raw/recipe-harness/STATS.md";
+        if (mdEl) mdEl.href = assetUrl("raw/recipe-harness/STATS.md");
         const pdfEl = document.getElementById("footer-stats-pdf");
-        if (pdfEl) pdfEl.href = "raw/recipe-harness/STATS.pdf";
+        if (pdfEl) pdfEl.href = assetUrl("raw/recipe-harness/STATS.pdf");
         const topRepoEl = document.getElementById("topbar-repo-link");
         if (topRepoEl) {
-          topRepoEl.href = "#/recipes";
+          topRepoEl.href = routeUrl("recipes");
           topRepoEl.removeAttribute("target");
           topRepoEl.title = "Mirrored Recipes & GitHub Repositories (recipes.c21r.com)";
         }
       }
+      // Route all internal links (#/... and clean path URLs) through History API so browser URLs stay clean and shareable
+      document.addEventListener("click", (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+        if (!a || a.hasAttribute("download")) return;
+        const tgt = a.getAttribute("target");
+        if (tgt && tgt !== "_self") return;
+        const rawHref = a.getAttribute("href") || "";
+        if (rawHref.startsWith("#/")) {
+          e.preventDefault();
+          navigate(rawHref);
+          return;
+        }
+        if (window.location.protocol === "file:" || rawHref.startsWith("#") || /^(mailto:|javascript:)/i.test(rawHref)) return;
+        try {
+          const parsed = new URL(a.href, window.location.href);
+          if (parsed.origin !== window.location.origin) return;
+          if (!parsed.pathname.startsWith(SITE_ROOT)) return;
+          const rel = parsed.pathname.slice(SITE_ROOT.length).replace(/\/?index\.html$/i, "").replace(/^\/+|\/+$/g, "");
+          const firstSeg = rel.split("/")[0] || "";
+          if (!firstSeg || SPA_ROUTES.has(firstSeg)) {
+            e.preventDefault();
+            navigate((rel || "overview") + parsed.search);
+          }
+        } catch (_) {}
+      });
+      window.addEventListener("popstate", () => {
+        _initialRoutePending = null;
+        render();
+      });
       window.addEventListener("hashchange", render);
       await render();
     } catch (err) {

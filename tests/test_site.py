@@ -110,41 +110,46 @@ class SiteBuildTest(unittest.TestCase):
                 dp = out / "data" / "targets" / f"{tid}.json"
                 self.assertTrue(dp.is_file(), f"missing detail bundle for {tid}")
 
-            # Verify clean static external permalinks (HTTP 200 stubs with per-test Open Graph metadata)
+            # Verify clean static external permalinks (HTTP 200 full SPA shells with per-test Open Graph metadata and zero #/ redirects)
             self.assertTrue((out / "404.html").is_file())
-            self.assertTrue((out / "logic" / "index.html").is_file())
-            self.assertIn("../#/logic", (out / "logic" / "index.html").read_text())
+            logic_html = (out / "logic" / "index.html").read_text()
+            self.assertIn('window.__INITIAL_ROUTE__="logic"', logic_html)
+            self.assertIn('href="../styles.css"', logic_html)
+            self.assertNotIn('http-equiv="refresh"', logic_html)
 
             q_stub = out / "logic" / "q" / "adversarial-pigeonhole" / "index.html"
             self.assertTrue(q_stub.is_file())
             q_html = q_stub.read_text()
-            self.assertIn("../../../#/logic/q/adversarial-pigeonhole", q_html)
+            self.assertIn('window.__INITIAL_ROUTE__="logic/q/adversarial-pigeonhole"', q_html)
+            self.assertIn('href="../../../styles.css"', q_html)
             self.assertIn("Ground truth: 21", q_html)
 
             test_stub = out / "logic" / "ornith-15-122b-native-m5" / "adversarial-pigeonhole" / "index.html"
             self.assertTrue(test_stub.is_file())
             test_html = test_stub.read_text()
-            self.assertIn("../../../#/logic/ornith-15-122b-native-m5/adversarial-pigeonhole", test_html)
+            self.assertIn('window.__INITIAL_ROUTE__="logic/ornith-15-122b-native-m5/adversarial-pigeonhole"', test_html)
             self.assertIn("Thinking Off: FAIL (got 9)", test_html)
             self.assertIn("Thinking On: PASS (got 21", test_html)
-            self.assertIn("location.search", test_html)
+            self.assertIn('src="../../../app.js"', test_html)
 
             t_stub = out / "target" / "cyber-frost-35b-nvfp4-5090" / "index.html"
             self.assertTrue(t_stub.is_file())
-            self.assertIn("../../#/target/cyber-frost-35b-nvfp4-5090", t_stub.read_text())
+            self.assertIn('window.__INITIAL_ROUTE__="target/cyber-frost-35b-nvfp4-5090"', t_stub.read_text())
 
             # Verify nested evidence/<name> run permalink calculates exact 4-level relative prefix
             ev_stub = out / "target" / "glm53-exl3-sparks" / "evidence" / "2026-10-12" / "index.html"
             self.assertTrue(ev_stub.is_file())
-            self.assertIn("../../../../#/target/glm53-exl3-sparks/evidence/2026-10-12", ev_stub.read_text())
+            ev_html = ev_stub.read_text()
+            self.assertIn('window.__INITIAL_ROUTE__="target/glm53-exl3-sparks/evidence/2026-10-12"', ev_html)
+            self.assertIn('href="../../../../styles.css"', ev_html)
 
             # Verify quant showdown, model directory, and modality permalinks
             self.assertTrue((out / "models" / "index.html").is_file())
-            self.assertIn("../#/models", (out / "models" / "index.html").read_text())
+            self.assertIn('window.__INITIAL_ROUTE__="models"', (out / "models" / "index.html").read_text())
             ergo_stub = out / "models" / "amazon-ergo-1-1t" / "index.html"
             self.assertTrue(ergo_stub.is_file())
             ergo_html = ergo_stub.read_text()
-            self.assertIn("../../#/models/amazon-ergo-1-1t", ergo_html)
+            self.assertIn('window.__INITIAL_ROUTE__="models/amazon-ergo-1-1t"', ergo_html)
             self.assertIn("Amazon Ergo 1.1T", ergo_html)
             self.assertTrue((out / "models" / "qwen4-35b-a3b" / "index.html").is_file())
             self.assertTrue((out / "quant" / "qwen38-27b-5090-quants" / "index.html").is_file())

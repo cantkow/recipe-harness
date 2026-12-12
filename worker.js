@@ -187,16 +187,16 @@ export default {
         const param = browseMatch[1] === "blob" && sub
           ? `?tab=files&file=${encodeURIComponent(sub)}`
           : (sub ? `?tab=files&dir=${encodeURIComponent(sub)}` : "?tab=files");
-        return Response.redirect(`${url.origin}/#/recipe/${encodeURIComponent(canon)}${param}`, 302);
+        return Response.redirect(`${url.origin}/recipe/${encodeURIComponent(canon)}/${param}`, 302);
       }
 
       // 3c. Case-insensitive repo landing redirects (/bobclawblaw/<repo> or /<repo>)
       if (!rest) {
         if (slugLower === "tensorfold") {
-          return Response.redirect(`${url.origin}/#/recipes?mirror=tensorfold`, 302);
+          return Response.redirect(`${url.origin}/recipes/?mirror=tensorfold`, 302);
         }
         if (slugLower === "recipe-harness") {
-          return Response.redirect(`${url.origin}/#/overview`, 302);
+          return Response.redirect(`${url.origin}/`, 302);
         }
         if (recipeMap[slugLower]) {
           return Response.redirect(`${url.origin}/recipe/${encodeURIComponent(recipeMap[slugLower])}/`, 302);

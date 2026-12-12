@@ -1761,6 +1761,13 @@ def build(
             html = html.replace("__OG_IMAGE_URL__", html_lib.escape(home_og, quote=True))
         else:
             html = "\n".join(line for line in html.splitlines() if "__OG_IMAGE_URL__" not in line) + "\n"
+        html = html.replace('href="#/overview"', 'href="./"')
+        html = re.sub(r'href="#/([a-z0-9_-]+)"', lambda m: f'href="{m.group(1)}/"', html)
+        html = html.replace(
+            '<link rel="canonical"',
+            '<script>window.__SITE_ROOT__=new URL("./",location.href).pathname;</script>\n  <link rel="canonical"',
+            1,
+        )
         idx_path.write_text(html)
 
     # Generate clean, shareable static HTML permalinks (HTTP 200 with per-test Open Graph metadata)
@@ -1789,6 +1796,83 @@ def _clean_parts(parts: tuple[str, ...]) -> tuple[str, ...] | None:
     return tuple(out) if out else None
 
 
+@functools.lru_cache(maxsize=1)
+def _spa_template() -> str:
+    return (ASSETS / "index.html").read_text()
+
+
+def _render_spa_shell(
+    base_html: str,
+    *,
+    prefix: str,
+    title: str,
+    description: str,
+    canonical: str,
+    site_name: str,
+    og_image_url: str | None,
+    initial_route: str | None = None,
+) -> str:
+    """Render the full SPA shell with page-specific Open Graph metadata and clean path URLs."""
+    t_esc = html_lib.escape(f"{title} | {site_name}", quote=True)
+    sn_esc = html_lib.escape(site_name, quote=True)
+    og_t = html_lib.escape(title, quote=True)
+    d_esc = html_lib.escape(description, quote=True)
+    c_esc = html_lib.escape(canonical, quote=True)
+    card_type = "summary_large_image" if og_image_url else "summary"
+    img_tags = ""
+    if og_image_url:
+        img_esc = html_lib.escape(og_image_url, quote=True)
+        img_tags = (
+            f'  <meta property="og:image" content="{img_esc}">\n'
+            '  <meta property="og:image:width" content="1200">\n'
+            '  <meta property="og:image:height" content="630">\n'
+            '  <meta property="og:image:type" content="image/png">\n'
+            f'  <meta property="og:image:alt" content="{og_t}">\n'
+            f'  <meta name="twitter:image" content="{img_esc}">\n'
+            f'  <meta name="twitter:image:alt" content="{og_t}">\n'
+        )
+    boot_script = (
+        f'  <script>window.__SITE_ROOT__=new URL({json.dumps(prefix or "./")},location.href).pathname;'
+        + (f'window.__INITIAL_ROUTE__={json.dumps(initial_route)};' if initial_route else "")
+        + "</script>\n"
+    )
+    head_meta = (
+        f"  <title>{t_esc}</title>\n"
+        f'  <meta name="description" content="{d_esc}">\n'
+        f'  <meta property="og:site_name" content="{sn_esc}">\n'
+        f'  <meta property="og:title" content="{og_t}">\n'
+        f'  <meta property="og:description" content="{d_esc}">\n'
+        '  <meta property="og:type" content="website">\n'
+        f'  <meta property="og:url" content="{c_esc}">\n'
+        f'  <meta name="twitter:card" content="{card_type}">\n'
+        f'  <meta name="twitter:title" content="{og_t}">\n'
+        f'  <meta name="twitter:description" content="{d_esc}">\n'
+        f"{img_tags}"
+        f'  <link rel="canonical" href="{c_esc}">\n'
+        f"{boot_script}"
+    )
+
+    out_html = re.sub(
+        r'  <title>.*?</title>.*?  <link rel="canonical"[^>]*>\n?',
+        lambda _: head_meta,
+        base_html,
+        count=1,
+        flags=re.DOTALL,
+    )
+    if prefix:
+        out_html = out_html.replace('href="styles.css"', f'href="{prefix}styles.css"')
+        out_html = out_html.replace('src="charts.js"', f'src="{prefix}charts.js"')
+        out_html = out_html.replace('src="app.js"', f'src="{prefix}app.js"')
+        out_html = out_html.replace('href="data/summary.json"', f'href="{prefix}data/summary.json"')
+    out_html = out_html.replace('href="#/overview"', f'href="{prefix or "./"}"')
+    out_html = re.sub(
+        r'href="#/([a-z0-9_-]+)"',
+        lambda m: f'href="{prefix}{m.group(1)}/"',
+        out_html,
+    )
+    return out_html
+
+
 def _write_permalink_stub(
     out_dir: Path,
     rel_parts: tuple[str, ...],
@@ -1804,52 +1888,18 @@ def _write_permalink_stub(
     stub_dir = out_dir.joinpath(*clean)
     stub_dir.mkdir(parents=True, exist_ok=True)
     prefix = "../" * len(clean)
-    dest = f"{prefix}#/{spa_hash.lstrip('/')}"
     canonical = f"{SITE_URL}/{'/'.join(clean)}/"
-    t_esc = html_lib.escape(f"{title} | {site_name}", quote=True)
-    sn_esc = html_lib.escape(site_name, quote=True)
-    og_t = html_lib.escape(title, quote=True)
-    d_esc = html_lib.escape(description, quote=True)
-    c_esc = html_lib.escape(canonical, quote=True)
-    dest_esc = html_lib.escape(dest, quote=True)
-    img_tags = ""
-    card_type = "summary"
-    if og_image_url:
-        img_esc = html_lib.escape(og_image_url, quote=True)
-        card_type = "summary_large_image"
-        img_tags = (
-            f'<meta property="og:image" content="{img_esc}">\n'
-            '<meta property="og:image:width" content="1200">\n'
-            '<meta property="og:image:height" content="630">\n'
-            '<meta property="og:image:type" content="image/png">\n'
-            f'<meta property="og:image:alt" content="{og_t}">\n'
-            f'<meta name="twitter:image" content="{img_esc}">\n'
-            f'<meta name="twitter:image:alt" content="{og_t}">\n'
-        )
-    stub_html = (
-        "<!DOCTYPE html>\n"
-        '<html lang="en"><head><meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        f"<title>{t_esc}</title>\n"
-        f'<meta name="description" content="{d_esc}">\n'
-        f'<meta property="og:site_name" content="{sn_esc}">\n'
-        f'<meta property="og:title" content="{og_t}">\n'
-        f'<meta property="og:description" content="{d_esc}">\n'
-        '<meta property="og:type" content="website">\n'
-        f'<meta property="og:url" content="{c_esc}">\n'
-        f'<meta name="twitter:card" content="{card_type}">\n'
-        f'<meta name="twitter:title" content="{og_t}">\n'
-        f'<meta name="twitter:description" content="{d_esc}">\n'
-        f"{img_tags}"
-        f'<link rel="canonical" href="{c_esc}">\n'
-        f'<meta http-equiv="refresh" content="0;url={dest_esc}">\n'
-        f"<script>location.replace(new URL({json.dumps(dest)} + location.search, location.href).href);</script>\n"
-        "</head>"
-        '<body style="background:#080c14;color:#e6eef9;font-family:system-ui,sans-serif;padding:24px">'
-        f'<p>Opening <a style="color:#38bdf8" href="{dest_esc}">{og_t}</a>...</p>'
-        "</body></html>\n"
+    page_html = _render_spa_shell(
+        _spa_template(),
+        prefix=prefix,
+        title=title,
+        description=description,
+        canonical=canonical,
+        site_name=site_name,
+        og_image_url=og_image_url,
+        initial_route=spa_hash.lstrip("/"),
     )
-    (stub_dir / "index.html").write_text(stub_html)
+    (stub_dir / "index.html").write_text(page_html)
     return True
 
 
@@ -2077,7 +2127,7 @@ def _build_permalinks(
             ):
                 count += 1
 
-    # Friendly 404.html fallback that routes deep paths and GitHub-style mirror URLs into the SPA
+    # Friendly 404.html fallback that routes deep paths and GitHub-style mirror URLs into clean SPA paths
     fallback_html = (
         "<!DOCTYPE html>\n"
         '<html lang="en"><head><meta charset="utf-8">\n'
@@ -2095,18 +2145,18 @@ def _build_permalinks(
         "  if (m && m[1]) {\n"
         "    var slug = m[1].replace(/\\.git$/i, '');\n"
         "    if (slug.toLowerCase() === 'tensorfold') {\n"
-        "      location.replace(root + '#/recipes?mirror=tensorfold');\n"
+        "      location.replace(root + 'recipes/?mirror=tensorfold');\n"
         "      return;\n"
         "    }\n"
         "    if (slug.toLowerCase() === 'recipe-harness') {\n"
-        "      location.replace(root + '#/overview');\n"
+        "      location.replace(root);\n"
         "      return;\n"
         "    }\n"
         "    var q = '';\n"
         "    if (m[2] === 'blob' && m[3]) q = '?tab=files&file=' + encodeURIComponent(m[3]);\n"
         "    else if (m[2] === 'tree' && m[3]) q = '?tab=files&dir=' + encodeURIComponent(m[3]);\n"
         "    if (p.toLowerCase().indexOf('bobclawblaw/') === 0 || m[2]) {\n"
-        "      location.replace(root + '#/recipe/' + encodeURIComponent(slug) + q);\n"
+        "      location.replace(root + 'recipe/' + encodeURIComponent(slug) + '/' + q);\n"
         "      return;\n"
         "    }\n"
         "  }\n"
