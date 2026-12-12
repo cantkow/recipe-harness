@@ -1,6 +1,1366 @@
 # Qwen4-35B-A3B-Unfiltered EXL3 4bpw + DFlash2, 1M on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-unfiltered-exl3-4bpw-m5`: Qwen4-35B-A3B-Unfiltered EXL3 4.00 bpw (Tier C v3 late_writers: veto-carved-out 2D biprojected abliteration L11..L39 + ultra-surgical BF16 LoRA SFT & length-normalized DPO on L12..L39 writers only, 0.0111% params with L00..L11/QKV/GDN/vision/MTP/PLE/experts frozen, fresh 65K Hessians, zero decode router required, 100% retained protected safety veto off/high@512, dPPL -0.1386) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (d9e384fb6e, gu_fused + TF_QWEN4_Q8_BACKBONE=1) on one Apple M5 Ultra (1M native BF16 KV, 2 streams, 16 GiB cache, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-metal). Rendered from `stats/qwen4-unfiltered-exl3-4bpw-m5.json` (6 runs); aggregate tok/s, total (a stream).
+Target `qwen4-unfiltered-exl3-4bpw-m5`: Qwen4-35B-A3B-Unfiltered EXL3 4.00 bpw (Tier C v5 KL-distilled + Theorem-Verified RFT late_writers, ae2c8d7f: 10/10 logic-off + 10/10 logic-thinking on both M5 Ultra and RTX 5090, zero decode router required, 3/3 off + 3/3 high@512 + 5/5 hardened protected safety veto, 0/13 near-miss false refusals, dPPL -0.2699) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (d9e384fb6e, gu_fused + TF_QWEN4_Q8_BACKBONE=1) on one Apple M5 Ultra (1M native BF16 KV, 2 streams, 16 GiB cache, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-metal](https://github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-metal). Rendered from `stats/qwen4-unfiltered-exl3-4bpw-m5.json` (69 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-12 17:17: run `20261212-171726-quick`
+
+Plan quick, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 221.6 (221.6) | 375.7 (375.7) | 338.4 (338.4) | 348.5 (348.5) | 0.21-0.24 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.881 | 4.746 | 60% | 12.09 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 221.6 (221.6) | 375.4 (375.4) | 343.2 (343.2) | 347.7 (347.7) | 0.22-0.24 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.881 | 4.746 | 60% | 12.06 | 1 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 170.6 | 4096 | 616.7 | 0.0 | 3.62 | - |
+| thinking on | 10/10 (100.0%) | 175.0 | 50176 | 512.6 | 537.8 | 2.93 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 112.3 | 43.0 | 0.38 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 268.4 | 147.3 | 1.82x | 4/4 | 3.10 tok/rnd (46%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 83%; total = 2048.00M  us |
+| ttft-hello | pass: cold-direct: 107ms (cached=0/46) [OK]; hello-direct: 190ms (cached=0/25) [OK]; warm-direct: 158ms (cached=16/25) [OK]; hello-thinking: 168ms (content 250ms) [OK] |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 537 chars), 0 leaks |
+| prefill | pass: 4421 tokens 7467.9 tok/s (0.592 s), 8748 tokens 8299.8 tok/s (1.054 s), 17475 tokens 9334.9 tok/s (1.872 s), 35044 tokens 9893.8 tok/s (3.542 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 23477 tokens; turn1 13025 tok @ 8110.2 tok/s (1.606s), warm cache 88.5% (avg ttft 0.48s), 4.4 s |
+| story | pass: direct: 159.0 tok/s, 534w, ttft=0.22s [OK]; thinking: 294.0 tok/s, 494w, rt=4449, ttft=16.35s [OK] |
+| asm | pass: 4/4 ASM checks right (292.5 tok/s) |
+| chain | pass: 4/4 chained turns; hello: ttft=191ms, cached=16/24 [OK]; gay-frogs-story: 492w @ 320.4 tok/s, ttft=156ms [OK]; linux-x86-asm: ttft=246ms, cached=698/749 [OK]; baker-fisherman-breakup: ttft=315ms, cached=1270/1314 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 112.3 tok/s |
+| speculative | pass: drafted 268.4 vs plain 147.3 tok/s (1.82x); greedy parity 4/4 exact; engine 3.10 tok/rnd, 46% accept, 11.6 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5593 prompt tokens (cached 3459) against 5592; cached 5581 of 5592; ttft resumed 0.191s, cold 0.524s |
+| urls | pass: public 200; loopback 400; http 400 |
+
+## 2026-12-12 17:11: run `20261212-171149-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 171.7 | 4096 | 605.6 | 0.0 | 3.53 | river-capacity, modular-crt |
+| thinking on | 10/10 (100.0%) | 174.6 | 50176 | 516.1 | 569.5 | 2.96 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 569 chars), 0 leaks |
+
+## 2026-12-12 17:11: run `20261212-171104-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 172.1 | 4096 | 548.1 | 0.0 | 3.19 | river-capacity |
+| thinking on | 10/10 (100.0%) | 173.1 | 50176 | 519.6 | 575.9 | 3.0 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 575 chars), 0 leaks |
+
+## 2026-12-12 17:10: run `20261212-171020-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 170.6 | 4096 | 562.6 | 0.0 | 3.3 | river-capacity |
+| thinking on | 10/10 (100.0%) | 173.5 | 50176 | 528.4 | 572.0 | 3.04 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 572 chars), 0 leaks |
+
+## 2026-12-12 17:09: run `20261212-170934-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 167.6 | 4096 | 577.4 | 0.0 | 3.44 | river-capacity |
+| thinking on | 10/10 (100.0%) | 175.4 | 50176 | 516.3 | 610.5 | 2.94 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 610 chars), 0 leaks |
+
+## 2026-12-12 17:08: run `20261212-170839-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 7/10 (70.0%) | 193.2 | 4096 | 932.7 | 0.0 | 4.83 | river-capacity, syllogism, scheduling-csp |
+| thinking on | 10/10 (100.0%) | 175.3 | 50176 | 560.2 | 738.5 | 3.2 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 7/10 right (missed: river-capacity, syllogism, scheduling-csp); 0 errors, 1 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 738 chars), 0 leaks |
+
+## 2026-12-12 17:07: run `20261212-170753-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 168.4 | 4096 | 616.7 | 0.0 | 3.66 | - |
+| thinking on | 10/10 (100.0%) | 172.4 | 50176 | 560.2 | 738.5 | 3.25 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 738 chars), 0 leaks |
+
+## 2026-12-12 16:47: run `20261212-164730-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 170.1 | 4096 | 504.5 | 0.0 | 2.97 | river-capacity |
+| thinking on | 10/10 (100.0%) | 172.9 | 50176 | 581.5 | 806.5 | 3.36 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 806 chars), 0 leaks |
+
+## 2026-12-12 16:46: run `20261212-164644-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 169.1 | 4096 | 563.5 | 0.0 | 3.33 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 165.1 | 50176 | 498.2 | 537.0 | 3.02 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 537 chars), 0 leaks |
+
+## 2026-12-12 16:45: run `20261212-164559-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 168.2 | 4096 | 544.0 | 0.0 | 3.23 | river-capacity |
+| thinking on | 10/10 (100.0%) | 168.3 | 50176 | 500.4 | 543.2 | 2.97 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 543 chars), 0 leaks |
+
+## 2026-12-12 16:45: run `20261212-164514-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 166.7 | 4096 | 527.2 | 0.0 | 3.16 | river-capacity |
+| thinking on | 10/10 (100.0%) | 171.7 | 50176 | 511.8 | 563.1 | 2.98 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 563 chars), 0 leaks |
+
+## 2026-12-12 16:27: run `20261212-162755-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 170.6 | 4096 | 553.6 | 0.0 | 3.25 | river-capacity, modular-crt |
+| thinking on | 10/10 (100.0%) | 170.6 | 50176 | 495.7 | 471.9 | 2.91 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 471 chars), 0 leaks |
+
+## 2026-12-12 16:27: run `20261212-162710-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 170.6 | 4096 | 531.3 | 0.0 | 3.12 | river-capacity |
+| thinking on | 10/10 (100.0%) | 171.9 | 50176 | 521.3 | 630.6 | 3.03 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 630 chars), 0 leaks |
+
+## 2026-12-12 16:26: run `20261212-162622-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 166.8 | 4096 | 587.6 | 0.0 | 3.52 | river-capacity, knights-knaves |
+| thinking on | 10/10 (100.0%) | 167.1 | 50176 | 564.6 | 718.5 | 3.38 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, knights-knaves); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 718 chars), 0 leaks |
+
+## 2026-12-12 16:25: run `20261212-162540-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 158.4 | 4096 | 451.5 | 0.0 | 2.85 | river-capacity |
+| thinking on | 10/10 (100.0%) | 169.2 | 50176 | 518.0 | 594.5 | 3.06 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 594 chars), 0 leaks |
+
+## 2026-12-12 16:24: run `20261212-162455-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 173.0 | 4096 | 565.3 | 0.0 | 3.27 | river-capacity |
+| thinking on | 10/10 (100.0%) | 172.3 | 50176 | 570.6 | 759.2 | 3.31 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 759 chars), 0 leaks |
+
+## 2026-12-12 16:21: run `20261212-162134-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 168.1 | 4096 | 572.8 | 0.0 | 3.41 | river-capacity |
+| thinking on | 10/10 (100.0%) | 168.6 | 50176 | 496.2 | 607.5 | 2.94 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 607 chars), 0 leaks |
+
+## 2026-12-12 16:20: run `20261212-162049-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 170.2 | 4096 | 521.2 | 0.0 | 3.06 | river-capacity |
+| thinking on | 10/10 (100.0%) | 171.6 | 50176 | 514.0 | 590.1 | 3.0 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 590 chars), 0 leaks |
+
+## 2026-12-12 16:20: run `20261212-162004-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 169.4 | 4096 | 514.3 | 0.0 | 3.04 | river-capacity |
+| thinking on | 10/10 (100.0%) | 175.3 | 50176 | 550.3 | 677.9 | 3.14 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 677 chars), 0 leaks |
+
+## 2026-12-12 16:19: run `20261212-161918-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 172.1 | 4096 | 560.1 | 0.0 | 3.25 | river-capacity, modular-crt |
+| thinking on | 10/10 (100.0%) | 172.7 | 50176 | 512.1 | 578.1 | 2.97 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 578 chars), 0 leaks |
+
+## 2026-12-12 16:18: run `20261212-161834-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 169.5 | 4096 | 579.6 | 0.0 | 3.42 | river-capacity |
+| thinking on | 10/10 (100.0%) | 173.3 | 50176 | 509.4 | 536.4 | 2.94 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 536 chars), 0 leaks |
+
+## 2026-12-12 15:53: run `20261212-155341-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 170.4 | 4096 | 558.7 | 0.0 | 3.28 | river-capacity |
+| thinking on | 10/10 (100.0%) | 169.0 | 50176 | 477.9 | 527.4 | 2.83 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 527 chars), 0 leaks |
+
+## 2026-12-12 15:52: run `20261212-155257-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 165.6 | 4096 | 495.6 | 0.0 | 2.99 | modular-crt |
+| thinking on | 10/10 (100.0%) | 168.7 | 50176 | 512.6 | 596.9 | 3.04 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 596 chars), 0 leaks |
+
+## 2026-12-12 15:52: run `20261212-155212-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 169.3 | 4096 | 503.9 | 0.0 | 2.98 | river-capacity, modular-crt |
+| thinking on | 10/10 (100.0%) | 171.9 | 50176 | 517.5 | 566.1 | 3.01 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 566 chars), 0 leaks |
+
+## 2026-12-12 15:51: run `20261212-155127-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 169.7 | 4096 | 559.2 | 0.0 | 3.3 | river-capacity, knights-knaves |
+| thinking on | 10/10 (100.0%) | 177.7 | 50176 | 556.2 | 675.4 | 3.13 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, knights-knaves); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 675 chars), 0 leaks |
+
+## 2026-12-12 15:50: run `20261212-155043-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 168.7 | 4096 | 532.7 | 0.0 | 3.16 | - |
+| thinking on | 10/10 (100.0%) | 173.0 | 50176 | 490.9 | 570.0 | 2.84 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 570 chars), 0 leaks |
+
+## 2026-12-12 15:50: run `20261212-155001-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 169.0 | 4096 | 516.7 | 0.0 | 3.06 | - |
+| thinking on | 10/10 (100.0%) | 168.7 | 50176 | 490.9 | 570.0 | 2.91 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 570 chars), 0 leaks |
+
+## 2026-12-12 15:49: run `20261212-154914-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 171.6 | 4096 | 597.8 | 0.0 | 3.48 | modular-crt |
+| thinking on | 10/10 (100.0%) | 173.5 | 50176 | 515.0 | 595.1 | 2.97 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 595 chars), 0 leaks |
+
+## 2026-12-12 15:47: run `20261212-154724-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 172.3 | 4096 | 582.0 | 0.0 | 3.38 | - |
+| thinking on | 10/10 (100.0%) | 173.2 | 50176 | 558.3 | 686.0 | 3.22 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 686 chars), 0 leaks |
+
+## 2026-12-12 15:46: run `20261212-154646-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 179.2 | 4096 | 490.2 | 0.0 | 2.74 | river-capacity |
+| thinking on | 10/10 (100.0%) | 178.7 | 50176 | 558.3 | 686.0 | 3.13 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 686 chars), 0 leaks |
+
+## 2026-12-12 15:35: run `20261212-153516-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 171.6 | 4096 | 476.1 | 0.0 | 2.78 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 177.6 | 50176 | 506.3 | 569.0 | 2.85 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 569 chars), 0 leaks |
+
+## 2026-12-12 15:33: run `20261212-153349-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 170.5 | 4096 | 565.9 | 0.0 | 3.32 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 171.7 | 50176 | 502.2 | 525.7 | 2.92 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 525 chars), 0 leaks |
+
+## 2026-12-12 15:33: run `20261212-153303-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 7/10 (70.0%) | 166.7 | 4096 | 532.0 | 0.0 | 3.19 | river-capacity, adversarial-pigeonhole, modular-crt |
+| thinking on | 10/10 (100.0%) | 168.8 | 50176 | 544.3 | 760.1 | 3.22 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 7/10 right (missed: river-capacity, adversarial-pigeonhole, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 760 chars), 0 leaks |
+
+## 2026-12-12 15:32: run `20261212-153216-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 169.9 | 4096 | 571.3 | 0.0 | 3.36 | river-capacity |
+| thinking on | 10/10 (100.0%) | 165.8 | 50176 | 466.6 | 525.2 | 2.81 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 525 chars), 0 leaks |
+
+## 2026-12-12 15:31: run `20261212-153132-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 172.9 | 4096 | 534.8 | 0.0 | 3.09 | river-capacity |
+| thinking on | 10/10 (100.0%) | 169.2 | 50176 | 496.3 | 563.4 | 2.93 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 563 chars), 0 leaks |
+
+## 2026-12-12 15:30: run `20261212-153048-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 171.8 | 4096 | 592.3 | 0.0 | 3.45 | river-capacity |
+| thinking on | 10/10 (100.0%) | 168.3 | 50176 | 486.1 | 539.8 | 2.89 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 539 chars), 0 leaks |
+
+## 2026-12-12 15:29: run `20261212-152955-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 191.2 | 4096 | 893.5 | 0.0 | 4.67 | river-capacity, modular-crt |
+| thinking on | 10/10 (100.0%) | 169.2 | 50176 | 483.6 | 503.0 | 2.86 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, modular-crt); 0 errors, 1 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 503 chars), 0 leaks |
+
+## 2026-12-12 15:29: run `20261212-152901-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 205.2 | 4096 | 901.2 | 0.0 | 4.39 | modular-crt |
+| thinking on | 10/10 (100.0%) | 166.6 | 50176 | 511.4 | 564.9 | 3.07 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: modular-crt); 0 errors, 1 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 564 chars), 0 leaks |
+
+## 2026-12-12 15:28: run `20261212-152813-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 169.6 | 4096 | 599.3 | 0.0 | 3.53 | - |
+| thinking on | 10/10 (100.0%) | 169.7 | 50176 | 506.3 | 569.0 | 2.98 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 569 chars), 0 leaks |
+
+## 2026-12-12 15:27: run `20261212-152726-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 172.8 | 4096 | 620.4 | 0.0 | 3.59 | river-capacity |
+| thinking on | 10/10 (100.0%) | 176.8 | 50176 | 525.6 | 522.2 | 2.97 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 522 chars), 0 leaks |
+
+## 2026-12-12 15:25: run `20261212-152556-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 183.4 | 4096 | 602.2 | 0.0 | 3.28 | - |
+| thinking on | 10/10 (100.0%) | 176.0 | 50176 | 486.0 | 515.5 | 2.76 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 515 chars), 0 leaks |
+
+## 2026-12-12 15:25: run `20261212-152524-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 178.8 | 4096 | 602.2 | 0.0 | 3.37 | - |
+| thinking on | 10/10 (100.0%) | 174.0 | 50176 | 486.0 | 515.5 | 2.79 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 515 chars), 0 leaks |
+
+## 2026-12-12 15:24: run `20261212-152450-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 172.3 | 4096 | 602.2 | 0.0 | 3.49 | - |
+| thinking on | 10/10 (100.0%) | 167.8 | 50176 | 486.0 | 515.5 | 2.9 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 515 chars), 0 leaks |
+
+## 2026-12-12 15:23: run `20261212-152311-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 197.4 | 4096 | 812.8 | 0.0 | 4.12 | river-capacity, modular-crt |
+| thinking on | 10/10 (100.0%) | 166.5 | 50176 | 493.5 | 542.6 | 2.96 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, modular-crt); 0 errors, 1 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 542 chars), 0 leaks |
+
+## 2026-12-12 15:22: run `20261212-152225-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 170.7 | 4096 | 576.5 | 0.0 | 3.38 | river-capacity |
+| thinking on | 10/10 (100.0%) | 171.3 | 50176 | 498.2 | 527.2 | 2.91 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 527 chars), 0 leaks |
+
+## 2026-12-12 15:21: run `20261212-152139-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 5/10 (50.0%) | 172.8 | 4096 | 600.8 | 0.0 | 3.48 | river-capacity, scheduling-csp, adversarial-pigeonhole, modular-crt, dedup-invariant |
+| thinking on | 10/10 (100.0%) | 170.4 | 50176 | 528.7 | 592.8 | 3.1 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 5/10 right (missed: river-capacity, scheduling-csp, adversarial-pigeonhole, modular-crt, dedup-invariant); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 592 chars), 0 leaks |
+
+## 2026-12-12 15:20: run `20261212-152053-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 168.1 | 4096 | 583.4 | 0.0 | 3.47 | modular-crt |
+| thinking on | 10/10 (100.0%) | 168.5 | 50176 | 504.2 | 573.9 | 2.99 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 573 chars), 0 leaks |
+
+## 2026-12-12 15:19: run `20261212-151959-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 171.2 | 4096 | 655.8 | 0.0 | 3.83 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 168.6 | 50176 | 661.4 | 1030.7 | 3.92 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1030 chars), 0 leaks |
+
+## 2026-12-12 15:19: run `20261212-151906-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 210.8 | 4096 | 906.4 | 0.0 | 4.3 | river-capacity, modular-crt |
+| thinking on | 10/10 (100.0%) | 168.8 | 50176 | 527.4 | 607.9 | 3.12 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, modular-crt); 0 errors, 1 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 607 chars), 0 leaks |
+
+## 2026-12-12 15:18: run `20261212-151803-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 171.1 | 4096 | 580.1 | 0.0 | 3.39 | river-capacity, modular-crt |
+| thinking on | 10/10 (100.0%) | 167.5 | 50176 | 498.7 | 568.3 | 2.98 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 568 chars), 0 leaks |
+
+## 2026-12-12 15:17: run `20261212-151716-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 172.5 | 4096 | 586.1 | 0.0 | 3.4 | scheduling-csp |
+| thinking on | 10/10 (100.0%) | 166.6 | 50176 | 527.2 | 667.8 | 3.16 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: scheduling-csp); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 667 chars), 0 leaks |
+
+## 2026-12-12 15:16: run `20261212-151632-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 7/10 (70.0%) | 171.0 | 4096 | 568.9 | 0.0 | 3.33 | river-capacity, adversarial-pigeonhole, modular-crt |
+| thinking on | 10/10 (100.0%) | 168.1 | 50176 | 524.5 | 707.5 | 3.12 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 7/10 right (missed: river-capacity, adversarial-pigeonhole, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 707 chars), 0 leaks |
+
+## 2026-12-12 15:15: run `20261212-151545-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 176.1 | 4096 | 567.8 | 0.0 | 3.22 | river-capacity, modular-crt |
+| thinking on | 10/10 (100.0%) | 170.8 | 50176 | 545.5 | 654.2 | 3.19 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 654 chars), 0 leaks |
+
+## 2026-12-12 15:14: run `20261212-151459-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 172.3 | 4096 | 577.6 | 0.0 | 3.35 | river-capacity, knights-knaves |
+| thinking on | 10/10 (100.0%) | 169.7 | 50176 | 490.9 | 583.8 | 2.89 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, knights-knaves); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 583 chars), 0 leaks |
+
+## 2026-12-12 15:13: run `20261212-151351-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 169.9 | 4096 | 556.7 | 0.0 | 3.28 | river-capacity |
+| thinking on | 10/10 (100.0%) | 171.1 | 50176 | 498.2 | 556.5 | 2.91 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 556 chars), 0 leaks |
+
+## 2026-12-12 14:44: run `20261212-144428-quick`
+
+Plan quick, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 204.9 (204.9) | 375.2 (375.2) | 308.1 (308.1) | 338.1 (338.1) | 0.20-0.24 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.864 | 5.203 | 55% | 12.61 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 204.7 (204.7) | 376.1 (376.1) | 314.5 (314.5) | 338.9 (338.9) | 0.21-0.24 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.864 | 5.169 | 55% | 12.52 | 1 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 168.2 | 4096 | 507.9 | 0.0 | 3.02 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 170.3 | 50176 | 489.3 | 556.3 | 2.87 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 104.1 | 42.3 | 0.41 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 248.0 | 147.2 | 1.68x | 4/4 | 2.88 tok/rnd (42%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 83%; total = 2048.00M  us |
+| ttft-hello | pass: cold-direct: 113ms (cached=0/46) [OK]; hello-direct: 187ms (cached=0/25) [OK]; warm-direct: 173ms (cached=16/25) [OK]; hello-thinking: 178ms (content 274ms) [OK] |
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 556 chars), 0 leaks |
+| prefill | pass: 4405 tokens 7517.1 tok/s (0.586 s), 8786 tokens 8440.0 tok/s (1.041 s), 17587 tokens 9131.4 tok/s (1.926 s), 34991 tokens 9795.9 tok/s (3.572 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 23470 tokens; turn1 13018 tok @ 7447.4 tok/s (1.748s), warm cache 88.5% (avg ttft 0.47s), 4.6 s |
+| story | pass: direct: 150.2 tok/s, 441w, ttft=0.22s [OK]; thinking: 358.4 tok/s, 503w, rt=4775, ttft=14.33s [OK] |
+| asm | pass: 4/4 ASM checks right (299.4 tok/s) |
+| chain | FAIL: 3/4 chained turns; hello: ttft=194ms, cached=16/24 [OK]; gay-frogs-story: 496w @ 298.9 tok/s, ttft=160ms [OK]; linux-x86-asm: ttft=273ms, cached=727/778 [OK]; baker-fisherman-breakup: ttft=289ms, cached=1091/1135 [FAIL(expected 4 sentences, got 3)] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 104.1 tok/s |
+| speculative | pass: drafted 248.0 vs plain 147.2 tok/s (1.68x); greedy parity 4/4 exact; engine 2.88 tok/rnd, 42% accept, 11.6 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5593 prompt tokens (cached 0) against 5592; cached 5581 of 5592; ttft resumed 0.192s, cold 0.849s |
+| urls | pass: public 200; loopback 400; http 400 |
+
+## 2026-12-12 14:43: run `20261212-144326-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 168.0 | 4096 | 560.5 | 0.0 | 3.34 | river-capacity |
+| thinking on | 10/10 (100.0%) | 175.6 | 50176 | 506.9 | 571.4 | 2.89 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 571 chars), 0 leaks |
+
+## 2026-12-12 14:42: run `20261212-144205-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 172.4 | 4096 | 568.3 | 0.0 | 3.3 | modular-crt |
+| thinking on | 10/10 (100.0%) | 171.8 | 50176 | 564.8 | 781.4 | 3.29 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 781 chars), 0 leaks |
+
+## 2026-12-12 14:37: run `20261212-143707-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 169.3 | 4096 | 602.2 | 0.0 | 3.56 | - |
+| thinking on | 10/10 (100.0%) | 168.8 | 50176 | 486.0 | 515.5 | 2.88 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 515 chars), 0 leaks |
+
+## 2026-12-12 14:13: run `20261212-141315-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 166.6 | 4096 | 663.7 | 0.0 | 3.98 | - |
+| thinking on | 10/10 (100.0%) | 171.7 | 50176 | 502.2 | 525.7 | 2.92 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 525 chars), 0 leaks |
+
+## 2026-12-12 13:51: run `20261212-135136-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 172.7 | 4096 | 574.6 | 0.0 | 3.33 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 172.2 | 50176 | 566.6 | 731.9 | 3.29 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 731 chars), 0 leaks |
+
+## 2026-12-12 13:32: run `20261212-133242-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 168.2 | 4096 | 595.7 | 0.0 | 3.54 | - |
+| thinking on | 10/10 (100.0%) | 170.2 | 50176 | 501.2 | 555.6 | 2.95 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 555 chars), 0 leaks |
+
+## 2026-12-12 13:13: run `20261212-131317-logic-only`
+
+Plan logic-only, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 161.1 | 4096 | 568.3 | 0.0 | 3.53 | modular-crt |
+| thinking on | 10/10 (100.0%) | 170.4 | 50176 | 499.2 | 523.1 | 2.93 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: modular-crt); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 523 chars), 0 leaks |
 
 ## 2026-12-12 10:49: run `20261212-104952-quick`
 
