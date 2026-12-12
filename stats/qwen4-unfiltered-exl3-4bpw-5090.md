@@ -1,6 +1,50 @@
 # Qwen4-35B-A3B-Unfiltered EXL3 4bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen4-unfiltered-exl3-4bpw-5090`: Qwen4-35B-A3B-Unfiltered EXL3 4.00 bpw (Tier C v3 late_writers: veto-carved-out 2D biprojected abliteration L11..L39 + ultra-surgical BF16 LoRA SFT & length-normalized DPO on L12..L39 writers only, 0.0111% params with L00..L11/QKV/GDN/vision/MTP/PLE/experts frozen, fresh 65K Hessians, zero decode router required, 100% retained protected safety veto off/high@512, dPPL -0.1386) + RadixArk DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 262k, 1 stream, chunk=1024, vision). Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-5090](https://github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-5090). Rendered from `stats/qwen4-unfiltered-exl3-4bpw-5090.json` (4 runs); aggregate tok/s, total (a stream).
+Target `qwen4-unfiltered-exl3-4bpw-5090`: Qwen4-35B-A3B-Unfiltered EXL3 4.00 bpw (Tier C v3 late_writers: veto-carved-out 2D biprojected abliteration L11..L39 + ultra-surgical BF16 LoRA SFT & length-normalized DPO on L12..L39 writers only, 0.0111% params with L00..L11/QKV/GDN/vision/MTP/PLE/experts frozen, fresh 65K Hessians, zero decode router required, 100% retained protected safety veto off/high@512, dPPL -0.1386) + RadixArk DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 262k, 1 stream, chunk=1024, vision). Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-5090](https://github.com/BobClawblaw/qwen4-35b-unfiltered-exl3-5090). Rendered from `stats/qwen4-unfiltered-exl3-4bpw-5090.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-12 10:58: run `20261212-105823-quick`
+
+Plan quick, done; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`.
+
+Serving: recipe_commit `c96c604`; engine_commit `4b8aae643`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 437.5 | 4096 | 595.0 | 0.0 | 1.36 | adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 456.0 | 50176 | 485.4 | 505.1 | 1.06 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 200.4 | 30.2 | 0.15 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 339.3 | 176.2 | 1.93x | 4/4 | 3.05 tok/rnd (36%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: gpu: 24748 MiB, 32607 MiB |
+| ttft-hello | pass: cold-direct: 25ms (cached=0/46) [OK]; hello-direct: 14ms (cached=0/25) [OK]; warm-direct: 14ms (cached=0/25) [OK]; hello-thinking: 15ms (content 75ms) [OK] |
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: adversarial-pigeonhole); 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 505 chars), 0 leaks |
+| prefill | pass: 4425 tokens 10290.7 tok/s (0.43 s), 8743 tokens 12126.2 tok/s (0.721 s), 17495 tokens 12577.3 tok/s (1.391 s), 35006 tokens 12453.2 tok/s (2.811 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 23498 tokens; turn1 13046 tok @ 9656.6 tok/s (1.351s), warm cache 0.0% (avg ttft 1.58s), 9.7 s |
+| story | pass: direct: 178.6 tok/s, 549w, ttft=0.02s [OK]; thinking: 415.9 tok/s, 489w, rt=2365, ttft=6.58s [OK] |
+| asm | pass: 4/4 ASM checks right (378.4 tok/s) |
+| chain | pass: 4/4 chained turns; hello: ttft=14ms, cached=0/24 [OK]; gay-frogs-story: 523w @ 285.3 tok/s, ttft=21ms [OK]; linux-x86-asm: ttft=72ms, cached=0/784 [OK]; baker-fisherman-breakup: ttft=123ms, cached=0/1263 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 200.4 tok/s |
+| speculative | pass: drafted 339.3 vs plain 176.2 tok/s (1.93x); greedy parity 4/4 exact; engine 3.05 tok/rnd, 36% accept, 9.0 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
 
 ## 2026-12-12 07:51: run `20261212-075146-quick`
 
