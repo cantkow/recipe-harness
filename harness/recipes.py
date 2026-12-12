@@ -186,6 +186,21 @@ TARGET_PREFIX_RECIPES: tuple[tuple[str, str], ...] = (
     ("qwen38-27b-5090-", "qwen38-27b-vision-rtx-5090"),
 )
 
+# Umbrella/methodology repos -> produced serving recipe repos linked prominently on their hub page.
+RELATED_RECIPES: dict[str, tuple[str, ...]] = {
+    "model-unfiltering": (
+        "qwen4-35b-unfiltered-exl3-metal",
+        "qwen4-35b-unfiltered-exl3-5090",
+    ),
+}
+
+# Extra markdown documents to publish as first-class rendered tabs and static permalinks per recipe.
+RECIPE_EXTRA_DOCS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "model-unfiltering": (
+        ("docs/RESEARCH_LOG.md", "research-log", "Research Log"),
+    ),
+}
+
 _GH_URL_RE = re.compile(
     r"(?:https?://)?github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)",
     re.IGNORECASE,

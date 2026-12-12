@@ -1997,6 +1997,24 @@ def _build_permalinks(
         if rslug.lower() not in reserved_top:
             if _write_permalink_stub(out_dir, (rslug,), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
                 count += 1
+        for doc in rec.get("docs") or []:
+            dslug = doc.get("slug")
+            if not dslug:
+                continue
+            dtitle = f"{doc.get('title') or dslug} | {rtitle}"
+            dsum = (doc.get("summary") or f"{doc.get('title') or dslug} for {rtitle}.").strip()
+            dentries = int(doc.get("entries") or 0)
+            if dentries:
+                ddesc = f"{dentries} entries. {dsum}"[:280]
+            else:
+                ddesc = dsum[:280]
+            if _write_permalink_stub(out_dir, ("recipe", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
+                count += 1
+            if _write_permalink_stub(out_dir, ("BobClawblaw", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
+                count += 1
+            if rslug.lower() not in reserved_top:
+                if _write_permalink_stub(out_dir, (rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
+                    count += 1
 
     for sec, title, desc in (
         ("image", "Image Generation Benchmarks", "MOSS-Image-SFT native Metal 4 diffusion latency, PSNR, streaming previews, and validation gates."),

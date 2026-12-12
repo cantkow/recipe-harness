@@ -185,6 +185,24 @@ class SiteBuildTest(unittest.TestCase):
                     self.assertIn(f"og/recipe/{rslug}.png?v=", rstub_html)
                     self.assertIn('property="og:site_name" content="recipes.c21r.com"', rstub_html)
 
+                # Verify model-unfiltering links both supported serving recipes and publishes its research log
+                mu_path = out / "data" / "recipes" / "model-unfiltering.json"
+                self.assertTrue(mu_path.is_file())
+                mu = json.loads(mu_path.read_text())
+                self.assertEqual(
+                    mu.get("related_recipes"),
+                    ["qwen4-35b-unfiltered-exl3-metal", "qwen4-35b-unfiltered-exl3-5090"],
+                )
+                mu_docs = {d["slug"]: d for d in (mu.get("docs") or [])}
+                self.assertIn("research-log", mu_docs)
+                self.assertGreaterEqual(mu_docs["research-log"]["entries"], 25)
+                self.assertIn("Entry 28", mu_docs["research-log"]["markdown"])
+                rl_stub = out / "recipe" / "model-unfiltering" / "research-log" / "index.html"
+                self.assertTrue(rl_stub.is_file())
+                rl_html = rl_stub.read_text()
+                self.assertIn('window.__INITIAL_ROUTE__="recipe/model-unfiltering/research-log"', rl_html)
+                self.assertIn('href="../../../styles.css"', rl_html)
+
     def test_utc_chronological_order(self) -> None:
         self.assertEqual(
             site._run_stamp({"started": "20261209-145126", "started_utc": "2026-12-09T20:51:26Z"}),

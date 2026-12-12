@@ -311,6 +311,9 @@ def _fetch_one_recipe(
     toml_name = "recipe.toml"
     source = "registry"
 
+    extra_specs = recipe_registry.RECIPE_EXTRA_DOCS.get(slug.lower()) or ()
+    extra_docs: list[dict[str, Any]] = []
+
     # 1. Prefer mirrored bare repo when available (fresh, offline-safe, works during GitHub outages)
     if mirror_bare_dir is not None:
         bare_repo = mirror_bare_dir / f"{slug}.git"
@@ -363,6 +366,50 @@ def _fetch_one_recipe(
                     except OSError:
                         pass
 
+    # 4. Collect configured extra markdown docs (e.g. docs/RESEARCH_LOG.md) via mirror -> GitHub -> local
+    for rel_path, doc_slug, default_title in extra_specs:
+        doc_md = ""
+        if mirror_bare_dir is not None:
+            bare_repo = mirror_bare_dir / f"{slug}.git"
+            if bare_repo.is_dir():
+                d_txt = repo_mirror.read_blob_text(bare_repo, branch, rel_path)
+                if d_txt:
+                    doc_md = d_txt
+        if fetch and not doc_md:
+            d_txt = _fetch_repo_file(owner, slug, rel_path, branch, timeout=12.0)
+            if d_txt:
+                doc_md = d_txt
+        if not doc_md:
+            for base in local_roots:
+                cand_path = base / slug / rel_path
+                if cand_path.is_file():
+                    try:
+                        doc_md = cand_path.read_text(errors="replace")
+                        break
+                    except OSError:
+                        pass
+        if doc_md:
+            doc_title = default_title
+            for line in doc_md.splitlines()[:20]:
+                m_h1 = re.match(r"^#\s+(.+?)\s*$", line.strip())
+                if m_h1:
+                    t_clean = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", m_h1.group(1)).strip()
+                    t_clean = re.sub(r"[*_`]", "", t_clean).strip()
+                    if t_clean:
+                        doc_title = t_clean
+                        break
+            h2_count = sum(1 for ln in doc_md.splitlines() if re.match(r"^##\s+", ln.strip()))
+            entry_count = sum(1 for ln in doc_md.splitlines() if re.match(r"^##\s+.*\bEntry\s+\d+\b", ln.strip()))
+            extra_docs.append({
+                "slug": doc_slug,
+                "path": rel_path,
+                "title": doc_title,
+                "tab_label": default_title,
+                "summary": _extract_readme_summary(doc_md),
+                "entries": entry_count or h2_count,
+                "markdown": doc_md,
+            })
+
     toml_data: dict[str, Any] = {}
     if toml_raw:
         try:
@@ -381,6 +428,7 @@ def _fetch_one_recipe(
         "recipe_toml_name": toml_name if toml_raw else "",
         "recipe_toml_raw": toml_raw,
         "recipe_toml": toml_data,
+        "extra_docs": extra_docs,
         "gh_meta": meta or {},
     }
 
@@ -610,6 +658,24 @@ def collect_recipes(
                     title = t_clean
                     break
 
+        extra_docs_full = raw.get("extra_docs") or []
+        extra_docs_meta = [
+            {
+                "slug": d["slug"],
+                "path": d["path"],
+                "title": d["title"],
+                "tab_label": d.get("tab_label") or d["title"],
+                "summary": d.get("summary") or "",
+                "entries": int(d.get("entries") or 0),
+            }
+            for d in extra_docs_full
+        ]
+        related_slugs = [
+            r_slug
+            for r_slug in (recipe_registry.RELATED_RECIPES.get(slug.lower()) or ())
+            if r_slug.lower() in repo_specs
+        ]
+
         entry = {
             "slug": slug,
             "owner": ow,
@@ -638,6 +704,8 @@ def collect_recipes(
             "best_speed": best_speed,
             "best_prefill": best_prefill,
             "best_logic": best_logic,
+            "related_recipes": related_slugs,
+            "docs": extra_docs_meta,
             "clone_cmd": f"git clone https://github.com/{ow}/{slug}.git",
         }
         catalog.append(entry)
@@ -648,6 +716,7 @@ def collect_recipes(
             "recipe_toml_name": raw.get("recipe_toml_name") or "",
             "recipe_toml_raw": raw.get("recipe_toml_raw") or "",
             "readme_md": readme,
+            "docs": extra_docs_full,
         }
 
     # Sort catalog: most recently active (pushed_at / last_date), then stars, then runs
