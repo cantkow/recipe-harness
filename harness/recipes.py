@@ -257,6 +257,11 @@ def _match_model_hardware(
     is_2x_spark = ("2x" in hw or "tp=2" in hw) and ("spark" in hw or "gb10" in hw)
     is_1x_gb10 = ("gb10" in hw or "spark" in hw) and not is_2x_spark
 
+    if "qwen4-35b" in text and "unfilter" in text:
+        if is_1x_m5:
+            return "qwen4-35b-unfiltered-exl3-metal"
+        if is_5090 or not hw:
+            return "qwen4-35b-unfiltered-exl3-5090"
     if "qwen4-35b" in text and "obliterat" in text:
         if is_1x_m5:
             if "8bpw" in text:
