@@ -3974,68 +3974,7 @@ Engine rounds (ruler-after):
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
 | 2026-12-12 17:17 | quick | done | 375.7 |  |  |  |
-| 2026-12-12 17:11 | logic-only | done |  |  |  |  |
-| 2026-12-12 17:11 | logic-only | done |  |  |  |  |
-| 2026-12-12 17:10 | logic-only | done |  |  |  |  |
-| 2026-12-12 17:09 | logic-only | done |  |  |  |  |
-| 2026-12-12 17:08 | logic-only | done |  |  |  |  |
-| 2026-12-12 17:07 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:47 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:46 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:45 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:45 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:27 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:27 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:26 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:25 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:24 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:21 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:20 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:20 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:19 | logic-only | done |  |  |  |  |
-| 2026-12-12 16:18 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:53 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:52 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:52 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:51 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:50 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:50 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:49 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:47 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:46 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:35 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:33 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:33 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:32 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:31 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:30 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:29 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:29 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:28 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:27 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:25 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:25 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:24 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:23 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:22 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:21 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:20 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:19 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:19 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:18 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:17 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:16 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:15 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:14 | logic-only | done |  |  |  |  |
-| 2026-12-12 15:13 | logic-only | done |  |  |  |  |
 | 2026-12-12 14:44 | quick | done | 375.2 |  |  |  |
-| 2026-12-12 14:43 | logic-only | done |  |  |  |  |
-| 2026-12-12 14:42 | logic-only | done |  |  |  |  |
-| 2026-12-12 14:37 | logic-only | done |  |  |  |  |
-| 2026-12-12 14:13 | logic-only | done |  |  |  |  |
-| 2026-12-12 13:51 | logic-only | done |  |  |  |  |
-| 2026-12-12 13:32 | logic-only | done |  |  |  |  |
-| 2026-12-12 13:13 | logic-only | done |  |  |  |  |
 | 2026-12-12 10:49 | quick | done | 337.8 |  |  |  |
 | 2026-12-12 05:55 | quick | done | 363.5 |  |  |  |
 | 2026-12-12 03:33 | quick | done | 328.4 |  |  |  |
