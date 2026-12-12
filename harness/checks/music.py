@@ -110,7 +110,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
         body = _body(case)
         r = api.music(target.url, body, timeout=600)
         entry: dict = {"status": r["status"], "s": r["s"]}
-        for k in ("prompt", "role", "use_mapper", "duration_s", "frames", "seed"):
+        for k in ("prompt", "caption", "role", "use_mapper", "duration_s", "duration", "bpm", "keyscale", "sampler", "abc", "steps", "loop_depth", "frames", "seed"):
             if k in body:
                 entry[k] = body[k]
         hdrs = r.get("headers") or {}
@@ -119,6 +119,14 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
                 entry["frames_served"] = int(hdrs["x-mrt3-frames"])
             except ValueError:
                 pass
+        if "x-acemusic-frames" in hdrs:
+            try:
+                entry["frames_served"] = int(hdrs["x-acemusic-frames"])
+            except ValueError:
+                pass
+        for hk, ek in (("x-acemusic-bpm", "bpm_out"), ("x-acemusic-keyscale", "keyscale_out"), ("x-acemusic-timing", "timing")):
+            if hk in hdrs:
+                entry[ek] = hdrs[hk]
         if "x-mrt3-steady-ms" in hdrs:
             try:
                 ms = float(hdrs["x-mrt3-steady-ms"])
@@ -208,6 +216,22 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             bad.append(f"ws_stream: status {wr['status']} {ws_entry['error'][:100]}")
         res["ws"] = ws_entry
 
+    ui_path = spec.get("ui_path")
+    if isinstance(ui_path, str) and ui_path.startswith("/"):
+        import urllib.request as _ur
+
+        try:
+            with _ur.urlopen(f"{target.url}{ui_path}", timeout=30) as resp:
+                body_bytes = resp.read()
+                ctype = (resp.headers.get("Content-Type") or "").lower()
+                ok_ui = resp.status == 200 and "text/html" in ctype and len(body_bytes) > 1000
+                res["ui"] = {"path": ui_path, "status": resp.status, "bytes": len(body_bytes), "content_type": ctype, "ok": ok_ui}
+                if not ok_ui:
+                    bad.append(f"ui {ui_path}: status={resp.status} bytes={len(body_bytes)} ctype={ctype}")
+        except Exception as e:
+            res["ui"] = {"path": ui_path, "status": -1, "error": repr(e)[:200], "ok": False}
+            bad.append(f"ui {ui_path}: {repr(e)[:100]}")
+
     for ref in spec.get("refusals", []):
         got = api.music(target.url, ref["body"], timeout=60)
         want = int(ref.get("status", 400))
@@ -235,6 +259,8 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
         if res["ws"].get("steady_rt"):
             ws_s += f" ({res['ws']['steady_rt']:.2f}x RT)"
         bits.append(ws_s)
+    if res.get("ui"):
+        bits.append(f"UI {'ok' if res['ui'].get('ok') else 'FAIL'}")
     if res["refusals"]:
         ref_ok = sum(1 for v in res["refusals"].values() if v["status"] == v["expected"])
         bits.append(f"{ref_ok}/{len(res['refusals'])} refusals")

@@ -56,6 +56,7 @@ NON_RECIPE_REPOS = frozenset({
 
 # Verified public model recipe repositories under github.com/BobClawblaw.
 KNOWN_RECIPES: tuple[str, ...] = (
+    "ace-music-v1-flash-bf16-m5-ultra",
     "bimo-7b-cyberagent-bf16-m5-ultra",
     "cyber-frost-35b-nvfp4-5090",
     "cyber-frost-35b-nvfp4-5090-dflash2",
@@ -114,6 +115,7 @@ _KNOWN_BY_LOWER: dict[str, str] = {r.lower(): r for r in KNOWN_RECIPES}
 
 # Explicit target ID -> BobClawblaw/<repo> mappings when target names are abbreviated.
 TARGET_RECIPES: dict[str, str] = {
+    "ace-music-v1-flash-m5": "ace-music-v1-flash-bf16-m5-ultra",
     "bimo-7b-m5": "bimo-7b-cyberagent-bf16-m5-ultra",
     "bimo-7b-tools-m5": "bimo-7b-cyberagent-bf16-m5-ultra",
     "cyber-frost-35b-nvfp4-5090": "cyber-frost-35b-nvfp4-5090",
