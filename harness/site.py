@@ -2058,7 +2058,11 @@ def _build_permalinks(
             t_parts.append(f"Images: {im.get('cases_passed', 0)}/{im.get('cases_total', 0)}, 50-step {im.get('euler_50_s', 0):.2f} s, fast {im.get('best_1024_s', 0):.2f} s.")
         if isinstance(t.get("music"), dict):
             mm = t["music"]
-            t_parts.append(f"Music: {mm.get('peak_rt', 0):.2f}x RT ({mm.get('best_ms', 0):.1f} ms/frame), {mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)} cases.")
+            rt_v = mm.get("peak_rt") or 0
+            if mm.get("best_ms") is not None:
+                t_parts.append(f"Music: {rt_v:.2f}x RT ({mm['best_ms']:.1f} ms/frame), {mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)} cases.")
+            else:
+                t_parts.append(f"Music: {rt_v:.2f}x RT (48 kHz stereo), {mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)} cases.")
         if isinstance(t.get("speech"), dict):
             sp = t["speech"]
             t_parts.append(f"Speech: {sp.get('peak_conc_rt', 0)}x RT concurrent, {sp.get('plans_passed', 0)}/{sp.get('plans_total', 0)} plans.")
