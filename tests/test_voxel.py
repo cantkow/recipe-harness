@@ -281,15 +281,19 @@ class VoxelUnitTests(unittest.TestCase):
         self.assertEqual(plan["checks"][0]["type"], "voxel")
         self.assertEqual(plan["checks"][0]["scene"], "terraced-aqueduct-glasshouse")
         self.assertFalse(plan.get("restart", True))
+        coral_plan = load_plan("voxel-coral")
+        self.assertEqual(coral_plan["checks"][0]["type"], "voxel")
+        self.assertEqual(coral_plan["checks"][0]["scene"], "sunken-coral-metro")
+        self.assertFalse(coral_plan.get("restart", True))
         logic_plan = load_plan("logic")
-        self.assertTrue(
-            any(c.get("type") == "voxel" and c.get("scene") == "terraced-aqueduct-glasshouse" for c in logic_plan["checks"]),
-            "plans/logic.toml must include the terraced-aqueduct-glasshouse voxel qualification check",
+        self.assertFalse(
+            any(c.get("type") == "voxel" for c in logic_plan["checks"]),
+            "plans/logic.toml must not run voxel by default (opt-in benchmark mode only)",
         )
         quick_plan = load_plan("quick")
-        self.assertTrue(
-            any(c.get("type") == "voxel" and c.get("scene") == "terraced-aqueduct-glasshouse" for c in quick_plan["checks"]),
-            "plans/quick.toml must include the terraced-aqueduct-glasshouse voxel qualification check",
+        self.assertFalse(
+            any(c.get("type") == "voxel" for c in quick_plan["checks"]),
+            "plans/quick.toml must not run voxel by default (opt-in benchmark mode only)",
         )
 
     def test_extract_and_validate_html(self) -> None:
