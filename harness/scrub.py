@@ -64,6 +64,11 @@ def scan_tree(root: Path, extra_allow: list[str] | None = None) -> list[str]:
 def scan_diff(repo: Path, ref: str = "--cached") -> list[str]:
     """Added lines of ``git diff <ref>`` (default: what is staged) in ``repo``."""
     pats, allow = patterns()
-    diff = subprocess.run(["git", "-C", str(repo), "diff", "--text", "-U0", ref], capture_output=True, text=True).stdout
+    diff = subprocess.run(
+        ["git", "-C", str(repo), "diff", "--text", "-U0", ref],
+        capture_output=True,
+        text=True,
+        errors="replace",
+    ).stdout
     added = "\n".join(l[1:] for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++"))
     return _hits(added, f"{repo} diff {ref}", pats, allow)

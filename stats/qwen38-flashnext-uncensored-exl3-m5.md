@@ -1,6 +1,62 @@
 # Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw (mul1, Metal 4 NAX, Q8 backbone, MTP drafts, vision, disk-mapped FP8 PLE, 262k context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-uncensored-exl3-m5.json` (4 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw (mul1, Metal 4 NAX, Q8 backbone, MTP drafts, vision, disk-mapped FP8 PLE, 262k context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-uncensored-exl3-m5.json` (6 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-13 18:19: run `20261213-181909-after-long`
+
+Plan after-long, done; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw`.
+
+Serving: engine_commit `6a86100f`; binary_sha256 `5e35a28c81fa51bde057850f900acc0458cf75ff015cb9751e4913575870b0d3`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw", "object": "m`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 101.3 (101.3) | 121.5 (121.5) | 125.1 (125.1) | 131.8 (131.8) | 0.09-0.10 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.492 | 2.836 | 89% | 29.11 | 1 |
+
+### ruler-after-long
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 102.4 (102.4) | 120.6 (120.6) | 126.3 (126.3) | 126.9 (126.9) | 2.83-106.36 s |
+
+Engine rounds (ruler-after-long):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.257 | 2.643 | 85% | 27.37 | 1 |
+
+### checks
+
+| check | result |
+|---|---|
+| prefill-245k | pass: 245399 tokens 2451.2 tok/s (100.114 s) |
+
+## 2026-12-13 17:00: run `20261213-110000-voxel-sunken-coral-metro`
+
+Plan voxel-coral, done; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw`.
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | direct | FAIL | 6/6 | 252 | 1191 | 2146 | 31.1 | 100.8 |
+
+![The Sunken Coral Metro Station](voxel/qwen38-flashnext-uncensored-exl3-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [interactive scene](voxel/qwen38-flashnext-uncensored-exl3-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/qwen38-flashnext-uncensored-exl3-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/qwen38-flashnext-uncensored-exl3-m5/sunken-coral-metro.zfight-heatmap.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/1 voxel 'sunken-coral-metro' clean (100.8 tok/s); z-fighting worst=2146px, coplanar=1191, dup_voxels=252; failed: direct: duplicate/overlapping voxels (252 > 0), coplanar z-fighting face pairs (1191 = 1190 same-normal + 1 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 2146 px across 63 patches, threshold 32 px) |
 
 ## 2026-12-13 15:43: run `20261213-154345-full`
 
