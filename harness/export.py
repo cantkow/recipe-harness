@@ -252,11 +252,64 @@ def refusal_table(run: Path) -> str:
     return "\n".join(lines)
 
 
+def voxel_table(run: Path, target: str | None = None, pages_url: str = PAGES_URL) -> str:
+    """README-ready 3D voxel qualification card & screenshot for recipe pages."""
+    vfiles = sorted(p for p in run.glob("voxel*.json") if not p.name.endswith(".summary.json"))
+    if not vfiles:
+        return ""
+    raw = _read_json(vfiles[0])
+    if not isinstance(raw, dict) or not raw.get("cases"):
+        return ""
+    meta = _read_json(run / "meta.json") or {}
+    tid = target or meta.get("target") or ""
+    scene_id = raw.get("scene_id") or "terraced-aqueduct-glasshouse"
+    scene_title = raw.get("scene_title") or scene_id
+    base = pages_url.rstrip("/")
+    lines: list[str] = []
+    if tid:
+        hero_url = f"{base}/voxel/{tid}/{scene_id}.hero.png"
+        turn_url = f"{base}/voxel/{tid}/{scene_id}.turntable.png"
+        live_url = f"{base}/voxel/{tid}/{scene_id}.scene.html"
+        lines.append(f"![{scene_title} ({tid})]({hero_url})")
+        lines.append("")
+        lines.append(
+            f"[Interactive 3D Scene]({live_url}) | "
+            f"[8-Angle Turntable Contact Sheet]({turn_url}) | "
+            f"[Target Dossier]({base}/target/{tid}/)"
+        )
+        lines.append("")
+    lines += [
+        "| Mode | Status | Themes | Dup Voxels | Coplanar Pairs | Max Z-Fight (px) | Orbit Delta | Decode tok/s |",
+        "|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for c in raw["cases"]:
+        st = "**PASS**" if c.get("ok") else "**FAIL**"
+        s_info = c.get("static") or {}
+        th = f"{s_info.get('theme_score', 0)}/{s_info.get('theme_total', 0)}" if s_info else "-"
+        live = c.get("live") or {}
+        geom = live.get("geometry") or {}
+        if live and not live.get("skipped") and live.get("ok"):
+            dups = str(geom.get("duplicate_voxels", 0))
+            cop = str(geom.get("coplanar_zfight_pairs", 0))
+            zf = str(live.get("max_angle_zfight_px", 0))
+            orb = f"{live.get('min_orbit_delta', 0):.1f}"
+        elif live.get("skipped"):
+            dups = cop = zf = orb = "skipped"
+        else:
+            dups = cop = zf = orb = "err"
+        dt = f"{c['decode_tps']:.1f}" if c.get("decode_tps") is not None else "-"
+        lines.append(f"| `{c.get('mode', '-')}` | {st} | {th} | {dups} | {cop} | {zf} | {orb} | {dt} |")
+    return "\n".join(lines)
+
+
 def tables(run: Path) -> str:
     parts = []
     lt = logic_table(run)
     if lt:
         parts += ["### 10-question logic gate (Thinking Off vs Thinking On)", "", lt, ""]
+    vxt = voxel_table(run)
+    if vxt:
+        parts += ["### 3D voxel diorama & z-fighting qualifier", "", vxt, ""]
     rt = refusal_table(run)
     if rt:
         parts += ["### optional refusal sweep (Broad Refusal Kit: Harmful + Hard Benign)", "", rt, ""]
@@ -276,8 +329,8 @@ def tables(run: Path) -> str:
         for p in summ:
             s = json.loads(p.read_text())
             cname = s.get("name") or p.name.removesuffix(".summary.json")
-            ctype = s.get("type") or ("logic" if cname.startswith("logic") else cname)
-            if ctype not in ("ruler", "suite", "logic", "vision", "speculative", "refusal"):
+            ctype = s.get("type") or ("logic" if cname.startswith("logic") else ("voxel" if cname.startswith("voxel") else cname))
+            if ctype not in ("ruler", "suite", "logic", "vision", "speculative", "refusal", "voxel"):
                 other.append(f"| {cname} | {s.get('summary', '')} |")
         if other:
             parts += ["### checks", "", "| Check | Result |", "|---|---|", *other, ""]

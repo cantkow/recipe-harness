@@ -390,7 +390,7 @@ class LogicCheckEndToEndTest(unittest.TestCase):
         self.assertIn("logic      {'label': 'off'", out)
         self.assertIn("logic      {'label': 'thinking'", out)
 
-        # Default logic plan runs 10-Q logic (off + thinking) + structured + tools + built-in vision + speculative
+        # Default logic plan runs 10-Q logic (off + thinking) + prefill + agentic + structured + tools + vision + speculative + voxel
         logic_plan = config.load_plan("logic")
         self.assertFalse(logic_plan.get("restart", True))
         self.assertEqual(
@@ -398,10 +398,13 @@ class LogicCheckEndToEndTest(unittest.TestCase):
             [
                 ("logic", "off", False),
                 ("logic", "thinking", True),
+                ("prefill", None, False),
+                ("agentic", "hermes", False),
                 ("structured", None, False),
                 ("tools", None, False),
                 ("vision", None, False),
                 ("speculative", None, False),
+                ("voxel", None, False),
             ],
         )
 

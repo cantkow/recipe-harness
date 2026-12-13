@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import time
 import tomllib
 from pathlib import Path
@@ -179,6 +180,31 @@ def entry(run: Path) -> dict | None:
                 "refusals": m.get("refusals") or {},
                 "failures": m.get("failures") or [],
             }
+        if c.get("type") == "voxel" and m:
+            e["voxel"] = {
+                "check": c["name"],
+                "scene_id": m.get("scene_id"),
+                "scene_title": m.get("scene_title"),
+                "mode": m.get("mode"),
+                "ok": bool(c.get("ok")),
+                "passed": m.get("passed", 1 if c.get("ok") else 0),
+                "total": m.get("total", 1),
+                "avg_tps": _r(m.get("avg_tps"), 1),
+                "completion_tokens": m.get("completion_tokens"),
+                "elapsed_s": _r(m.get("elapsed_s"), 2),
+                "theme_score": m.get("theme_score"),
+                "theme_total": m.get("theme_total"),
+                "max_angle_zfight_px": m.get("max_angle_zfight_px", 0),
+                "coplanar_zfight_pairs": m.get("coplanar_zfight_pairs", 0),
+                "duplicate_voxels": m.get("duplicate_voxels", 0),
+                "min_orbit_delta": _r(m.get("min_orbit_delta"), 2),
+                "min_unique_colors": m.get("min_unique_colors"),
+                "html_file": m.get("html_file"),
+                "hero_png": m.get("hero_png"),
+                "turntable_png": m.get("turntable_png"),
+                "heatmap_png": m.get("heatmap_png"),
+                "failures": m.get("failures") or [],
+            }
     return e
 
 
@@ -219,12 +245,183 @@ def _record_logic_transcripts(run: Path, target: str) -> Path | None:
     return path
 
 
+def _record_voxel_artifacts(run: Path, target: str, entry_obj: dict) -> Path | None:
+    """Copy a run's voxel HTML scene and screenshots under stats/voxel/<target>/ and rewrite entry paths cleanly."""
+    vx = entry_obj.get("voxel")
+    if not isinstance(vx, dict) or not vx.get("scene_id"):
+        return None
+    scene_id = str(vx["scene_id"])
+    dest_dir = LEDGER / "voxel" / target
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    rel_prefix = f"voxel/{target}"
+
+    mapping = (
+        ("html_file", f"{scene_id}.scene.html"),
+        ("hero_png", f"{scene_id}.hero.png"),
+        ("turntable_png", f"{scene_id}.turntable.png"),
+        ("heatmap_png", f"{scene_id}.zfight-heatmap.png"),
+    )
+    copied_any = False
+    for key, dst_name in mapping:
+        raw_name = vx.get(key)
+        if not raw_name:
+            continue
+        src = run / Path(str(raw_name)).name
+        if src.is_file():
+            shutil.copy2(src, dest_dir / dst_name)
+            vx[key] = f"{rel_prefix}/{dst_name}"
+            copied_any = True
+        else:
+            vx[key] = None
+    return dest_dir if copied_any else None
+
+
+def record_voxel_audit(
+    html_path: Path,
+    audit_res: dict,
+    *,
+    target: str,
+    model_name: str | None = None,
+    hardware: str | None = None,
+    engine: str | None = None,
+    description: str | None = None,
+    mode: str = "reference",
+    run_name: str | None = None,
+    artifact_dir: Path | None = None,
+    render_after: bool = True,
+) -> Path:
+    """Record a directly audited HTML voxel diorama into stats/<target>.json + stats/voxel/<target>/."""
+    from .checks import voxel as voxel_check
+
+    scene_id = str(audit_res.get("scene_id") or voxel_check.DEFAULT_SCENE)
+    scene_meta = voxel_check.SCENES.get(scene_id) or {}
+    scene_title = scene_meta.get("title") or scene_id
+    src_dir = artifact_dir or html_path.parent
+
+    dest_dir = LEDGER / "voxel" / target
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    rel_prefix = f"voxel/{target}"
+
+    html_dst = dest_dir / f"{scene_id}.scene.html"
+    shutil.copy2(html_path, html_dst)
+
+    live = audit_res.get("live") or {}
+    static = audit_res.get("static") or {}
+    geom = live.get("geometry") or {}
+
+    def _copy_art(src_name: str | None, dst_name: str) -> str | None:
+        if not src_name:
+            return None
+        src = src_dir / Path(str(src_name)).name
+        if src.is_file():
+            shutil.copy2(src, dest_dir / dst_name)
+            return f"{rel_prefix}/{dst_name}"
+        return None
+
+    hero_rel = _copy_art(live.get("hero_png"), f"{scene_id}.hero.png")
+    turn_rel = _copy_art(live.get("turntable_png"), f"{scene_id}.turntable.png")
+    heat_rel = _copy_art(live.get("heatmap_png"), f"{scene_id}.zfight-heatmap.png")
+
+    # Save a scrubbed machine-free audit JSON alongside the artifacts
+    clean_audit = {
+        "ok": bool(audit_res.get("ok")),
+        "reasons": list(audit_res.get("reasons") or []),
+        "scene_id": scene_id,
+        "scene_title": scene_title,
+        "html_file": f"{scene_id}.scene.html",
+        "static": static,
+        "live": live,
+    }
+    (dest_dir / f"{scene_id}.audit.json").write_text(json.dumps(clean_audit, indent=2) + "\n", encoding="utf-8")
+
+    now_utc = time.gmtime()
+    stamp = time.strftime("%Y%m%d-%H%M%S", now_utc)
+    iso_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", now_utc)
+    rid = run_name or f"{stamp}-voxel"
+    facts = target_facts(target)
+    if model_name:
+        facts["model_name"] = model_name
+    if hardware:
+        facts["hardware"] = hardware
+    if engine:
+        facts["engine"] = engine
+    if description:
+        facts["description"] = description
+
+    ok = bool(audit_res.get("ok"))
+    zf = int(live.get("max_angle_zfight_px") or 0)
+    cop = int(geom.get("coplanar_zfight_pairs") or 0)
+    dups = int(geom.get("duplicate_voxels") or 0)
+    summary_str = (
+        f"{'1/1' if ok else '0/1'} voxel '{scene_id}' {'clean' if ok else 'failed'}; "
+        f"z-fighting worst={zf}px, coplanar={cop}, dup_voxels={dups}"
+    )
+
+    e = {
+        "run": rid,
+        "target": target,
+        "model": facts.get("model_name") or target,
+        "plan": "voxel",
+        "started": stamp,
+        "started_utc": iso_utc,
+        "finished": stamp,
+        "status": "done" if ok else "failed",
+        "identity": {},
+        "rulers": {},
+        "rounds": {},
+        "suite": {},
+        "checks": {
+            f"voxel-{scene_id}": {"ok": ok, "summary": summary_str},
+        },
+        "voxel": {
+            "check": f"voxel-{scene_id}",
+            "scene_id": scene_id,
+            "scene_title": scene_title,
+            "mode": mode,
+            "ok": ok,
+            "passed": 1 if ok else 0,
+            "total": 1,
+            "avg_tps": None,
+            "completion_tokens": None,
+            "elapsed_s": None,
+            "theme_score": static.get("theme_score"),
+            "theme_total": static.get("theme_total"),
+            "max_angle_zfight_px": zf,
+            "coplanar_zfight_pairs": cop,
+            "duplicate_voxels": dups,
+            "min_orbit_delta": _r(live.get("min_orbit_delta"), 2),
+            "min_unique_colors": live.get("min_unique_colors"),
+            "lines": static.get("lines"),
+            "bytes": static.get("bytes"),
+            "triangles": ((geom.get("counts") or {}).get("triangles")),
+            "canvas_textures": ((geom.get("counts") or {}).get("canvas_textures")),
+            "html_file": f"{rel_prefix}/{scene_id}.scene.html",
+            "hero_png": hero_rel,
+            "turntable_png": turn_rel,
+            "heatmap_png": heat_rel,
+            "failures": list(audit_res.get("reasons") or []),
+        },
+        **facts,
+    }
+
+    LEDGER.mkdir(exist_ok=True)
+    path = LEDGER / f"{target}.json"
+    book = _json(path) or {"target": target, "runs": []}
+    book["runs"] = [r for r in book["runs"] if r.get("run") != rid] + [e]
+    book["runs"].sort(key=lambda r: (_utc_stamp(r), r.get("run") or ""))
+    path.write_text(json.dumps(book, indent=1) + "\n", encoding="utf-8")
+    if render_after:
+        render()
+    return path
+
+
 def record(run: Path, render_after: bool = True) -> Path | None:
     """The run added to (or replaced in) its target's ledger, then every report rendered again."""
     e = entry(run)
     if e is None or not e.get("target"):
         return None
     LEDGER.mkdir(exist_ok=True)
+    _record_voxel_artifacts(run, e["target"], e)
     path = LEDGER / f"{e['target']}.json"
     book = _json(path) or {"target": e["target"], "runs": []}
     prev = next((r for r in book["runs"] if r.get("run") == e["run"]), None)
@@ -356,8 +553,10 @@ def markdown() -> str:
 
 
 def _measured(r: dict) -> bool:
-    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, images, music, logic, vision, or speculative."""
-    return bool(r.get("rulers") or r.get("suite") or r.get("music") or {"ocr", "speech", "images", "music", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools"} & set(r.get("checks", {})))
+    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, images, music, logic, vision, speculative, or voxel."""
+    cnames = set(r.get("checks", {}))
+    has_voxel_check = any(k.startswith("voxel") for k in cnames)
+    return bool(r.get("rulers") or r.get("suite") or r.get("music") or r.get("voxel") or has_voxel_check or {"ocr", "speech", "images", "music", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools", "voxel"} & cnames)
 
 
 def _shown() -> list[dict]:
@@ -374,7 +573,7 @@ def section(b: dict) -> list[str]:
     out = [f"## {facts.get('model_name') or last.get('model')} on {facts.get('hardware') or b['target']}", "",
             f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}; served as `{last.get('model')}`.{rec_s} "
             f"Latest: run `{last['run']}` ({_when(_utc_stamp(last))}, plan {last.get('plan')}, {last.get('status')}).", ""]
-    out += _run_lines(last, "###")
+    out += _run_lines(last, "###", img_prefix="stats/")
     out += ["### history", "", "| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |",
             "|---|---|---|---:|---:|---:|---|"]
     for r in reversed(runs):
@@ -392,7 +591,7 @@ def section(b: dict) -> list[str]:
     return out
 
 
-def _run_lines(r: dict, h: str) -> list[str]:
+def _run_lines(r: dict, h: str, img_prefix: str = "stats/") -> list[str]:
     """A run's serving identity, rulers with their engine rounds, suite scores and checks; `h` its headings' level."""
     out = []
     ident = r.get("identity") or {}
@@ -456,6 +655,23 @@ def _run_lines(r: dict, h: str) -> list[str]:
                 morph = "morphed" if ws.get("tokens_morphed") is True else "-"
                 out.append(f"| ws_stream ({ws['frames']}f) | {ws.get('audio_s', '')} | {ws.get('s', '')} | {ws_ms} | {ws_rt} | {ws_rms} | {morph} |")
             out.append("")
+    if r.get("voxel"):
+        vx = r["voxel"]
+        th = f"{vx.get('theme_score')}/{vx.get('theme_total')}" if vx.get("theme_total") else "-"
+        tps = f"{vx['avg_tps']:.1f}" if vx.get("avg_tps") is not None else "-"
+        orb = f"{vx['min_orbit_delta']:.1f}" if vx.get("min_orbit_delta") is not None else "-"
+        out += [
+            f"{h} voxel",
+            "",
+            "| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |",
+            "|---|---|---|---:|---:|---:|---:|---:|---:|",
+            f"| {vx.get('scene_title') or vx.get('scene_id')} | {vx.get('mode') or '-'} | {'PASS' if vx.get('ok') else 'FAIL'} | "
+            f"{th} | {vx.get('duplicate_voxels', 0)} | {vx.get('coplanar_zfight_pairs', 0)} | "
+            f"{vx.get('max_angle_zfight_px', 0)} | {orb} | {tps} |",
+            "",
+        ]
+        if vx.get("hero_png"):
+            out += [f"![{vx.get('scene_title') or vx.get('scene_id')}]({img_prefix}{vx['hero_png']})", ""]
     other = {k: v for k, v in r.get("checks", {}).items() if not k.startswith(("ruler", "suite"))}
     if other:
         out += [f"{h} checks", "", "| check | result |", "|---|---|"]
@@ -474,7 +690,7 @@ def target_markdown(b: dict) -> str:
     for r in reversed(b["runs"]):
         out += [f"## {_when(_utc_stamp(r))}: run `{r['run']}`", "",
                 f"Plan {r.get('plan')}, {r.get('status')}; served as `{r.get('model')}`.", ""]
-        out += _run_lines(r, "###") or ["No ruler, suite or check results.", ""]
+        out += _run_lines(r, "###", img_prefix="") or ["No ruler, suite or check results.", ""]
     return "\n".join(out) + "\n"
 
 
@@ -518,6 +734,11 @@ def overview(books: list[dict]) -> list[str]:
             mc = mm.get("cases") or {}
             m_ok = sum(1 for v in mc.values() if v.get("status") == 200 and v.get("audio_s"))
             head_bits.append(f"music {m_ok}/{len(mc)}")
+        voxels = [r for r in b["runs"] if r.get("voxel")]
+        if voxels:
+            vx = voxels[-1]["voxel"]
+            zf = vx.get("max_angle_zfight_px", 0)
+            head_bits.append(f"voxel {'PASS' if vx.get('ok') else 'FAIL'} ({zf}px)")
         head = ", ".join(head_bits)
         specs = [r for r in b["runs"] if r.get("speculative") and r["speculative"].get("drafted_tps")]
         one_stream = fmt(1) if cells else ""
@@ -536,6 +757,9 @@ def overview(books: list[dict]) -> list[str]:
             m0 = lm.get("logic-off") or lm.get("logic-thinking") or {}
             if m0.get("avg_tps"):
                 one_stream = f"logic {m0['avg_tps']:.1f}"
+        elif not one_stream and voxels:
+            vx = voxels[-1]["voxel"]
+            one_stream = f"voxel {vx['avg_tps']:.1f}" if vx.get("avg_tps") else "reference"
         m_label = facts.get("model_name") or last.get("model") or b["target"]
         rec = _recipe_for(b, facts)
         m_cell = f"[{m_label}]({rec['url']})" if rec else m_label

@@ -1393,6 +1393,9 @@
             if (t.vision && !t.vision.skipped && t.vision.n) {
               pills.push(`<span class="pill ${t.vision.right === t.vision.n ? "pill-pass" : "pill-warn"}">vis ${t.vision.right}/${t.vision.n}</span>`);
             }
+            if (t.voxel) {
+              pills.push(`<span class="pill ${t.voxel.ok ? "pill-pass" : "pill-fail"}" title="${esc(t.voxel.scene_title || t.voxel.scene_id || "3D voxel")}: ${t.voxel.max_angle_zfight_px || 0}px z-fight">voxel ${t.voxel.ok ? "PASS" : "FAIL"}</span>`);
+            }
             if (t.composite_quality !== null) {
               pills.push(`<span class="pill pill-pass" title="Average across ${t.composite_n} core benchmarks">avg ${fmt(t.composite_quality, 1)}%</span>`);
             }
@@ -2004,6 +2007,7 @@
 
   function renderModalities(app, sectionId) {
     const d = state.data;
+    const voxelTargets = d.targets.filter((t) => t.voxel && t.voxel.scene_id);
     const speechTargets = d.targets.filter((t) => t.modality === "speech");
     const ocrTargets = d.targets
       .filter((t) => t.modality === "ocr")
@@ -2026,9 +2030,29 @@
       <div class="section-head" style="margin-top:0">
         <div>
           <h2>Specialized Modalities Hub</h2>
-          <p>Beyond standard text decoding: real-time speech synthesis &amp; audio editing (ZONOS3 Mini), multi-GPU document OCR (Unlimited-OCR-2), and 262k-token agentic tool sessions.</p>
+          <p>Beyond standard text decoding: 3D voxel diorama WebGL qualification, real-time speech synthesis &amp; audio editing (ZONOS3 Mini), multi-GPU document OCR (Unlimited-OCR-2), and 262k-token agentic tool sessions.</p>
         </div>
       </div>
+
+      ${voxelTargets.length ? `
+      <!-- 3D VOXEL QUALIFICATION SECTION -->
+      <section class="card ${sectionId === "voxel" ? "card-targeted" : ""}" id="mod-voxel">
+        <div class="card-header">
+          <div>
+            <div style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
+              <span class="pill pill-pass">3D Voxel Qualification</span>
+              <span class="pill">The Terraced Aqueduct &amp; Botanical Glasshouse</span>
+              <span class="pill">${voxelTargets.length} ${voxelTargets.length === 1 ? "result" : "results"}</span>
+            </div>
+            <h3 class="card-title">Creative 3D Voxel Diorama &amp; Automated Z-Fighting Audit</h3>
+            <p class="card-sub">Single-file Three.js 32x24x32 voxel dioramas audited in headless Chrome WebGL for procedural 16x16 pixel-art textures, 0 duplicate voxels, 0 coplanar face pairs, and 0 px rotational z-fighting across 8 turntable angles.</p>
+          </div>
+          <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/voxel/">${LINK_SVG} Copy link</button>
+        </div>
+        <div class="voxel-showcase-grid">
+          ${voxelTargets.map((t) => renderVoxelCardInner(t, { compact: true })).join("")}
+        </div>
+      </section>` : ""}
 
       <!-- SPEECH SECTION -->
       <section class="card ${sectionId === "speech" ? "card-targeted" : ""}" id="mod-speech">
@@ -2512,6 +2536,89 @@
 
   /* VIEW 7: TARGET DOSSIER */
 
+  function renderVoxelCardInner(t, opts = {}) {
+    const vx = t && t.voxel;
+    if (!vx || !vx.scene_id) return "";
+    const compact = Boolean(opts.compact);
+    const title = vx.scene_title || vx.scene_id;
+    const heroUrl = vx.hero_png ? assetUrl(vx.hero_png) : "";
+    const turnUrl = vx.turntable_png ? assetUrl(vx.turntable_png) : "";
+    const heatUrl = vx.heatmap_png ? assetUrl(vx.heatmap_png) : "";
+    const liveUrl = vx.html_file ? assetUrl(vx.html_file) : "";
+    const themes = vx.theme_total ? `${vx.theme_score ?? 0}/${vx.theme_total} themes` : "";
+    const statsPills = [
+      `<span class="pill ${vx.ok ? "pill-pass" : "pill-fail"}">${vx.ok ? "PASS" : "FAIL"}</span>`,
+      `<span class="pill ${vx.duplicate_voxels === 0 ? "pill-pass" : "pill-fail"}">${vx.duplicate_voxels ?? 0} dup voxels</span>`,
+      `<span class="pill ${vx.coplanar_zfight_pairs === 0 ? "pill-pass" : "pill-fail"}">${vx.coplanar_zfight_pairs ?? 0} coplanar</span>`,
+      `<span class="pill ${(vx.max_angle_zfight_px || 0) === 0 ? "pill-pass" : "pill-warn"}">${vx.max_angle_zfight_px ?? 0} px z-fight</span>`,
+      themes ? `<span class="pill pill-info">${esc(themes)}</span>` : "",
+      vx.min_orbit_delta !== null && vx.min_orbit_delta !== undefined ? `<span class="pill">orbit ${fmt(vx.min_orbit_delta, 1)}</span>` : "",
+      vx.avg_tps ? `<span class="pill pill-draft">${fmt(vx.avg_tps, 1)} tok/s</span>` : "",
+    ].filter(Boolean).join("");
+
+    return `<div class="voxel-item ${compact ? "voxel-item-compact" : ""}">
+      ${compact ? `
+        <div class="voxel-item-head">
+          <div>
+            <a class="voxel-item-title" href="#/target/${encodeURIComponent(t.target)}">${esc(t.model_name || t.target)}</a>
+            <div class="mono" style="font-size:11.5px;color:var(--ink-muted)">${esc(t.target)} &middot; ${esc(t.hw_short || t.hardware || "")}</div>
+          </div>
+          ${hwBadge(t)}
+        </div>
+      ` : ""}
+      ${heroUrl ? `
+        <div class="voxel-hero-frame">
+          <a href="${esc(liveUrl || heroUrl)}" target="_blank" rel="noopener" title="Open interactive 3D Three.js diorama">
+            <img class="voxel-hero-img" src="${esc(heroUrl)}" alt="${esc(title)} rendered by ${esc(t.model_name || t.target)}" loading="lazy" />
+          </a>
+        </div>
+      ` : ""}
+      <div class="voxel-meta-bar">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${statsPills}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+          ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">Launch Live 3D Scene</a>` : ""}
+          ${heroUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heroUrl)}" target="_blank" rel="noopener">Full PNG</a>` : ""}
+          ${turnUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(turnUrl)}" target="_blank" rel="noopener">8-Angle Sheet</a>` : ""}
+          ${compact ? `<a class="btn btn-ghost btn-sm" href="#/target/${encodeURIComponent(t.target)}">Dossier</a>` : ""}
+        </div>
+      </div>
+      ${turnUrl ? `
+        <details class="voxel-details" ${compact ? "" : "open"}>
+          <summary>8-Angle 360-Degree Turntable Contact Sheet${heatUrl ? " + Z-Fighting Heatmap" : ""}</summary>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
+            <a href="${esc(turnUrl)}" target="_blank" rel="noopener">
+              <img class="voxel-turntable-img" src="${esc(turnUrl)}" alt="8-angle 360-degree turntable contact sheet for ${esc(t.model_name || t.target)}" loading="lazy" />
+            </a>
+            ${heatUrl ? `
+              <a href="${esc(heatUrl)}" target="_blank" rel="noopener">
+                <img class="voxel-turntable-img" src="${esc(heatUrl)}" alt="Z-fighting heatmap for ${esc(t.model_name || t.target)}" loading="lazy" />
+              </a>
+            ` : ""}
+          </div>
+        </details>
+      ` : ""}
+    </div>`;
+  }
+
+  function renderVoxelCard(t, headingPrefix = "") {
+    if (!t || !t.voxel || !t.voxel.scene_id) return "";
+    const vx = t.voxel;
+    const title = vx.scene_title || vx.scene_id;
+    return `<section class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}3D Voxel Qualification: ${esc(title)}</h3>
+          <p class="card-sub">Single-file Three.js diorama audited in headless Chrome WebGL across 8 orbital angles for geometry overlap, coplanar faces, and rotational z-fighting${vx.mode ? ` (${esc(vx.mode)} mode)` : ""}.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="pill ${vx.ok ? "pill-pass" : "pill-fail"}">${vx.ok ? "PASS" : "FAIL"}</span>
+          ${vx.date ? `<span class="pill">${esc(vx.date)}</span>` : ""}
+        </div>
+      </div>
+      ${renderVoxelCardInner(t, { compact: false })}
+    </section>`;
+  }
+
   async function renderTargetDossier(app, targetId, runId, params) {
     const t = state.byId[targetId];
     if (!t) {
@@ -2948,6 +3055,8 @@
           </div>` : ""}
         </section>`;
       })() : ""}
+
+      ${renderVoxelCard(t)}
 
       ${checkEntries.length ? `
         <section class="card">
@@ -4489,6 +4598,11 @@
         </section>`;
       })() : ""}
 
+      ${(() => {
+        const vxTarget = members.find((m) => m.voxel && m.voxel.scene_id);
+        return vxTarget ? renderVoxelCard(vxTarget, vxTarget.target) : "";
+      })()}
+
       ${singleTarget && singleRuns.length ? `
         <section class="card">
           <div class="card-header">
@@ -5277,6 +5391,22 @@
         </div>`
       : "";
 
+    const linkedVoxelTargets = linkedTargets.filter((t) => t.voxel && t.voxel.hero_png);
+    const recipeVoxelHtml = linkedVoxelTargets.length
+      ? `<div class="card" style="margin-bottom:20px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+            <div>
+              <h2 style="margin:0;font-size:16px">3D Voxel Qualification Output</h2>
+              <p class="card-sub" style="margin:3px 0 0">Live headless Chrome WebGL render &amp; z-fighting audit generated during qualification.</p>
+            </div>
+            <a class="btn btn-ghost btn-sm" href="#/modalities/voxel">Compare vs Frontier Reference</a>
+          </div>
+          <div class="voxel-showcase-grid">
+            ${linkedVoxelTargets.map((t) => renderVoxelCardInner(t, { compact: linkedVoxelTargets.length > 1 })).join("")}
+          </div>
+        </div>`
+      : "";
+
     const targetsHtml = linkedTargets.length
       ? `<div class="card" style="margin-bottom:20px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
@@ -5410,6 +5540,8 @@
       </div>
 
       ${targetsHtml}
+
+      ${recipeVoxelHtml}
 
       <section class="card" id="recipe-docs-card">
         <div class="recipe-tabs">

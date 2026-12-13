@@ -260,11 +260,15 @@ def _infer_hardware(target: str, hw: str, runs: list[dict]) -> tuple[str, str, s
         return raw, "rtx-4080", "RTX 4080 SUPER"
     if "gb10" in low:
         return raw, "gb10-1x", "1x GB10 128 GB"
+    if "cloud" in low or "frontier" in low or "reference" in low or "gemini" in low:
+        return raw, "cloud", "Cloud Reference"
     return raw, "other", raw[:24]
 
 
 def _engine_short(eng: str, hw_key: str) -> str:
     low = (eng or "").lower()
+    if "gemini" in low:
+        return "Gemini 4 Neon"
     if "vllm-mlx" in low:
         return "vllm-mlx"
     if "python" in low or "0.6." in low:
@@ -288,6 +292,8 @@ def _slugify(text: str) -> str:
 def _infer_family(target: str, model_name: str) -> str:
     s = f"{target} {model_name}".lower()
     rules = [
+        ("gemini-4-neon", "Gemini 4 Neon"),
+        ("gemini 4 neon", "Gemini 4 Neon"),
         ("zonos3", "ZONOS3 Mini"),
         ("moss-image", "MOSS-Image-SFT"),
         ("unlimited-ocr", "Unlimited-OCR-2"),
@@ -952,6 +958,12 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         if r.get("speculative"):
             speculative_latest = {**r["speculative"], "run": r["run"], "date": _day(_run_stamp(r))}
 
+    # Latest creative 3D voxel diorama & z-fighting qualification
+    voxel_latest = None
+    for r in runs:
+        if isinstance(r.get("voxel"), dict) and r["voxel"].get("scene_id"):
+            voxel_latest = {**r["voxel"], "run": r["run"], "date": _day(_run_stamp(r))}
+
     # Check pass/fail tally across latest checks
     checks_pass = sum(1 for v in latest_checks.values() if v.get("ok") is True)
     checks_fail = sum(1 for v in latest_checks.values() if v.get("ok") is False)
@@ -1020,6 +1032,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "has_logic_transcripts": has_logic_transcripts,
         "vision": vision_latest,
         "speculative": speculative_latest,
+        "voxel": voxel_latest,
         "latest_checks": latest_checks,
         "checks_pass": checks_pass,
         "checks_fail": checks_fail,
@@ -1053,6 +1066,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             "logic": r.get("logic") or {},
             "vision": r.get("vision") or None,
             "speculative": r.get("speculative") or None,
+            "voxel": r.get("voxel") or None,
             "checks": r.get("checks") or {},
         })
 
@@ -1625,6 +1639,8 @@ def build(
     (out_dir / "_headers").write_text(
         "/og/*\n"
         "  Cache-Control: public, max-age=86400\n"
+        "/voxel/*\n"
+        "  Cache-Control: public, max-age=3600\n"
         "/data/*\n"
         "  Cache-Control: public, max-age=120, must-revalidate\n"
         "/git/*\n"
@@ -1746,6 +1762,12 @@ def build(
             obj = _read_json(p)
             if isinstance(obj, dict):
                 (logic_out_dir / p.name).write_text(json.dumps(obj, separators=(",", ":")))
+
+    # Copy committed 3D voxel diorama screenshots, turntable sheets, and live interactive HTML scenes
+    voxel_src_dir = root / "stats" / "voxel"
+    if voxel_src_dir.is_dir():
+        voxel_out_dir = out_dir / "voxel"
+        shutil.copytree(voxel_src_dir, voxel_out_dir, dirs_exist_ok=True)
 
     # Generate 1200x630 Open Graph / Twitter Card social graphics before stamping HTML
     og_manifest = og_cards.generate_all(
@@ -2017,6 +2039,7 @@ def _build_permalinks(
                     count += 1
 
     for sec, title, desc in (
+        ("voxel", "3D Voxel Diorama & Z-Fighting Qualification", "Interactive Three.js 32x24x32 voxel dioramas audited in headless Chrome WebGL for duplicate voxels, coplanar overlap, and rotational z-fighting."),
         ("image", "Image Generation Benchmarks", "MOSS-Image-SFT native Metal 4 diffusion latency, PSNR, streaming previews, and validation gates."),
         ("speech", "Speech Synthesis & Editing Benchmarks", "ZONOS3 Mini TTS and /v1/audio/edit benchmarks on RTX 5090 and Apple M5 Ultra."),
         ("ocr", "Document OCR Cross-Hardware Benchmarks", "Unlimited-OCR-2 bf16 throughput, similarity, and bounding-box drift across 4 GPU platforms."),
@@ -2087,6 +2110,13 @@ def _build_permalinks(
         if isinstance(t.get("ocr"), dict):
             oc = t["ocr"]
             t_parts.append(f"OCR: {oc.get('decode_max', 0):.0f} tok/s, {oc.get('answered', 0)}/{oc.get('cases', 0)} cases.")
+        if isinstance(t.get("voxel"), dict):
+            vx = t["voxel"]
+            t_parts.append(
+                f"3D Voxel ({vx.get('scene_title') or vx.get('scene_id')}): "
+                f"{'PASS' if vx.get('ok') else 'FAIL'}, {vx.get('max_angle_zfight_px', 0)} px z-fight, "
+                f"{vx.get('duplicate_voxels', 0)} dup voxels, {vx.get('coplanar_zfight_pairs', 0)} coplanar pairs."
+            )
         t_img = _img(f"og/target/{tid}.png")
         if _write_permalink_stub(out_dir, ("target", tid), f"target/{tid}", f"{model} ({tid})", " ".join(t_parts), t_img):
             count += 1

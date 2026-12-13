@@ -12,6 +12,7 @@ window.HarnessCharts = (function () {
     "rtx-4090": "var(--c-4090)",
     "rtx-4080": "var(--c-4080)",
     "gb10-1x": "var(--c-gb10)",
+    "cloud": "#f59e0b",
     "other": "var(--c-other)",
   };
 
@@ -24,6 +25,7 @@ window.HarnessCharts = (function () {
     "rtx-4090": "RTX 4090 24 GB",
     "rtx-4080": "RTX 4080 SUPER",
     "gb10-1x": "1x GB10 128 GB",
+    "cloud": "Cloud Reference",
     "other": "Other",
   };
 

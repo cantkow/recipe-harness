@@ -1,4 +1,4 @@
-"""python3 -m harness run|logic|compare|export|leaderboard|scrub|tables|targets|plans|check|stats|site"""
+"""python3 -m harness run|logic|voxel|compare|export|leaderboard|scrub|tables|targets|plans|check|stats|site"""
 
 from __future__ import annotations
 
@@ -75,6 +75,20 @@ def main(argv=None) -> int:
     lg.add_argument("--target-name", help="target name to use when recording a raw URL run into stats/")
     lg.add_argument("--record", action="store_true", help="record results into stats/<target>.json and re-render STATS.*")
     lg.add_argument("--no-record", action="store_true", help="do not record results into stats/ (even for configured targets)")
+    vx = sub.add_parser("voxel", help="run the creative 3D voxel & z-fighting qualifier ('The Terraced Aqueduct & Botanical Glasshouse') on a target, OpenAI URL, or local HTML file")
+    vx.add_argument("source", help="configured target name, base URL (http://...), or local .html scene file to audit directly")
+    vx.add_argument("--scene", default="terraced-aqueduct-glasshouse", help="scene prompt ID (default: terraced-aqueduct-glasshouse)")
+    vx.add_argument("--model", help="model ID override when source is a URL or target")
+    vx.add_argument("--mode", choices=("auto", "direct", "thinking", "both"), default="auto", help="generation mode for endpoints (default: auto)")
+    vx.add_argument("--angles", type=int, default=8, help="number of slow-rotation 360-degree turntable angles to audit (default: 8)")
+    vx.add_argument("--no-render", action="store_true", help="skip headless Chrome WebGL render & z-fighting audit (static HTML audit only)")
+    vx.add_argument("--out", type=Path, help="output directory for HTML scene, hero screenshot, turntable contact sheet, z-fighting heatmap, and report")
+    vx.add_argument("--record", action="store_true", help="record results and screenshots into stats/<target>.json + stats/voxel/<target>/ and re-render STATS.*")
+    vx.add_argument("--target", dest="record_target", help="target name when recording a local HTML file or URL run into stats/")
+    vx.add_argument("--model-name", help="display model name override when recording a local HTML benchmark result")
+    vx.add_argument("--hardware", help="hardware label override when recording a local HTML benchmark result")
+    vx.add_argument("--engine", help="engine label override when recording a local HTML benchmark result")
+    vx.add_argument("--description", help="description override when recording a local HTML benchmark result")
     a = ap.parse_args(argv)
     try:
         return COMMANDS[a.cmd](a)
@@ -313,8 +327,116 @@ def cmd_logic(a) -> int:
     return 0 if meta.get("status") == "done" and not any(c.get("ok") is False for c in meta.get("checks", [])) else 1
 
 
+def cmd_voxel(a) -> int:
+    from . import stats
+    from .checks import logic as logic_check
+    from .checks import voxel as voxel_check
+    from .config import Target
+
+    src_path = Path(a.source)
+    if src_path.is_file():
+        out_dir = a.out or src_path.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
+        res = voxel_check.evaluate_html_file(
+            src_path,
+            scene_id=a.scene,
+            render=not a.no_render,
+            angles=a.angles,
+            out_dir=out_dir,
+            stem=src_path.stem,
+        )
+        live = res.get("live") or {}
+        geom = live.get("geometry") or {}
+        print(f"voxel audit ({src_path.name}): {'PASS' if res['ok'] else 'FAIL'}")
+        if live and not live.get("skipped") and live.get("ok"):
+            print(
+                f"  z-fighting worst={live.get('max_angle_zfight_px', 0)} px "
+                f"(patches={live.get('total_zfight_patches', 0)}), "
+                f"coplanar_pairs={geom.get('coplanar_zfight_pairs', 0)}, "
+                f"duplicate_voxels={geom.get('duplicate_voxels', 0)}, "
+                f"orbit_delta={live.get('min_orbit_delta', 0)}"
+            )
+            if live.get("hero_png"):
+                print(f"  hero screenshot: {out_dir / live['hero_png']}")
+            if live.get("turntable_png"):
+                print(f"  turntable: {out_dir / live['turntable_png']}")
+            if live.get("heatmap_png"):
+                print(f"  z-fighting heatmap: {out_dir / live['heatmap_png']}")
+        elif live.get("skipped"):
+            print(f"  live WebGL audit skipped: {live.get('reason')}")
+        if res["reasons"]:
+            for r in res["reasons"]:
+                print(f"  - {r}")
+        report_path = out_dir / f"{src_path.stem}.voxel-audit.json"
+        report_path.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
+        print(f"  report: {report_path}")
+        if a.record:
+            tname = a.record_target or src_path.stem
+            ledger_p = stats.record_voxel_audit(
+                src_path,
+                res,
+                target=tname,
+                model_name=a.model_name,
+                hardware=a.hardware,
+                engine=a.engine,
+                description=a.description,
+                artifact_dir=out_dir,
+            )
+            print(f"  recorded ledger: {ledger_p}")
+        return 0 if res["ok"] else 1
+
+    is_url = a.source.startswith(("http://", "https://"))
+    if is_url:
+        base = a.source.rstrip("/")
+        if base.endswith("/v1"):
+            base = base[:-3]
+        info = logic_check.probe_endpoint(base, a.model)
+        tname = a.record_target or logic_check._slug(base)
+        feats = {"thinking": bool(info.get("reasoning") or info.get("thinking_switch") is not False)}
+        target = Target(tname, {"url": base, "model": a.model or info.get("model") or "default", "features": feats})
+    else:
+        target = load_target(a.source)
+        if a.model:
+            target = Target(target.name, {**target.raw, "model": a.model}, target.vars)
+
+    now_utc = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+    stamp = now_utc.strftime("%Y%m%d-%H%M%S")
+    run_dir = a.out or (ROOT / "runs" / target.name / f"{stamp}-voxel")
+    run_dir.mkdir(parents=True, exist_ok=True)
+    spec = {
+        "scene": a.scene,
+        "mode": a.mode,
+        "angles": a.angles,
+        "render": not a.no_render,
+    }
+    cname = f"voxel-{a.scene}"
+    res = voxel_check.run(target, spec, run_dir, cname)
+    print(res["summary"])
+    print(f"Saved HTML scene, hero screenshot, turntable contact sheet, z-fighting diagnostics, and transcript in: {run_dir}")
+    if a.record:
+        (run_dir / f"{cname}.summary.json").write_text(
+            json.dumps({"name": cname, "type": "voxel", "ok": res.get("ok"), "summary": res.get("summary"), "metrics": res.get("metrics")}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        meta = {
+            "target": target.name,
+            "model": target.model,
+            "plan": "voxel",
+            "started": stamp,
+            "started_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "finished": stamp,
+            "status": "done" if res.get("ok") else "failed",
+            "identity": {},
+            "checks": [{"name": cname, "type": "voxel", "ok": res.get("ok"), "summary": res.get("summary")}],
+        }
+        (run_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        stats.record(run_dir)
+        print(f"Recorded into stats/{target.name}.json + stats/voxel/{target.name}/ and re-rendered STATS.*")
+    return 0 if res.get("ok") else 1
+
+
 COMMANDS = {
-    "run": cmd_run, "logic": cmd_logic, "stats": cmd_stats, "compare": cmd_compare, "export": cmd_export,
+    "run": cmd_run, "logic": cmd_logic, "voxel": cmd_voxel, "stats": cmd_stats, "compare": cmd_compare, "export": cmd_export,
     "leaderboard": cmd_leaderboard, "tables": cmd_tables, "scrub": cmd_scrub, "targets": cmd_targets,
     "plans": cmd_plans, "check": cmd_check, "site": cmd_site}
 
