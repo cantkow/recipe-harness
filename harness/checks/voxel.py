@@ -52,8 +52,8 @@ from ..log import log
 from . import asm as asm_check
 
 DEFAULT_SCENE = "terraced-aqueduct-glasshouse"
-DEFAULT_DIRECT_TOKENS = 8192
-DEFAULT_THINKING_TOKENS = 24576
+DEFAULT_DIRECT_TOKENS = 16384
+DEFAULT_THINKING_TOKENS = 49152
 DEFAULT_VIEWPORT = (640, 480)
 DEFAULT_HERO_VIEWPORT = (1200, 750)
 DEFAULT_ANGLES = 8
@@ -608,7 +608,9 @@ def render_turntable_sheet(frames: list[tuple[int, int, int, bytearray]]) -> byt
                 canvas[do] = rgb[so]
                 canvas[do + 1] = rgb[so + 1]
                 canvas[do + 2] = rgb[so + 2]
-        _draw_label(canvas, cw, ch, ox + 6, oy + 6, f"{deg} DEG", scale=2)
+        lbl = f"{deg} DEG"
+        lw = len(lbl) * 12 + 8
+        _draw_label(canvas, cw, ch, ox + tw - lw - 6, oy + 6, lbl, scale=2)
     return encode_png_rgb(cw, ch, canvas)
 
 
@@ -643,8 +645,10 @@ def render_zfight_heatmap(
                 canvas[ro] = r // 2
                 canvas[ro + 1] = g // 2
                 canvas[ro + 2] = b // 2
-    _draw_label(canvas, cw, ch, 8, 8, f"ORIG {deg} DEG", scale=2)
-    _draw_label(canvas, cw, ch, width + gap + 8, 8, f"ZFIGHT {zfight_px} PX", scale=2)
+    lbl_l = f"ORIG {deg} DEG"
+    lbl_r = f"ZFIGHT {zfight_px} PX"
+    _draw_label(canvas, cw, ch, width - (len(lbl_l) * 12 + 8) - 8, 8, lbl_l, scale=2)
+    _draw_label(canvas, cw, ch, width + gap + width - (len(lbl_r) * 12 + 8) - 8, 8, lbl_r, scale=2)
     return encode_png_rgb(cw, ch, canvas)
 
 
