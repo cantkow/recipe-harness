@@ -14,6 +14,8 @@ Plan voxel, done; served as `Gemini 4 Neon`.
 
 ![The Sunken Coral Metro Station](voxel/gemini-4-neon/sunken-coral-metro.hero.png)
 
+Artifacts: [interactive scene](voxel/gemini-4-neon/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/gemini-4-neon/sunken-coral-metro.turntable.png).
+
 ### checks
 
 | check | result |
@@ -31,6 +33,8 @@ Plan voxel, done; served as `Gemini 4 Neon`.
 | The Terraced Aqueduct & Botanical Glasshouse | reference | PASS | 6/6 | 0 | 0 | 0 | 25.3 | - |
 
 ![The Terraced Aqueduct & Botanical Glasshouse](voxel/gemini-4-neon/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/gemini-4-neon/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/gemini-4-neon/terraced-aqueduct-glasshouse.turntable.png).
 
 ### checks
 

@@ -696,6 +696,15 @@ def _run_lines(r: dict, h: str, img_prefix: str = "stats/") -> list[str]:
         ]
         if vx.get("hero_png"):
             out += [f"![{vx.get('scene_title') or vx.get('scene_id')}]({img_prefix}{vx['hero_png']})", ""]
+        links = []
+        if vx.get("html_file"):
+            links.append(f"[interactive scene]({img_prefix}{vx['html_file']})")
+        if vx.get("turntable_png"):
+            links.append(f"[turntable contact sheet]({img_prefix}{vx['turntable_png']})")
+        if vx.get("heatmap_png"):
+            links.append(f"[z-fighting heatmap]({img_prefix}{vx['heatmap_png']})")
+        if links:
+            out += ["Artifacts: " + " · ".join(links) + ".", ""]
     other = {k: v for k, v in r.get("checks", {}).items() if not k.startswith(("ruler", "suite"))}
     if other:
         out += [f"{h} checks", "", "| check | result |", "|---|---|"]
