@@ -1,6 +1,26 @@
 # Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw (mul1, Metal 4 NAX, Q8 backbone, MTP drafts, vision, disk-mapped FP8 PLE, 262k context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-uncensored-exl3-m5.json` (6 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw (mul1, Metal 4 NAX, Q8 backbone, MTP drafts, vision, disk-mapped FP8 PLE, 262k context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-uncensored-exl3-m5.json` (7 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-13 19:06: run `20261213-190615-voxel`
+
+Plan voxel, failed; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw`.
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | direct | FAIL | 6/6 | 4009 | 10620 | 14686 | 17.1 | 103.8 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/qwen38-flashnext-uncensored-exl3-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/qwen38-flashnext-uncensored-exl3-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/qwen38-flashnext-uncensored-exl3-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/qwen38-flashnext-uncensored-exl3-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct-glasshouse | FAIL: 0/1 voxel 'terraced-aqueduct-glasshouse' clean (103.8 tok/s); z-fighting worst=14686px, coplanar=10620, dup_voxels=4009; failed: direct: duplicate/overlapping voxels (4009 > 0), coplanar z-fighting face pairs (10620 = 10610 same-normal + 10 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 14686 px across 369 patches, threshold 32 px) |
 
 ## 2026-12-13 18:19: run `20261213-181909-after-long`
 
