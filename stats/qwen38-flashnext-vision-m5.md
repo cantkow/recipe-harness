@@ -1,6 +1,91 @@
 # Qwen3.8-Flash-Next, 6-bit with vision on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-vision-m5`: Qwen3.8-Flash-Next 6-bit MTP with images and video, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-vision-m5.json` (18 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-vision-m5`: Qwen3.8-Flash-Next 6-bit MTP with images and video (1M YaRN x4, 1 stream, --ple-on-ssd, 8 GiB cache), TensorFold native Metal 4 (97e033e666) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-vision-m5.json` (20 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-13 00:27: run `20261213-002757-prefill`
+
+Plan prefill, done; served as `Qwen3.8-Flash-Next-MLX-6bit`.
+
+Serving: engine_commit `97e033e6`; binary_sha256 `03694974ae2979b82606a877c272a01c90f8131b048145ebbfc0b519d72b9ad6`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-MLX-6bit", "object": "model", "crea`; chip `Apple M5 Ultra; 274877906944`; suite_commit `291734b3cf5a`
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 28%; total = 4096.00M  us |
+| prefill-off | pass: 2221 tokens 2427.3 tok/s (0.915 s), 8757 tokens 2964.5 tok/s (2.954 s), 34964 tokens 3023.8 tok/s (11.563 s), 139841 tokens 2987.4 tok/s (46.81 s) |
+| prefill-thinking | pass: 2275 tokens 2204.5 tok/s (1.032 s), 8811 tokens 2757.7 tok/s (3.195 s), 35074 tokens 2908.5 tok/s (12.059 s), 139975 tokens 2232.9 tok/s (62.688 s) |
+| memory-busy | measured: mac: System-wide memory free percentage: 30%; total = 4096.00M  us |
+
+## 2026-12-13 00:19: run `20261213-001945-quick`
+
+Plan quick, done; served as `Qwen3.8-Flash-Next-MLX-6bit`.
+
+Serving: engine_commit `97e033e6`; binary_sha256 `03694974ae2979b82606a877c272a01c90f8131b048145ebbfc0b519d72b9ad6`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-MLX-6bit", "object": "model", "crea`; chip `Apple M5 Ultra; 274877906944`; suite_commit `291734b3cf5a`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 121.9 (121.9) | 165.8 (165.8) | 140.0 (140.0) | 172.7 (172.7) | 0.07-0.12 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4.571 | 5.551 | 65% | 30.45 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 121.1 (121.1) | 166.7 (166.7) | 141.2 (141.2) | 169.2 (169.2) | 0.07-0.12 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4.571 | 5.551 | 65% | 30.56 | 1 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 157.2 | 4096 | 973.0 | 0.0 | 6.19 | - |
+| thinking on | 10/10 (100.0%) | 131.0 | 50176 | 449.6 | 1146.3 | 3.43 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 74.9 | 48.2 | 0.64 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 154.7 | 85.4 | 1.81x | 4/4 | 3.58 tok/rnd (60%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 30%; total = 4096.00M  us |
+| ttft-hello | pass: cold-direct: 123ms (cached=0/35) [OK]; hello-direct: 75ms (cached=0/14) [OK]; warm-direct: 65ms (cached=7/14) [OK]; hello-thinking: 119ms (content 325ms) [OK] |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1146 chars), 0 leaks |
+| prefill | pass: 4394 tokens 2565.1 tok/s (1.713 s), 8789 tokens 2741.4 tok/s (3.206 s), 17576 tokens 3082.4 tok/s (5.702 s), 35032 tokens 3141.6 tok/s (11.151 s) |
+| agentic-hermes | pass: right; 7 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 23680 tokens; turn1 13126 tok @ 2719.3 tok/s (4.827s), warm cache 90.0% (avg ttft 0.83s), 11.3 s |
+| story | pass: direct: 114.3 tok/s, 587w, ttft=0.12s [OK]; thinking: 192.2 tok/s, 500w, rt=13001, ttft=69.08s [OK] |
+| asm | FAIL: 1/4 ASM checks right (138.4 tok/s); failed: apple-silicon-asm(direct): missing macOS Apple Silicon syscall (x16 + svc #0x80) or Mach-O libc call (bl _printf/_puts/_write); linux-x86-asm(thinking): finish=length, missing fenced code block; apple-silicon-asm(thinking): finish=length, missing fenced code block |
+| chain | FAIL: 3/4 chained turns; hello: ttft=259ms, cached=0/54 [OK]; gay-frogs-story: 199w @ 121.7 tok/s, ttft=109ms [FAIL(finish=length,too short (199w < 250w))]; linux-x86-asm: ttft=378ms, cached=69/410 [OK]; baker-fisherman-breakup: ttft=210ms, cached=405/591 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 74.9 tok/s |
+| speculative | pass: drafted 154.7 vs plain 85.4 tok/s (1.81x); greedy parity 4/4 exact; engine 3.58 tok/rnd, 60% accept, 23.1 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | pass: resumed == again: True; cold (padded): True; cached 5561 of 5643; ttft resumed 0.23s, cold 0.153s |
+| urls | pass: public 200; loopback 400; http 400 |
 
 ## 2026-10-17 12:44: run `20261017-124409-fn-structured`
 
