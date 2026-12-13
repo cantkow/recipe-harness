@@ -357,6 +357,21 @@ class VoxelUnitTests(unittest.TestCase):
         self.assertEqual(sw, 4 * 320 + 5 * 4)
         self.assertEqual(sh, 240 + 2 * 4)
 
+    def test_open_html_in_browser_uses_file_uri_and_new_window(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as td:
+            scene = Path(td) / "scene.html"
+            scene.write_text("<html></html>", encoding="utf-8")
+            with mock.patch("harness.checks.voxel.subprocess.Popen") as popen:
+                ok, url = voxel.open_html_in_browser(scene, chrome_bin="/usr/bin/chrome")
+                self.assertTrue(ok)
+                self.assertTrue(url.startswith("file://"))
+                self.assertNotIn("127.0.0.1", url)
+                popen.assert_called_once()
+                cmd = popen.call_args.args[0]
+                self.assertEqual(cmd, ["/usr/bin/chrome", "--new-window", url])
+
     def test_mock_endpoint_run_without_render(self) -> None:
         html = _build_sunken_coral_metro_html(bug_mode="clean")
         reply = f"```html\n{html}\n```"

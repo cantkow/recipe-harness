@@ -83,6 +83,7 @@ def main(argv=None) -> int:
     vx.add_argument("--reasoning-effort", help="optional reasoning_effort override for thinking mode (e.g. low, medium, xhigh)")
     vx.add_argument("--thinking-budget", type=int, help="optional thinking_budget token cap for thinking mode")
     vx.add_argument("--seed", type=int, default=42, help="sampling seed for generation (default: 42)")
+    vx.add_argument("--open", dest="open_browser", action="store_true", help="open generated/audited HTML scene(s) directly via file:// in a new browser window (no local HTTP server)")
     vx.add_argument("--angles", type=int, default=8, help="number of slow-rotation 360-degree turntable angles to audit (default: 8)")
     vx.add_argument("--no-render", action="store_true", help="skip headless Chrome WebGL render & z-fighting audit (static HTML audit only)")
     vx.add_argument("--out", type=Path, help="output directory for HTML scene, hero screenshot, turntable contact sheet, z-fighting heatmap, and report")
@@ -372,7 +373,11 @@ def cmd_voxel(a) -> int:
                 print(f"  - {r}")
         report_path = out_dir / f"{src_path.stem}.voxel-audit.json"
         report_path.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
+        print(f"  scene: {src_path.resolve().as_uri()}")
         print(f"  report: {report_path}")
+        if a.open_browser:
+            opened, url = voxel_check.open_html_in_browser(src_path)
+            print(f"  browser window: {'opened' if opened else 'failed'} ({url})")
         if a.record:
             tname = a.record_target or src_path.stem
             ledger_p = stats.record_voxel_audit(
@@ -421,6 +426,22 @@ def cmd_voxel(a) -> int:
     res = voxel_check.run(target, spec, run_dir, cname)
     print(res["summary"])
     print(f"Saved HTML scene, hero screenshot, turntable contact sheet, z-fighting diagnostics, and transcript in: {run_dir}")
+    html_files: list[Path] = []
+    modes_m = (res.get("metrics") or {}).get("modes")
+    if isinstance(modes_m, dict):
+        for mval in modes_m.values():
+            hf = mval.get("html_file") if isinstance(mval, dict) else None
+            if hf and (run_dir / hf).is_file():
+                html_files.append(run_dir / hf)
+    if not html_files:
+        hf = (res.get("metrics") or {}).get("html_file")
+        if hf and (run_dir / hf).is_file():
+            html_files.append(run_dir / hf)
+    for hp in html_files:
+        print(f"  scene: {hp.resolve().as_uri()}")
+        if a.open_browser:
+            opened, url = voxel_check.open_html_in_browser(hp)
+            print(f"  browser window: {'opened' if opened else 'failed'} ({url})")
     if a.record:
         (run_dir / f"{cname}.summary.json").write_text(
             json.dumps({"name": cname, "type": "voxel", "ok": res.get("ok"), "summary": res.get("summary"), "metrics": res.get("metrics")}, indent=2) + "\n",

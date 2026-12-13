@@ -28,8 +28,6 @@ acceleration when installed and local headless Chrome/Chromium CDP when availabl
 from __future__ import annotations
 
 import base64
-import functools
-import http.server
 import json
 import math
 import os
@@ -39,9 +37,9 @@ import socket
 import struct
 import subprocess
 import tempfile
-import threading
 import time
 import urllib.request
+import webbrowser
 import zlib
 from collections import deque
 from pathlib import Path
@@ -1354,9 +1352,22 @@ _JS_PERTURB_OFF = r"""
 # Live headless Chrome WebGL runner + turntable z-fighting audit
 # ---------------------------------------------------------------------------
 
-class _QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, format, *args):  # noqa: A002
-        return
+def open_html_in_browser(html_path: Path, *, chrome_bin: str | None = None) -> tuple[bool, str]:
+    """Open a self-contained HTML scene directly via file:// in a new browser window (no 127.0.0.1 server)."""
+    url = html_path.resolve().as_uri()
+    chrome = chrome_bin or find_chrome()
+    try:
+        if chrome:
+            subprocess.Popen(
+                [chrome, "--new-window", url],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True, url
+        return bool(webbrowser.open_new(url)), url
+    except OSError:
+        return bool(webbrowser.open_new(url)), url
 
 
 def audit_html_in_chrome(
@@ -1373,18 +1384,13 @@ def audit_html_in_chrome(
     heatmap_out: Path | None = None,
     chrome_bin: str | None = None,
 ) -> dict:
-    """Render a voxel HTML file in headless Chrome and audit geometry + z-fighting across 360 deg."""
+    """Render a voxel HTML file directly via file:// in headless Chrome and audit geometry + z-fighting across 360 deg."""
     chrome = chrome_bin or find_chrome()
     if not chrome:
         return {"skipped": True, "reason": "Chrome/Chromium binary not found (set CHROME_BIN to enable live WebGL z-fighting audit)"}
 
     w, h = viewport
-    serve_dir = html_path.parent
-    handler = functools.partial(_QuietHandler, directory=str(serve_dir))
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    http_port = httpd.server_address[1]
-    srv_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    srv_thread.start()
+    file_url = html_path.resolve().as_uri()
 
     proc = None
     cdp = None
@@ -1426,8 +1432,7 @@ def audit_html_in_chrome(
             cdp.call("Runtime.enable")
             cdp.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False})
 
-            url = f"http://127.0.0.1:{http_port}/{html_path.name}"
-            cdp.call("Page.navigate", {"url": url})
+            cdp.call("Page.navigate", {"url": file_url})
 
             # Wait for window.__VOXEL_HARNESS (or a painted WebGL canvas)
             ready = False
@@ -1657,8 +1662,6 @@ def audit_html_in_chrome(
                         pipe.close()
                     except OSError:
                         pass
-        httpd.shutdown()
-        httpd.server_close()
 
 
 def evaluate_html_file(
