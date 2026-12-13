@@ -390,7 +390,7 @@ class LogicCheckEndToEndTest(unittest.TestCase):
         self.assertIn("logic      {'label': 'off'", out)
         self.assertIn("logic      {'label': 'thinking'", out)
 
-        # Default logic plan runs 10-Q logic (off + thinking) + prefill + agentic + structured + tools + vision + speculative
+        # Default logic plan runs 10-Q logic (off + thinking) + MMLU-57 + GSM8K-50 + prefill + agentic + structured + tools + vision + speculative
         logic_plan = config.load_plan("logic")
         self.assertFalse(logic_plan.get("restart", True))
         self.assertEqual(
@@ -398,6 +398,8 @@ class LogicCheckEndToEndTest(unittest.TestCase):
             [
                 ("logic", "off", False),
                 ("logic", "thinking", True),
+                ("mmlu", None, False),
+                ("gsm8k", None, False),
                 ("prefill", None, False),
                 ("agentic", "hermes", False),
                 ("structured", None, False),
@@ -415,11 +417,13 @@ class LogicCheckEndToEndTest(unittest.TestCase):
         )
 
         # Standalone and optional deeper plans parse cleanly
-        for pname in ("structured", "tools", "vision-check", "speculative", "voxel", "voxel-coral", "quick", "quick-soak", "quality-off", "thinking", "full"):
+        for pname in ("structured", "tools", "vision-check", "speculative", "mmlu", "gsm8k", "voxel", "voxel-coral", "quick", "quick-soak", "quality-off", "thinking", "full"):
             p = config.load_plan(pname)
             self.assertTrue(p.get("checks"), f"{pname} has no checks")
         quick_types = [c["type"] for c in config.load_plan("quick")["checks"]]
         self.assertIn("logic", quick_types)
+        self.assertIn("mmlu", quick_types)
+        self.assertIn("gsm8k", quick_types)
         self.assertIn("vision", quick_types)
         self.assertIn("speculative", quick_types)
         self.assertNotIn("voxel", quick_types)

@@ -103,6 +103,9 @@ def entry(run: Path) -> dict | None:
                 e["rounds"][c["name"]] = {n: {k: _r(v, 3) for k, v in lv.items()} for n, lv in m["engine"].items()}
         if c.get("type") == "suite" and m.get("scores"):
             e["suite"][c["name"]] = {k: {"passed": v.get("passed"), "cases": v.get("cases")} for k, v in m["scores"].items()}
+        if c.get("type") in ("mmlu", "gsm8k") and m.get("cases"):
+            bucket = "suite-thinking" if m.get("thinking") else "suite"
+            e["suite"].setdefault(bucket, {})[c["type"]] = {"passed": m.get("passed"), "cases": m.get("cases")}
         if c.get("type") == "logic" and m.get("n"):
             rec = {
                 k: m[k] for k in ("mode", "right", "n", "pct", "missed", "per_question", "cut", "leaks",
@@ -746,7 +749,7 @@ def overview(books: list[dict]) -> list[str]:
         tt = [x["ttft"] for x in cells if x["c"] == top and x.get("ttft")]
         suites = [r for r in b["runs"] if r.get("suite")]
         sc = next(iter(suites[-1]["suite"].values()), {}) if suites else {}
-        head_bits = [f"{k} {sc[k]['passed']}/{sc[k]['cases']}" for k in ("tools", "json", "gsm8k", "humaneval", "ifeval") if k in sc]
+        head_bits = [f"{k} {sc[k]['passed']}/{sc[k]['cases']}" for k in ("tools", "json", "gsm8k", "mmlu", "humaneval", "ifeval") if k in sc]
         # Fall back to latest logic/vision/speculative gate metrics when legacy ruler/suite are absent
         logics = [r for r in b["runs"] if r.get("logic")]
         if logics:
