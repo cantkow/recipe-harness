@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-13 00:30 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-13 03:30 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -77,6 +77,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Qwen3.8-27B, NVFP4 (ModelOpt) + DFlash2](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 227/433/290/264 |  | 0.12 | tools 60/60, json 30/30, gsm8k 242/250, humaneval 153/164, ifeval 126/150 | 2026-11-08 |
 | Qwen3.8-27B-Cybersec, bf16, mixed-mode | 1x Apple M5 Ultra (256 GB unified), macOS | 52/52/51/52 |  | 0.03 |  | 2026-11-16 |
 | [Qwen3.8-Flash-Next INT4-Mixed (AutoRound)](https://github.com/BobClawblaw/qwen38-flashnext-int4mixed-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 78/127/102/131 | 16: 305/516/393/527 | 0.04 / 0.46-0.51 | tools 60/60, json 30/30, gsm8k 241/250, humaneval 157/164, ifeval 130/150 | 2026-10-27 |
+| [Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw)](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 103/123/127/133 |  | 0.14 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-13 |
 | [Qwen3.8-Flash-Next, 6-bit with vision](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 122/166/140/173 |  | 0.07 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-13 |
 | [Qwen3.8-Flash-Next, MLX 6-bit](https://github.com/BobClawblaw/qwen38-flashnext-mlx6bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 145/206/172/194 | 4: 566/816/673/854 | 0.09 / 1.63-3.07 | gsm8k 242/250, ifeval 134/150 | 2026-10-11 |
 | [Qwen4-35B-A3B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) | spec 354.4 (2.07x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-09 |
@@ -3391,6 +3392,82 @@ Target `qwen38-flashnext-mlx6bit-m5`: Qwen3.8-Flash-Next MLX 6-bit, TensorFold n
 | 2026-10-11 00:00 | published evidence | published | 199.8 |  |  |  |
 | 2026-10-11 00:00 | published evidence | published |  |  |  | 131/132 |
 | 2026-10-11 00:00 | published evidence | published | 206.2 |  |  |  |
+
+## Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw) on 1x Apple M5 Ultra (256 GB unified), macOS
+
+Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw (mul1, Metal 4 NAX, Q8 backbone, MTP drafts, vision, disk-mapped FP8 PLE, 262k context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Latest: run `20261213-031823-quick` (2026-12-13 03:18, plan quick, done).
+
+Serving: engine_commit `6a86100f`; binary_sha256 `5e35a28c81fa51bde057850f900acc0458cf75ff015cb9751e4913575870b0d3`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw", "object": "m`; chip `Apple M5 Ultra; 274877906944`; suite_commit `291734b3cf5a`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 103.3 (103.3) | 122.7 (122.7) | 126.9 (126.9) | 133.4 (133.4) | 0.14-0.19 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.492 | 2.836 | 89% | 28.72 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 104.9 (104.9) | 124.7 (124.7) | 128.4 (128.4) | 134.2 (134.2) | 0.08-0.09 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.492 | 2.836 | 89% | 28.38 | 1 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 115.0 | 4096 | 1062.8 | 0.0 | 9.24 | - |
+| thinking on | 10/10 (100.0%) | 101.0 | 50176 | 499.0 | 1288.2 | 4.94 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 85.0 | 46.8 | 0.55 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 111.0 | 64.3 | 1.73x | 4/4 | 2.80 tok/rnd (70%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 93%; total = 4096.00M  us |
+| ttft-hello | pass: cold-direct: 1258ms (cached=0/35) [OK]; hello-direct: 85ms (cached=0/14) [OK]; warm-direct: 84ms (cached=0/14) [OK]; hello-thinking: 181ms (content 384ms) [OK] |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1288 chars), 0 leaks |
+| prefill | pass: 4418 tokens 2645.5 tok/s (1.67 s), 8756 tokens 2791.2 tok/s (3.137 s), 17521 tokens 2779.3 tok/s (6.304 s), 35026 tokens 2794.9 tok/s (12.532 s) |
+| agentic-hermes | pass: right; 7 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 23689 tokens; turn1 13135 tok @ 2684.4 tok/s (4.893s), warm cache 90.2% (avg ttft 0.83s), 11.8 s |
+| story | pass: direct: 91.1 tok/s, 573w, ttft=0.21s [OK]; thinking: 133.1 tok/s, 500w, rt=12378, ttft=95.43s [OK] |
+| asm | FAIL: 2/4 ASM checks right (107.1 tok/s); failed: apple-silicon-asm(direct): used Linux ARM64 ABI (x8 + svc #0) instead of macOS Apple Silicon (x16 + svc #0x80); apple-silicon-asm(thinking): finish=length, missing fenced code block |
+| chain | FAIL: 3/4 chained turns; hello: ttft=202ms, cached=0/54 [OK]; gay-frogs-story: 30w @ 124.7 tok/s, ttft=123ms [FAIL(finish=length,too short (30w < 250w))]; linux-x86-asm: ttft=245ms, cached=137/189 [OK]; baker-fisherman-breakup: ttft=310ms, cached=292/337 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 85.0 tok/s |
+| speculative | pass: drafted 111.0 vs plain 64.3 tok/s (1.73x); greedy parity 4/4 exact; engine 2.80 tok/rnd, 70% accept, 25.2 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | pass: resumed == again: True; cold (padded): True; cached 5589 of 5602; ttft resumed 0.094s, cold 0.084s |
+| urls | FAIL: public 200; loopback 400; http 400; unexpected: ['public'] |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-13 03:18 | quick | done | 122.7 |  |  |  |
 
 ## Qwen3.8-Flash-Next, 6-bit with vision on 1x Apple M5 Ultra (256 GB unified), macOS
 
