@@ -2041,7 +2041,7 @@
           <div>
             <div style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
               <span class="pill pill-pass">3D Voxel Qualification</span>
-              <span class="pill">The Terraced Aqueduct &amp; Botanical Glasshouse</span>
+              <span class="pill">Thinking Off + Thinking On</span>
               <span class="pill">${voxelTargets.length} ${voxelTargets.length === 1 ? "result" : "results"}</span>
             </div>
             <h3 class="card-title">Creative 3D Voxel Diorama &amp; Automated Z-Fighting Audit</h3>
@@ -2536,11 +2536,97 @@
 
   /* VIEW 7: TARGET DOSSIER */
 
+  function renderVoxelModePanel(t, title, m, opts = {}) {
+    const compact = Boolean(opts.compact);
+    const label = m.label || (m.mode === "thinking" ? "Thinking On" : m.mode === "direct" ? "Thinking Off" : (m.mode || "Result"));
+    const heroUrl = m.hero_png ? assetUrl(m.hero_png) : "";
+    const turnUrl = m.turntable_png ? assetUrl(m.turntable_png) : "";
+    const heatUrl = m.heatmap_png ? assetUrl(m.heatmap_png) : "";
+    const liveUrl = m.html_file ? assetUrl(m.html_file) : "";
+    const themes = m.theme_total ? `${m.theme_score ?? 0}/${m.theme_total} themes` : "";
+    const zfPx = m.max_angle_zfight_px ?? 0;
+    const dups = m.duplicate_voxels ?? 0;
+    const cop = m.coplanar_zfight_pairs ?? 0;
+    const tps = m.decode_tps ?? m.avg_tps;
+    const statsPills = [
+      `<span class="pill ${m.ok ? "pill-pass" : "pill-fail"}">${esc(label)}: ${m.ok ? "PASS" : "FAIL"}</span>`,
+      m.duplicate_voxels !== null && m.duplicate_voxels !== undefined ? `<span class="pill ${dups === 0 ? "pill-pass" : "pill-fail"}">${dups} dup</span>` : "",
+      m.coplanar_zfight_pairs !== null && m.coplanar_zfight_pairs !== undefined ? `<span class="pill ${cop === 0 ? "pill-pass" : "pill-fail"}">${cop} coplanar</span>` : "",
+      m.max_angle_zfight_px !== null && m.max_angle_zfight_px !== undefined ? `<span class="pill ${zfPx === 0 ? "pill-pass" : "pill-warn"}">${zfPx} px z-fight</span>` : "",
+      themes ? `<span class="pill pill-info">${esc(themes)}</span>` : "",
+      m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? `<span class="pill">orbit ${fmt(m.min_orbit_delta, 1)}</span>` : "",
+      tps ? `<span class="pill pill-draft">${fmt(tps, 1)} tok/s</span>` : "",
+    ].filter(Boolean).join("");
+
+    return `<div class="voxel-mode-col">
+      ${heroUrl ? `
+        <div class="voxel-hero-frame">
+          <a href="${esc(liveUrl || heroUrl)}" target="_blank" rel="noopener" title="Open interactive 3D Three.js diorama (${esc(label)})">
+            <img class="voxel-hero-img" src="${esc(heroUrl)}" alt="${esc(title)} (${esc(label)}) rendered by ${esc(t.model_name || t.target)}" loading="lazy" />
+          </a>
+        </div>
+      ` : `<div class="voxel-hero-frame voxel-hero-empty">No rendered frame (${esc((m.reasons || []).join("; ") || "generation failed")})</div>`}
+      <div class="voxel-meta-bar">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${statsPills}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+          ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">Launch 3D</a>` : ""}
+          ${heroUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heroUrl)}" target="_blank" rel="noopener">Hero PNG</a>` : ""}
+          ${turnUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(turnUrl)}" target="_blank" rel="noopener">8-Angle Sheet</a>` : ""}
+          ${heatUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heatUrl)}" target="_blank" rel="noopener">Heatmap</a>` : ""}
+        </div>
+      </div>
+      ${(turnUrl || heatUrl) ? `
+        <details class="voxel-details" ${compact ? "" : "open"}>
+          <summary>${esc(label)}: 8-Angle 360-Degree Turntable${heatUrl ? " + Z-Fighting Heatmap" : ""}</summary>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
+            ${turnUrl ? `
+              <a href="${esc(turnUrl)}" target="_blank" rel="noopener">
+                <img class="voxel-turntable-img" src="${esc(turnUrl)}" alt="8-angle turntable (${esc(label)}) for ${esc(t.model_name || t.target)}" loading="lazy" />
+              </a>` : ""}
+            ${heatUrl ? `
+              <a href="${esc(heatUrl)}" target="_blank" rel="noopener">
+                <img class="voxel-turntable-img" src="${esc(heatUrl)}" alt="Z-fighting heatmap (${esc(label)}) for ${esc(t.model_name || t.target)}" loading="lazy" />
+              </a>` : ""}
+          </div>
+        </details>
+      ` : ""}
+    </div>`;
+  }
+
   function renderVoxelCardInner(t, opts = {}) {
     const vx = t && t.voxel;
     if (!vx || !vx.scene_id) return "";
     const compact = Boolean(opts.compact);
     const title = vx.scene_title || vx.scene_id;
+    const modeEntries = [];
+    if (vx.modes && typeof vx.modes === "object") {
+      if (vx.modes.direct) modeEntries.push(vx.modes.direct);
+      if (vx.modes.thinking) modeEntries.push(vx.modes.thinking);
+      for (const [k, v] of Object.entries(vx.modes)) {
+        if (k !== "direct" && k !== "thinking" && v && typeof v === "object") modeEntries.push(v);
+      }
+    }
+
+    if (modeEntries.length > 1) {
+      return `<div class="voxel-item ${compact ? "voxel-item-compact" : ""}">
+        ${compact ? `
+          <div class="voxel-item-head">
+            <div>
+              <a class="voxel-item-title" href="#/target/${encodeURIComponent(t.target)}">${esc(t.model_name || t.target)}</a>
+              <div class="mono" style="font-size:11.5px;color:var(--ink-muted)">${esc(t.target)} &middot; ${esc(title)} &middot; ${esc(t.hw_short || t.hardware || "")}</div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              ${hwBadge(t)}
+              <a class="btn btn-ghost btn-sm" href="#/target/${encodeURIComponent(t.target)}">Dossier</a>
+            </div>
+          </div>
+        ` : ""}
+        <div class="voxel-mode-grid">
+          ${modeEntries.map((m) => renderVoxelModePanel(t, title, m, { compact })).join("")}
+        </div>
+      </div>`;
+    }
+
     const heroUrl = vx.hero_png ? assetUrl(vx.hero_png) : "";
     const turnUrl = vx.turntable_png ? assetUrl(vx.turntable_png) : "";
     const heatUrl = vx.heatmap_png ? assetUrl(vx.heatmap_png) : "";
@@ -2561,7 +2647,7 @@
         <div class="voxel-item-head">
           <div>
             <a class="voxel-item-title" href="#/target/${encodeURIComponent(t.target)}">${esc(t.model_name || t.target)}</a>
-            <div class="mono" style="font-size:11.5px;color:var(--ink-muted)">${esc(t.target)} &middot; ${esc(t.hw_short || t.hardware || "")}</div>
+            <div class="mono" style="font-size:11.5px;color:var(--ink-muted)">${esc(t.target)} &middot; ${esc(title)} &middot; ${esc(t.hw_short || t.hardware || "")}</div>
           </div>
           ${hwBadge(t)}
         </div>

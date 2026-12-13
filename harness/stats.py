@@ -203,6 +203,7 @@ def entry(run: Path) -> dict | None:
                 "hero_png": m.get("hero_png"),
                 "turntable_png": m.get("turntable_png"),
                 "heatmap_png": m.get("heatmap_png"),
+                "modes": m.get("modes"),
                 "failures": m.get("failures") or [],
             }
     return e
@@ -273,6 +274,29 @@ def _record_voxel_artifacts(run: Path, target: str, entry_obj: dict) -> Path | N
             copied_any = True
         else:
             vx[key] = None
+
+    modes_obj = vx.get("modes")
+    if isinstance(modes_obj, dict):
+        for mkey, mval in modes_obj.items():
+            if not isinstance(mval, dict):
+                continue
+            m_map = (
+                ("html_file", f"{scene_id}.{mkey}.scene.html"),
+                ("hero_png", f"{scene_id}.{mkey}.hero.png"),
+                ("turntable_png", f"{scene_id}.{mkey}.turntable.png"),
+                ("heatmap_png", f"{scene_id}.{mkey}.zfight-heatmap.png"),
+            )
+            for key, dst_name in m_map:
+                raw_name = mval.get(key)
+                if not raw_name:
+                    continue
+                src = run / Path(str(raw_name)).name
+                if src.is_file():
+                    shutil.copy2(src, dest_dir / dst_name)
+                    mval[key] = f"{rel_prefix}/{dst_name}"
+                    copied_any = True
+                else:
+                    mval[key] = None
     return dest_dir if copied_any else None
 
 

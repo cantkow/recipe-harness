@@ -382,12 +382,18 @@ class VoxelUnitTests(unittest.TestCase):
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         try:
-            target = Target("mock-voxel", {"url": f"http://127.0.0.1:{port}", "model": "mock-model", "features": {"thinking": False}})
+            target = Target("mock-voxel", {"url": f"http://127.0.0.1:{port}", "model": "mock-model", "features": {"thinking": True}})
             with tempfile.TemporaryDirectory() as td:
                 run_dir = Path(td)
-                res = voxel.run(target, {"scene": "sunken-coral-metro", "mode": "direct", "render": False}, run_dir, "voxel-test")
+                res = voxel.run(target, {"scene": "sunken-coral-metro", "mode": "both", "render": False}, run_dir, "voxel-test")
                 self.assertTrue(res["ok"], res["summary"])
+                self.assertEqual(res["metrics"]["mode"], "both")
+                self.assertIn("direct", res["metrics"]["modes"])
+                self.assertIn("thinking", res["metrics"]["modes"])
+                self.assertEqual(res["metrics"]["modes"]["direct"]["label"], "Thinking Off")
+                self.assertEqual(res["metrics"]["modes"]["thinking"]["label"], "Thinking On")
                 self.assertTrue((run_dir / "voxel-test.direct.scene.html").is_file())
+                self.assertTrue((run_dir / "voxel-test.thinking.scene.html").is_file())
                 self.assertTrue((run_dir / "voxel-test.json").is_file())
                 self.assertTrue((run_dir / "voxel-test.transcript.md").is_file())
         finally:

@@ -79,7 +79,10 @@ def main(argv=None) -> int:
     vx.add_argument("source", help="configured target name, base URL (http://...), or local .html scene file to audit directly")
     vx.add_argument("--scene", default="terraced-aqueduct-glasshouse", help="scene prompt ID (default: terraced-aqueduct-glasshouse)")
     vx.add_argument("--model", help="model ID override when source is a URL or target")
-    vx.add_argument("--mode", choices=("auto", "direct", "thinking", "both"), default="auto", help="generation mode for endpoints (default: auto)")
+    vx.add_argument("--mode", choices=("both", "auto", "direct", "thinking"), default="both", help="generation mode for endpoints (default: both, running Thinking Off + Thinking On)")
+    vx.add_argument("--reasoning-effort", help="optional reasoning_effort override for thinking mode (e.g. low, medium, xhigh)")
+    vx.add_argument("--thinking-budget", type=int, help="optional thinking_budget token cap for thinking mode")
+    vx.add_argument("--seed", type=int, default=42, help="sampling seed for generation (default: 42)")
     vx.add_argument("--angles", type=int, default=8, help="number of slow-rotation 360-degree turntable angles to audit (default: 8)")
     vx.add_argument("--no-render", action="store_true", help="skip headless Chrome WebGL render & z-fighting audit (static HTML audit only)")
     vx.add_argument("--out", type=Path, help="output directory for HTML scene, hero screenshot, turntable contact sheet, z-fighting heatmap, and report")
@@ -408,7 +411,12 @@ def cmd_voxel(a) -> int:
         "mode": a.mode,
         "angles": a.angles,
         "render": not a.no_render,
+        "seed": a.seed,
     }
+    if a.reasoning_effort:
+        spec["reasoning_effort"] = a.reasoning_effort
+    if a.thinking_budget:
+        spec["thinking_budget"] = a.thinking_budget
     cname = f"voxel-{a.scene}"
     res = voxel_check.run(target, spec, run_dir, cname)
     print(res["summary"])

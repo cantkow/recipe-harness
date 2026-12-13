@@ -113,41 +113,43 @@ SCENES: dict[str, dict] = {
         "id": "sunken-coral-metro",
         "title": "The Sunken Coral Metro Station",
         "prompt": (
-            'Build a complete, self-contained single-file HTML/JavaScript 3D voxel diorama using Three.js titled '
-            '"The Sunken Coral Metro Station".\n\n'
-            "Scene composition (approx. 32 x 24 x 32 voxel grid on a dark cutaway seabed plinth):\n"
-            "- Cutaway seabed and concrete foundation base with visible layered strata along the four outer sides "
-            "(dark bedrock, wet slate concrete, sandy tidepool floor) and clean outer edges.\n"
-            "- Half-submerged tiled subway platform with inlaid checkered ceramic floor tiles and high-contrast "
-            "painted yellow platform safety stripes along the boarding edge.\n"
-            "- Flooded lower track trench filled with translucent turquoise tidepool water sitting cleanly inside "
-            "the carved concrete channel, revealing glowing coral clusters, swaying voxel kelp, and seabed vents.\n"
-            "- Recessed arched underwater glass tunnel at one end of the trench with riveted dark-steel ribs and "
-            "translucent glass panes cleanly seated inside the structural frame.\n"
-            "- Retro tiled subway back wall with flickering neon wall signs, route plaques, and station signage "
-            "mounted cleanly proud of the wall.\n"
-            "- Lantern-lit vintage voxel tram car resting half-emerged on recessed steel rails beside the platform, "
-            "with warm glowing interior cabin lanterns, translucent framed windows, and subtle moss/coral growth.\n\n"
-            "Visual and technical requirements:\n"
+            'Build a complete, self-contained single-file HTML/JavaScript 3D voxel art diorama using Three.js titled '
+            '"The Sunken Coral Metro Station" (high-contrast sci-fi/retro).\n\n'
+            "Voxel art style (critical):\n"
+            "- Construct the entire scene strictly as a MagicaVoxel-style discrete 3D voxel diorama on an approx. "
+            "32 x 24 x 32 integer unit voxel grid resting on a dark cutaway diorama plinth (visible layered bedrock, "
+            "wet concrete, and sandy seabed voxel strata along the four outer walls).\n"
+            "- Build EVERY element (architecture, terrain, water, tunnel arch, tram car, coral, kelp, lanterns, signage, "
+            "and bubbles) from crisp, blocky unit voxel cubes (1x1x1 grid blocks or small quantized voxel sub-blocks) "
+            "textured with 16x16 procedural pixel-art canvas textures (THREE.NearestFilter). Do NOT use smooth spheres, "
+            "cylinders, organic curves, or giant flat plane sheets in place of voxel blocks.\n\n"
+            "Scene elements to build out of voxels:\n"
+            "- Half-submerged tiled subway platform: Blocky checkered ceramic floor tile voxels (dark teal and cream), "
+            "bordered along the platform drop-off by high-contrast painted yellow safety-stripe voxels, with a tiled "
+            "voxel station back wall, stepped voxel columns, and hanging warm voxel platform lanterns.\n"
+            "- Flooded turquoise tidepool track trench: Carved voxel concrete channel filled with translucent turquoise "
+            "water voxels over recessed steel rail voxels, glowing branching voxel coral clusters (coral-pink, orange, "
+            "violet, mint), vertical stacked voxel kelp stalks, and rising tiny voxel cube bubbles.\n"
+            "- Recessed underwater voxel glass tunnel: A stepped voxel arch of dark riveted-steel rib voxels at one end "
+            "of the trench framing translucent cyan voxel glass panes.\n"
+            "- Flickering retro neon wall signs: Crisp glowing pixel-art neon metro signage and route plaques mounted "
+            "on the tiled voxel station wall.\n"
+            "- Lantern-lit vintage voxel tram car: Resting half-submerged on the rails beside the platform, built from "
+            "weathered red-and-cream voxel body blocks, dark steel bogies and roof vents, translucent voxel windows, "
+            "and warm amber glowing cabin lanterns inside.\n\n"
+            "Lighting, camera, and technical requirements:\n"
+            "- High-contrast retro sci-fi twilight lighting: cool bioluminescent turquoise underwater glow, warm amber "
+            "point lights inside the tram car and platform lanterns, emissive flickering neon signs, and soft "
+            "directional rim sunlight casting crisp shadows.\n"
             "- Load Three.js via this ES module importmap:\n"
             '  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",'
             '"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>\n'
-            "- Generate crisp 16x16 procedural pixel-art canvas textures (THREE.NearestFilter) for checkered ceramic "
-            "platform tiles, yellow tactile safety stripes, weathered subway wall tiles, riveted steel ribs, rippled "
-            "turquoise water, coral limestone, and warm lantern glass.\n"
-            "- Light with high-contrast retro sci-fi twilight lighting: cool bioluminescent turquoise underwater glow, "
-            "soft directional rim sunlight casting crisp shadows, warm amber point lights inside the tram car and "
-            "platform lanterns, emissive neon signs, and subtle drifting voxel bubbles.\n"
-            "- Use a smooth, slow 360-degree orbital turntable camera (about 28 seconds per full revolution) at an "
-            "elevated 3/4 view with interactive OrbitControls drag and zoom enabled.\n"
-            "- Keep all voxel geometry and textured surfaces crisp and free of duplicate voxels, coplanar overlapping "
-            "faces, or texture z-fighting flicker during rotation (use a sensible camera near/far range such as near=0.5, far=200).\n"
-            "- Expose this deterministic inspection hook on window once the scene is built:\n"
-            "  window.__VOXEL_HARNESS = { scene, camera, renderer, controls, setOrbitAngle(rad), setPaused(paused) };\n"
-            "  where setOrbitAngle(rad) immediately positions the camera at azimuth rad on its orbit ring looking at "
-            "the diorama center and renders immediately, and setPaused(true) freezes all animations (orbit, neon flicker, "
-            "bubbles, water).\n"
-            "- Output only a single complete, runnable HTML document inside one fenced ```html code block."
+            "- Slowly rotate the camera in a smooth 360-degree orbital turntable (~28 seconds per full revolution) at an "
+            "elevated 3/4 isometric-style angle, with interactive OrbitControls drag and zoom enabled.\n"
+            "- Expose window.__VOXEL_HARNESS = { scene, camera, renderer, controls, setOrbitAngle(rad), setPaused(paused) } "
+            "where setOrbitAngle(rad) immediately positions the camera at azimuth rad looking at the diorama center and "
+            "renders immediately, and setPaused(true) freezes all animations.\n"
+            "- Output only one complete, runnable HTML document inside a single fenced ```html code block."
         ),
         "themes": {
             "coral_tidepool": ("coral", "tidepool", "water", "turquoise", "kelp"),
@@ -1468,11 +1470,16 @@ def audit_html_in_chrome(
                         console_errors.append(txt[:240])
 
             if not has_harness:
-                # Capture a diagnostic screenshot even when harness hook is missing
+                # Capture and persist a diagnostic screenshot even when the scene crashed or missed the hook
                 shot_b64 = (cdp.call("Page.captureScreenshot", {"format": "png"})).get("data", "")
                 rich = {"unique_colors": 0, "luma_std": 0.0}
+                saved_hero = None
                 if shot_b64:
-                    rw, rh, rgb = decode_png_rgb(base64.b64decode(shot_b64))
+                    raw_shot = base64.b64decode(shot_b64)
+                    if hero_out is not None:
+                        hero_out.write_bytes(raw_shot)
+                        saved_hero = hero_out.name
+                    rw, rh, rgb = decode_png_rgb(raw_shot)
                     rich = frame_richness(rgb, rw, rh)
                 return {
                     "skipped": False,
@@ -1481,6 +1488,7 @@ def audit_html_in_chrome(
                     "console_errors": console_errors,
                     "page_exceptions": page_exceptions,
                     "richness": rich,
+                    "hero_png": saved_hero,
                     "error": (
                         f"scene did not expose window.__VOXEL_HARNESS within {load_timeout:.0f}s"
                         + (f" (exceptions: {page_exceptions[0]})" if page_exceptions else "")
@@ -1768,6 +1776,8 @@ def _run_one_mode(
     max_zfight_px: int,
     max_duplicate_voxels: int,
     max_coplanar_pairs: int,
+    reasoning_effort: str | None = None,
+    thinking_budget: int | None = None,
 ) -> dict:
     mode = "thinking" if thinking else "direct"
     extra: dict = {
@@ -1777,6 +1787,11 @@ def _run_one_mode(
     }
     if not target.feature("thinking", True):
         extra.pop("chat_template_kwargs", None)
+    if thinking:
+        if reasoning_effort:
+            extra["reasoning_effort"] = reasoning_effort
+        if thinking_budget is not None and int(thinking_budget) > 0:
+            extra["thinking_budget"] = int(thinking_budget)
     if not target.feature("sampling"):
         extra["temperature"] = 0
     else:
@@ -1846,6 +1861,7 @@ def _run_one_mode(
         "finish": finish,
         "completion_tokens": comp_tok,
         "reasoning_chars": len(reasoning),
+        "reasoning_tail": reasoning[-800:] if (reasoning and finish == "length") else None,
         "decode_tps": tps,
         "ttft_any_s": round(ttft_any, 3) if ttft_any is not None else None,
         "elapsed_s": round(sec, 3),
@@ -1909,7 +1925,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
         raise KeyError(f"unknown voxel scene {scene_id!r}; known: {', '.join(SCENES)}")
     scene = SCENES[scene_id]
 
-    timeout = float(spec.get("timeout", 360))
+    timeout = float(spec.get("timeout", 720))
     direct_budget = int(spec.get("direct_max_tokens", DEFAULT_DIRECT_TOKENS))
     think_budget = int(spec.get("thinking_max_tokens", DEFAULT_THINKING_TOKENS))
     temp = float(spec["temperature"]) if "temperature" in spec else 0.6
@@ -1925,18 +1941,18 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     max_zfight_px = int(spec.get("max_zfight_px", DEFAULT_MAX_ZFIGHT_PX))
     max_duplicate_voxels = int(spec.get("max_duplicate_voxels", DEFAULT_MAX_DUPLICATE_VOXELS))
     max_coplanar_pairs = int(spec.get("max_coplanar_pairs", DEFAULT_MAX_COPLANAR_PAIRS))
+    reasoning_effort = str(spec["reasoning_effort"]) if spec.get("reasoning_effort") else None
+    thinking_budget = int(spec["thinking_budget"]) if spec.get("thinking_budget") else None
 
-    mode_spec = str(spec.get("mode", "auto")).lower()
+    mode_spec = str(spec.get("mode", "both")).lower()
     allow_thinking = target.feature("thinking", True)
     if mode_spec == "direct":
         modes = [False]
     elif mode_spec == "thinking":
         modes = [True] if allow_thinking else [False]
-    elif mode_spec == "both":
-        modes = [False] + ([True] if allow_thinking else [])
     else:
-        # Default "auto": run thinking-on when supported (better 3D spatial planning), else direct
-        modes = [True] if allow_thinking else [False]
+        # Default ("both" / "auto"): run Thinking Off (direct) + Thinking On (thinking) when supported
+        modes = [False] + ([True] if allow_thinking else [])
 
     cases: list[dict] = []
     for thinking in modes:
@@ -1962,6 +1978,8 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             max_zfight_px=max_zfight_px,
             max_duplicate_voxels=max_duplicate_voxels,
             max_coplanar_pairs=max_coplanar_pairs,
+            reasoning_effort=reasoning_effort,
+            thinking_budget=thinking_budget,
         )
         cases.append(res)
         tag = "PASS" if res["ok"] else f"FAIL ({'; '.join(res['reasons'])})"
@@ -2014,13 +2032,43 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     primary_live = (primary_case.get("live") or {}) if isinstance(primary_case, dict) else {}
     primary_static = (primary_case.get("static") or {}) if isinstance(primary_case, dict) else {}
 
+    modes_metrics: dict[str, dict] = {}
+    for c in cases:
+        mkey = c["mode"]
+        clive = c.get("live") or {}
+        cstatic = c.get("static") or {}
+        cgeom = clive.get("geometry") or {}
+        modes_metrics[mkey] = {
+            "mode": mkey,
+            "label": "Thinking On" if c.get("thinking") else "Thinking Off",
+            "thinking": bool(c.get("thinking")),
+            "ok": bool(c.get("ok")),
+            "reasons": list(c.get("reasons") or []),
+            "finish": c.get("finish"),
+            "completion_tokens": c.get("completion_tokens"),
+            "reasoning_chars": c.get("reasoning_chars"),
+            "decode_tps": c.get("decode_tps"),
+            "elapsed_s": c.get("elapsed_s"),
+            "theme_score": cstatic.get("theme_score"),
+            "theme_total": cstatic.get("theme_total"),
+            "duplicate_voxels": int(cgeom.get("duplicate_voxels") or 0) if (clive and not clive.get("skipped") and clive.get("ok")) else None,
+            "coplanar_zfight_pairs": int(cgeom.get("coplanar_zfight_pairs") or 0) if (clive and not clive.get("skipped") and clive.get("ok")) else None,
+            "max_angle_zfight_px": int(clive.get("max_angle_zfight_px") or 0) if (clive and not clive.get("skipped") and clive.get("ok")) else None,
+            "min_orbit_delta": clive.get("min_orbit_delta"),
+            "min_unique_colors": clive.get("min_unique_colors"),
+            "html_file": c.get("html_file"),
+            "hero_png": clive.get("hero_png"),
+            "turntable_png": clive.get("turntable_png"),
+            "heatmap_png": clive.get("heatmap_png"),
+        }
+
     return {
         "ok": all_ok,
         "summary": summary,
         "metrics": {
             "scene_id": scene["id"],
             "scene_title": scene["title"],
-            "mode": primary_case.get("mode") if isinstance(primary_case, dict) else None,
+            "mode": "both" if len(modes_metrics) > 1 else (primary_case.get("mode") if isinstance(primary_case, dict) else None),
             "passed": passed,
             "total": total,
             "avg_tps": avg_tps,
@@ -2043,6 +2091,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
                 (int(((c.get("live") or {}).get("geometry") or {}).get("duplicate_voxels") or 0) for c in cases),
                 default=0,
             ),
+            "modes": modes_metrics,
             "failures": failed_bits,
         },
     }
