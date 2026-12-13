@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-13 17:00 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-13 17:38 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -712,26 +712,27 @@ Serving: engine_commit `06c04ccc6`; binary_sha256 `034c77766e023bb128a2292769071
 
 ## Gemini 4 Neon on Cloud Reference (Frontier)
 
-Target `gemini-4-neon`: Gemini 4 Neon frontier reference benchmark for the 3D voxel diorama & WebGL z-fighting qualification pass ('The Terraced Aqueduct & Botanical Glasshouse'). Engine: Google DeepMind Gemini 4 Neon; served as `Gemini 4 Neon`. Latest: run `20261213-165617-voxel` (2026-12-13 16:56, plan voxel, done).
+Target `gemini-4-neon`: Gemini 4 Neon frontier reference benchmark for the 3D voxel diorama & WebGL z-fighting qualification passes ('The Terraced Aqueduct & Botanical Glasshouse' and 'The Sunken Coral Metro Station'). Engine: Google DeepMind Gemini 4 Neon; served as `Gemini 4 Neon`. Latest: run `20261213-173830-voxel` (2026-12-13 17:38, plan voxel, done).
 
 ### voxel
 
 | scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| The Terraced Aqueduct & Botanical Glasshouse | reference | PASS | 6/6 | 0 | 0 | 0 | 25.3 | - |
+| The Sunken Coral Metro Station | reference | PASS | 6/6 | 0 | 0 | 0 | 36.3 | - |
 
-![The Terraced Aqueduct & Botanical Glasshouse](stats/voxel/gemini-4-neon/terraced-aqueduct-glasshouse.hero.png)
+![The Sunken Coral Metro Station](stats/voxel/gemini-4-neon/sunken-coral-metro.hero.png)
 
 ### checks
 
 | check | result |
 |---|---|
-| voxel-terraced-aqueduct-glasshouse | pass: 1/1 voxel 'terraced-aqueduct-glasshouse' clean; z-fighting worst=0px, coplanar=0, dup_voxels=0 |
+| voxel-sunken-coral-metro | pass: 1/1 voxel 'sunken-coral-metro' clean; z-fighting worst=0px, coplanar=0, dup_voxels=0 |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-13 17:38 | voxel | done |  |  |  |  |
 | 2026-12-13 16:56 | voxel | done |  |  |  |  |
 
 ## Gemma 4 12B, MLX 4-bit + MTP assistant on 1x Apple M5 Ultra (256 GB unified), macOS
