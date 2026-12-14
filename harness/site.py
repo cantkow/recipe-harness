@@ -1791,6 +1791,7 @@ def build(
     if voxel_src_dir.is_dir():
         voxel_out_dir = out_dir / "voxel"
         shutil.copytree(voxel_src_dir, voxel_out_dir, dirs_exist_ok=True)
+        _stamp_voxel_html_badges(voxel_out_dir, summary_payload)
 
     # Generate 1200x630 Open Graph / Twitter Card social graphics before stamping HTML
     og_manifest = og_cards.generate_all(
@@ -1946,6 +1947,110 @@ def _write_permalink_stub(
     )
     (stub_dir / "index.html").write_text(page_html)
     return True
+
+
+def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict) -> None:
+    """Inject a visible on-screen model attribution badge into every published 3D voxel .scene.html."""
+    targets = summary_payload.get("targets") or []
+    by_target: dict[str, dict] = {
+        str(t.get("target") or ""): t for t in targets if isinstance(t, dict) and t.get("target")
+    }
+    scenes = summary_payload.get("voxel_scenes") or {}
+    for target_dir in sorted(voxel_out_dir.iterdir()):
+        if not target_dir.is_dir():
+            continue
+        target_name = target_dir.name
+        t = by_target.get(target_name) or {}
+        model_label = str(t.get("model_name") or t.get("served_model") or target_name)
+        hw_label = str(t.get("hw_short") or t.get("hardware") or "")
+        eng_label = str(t.get("engine_short") or "")
+        target_href = f"/target/{html_lib.escape(target_name, quote=True)}/"
+
+        file_meta: dict[str, tuple[str, str]] = {}
+        vxs = list(t.get("voxels") or [])
+        if isinstance(t.get("voxel"), dict):
+            vxs.append(t["voxel"])
+        for vx in vxs:
+            if not isinstance(vx, dict):
+                continue
+            stitle = str(vx.get("scene_title") or vx.get("scene_id") or "")
+            modes = vx.get("modes") if isinstance(vx.get("modes"), dict) else {}
+            for mkey, mobj in modes.items():
+                if isinstance(mobj, dict) and mobj.get("html_file"):
+                    mlabel = str(
+                        mobj.get("label")
+                        or ("Thinking On" if mkey == "thinking" else "Thinking Off" if mkey == "direct" else mkey)
+                    )
+                    file_meta[Path(str(mobj["html_file"])).name] = (stitle, mlabel)
+            if vx.get("html_file"):
+                raw_mode = str(vx.get("mode") or "")
+                mlabel = (
+                    "Thinking On" if raw_mode == "thinking"
+                    else "Thinking Off" if raw_mode == "direct"
+                    else ("" if raw_mode in ("", "both") else raw_mode)
+                )
+                file_meta.setdefault(Path(str(vx["html_file"])).name, (stitle, mlabel))
+
+        for html_file in sorted(target_dir.glob("*.scene.html")):
+            raw = html_file.read_text(encoding="utf-8", errors="replace")
+            if 'id="rh-voxel-model-badge"' in raw:
+                continue
+            fname = html_file.name
+            scene_title, mode_label = file_meta.get(fname, ("", ""))
+            if not scene_title:
+                stem = fname[: -len(".scene.html")]
+                for suf, lbl in ((".thinking", "Thinking On"), (".direct", "Thinking Off")):
+                    if stem.endswith(suf):
+                        stem = stem[: -len(suf)]
+                        if not mode_label:
+                            mode_label = lbl
+                        break
+                spec = scenes.get(stem) if isinstance(scenes, dict) else None
+                scene_title = str((spec or {}).get("title") or stem.replace("-", " ").title())
+            if not mode_label:
+                if ".thinking." in fname:
+                    mode_label = "Thinking On"
+                elif ".direct." in fname:
+                    mode_label = "Thinking Off"
+
+            sub_parts = [p for p in (scene_title, hw_label, eng_label) if p]
+            sub_html = " &middot; ".join(html_lib.escape(p) for p in sub_parts)
+            mode_pill = (
+                f'<span style="display:inline-block;padding:1px 7px;border-radius:999px;'
+                f'background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);'
+                f'color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">'
+                f'{html_lib.escape(mode_label)}</span>'
+                if mode_label
+                else ""
+            )
+            badge = (
+                '\n<div id="rh-voxel-model-badge" style="position:fixed;top:14px;left:14px;z-index:2147483647;'
+                'max-width:min(460px,calc(100vw - 28px));padding:9px 13px;border-radius:10px;'
+                'background:rgba(10,14,26,0.78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);'
+                'border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.42);'
+                'color:#f1f5f9;font:12px/1.35 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;'
+                'pointer-events:auto;user-select:text;">'
+                '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;">'
+                '<span style="font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;">Generated by</span>'
+                f'{mode_pill}'
+                '</div>'
+                f'<div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">{html_lib.escape(model_label)}</div>'
+                f'<div style="margin-top:2px;font-size:11px;color:#cbd5e1;">{sub_html}'
+                f' &middot; <a href="{target_href}" style="color:#7dd3fc;text-decoration:none;font-weight:600;">recipes.c21r.com</a></div>'
+                '</div>\n'
+            )
+
+            title_match = re.search(r"<title>(.*?)</title>", raw, flags=re.IGNORECASE | re.DOTALL)
+            if title_match and model_label.lower() not in title_match.group(1).lower():
+                new_title = f"{scene_title} — {model_label}" + (f" ({mode_label})" if mode_label else "")
+                raw = raw[: title_match.start()] + f"<title>{html_lib.escape(new_title)}</title>" + raw[title_match.end() :]
+
+            body_close = re.search(r"</body>", raw, flags=re.IGNORECASE)
+            if body_close:
+                raw = raw[: body_close.start()] + badge + raw[body_close.start() :]
+            else:
+                raw = raw + badge
+            html_file.write_text(raw, encoding="utf-8")
 
 
 def _build_permalinks(
