@@ -501,5 +501,24 @@ class VoxelLiveChromeWebGLTests(unittest.TestCase):
             self.assertTrue((Path(td) / "clean-metro.voxel-audit.json").is_file())
 
 
+class VoxelThinkingBudgetDefaultsTest(unittest.TestCase):
+    def test_defaults_and_capability_detection(self) -> None:
+        self.assertEqual(voxel.DEFAULT_THINKING_BUDGET, 24576)
+        self.assertEqual(voxel.DEFAULT_THINKING_TOKENS, 65536)
+        tf_info = {
+            "ok": True,
+            "raw": json.dumps({
+                "data": [{"id": "qwen38", "capabilities": {"thinking_budget": True}}],
+            }),
+        }
+        vllm_info = {
+            "ok": True,
+            "raw": json.dumps({"data": [{"id": "qwen38"}]}),
+        }
+        self.assertTrue(voxel._supports_thinking_budget(tf_info, "qwen38"))
+        self.assertFalse(voxel._supports_thinking_budget(vllm_info, "qwen38"))
+        self.assertFalse(voxel._supports_thinking_budget({}, "qwen38"))
+
+
 if __name__ == "__main__":
     unittest.main()

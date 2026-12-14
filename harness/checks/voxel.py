@@ -51,7 +51,8 @@ from . import asm as asm_check, logic as logic_check
 
 DEFAULT_SCENE = "terraced-aqueduct-glasshouse"
 DEFAULT_DIRECT_TOKENS = 32768
-DEFAULT_THINKING_TOKENS = 262144  # maxed thinking budget (auto-capped to server context_length - headroom / max_output_tokens)
+DEFAULT_THINKING_TOKENS = 65536  # bounded thinking total output (24K thinking + ~40K HTML headroom, auto-capped to server window)
+DEFAULT_THINKING_BUDGET = 24576  # reasoning-only cap sent when endpoint advertises capabilities.thinking_budget
 VOXEL_PROMPT_HEADROOM = 2048
 DEFAULT_VIEWPORT = (640, 480)
 DEFAULT_HERO_VIEWPORT = (1200, 750)
@@ -1985,6 +1986,24 @@ def render_transcript(name: str, target_name: str, model: str, scene: dict, case
     return "\n".join(lines) + "\n"
 
 
+def _supports_thinking_budget(info: dict, model: str | None = None) -> bool:
+    """Return True when /v1/models explicitly advertises capabilities.thinking_budget."""
+    raw = info.get("raw")
+    if not raw:
+        return False
+    try:
+        data = json.loads(raw)
+    except Exception:
+        return False
+    items = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not items:
+        return False
+    explicit = model if model not in (None, "", "default") else None
+    entry = next((m for m in items if isinstance(m, dict) and m.get("id") == explicit), None) or items[0]
+    caps = entry.get("capabilities") if isinstance(entry, dict) else None
+    return bool(isinstance(caps, dict) and caps.get("thinking_budget"))
+
+
 def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     scene_id = str(spec.get("scene", DEFAULT_SCENE))
     if scene_id not in SCENES:
@@ -2022,7 +2041,18 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     max_duplicate_voxels = int(spec.get("max_duplicate_voxels", DEFAULT_MAX_DUPLICATE_VOXELS))
     max_coplanar_pairs = int(spec.get("max_coplanar_pairs", DEFAULT_MAX_COPLANAR_PAIRS))
     reasoning_effort = str(spec["reasoning_effort"]) if spec.get("reasoning_effort") else None
-    thinking_budget = int(spec["thinking_budget"]) if spec.get("thinking_budget") else None
+    raw_tb = spec.get("thinking_budget")
+    if raw_tb in (0, False, "0", "none", "off"):
+        thinking_budget = None
+    else:
+        explicit_tb = raw_tb is not None
+        req_tb = int(raw_tb) if explicit_tb else DEFAULT_THINKING_BUDGET
+        if req_tb > 0 and (_supports_thinking_budget(info, target.model) or (explicit_tb and not info.get("raw"))):
+            if think_budget > 9216:
+                req_tb = min(req_tb, think_budget - 8192)
+            thinking_budget = req_tb
+        else:
+            thinking_budget = None
 
     mode_spec = str(spec.get("mode", "both")).lower()
     allow_thinking = target.feature("thinking", True)
@@ -2038,7 +2068,8 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     for thinking in modes:
         m = "thinking" if thinking else "direct"
         mode_budget = think_budget if thinking else direct_budget
-        log(f"[{name}] generating voxel scene '{scene['title']}' ({m}, max_tokens={mode_budget})")
+        tb_note = f", thinking_budget={thinking_budget}" if (thinking and thinking_budget) else ""
+        log(f"[{name}] generating voxel scene '{scene['title']}' ({m}, max_tokens={mode_budget}{tb_note})")
         res = _run_one_mode(
             target,
             scene,
