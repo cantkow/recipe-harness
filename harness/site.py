@@ -27,6 +27,7 @@ from . import recipes
 from . import stats as ledger
 from .checks import logic as logic_check
 from .checks import vision as vision_check
+from .checks import voxel as voxel_check
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = Path(__file__).resolve().parent / "site_assets"
@@ -958,11 +959,22 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         if r.get("speculative"):
             speculative_latest = {**r["speculative"], "run": r["run"], "date": _day(_run_stamp(r))}
 
-    # Latest creative 3D voxel diorama & z-fighting qualification
+    # Creative 3D voxel diorama & z-fighting qualifications (latest overall + latest per scene)
     voxel_latest = None
+    voxel_by_scene: dict[str, dict] = {}
     for r in runs:
         if isinstance(r.get("voxel"), dict) and r["voxel"].get("scene_id"):
-            voxel_latest = {**r["voxel"], "run": r["run"], "date": _day(_run_stamp(r))}
+            ident = r.get("identity") or {}
+            vrec = {
+                **r["voxel"],
+                "run": r["run"],
+                "date": _day(_run_stamp(r)),
+                "model": r.get("model") or last.get("model") or "",
+                "engine_commit": ident.get("engine_commit") or None,
+            }
+            voxel_latest = vrec
+            voxel_by_scene[str(vrec["scene_id"])] = vrec
+    voxels_list = list(reversed(list(voxel_by_scene.values())))
 
     # Check pass/fail tally across latest checks
     checks_pass = sum(1 for v in latest_checks.values() if v.get("ok") is True)
@@ -1033,6 +1045,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "vision": vision_latest,
         "speculative": speculative_latest,
         "voxel": voxel_latest,
+        "voxels": voxels_list,
         "latest_checks": latest_checks,
         "checks_pass": checks_pass,
         "checks_fail": checks_fail,
@@ -1527,6 +1540,15 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         }
         for c in vision_check.VISION_CASES
     ]
+    voxel_scenes = {
+        sid: {
+            "id": s["id"],
+            "title": s["title"],
+            "prompt": s["prompt"],
+            "themes": list((s.get("themes") or {}).keys()),
+        }
+        for sid, s in voxel_check.SCENES.items()
+    }
 
     summary_payload = {
         "generated_utc": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
@@ -1590,6 +1612,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         "quant_groups": quant_groups,
         "logic_questions": logic_questions,
         "vision_cases": vision_cases,
+        "voxel_scenes": voxel_scenes,
         "notes_sections": notes_sections,
         "targets": targets,
     }

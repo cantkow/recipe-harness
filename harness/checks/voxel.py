@@ -47,11 +47,12 @@ from pathlib import Path
 from .. import api
 from ..config import Target
 from ..log import log
-from . import asm as asm_check
+from . import asm as asm_check, logic as logic_check
 
 DEFAULT_SCENE = "terraced-aqueduct-glasshouse"
-DEFAULT_DIRECT_TOKENS = 16384
-DEFAULT_THINKING_TOKENS = 49152
+DEFAULT_DIRECT_TOKENS = 32768
+DEFAULT_THINKING_TOKENS = 262144  # maxed thinking budget (auto-capped to server context_length - headroom / max_output_tokens)
+VOXEL_PROMPT_HEADROOM = 2048
 DEFAULT_VIEWPORT = (640, 480)
 DEFAULT_HERO_VIEWPORT = (1200, 750)
 DEFAULT_ANGLES = 8
@@ -66,37 +67,68 @@ SCENES: dict[str, dict] = {
         "id": "terraced-aqueduct-glasshouse",
         "title": "The Terraced Aqueduct & Botanical Glasshouse",
         "prompt": (
-            'Build a complete, self-contained single-file HTML/JavaScript 3D voxel diorama using Three.js titled '
+            'Build a complete, self-contained single-file HTML/JavaScript 3D voxel art diorama using Three.js titled '
             '"The Terraced Aqueduct & Botanical Glasshouse".\n\n'
-            "Scene composition (approx. 32 x 24 x 32 voxel grid on a dark cutaway diorama base):\n"
-            "- Geological cutaway base: Visible layered strata along the four outer walls (dark basalt, warm sandstone, "
-            "mossy topsoil) with clean edges.\n"
-            "- Two-tier stone aqueduct & canal lock: An upper stone reservoir feeding a stepped voxel waterfall through "
-            "a timber sluice gate into a lower canal basin, with translucent rippled water resting cleanly inside the "
-            "carved stone channel.\n"
-            "- Turning brass-and-timber waterwheel: Mounted beside the cascade, slowly rotating without clipping or "
-            "scraping the adjacent masonry wall.\n"
-            "- Botanical glasshouse on the upper terrace: Ribbed verdigris-copper framing, recessed translucent tinted "
-            "glass panes, an inlaid checkered terracotta-and-cream mosaic floor visible inside, miniature voxel "
-            "ferns/citrus trees, and warm glowing lanterns.\n"
-            "- Arched lower footbridge & surface details: A cobblestone footbridge spanning the lower canal with an "
-            "inlaid tile walkway runner, brass bollards, hanging guild plaques on the stone facade, and subtle drifting "
-            "voxel mist/fireflies.\n\n"
-            "Visual and technical requirements:\n"
+            "Voxel grid, scale, and art style (strictly required for cross-model consistency):\n"
+            "- Build on a discrete MagicaVoxel-style 32 x 24 x 32 integer unit voxel grid centered at "
+            "x in [-16, 15], z in [-16, 15], y in [0, 23], resting on a slim dark bevelled display plinth at y = -1.\n"
+            "- Fill the full 32 x 32 diorama footprint densely with terraced architecture, masonry, plazas, canals, "
+            "and foliage (avoid leaving large bare flat grass sheets). Construct terrain, strata, walls, bridges, "
+            "water, plants, and props from blocky 1x1x1 unit voxels (with small quantized voxel sub-blocks only for "
+            "fine details like railings, bollards, lanterns, plaques, and rotating wheel paddles). Do NOT use smooth "
+            "spheres, cylinders, or organic curves.\n"
+            "- Zero duplicate voxels and zero z-fighting (STRICTLY AUDITED - automatic FAIL if violated): "
+            "(1) Route EVERY integer 1x1x1 voxel through a single occupancy Map keyed by 'x,y,z' (setVoxel(x, y, z, matKey)) "
+            "before emitting THREE.InstancedMesh batches so ZERO integer cells ever contain duplicate or overlapping cubes. "
+            "(2) Never place any sub-voxel plaque, sign, glass pane, stair trim, bridge runner, or frame with a face "
+            "coplanar (dist < 0.02) to any adjacent voxel or box face: either replace the underlying integer voxel in the "
+            "Map instead of overlaying a slab, or offset thin decorative boxes by at least 0.06 units away from the "
+            "backing surface. "
+            "(3) Inset any continuous translucent water box by 0.06 units horizontally from every surrounding wall and "
+            "keep its top/bottom strictly between integer Y planes (e.g. +0.08 / -0.08) so water faces never touch "
+            "masonry faces. "
+            "(4) Use THREE.FrontSide (never THREE.DoubleSide) on all box geometry, keep camera near=0.5 and far=220 "
+            "for full depth-buffer precision, and include a lightweight geometry self-check in your builder that rejects "
+            "or shifts any non-unit box that intersects an occupied voxel or sits coplanar with another face.\n\n"
+            "Spatial layout and required scene elements:\n"
+            "- Geological cutaway base (y = 0..5, full 32 x 32 footprint): Visible layered strata along all four outer "
+            "cutaway walls: dark basalt bedrock (y = 0..2), warm stratified sandstone (y = 3..4), and mossy cobble "
+            "plaza with grassy outer border strips (y = 5).\n"
+            "- Upper stone terrace & retaining wall (back half z = -15..-2, y = 6..11): Masonry stone retaining wall "
+            "facing +Z with 3 recessed arched niches holding hanging framed guild plaques, a stepped stone staircase "
+            "on the right (x = 9..13) climbing from the lower plaza to the upper terrace, and brass/timber terrace "
+            "railings with potted plants.\n"
+            "- Two-tier stone aqueduct, sluice gate & cascade (back-left x = -13..-3): Upper stone reservoir "
+            "(y = 12..14) feeding through a framed timber sluice gate down a stepped voxel waterfall into a recessed "
+            "lower canal basin (z = 2..12) with translucent rippled water and a downstream timber canal lock gate.\n"
+            "- Turning brass-and-timber waterwheel (beside the waterfall, x approx. -9): Slowly rotating wooden spokes, "
+            "brass hub, and voxel paddles positioned with clean clearance so it never clips or scrapes adjacent stone.\n"
+            "- Botanical glasshouse (back-right upper terrace x = 0..13, z = -13..-3): Stepped vaulted ribs of "
+            "verdigris-copper framing, recessed translucent tinted glass panes, an inlaid checkered terracotta-and-cream "
+            "mosaic floor clearly visible inside, miniature voxel ferns and citrus trees, and warm glowing lanterns.\n"
+            "- Arched lower footbridge & plaza details: A stepped cobblestone footbridge spanning the lower canal "
+            "(x = -2..4, z = 4..10) with an inlaid terracotta-and-cream tile runner, brass bollards, bridge lanterns, "
+            "a timber bench/crates on the plaza, and subtle drifting voxel mist/fireflies.\n\n"
+            "Lighting, camera, and technical requirements:\n"
             "- Load Three.js via this ES module importmap:\n"
             '  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",'
             '"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>\n'
-            "- Generate crisp 16x16 procedural pixel-art canvas textures (NearestFilter) for weathered stone brick, "
-            "mossy cobble, wood grain, riveted verdigris copper, terracotta mosaic, and water ripples.\n"
-            "- Light with warm golden-hour directional sunlight (casting crisp shadows), cool twilight "
-            "ambient/hemisphere fill, and warm point lights inside the glasshouse and bridge lanterns.\n"
-            "- Use a smooth, slow 360-degree orbital turntable camera (about 28 seconds per full revolution) with "
-            "interactive mouse orbit/zoom enabled.\n"
-            "- Keep all voxel geometry and textured surfaces crisp and free of overlapping faces, duplicate voxels, "
-            "or z-fighting shimmer during rotation (use a sensible camera near/far range such as near=0.5, far=220).\n"
-            "- Expose a small inspection hook on window.__VOXEL_HARNESS = { scene, camera, renderer, controls, "
-            "setOrbitAngle(rad), setPaused(bool) } so an automated harness can step the turntable and inspect the scene.\n"
-            "- Output a single runnable HTML document inside one fenced ```html code block."
+            "- Generate crisp 16x16 procedural pixel-art canvas textures (THREE.NearestFilter, THREE.SRGBColorSpace) "
+            "for weathered stone brick, mossy cobble, basalt, sandstone strata, wood grain, riveted verdigris copper, "
+            "terracotta mosaic, and rippled water.\n"
+            "- Background & lighting: Use a rich twilight dusk gradient sky (not flat #000000), warm golden-hour "
+            "directional sunlight casting crisp PCFSoftShadowMap shadows, cool twilight hemisphere/ambient fill so "
+            "dark masonry stays readable from all 360 degrees, and warm point lights inside the glasshouse and "
+            "bridge lanterns.\n"
+            "- Camera & framing: Use PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.5, 220) orbiting "
+            "at radius ~44 and elevation y ~26 looking at the diorama center (0, 6.5, 0) so the cutaway fills ~75% "
+            "of the viewport cleanly at all angles. Slowly orbit 360 degrees (~28 seconds per revolution) with "
+            "interactive OrbitControls drag/zoom enabled and only a minimal corner title caption.\n"
+            "- Expose window.__VOXEL_HARNESS = { scene, camera, renderer, controls, setOrbitAngle(rad), "
+            "setPaused(paused) } where setOrbitAngle(rad) immediately positions the camera at azimuth rad looking at "
+            "the diorama center, updates controls, and calls renderer.render(scene, camera), and setPaused(true) "
+            "freezes all animations.\n"
+            "- Output only one complete, runnable HTML document inside a single fenced ```html code block."
         ),
         "themes": {
             "geological_cutaway": ("basalt", "sandstone", "topsoil", "strata", "cutaway"),
@@ -113,40 +145,71 @@ SCENES: dict[str, dict] = {
         "prompt": (
             'Build a complete, self-contained single-file HTML/JavaScript 3D voxel art diorama using Three.js titled '
             '"The Sunken Coral Metro Station" (high-contrast sci-fi/retro).\n\n'
-            "Voxel art style (critical):\n"
-            "- Construct the entire scene strictly as a MagicaVoxel-style discrete 3D voxel diorama on an approx. "
-            "32 x 24 x 32 integer unit voxel grid resting on a dark cutaway diorama plinth (visible layered bedrock, "
-            "wet concrete, and sandy seabed voxel strata along the four outer walls).\n"
-            "- Build EVERY element (architecture, terrain, water, tunnel arch, tram car, coral, kelp, lanterns, signage, "
-            "and bubbles) from crisp, blocky unit voxel cubes (1x1x1 grid blocks or small quantized voxel sub-blocks) "
-            "textured with 16x16 procedural pixel-art canvas textures (THREE.NearestFilter). Do NOT use smooth spheres, "
-            "cylinders, organic curves, or giant flat plane sheets in place of voxel blocks.\n\n"
-            "Scene elements to build out of voxels:\n"
-            "- Half-submerged tiled subway platform: Blocky checkered ceramic floor tile voxels (dark teal and cream), "
-            "bordered along the platform drop-off by high-contrast painted yellow safety-stripe voxels, with a tiled "
-            "voxel station back wall, stepped voxel columns, and hanging warm voxel platform lanterns.\n"
-            "- Flooded turquoise tidepool track trench: Carved voxel concrete channel filled with translucent turquoise "
-            "water voxels over recessed steel rail voxels, glowing branching voxel coral clusters (coral-pink, orange, "
-            "violet, mint), vertical stacked voxel kelp stalks, and rising tiny voxel cube bubbles.\n"
-            "- Recessed underwater voxel glass tunnel: A stepped voxel arch of dark riveted-steel rib voxels at one end "
-            "of the trench framing translucent cyan voxel glass panes.\n"
-            "- Flickering retro neon wall signs: Crisp glowing pixel-art neon metro signage and route plaques mounted "
-            "on the tiled voxel station wall.\n"
-            "- Lantern-lit vintage voxel tram car: Resting half-submerged on the rails beside the platform, built from "
-            "weathered red-and-cream voxel body blocks, dark steel bogies and roof vents, translucent voxel windows, "
-            "and warm amber glowing cabin lanterns inside.\n\n"
+            "Voxel grid, scale, and art style (strictly required for cross-model consistency):\n"
+            "- Construct the entire scene strictly as a MagicaVoxel-style discrete 3D voxel diorama on a "
+            "32 x 24 x 32 integer unit voxel grid centered at x in [-16, 15], z in [-16, 15], y in [0, 23], "
+            "resting on a dark bevelled display plinth at y = -1 with a subtle glowing cyan rim accent.\n"
+            "- Build EVERY element (architecture, terrain, water, tunnel arches, tram car, coral, kelp, lanterns, "
+            "signage, benches, and bubbles) from crisp, blocky 1x1x1 unit voxel cubes (or small quantized voxel "
+            "sub-blocks for thin rails, signage, bollards, and roof pantograph) textured with 16x16 procedural "
+            "pixel-art canvas textures (THREE.NearestFilter, THREE.SRGBColorSpace). Do NOT use smooth spheres, "
+            "cylinders, organic curves, or giant flat plane sheets in place of voxel blocks.\n"
+            "- Zero duplicate voxels and zero z-fighting (STRICTLY AUDITED - automatic FAIL if violated): "
+            "(1) Route EVERY integer 1x1x1 voxel through a single occupancy Map keyed by 'x,y,z' (setVoxel(x, y, z, matKey)) "
+            "before emitting THREE.InstancedMesh batches so ZERO integer cells ever contain duplicate or overlapping cubes. "
+            "(2) Never place any neon sign, route plaque, glass pane, steel rail, safety stripe, or trim box with a face "
+            "coplanar (dist < 0.02) to any wall, floor, or tram face: either replace the integer voxel in the Map instead "
+            "of overlaying a slab, or offset thin panels/rails cleanly by at least 0.06 units away from the backing "
+            "surface. "
+            "(3) Inset any continuous translucent water box by 0.06 units horizontally from every surrounding trench wall "
+            "and keep its top/bottom strictly between integer Y planes (e.g. +0.08 / -0.08) so water faces never touch "
+            "concrete or tram faces. "
+            "(4) Use THREE.FrontSide (never THREE.DoubleSide) on all box geometry, keep camera near=0.5 and far=220 "
+            "for full depth-buffer precision, and include a lightweight geometry self-check in your builder that rejects "
+            "or shifts any non-unit box that intersects an occupied voxel or sits coplanar with another face.\n\n"
+            "Spatial layout and required scene elements:\n"
+            "- Cutaway seabed plinth (y = 0..4, full 32 x 32 footprint): Visible layered strata along all four outer "
+            "cutaway walls: dark bedrock (y = 0..1), wet concrete/stone masonry (y = 2..3), and sandy seabed rim "
+            "(y = 4).\n"
+            "- Half-submerged tiled subway platform & back wall (back half z = -15..-2, platform deck y = 6): "
+            "Blocky checkered ceramic floor tile voxels (dark teal and cream) bordered along the entire platform "
+            "drop-off edge (z = -2) by high-contrast painted black-and-yellow diagonal safety-stripe voxels. Along "
+            "z = -15 (y = 6..16), build a tiled voxel station back wall divided into 4 structural bays by stepped "
+            "dark riveted-steel pilasters and overhead lintels, furnished with hanging warm voxel platform lanterns, "
+            "brass bollards, and a timber station bench.\n"
+            "- Flickering retro neon wall signs: Mount 4 readable crisp pixel-art glowing neon metro signs (such as "
+            "'METRO 04', 'CORAL BAY', 'TIDE LINE', 'SUB-04') plus small subway route map plaques cleanly offset on "
+            "the 4 tiled station wall bays (never clipped into or coplanar with the wall).\n"
+            "- Flooded turquoise tidepool track trench (front half z = -1..13, seabed floor y = 3, water level y = 5): "
+            "Carved voxel concrete channel with recessed twin steel rail tracks running along the x axis, translucent "
+            "turquoise water allowing underwater rails and coral to show through, glowing branching voxel coral "
+            "clusters (coral-pink, orange, violet, mint), vertical stacked voxel kelp stalks, and rising tiny voxel "
+            "cube bubbles.\n"
+            "- Recessed underwater ribbed voxel glass tunnel (right end x = 8..15, z = -1..13): 3 to 4 stepped arch "
+            "ribs of dark riveted-steel voxels spanning over the flooded track trench framing recessed translucent "
+            "cyan voxel glass panes so the tunnel arches and submerged tracks stay clearly visible.\n"
+            "- Lantern-lit vintage voxel tram car (centered in the flooded trench x = -8..6, z = 1..8): Resting "
+            "half-submerged on the rails beside the platform, built from weathered crimson-red lower hull voxels, "
+            "cream window framing with translucent voxel windows revealing warm amber glowing interior cabin "
+            "lanterns and seats, dark steel bogies, and a dark teal/steel roof with voxel vents and a brass roof "
+            "pantograph.\n\n"
             "Lighting, camera, and technical requirements:\n"
-            "- High-contrast retro sci-fi twilight lighting: cool bioluminescent turquoise underwater glow, warm amber "
-            "point lights inside the tram car and platform lanterns, emissive flickering neon signs, and soft "
-            "directional rim sunlight casting crisp shadows.\n"
+            "- High-contrast retro sci-fi twilight lighting: Use a deep midnight-to-indigo gradient sky (not flat "
+            "#000000), cool bioluminescent turquoise underwater fill, warm amber point lights inside the tram cabin "
+            "and platform lanterns, emissive flickering neon signs, hemisphere fill so dark steel ribs and tram roof "
+            "details remain readable from all 360 degrees, and directional rim sunlight casting crisp "
+            "PCFSoftShadowMap shadows.\n"
             "- Load Three.js via this ES module importmap:\n"
             '  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",'
             '"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>\n'
-            "- Slowly rotate the camera in a smooth 360-degree orbital turntable (~28 seconds per full revolution) at an "
-            "elevated 3/4 isometric-style angle, with interactive OrbitControls drag and zoom enabled.\n"
-            "- Expose window.__VOXEL_HARNESS = { scene, camera, renderer, controls, setOrbitAngle(rad), setPaused(paused) } "
-            "where setOrbitAngle(rad) immediately positions the camera at azimuth rad looking at the diorama center and "
-            "renders immediately, and setPaused(true) freezes all animations.\n"
+            "- Camera & framing: Use PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.5, 220) orbiting "
+            "at radius ~44 and elevation y ~26 looking at the diorama center (0, 6.5, 0) so the cutaway fills ~75% "
+            "of the viewport cleanly at all angles. Slowly orbit 360 degrees (~28 seconds per revolution) with "
+            "interactive OrbitControls drag/zoom enabled and only a minimal corner title caption.\n"
+            "- Expose window.__VOXEL_HARNESS = { scene, camera, renderer, controls, setOrbitAngle(rad), "
+            "setPaused(paused) } where setOrbitAngle(rad) immediately positions the camera at azimuth rad looking at "
+            "the diorama center, updates controls, and calls renderer.render(scene, camera), and setPaused(true) "
+            "freezes all animations.\n"
             "- Output only one complete, runnable HTML document inside a single fenced ```html code block."
         ),
         "themes": {
@@ -1928,9 +1991,23 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
         raise KeyError(f"unknown voxel scene {scene_id!r}; known: {', '.join(SCENES)}")
     scene = SCENES[scene_id]
 
-    timeout = float(spec.get("timeout", 720))
-    direct_budget = int(spec.get("direct_max_tokens", DEFAULT_DIRECT_TOKENS))
-    think_budget = int(spec.get("thinking_max_tokens", DEFAULT_THINKING_TOKENS))
+    timeout = float(spec.get("timeout", 1800))
+    info = logic_check.probe_endpoint(target.url, target.model)
+
+    def _resolve_voxel_budget(raw_val: object, default_tok: int) -> int:
+        if isinstance(raw_val, str) and raw_val.strip().lower() == "max":
+            req = int(info.get("max_output_tokens") or info.get("context_length") or default_tok)
+        else:
+            req = int(raw_val) if raw_val is not None else default_tok
+        cap = req
+        if info.get("max_output_tokens"):
+            cap = min(cap, int(info["max_output_tokens"]))
+        if info.get("context_length"):
+            cap = min(cap, max(logic_check.MIN_OUTPUT_TOKENS, int(info["context_length"]) - VOXEL_PROMPT_HEADROOM))
+        return max(logic_check.MIN_OUTPUT_TOKENS, cap)
+
+    direct_budget = _resolve_voxel_budget(spec.get("direct_max_tokens"), DEFAULT_DIRECT_TOKENS)
+    think_budget = _resolve_voxel_budget(spec.get("thinking_max_tokens"), DEFAULT_THINKING_TOKENS)
     temp = float(spec["temperature"]) if "temperature" in spec else 0.6
     top_p = float(spec["top_p"]) if "top_p" in spec else 0.95
     seed = int(spec.get("seed", 42))
@@ -1960,14 +2037,15 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     cases: list[dict] = []
     for thinking in modes:
         m = "thinking" if thinking else "direct"
-        log(f"[{name}] generating voxel scene '{scene['title']}' ({m})")
+        mode_budget = think_budget if thinking else direct_budget
+        log(f"[{name}] generating voxel scene '{scene['title']}' ({m}, max_tokens={mode_budget})")
         res = _run_one_mode(
             target,
             scene,
             run_dir,
             name,
             thinking=thinking,
-            max_tokens=think_budget if thinking else direct_budget,
+            max_tokens=mode_budget,
             temp=temp,
             top_p=top_p,
             seed=seed,
