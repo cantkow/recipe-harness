@@ -2618,7 +2618,7 @@
     const dups = m.duplicate_voxels ?? 0;
     const cop = m.coplanar_zfight_pairs ?? 0;
     const tps = m.decode_tps ?? m.avg_tps;
-    const tokNote = m.completion_tokens ? `${fmtInt(m.completion_tokens)} tok` : "";
+    const tokNote = m.completion_tokens ? `${Number(m.completion_tokens).toLocaleString()} tok` : "";
     const finishNote = m.finish && m.finish !== "stop" ? `finish=${m.finish}` : "";
     const statsPills = [
       `<span class="pill ${m.ok ? "pill-pass" : "pill-fail"}">${esc(label)}: ${m.ok ? "PASS" : "FAIL"}</span>`,
