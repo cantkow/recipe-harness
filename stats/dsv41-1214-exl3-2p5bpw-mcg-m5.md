@@ -1,6 +1,50 @@
 # DeepSeek-V4.1-Flash-1214 (EXL3 2.5bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `dsv41-1214-exl3-2p5bpw-mcg-m5`: DeepSeek-V4.1-Flash-1214 EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M shared KV pool, Metal 4 NAX) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX + hybrid DSpark). Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-exl3-2p5bpw-mcg-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1214-exl3-2p5bpw-mcg-m5`: DeepSeek-V4.1-Flash-1214 EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M shared KV pool, Metal 4 NAX) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX + hybrid DSpark). Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-exl3-2p5bpw-mcg-m5.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-14 20:41: run `20261214-204136-voxel-coral`
+
+Plan voxel-coral, done; served as `DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg`.
+
+Serving: engine_commit `748fc72a6e`; binary_sha256 `73e22840f62742704db19be29629193daaf3efa903a75c30546745c8fb06b4ea`; served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg", "object": "`; chip `Apple M5 Ultra; 274877906944; 235520`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 1024 | 1024 | 32 | 43.8 | 98.7 |
+
+![The Sunken Coral Metro Station](voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [interactive scene](voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/sunken-coral-metro.zfight-heatmap.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean (98.7 tok/s); z-fighting worst=32px, coplanar=1024, dup_voxels=1024; failed: direct: duplicate/overlapping voxels (1024 > 0), coplanar z-fighting face pairs (1024 = 1024 same-normal + 0 doubleside-opposing > 0); thinking: visual z-fighting detected during 3D rotation (worst angle 32 px across 3 patches, threshold 32 px) |
+
+## 2026-12-14 20:12: run `20261214-201247-voxel`
+
+Plan voxel, done; served as `DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg`.
+
+Serving: engine_commit `748fc72a6e`; binary_sha256 `73e22840f62742704db19be29629193daaf3efa903a75c30546745c8fb06b4ea`; served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg", "object": "`; chip `Apple M5 Ultra; 274877906944; 235520`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 1 | 1 | 48 | 31.0 | 97.2 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/terraced-aqueduct-glasshouse.turntable.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean (97.2 tok/s); z-fighting worst=48px, coplanar=1, dup_voxels=1; failed: direct: duplicate/overlapping voxels (1 > 0), coplanar z-fighting face pairs (1 = 1 same-normal + 0 doubleside-opposing > 0); thinking: visual z-fighting detected during 3D rotation (worst angle 48 px across 3 patches, threshold 32 px) |
 
 ## 2026-12-14 19:35: run `20261214-193551-voxel-coral`
 
