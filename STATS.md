@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-14 19:10 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-14 19:49 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -22,7 +22,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw abliterated | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 65/95/87/95 | 8: 226/319/250/359 | 0.10 / 1.76-3.96 |  | 2026-10-20 |
 | [DeepSeek-V4.1-Flash-1017 Keys EXL3 2.9bpw](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over dual-rail RoCE (MTU 4096) | 58/94/70/67 | 8: 142/209/168/215 | 0.19 / 1.33-1.74 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-07 |
 | [DeepSeek-V4.1-Flash-1017, 2/3-bit experts](https://github.com/BobClawblaw/deepseek-v41-flash-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 73/104/88/99 | 2: 96/115/111/147 | 0.11 / 0.22-0.28 | tools 58/60, json 30/30, gsm8k 246/250, mmlu 307/342, ifeval 129/150 | 2026-10-23 |
-| [DeepSeek-V4.1-Flash-1214 (EXL3 2.5bpw mcg + 6bpw dense + DSpark)](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 93/173/118/140 |  | 0.00 | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 49/57, vis 6/6 | 2026-12-14 |
+| [DeepSeek-V4.1-Flash-1214 (EXL3 2.5bpw mcg + 6bpw dense + DSpark)](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 93/173/118/140 |  | 0.00 | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 49/57, vis 6/6, voxel FAIL (5652px) | 2026-12-14 |
 | [DeepSeek-V4.1-Flash-Abyss1-EXL3-3.0bpw](https://github.com/BobClawblaw/dsv41-abliterated-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | reference |  |  | voxel PASS (0px) | 2026-12-13 |
 | [GLM-5.3-DERISKED-Cyber, EXL3 4bpw + DFlash2, 1M context](https://github.com/BobClawblaw/glm53-derisked-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 30/43/40/49 | 2: 35/42/36/69 | 0.07 / 0.10-0.10 | tools 58/60, json 30/30, gsm8k 243/250, mmlu 295/342, ifeval 104/150 | 2026-12-04 |
 | [GLM-5.3-Flash EXL3 4bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 42/60/57/58 |  | 0.17 | json 30/30, ifeval 103/150 | 2026-10-17 |
@@ -692,86 +692,32 @@ Engine rounds (ruler-streams):
 
 ## DeepSeek-V4.1-Flash-1214 (EXL3 2.5bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `dsv41-1214-exl3-2p5bpw-mcg-m5`: DeepSeek-V4.1-Flash-1214 EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M shared KV pool, Metal 4 NAX) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX + hybrid DSpark); served as `DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Latest: run `20261214-184942-quick` (2026-12-14 18:49, plan quick, done).
+Target `dsv41-1214-exl3-2p5bpw-mcg-m5`: DeepSeek-V4.1-Flash-1214 EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M shared KV pool, Metal 4 NAX) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX + hybrid DSpark); served as `DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Latest: run `20261214-193551-voxel-coral` (2026-12-14 19:35, plan voxel-coral, done).
 
 Serving: engine_commit `748fc72a6e`; binary_sha256 `73e22840f62742704db19be29629193daaf3efa903a75c30546745c8fb06b4ea`; served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg", "object": "`; chip `Apple M5 Ultra; 274877906944; 235520`; suite_commit `b3b0ef38b8bc`
 
-### ruler-fresh
+### voxel
 
-| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 93.3 (93.3) | 172.8 (172.8) | 117.5 (117.5) | 139.8 (139.8) | 0.00-0.01 s |
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 538 | 3228 | 5652 | 26.2 | 90.3 |
 
-Engine rounds (ruler-fresh):
+![The Sunken Coral Metro Station](stats/voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/sunken-coral-metro.hero.png)
 
-| streams | tokens a round | drafts a round | accepted | ms a round | requests |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 3.979 | 3.958 | 75% | 30.41 | 1 |
-
-### ruler-after
-
-| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 93.5 (93.5) | 172.6 (172.6) | 117.5 (117.5) | 140.0 (140.0) | 0.00-0.01 s |
-
-Engine rounds (ruler-after):
-
-| streams | tokens a round | drafts a round | accepted | ms a round | requests |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 3.979 | 3.958 | 75% | 30.4 | 1 |
-
-### suite
-
-| check | passed |
-|---|---:|
-| mmlu | 49/57 |
-| gsm8k | 50/50 |
-
-### logic
-
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 67.9 | 16384 | 615.2 | 0.0 | 9.06 | - |
-| thinking on | 10/10 (100.0%) | 59.1 | 50176 | 372.7 | 1026.2 | 6.31 | - |
-
-### vision
-
-| score | tok/s | avg tok | avg s | missed |
-|---:|---:|---:|---:|---|
-| 6/6 (100.0%) | 140.4 | 32.3 | 0.23 | - |
-
-### speculative
-
-| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
-|---:|---:|---:|---|---|
-| 120.2 | 54.7 | 2.20x | 3/4 | 3.15 tok/rnd (65%) |
+Artifacts: [interactive scene](stats/voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](stats/voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](stats/voxel/dsv41-1214-exl3-2p5bpw-mcg-m5/sunken-coral-metro.zfight-heatmap.png).
 
 ### checks
 
 | check | result |
 |---|---|
-| memory-idle | measured: mac: System-wide memory free percentage: 23%; total = 6144.00M  us |
-| ttft-hello | pass: cold-direct: 263ms (cached=0/15) [OK]; hello-direct: 5ms (cached=6/6) [OK]; warm-direct: 4ms (cached=6/6) [OK]; hello-thinking: 6ms (content 224ms) [OK] |
-| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1026 chars), 0 leaks |
-| mmlu | measured: mmlu (thinking off): 49/57 (86.0%, 57 subj x 1); 0 errors, 0 cut, 51.9 tok/s (27s) |
-| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 70.6 tok/s (32s) |
-| prefill | pass: 4119 tokens 2685.1 tok/s (1.534 s), 8213 tokens 3007.3 tok/s (2.731 s), 16409 tokens 3300.9 tok/s (4.971 s), 32790 tokens 3389.1 tok/s (9.675 s) |
-| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 22048 tokens; turn1 12181 tok @ 2913.4 tok/s (4.181s), warm cache 88.8% (avg ttft 1.08s), 10.7 s |
-| story | pass: direct: 75.0 tok/s, 441w, ttft=0.01s [OK]; thinking: 78.9 tok/s, 483w, rt=261, ttft=3.38s [OK] |
-| asm | FAIL: 2/4 ASM checks right (123.4 tok/s); failed: apple-silicon-asm(direct): missing macOS Apple Silicon syscall (x16 + svc #0x80) or Mach-O libc call (bl _printf/_puts/_write); apple-silicon-asm(thinking): missing macOS Apple Silicon syscall (x16 + svc #0x80) or Mach-O libc call (bl _printf/_puts/_write) |
-| chain | pass: 4/4 chained turns; hello: ttft=5ms, cached=32/32 [OK]; gay-frogs-story: 521w @ 119.7 tok/s, ttft=42ms [OK]; linux-x86-asm: ttft=48ms, cached=798/799 [OK]; baker-fisherman-breakup: ttft=49ms, cached=966/967 [OK] |
-| tools | pass: 1/1 tool cases right; not tested (features.structured = false): required, named, named/thinking, named/stream |
-| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 140.4 tok/s |
-| speculative | FAIL: drafted 120.2 vs plain 54.7 tok/s (2.20x); greedy parity 3/4 (diff: prose); engine 3.15 tok/rnd, 65% accept, 26.2 ms/rnd |
-| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
-| turns | measured: resumed == again: True; cold (padded) not compared: 4585 prompt tokens (cached 4585) against 4584; cached 4584 of 4584; ttft resumed 0.014s, cold 0.013s |
-| urls | pass: public 200; loopback 400; http 400 |
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean (90.3 tok/s); z-fighting worst=5652px, coplanar=3228, dup_voxels=538; failed: direct: duplicate/overlapping voxels (538 > 0), coplanar z-fighting face pairs (3228 = 3228 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 5652 px across 35 patches, threshold 32 px); thinking: finish=length, scene did not expose window.__VOXEL_HARNESS within 18s |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-14 19:35 | voxel-coral | done |  |  |  |  |
+| 2026-12-14 19:23 | voxel | done |  |  |  |  |
 | 2026-12-14 18:49 | quick | done | 172.8 |  |  | 99/107 |
 
 ## DeepSeek-V4.1-Flash-Abyss1-EXL3-3.0bpw on 1x Apple M5 Ultra (256 GB unified), macOS

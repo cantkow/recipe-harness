@@ -2031,7 +2031,15 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
         encoding="utf-8",
     )
 
-    primary_case = next((c for c in cases if c.get("ok")), cases[-1] if cases else {})
+    primary_case = (
+        next((c for c in cases if c.get("ok")), None)
+        or next(
+            (c for c in cases if isinstance(c.get("live"), dict) and c["live"].get("ok") and c["live"].get("hero_png")),
+            None,
+        )
+        or next((c for c in cases if c.get("html_file")), None)
+        or (cases[-1] if cases else {})
+    )
     primary_live = (primary_case.get("live") or {}) if isinstance(primary_case, dict) else {}
     primary_static = (primary_case.get("static") or {}) if isinstance(primary_case, dict) else {}
 
