@@ -61,6 +61,7 @@ KNOWN_RECIPES: tuple[str, ...] = (
     "cyber-frost-35b-nvfp4-5090",
     "cyber-frost-35b-nvfp4-5090-dflash2",
     "deepseek-v41-flash-1017-2x-dgx-sparks",
+    "deepseek-v41-flash-1214-exl3-m5-ultra",
     "deepseek-v41-flash-mlx-m5-ultra",
     "deepseek-v41-tensorfold-spark",
     "drama-tensorfold",
@@ -126,6 +127,7 @@ TARGET_RECIPES: dict[str, str] = {
     "dsv41-1017-gb10-native-vision": "deepseek-v41-flash-1017-2x-dgx-sparks",
     "dsv41-1017-gb10-native-vision8": "deepseek-v41-flash-1017-2x-dgx-sparks",
     "dsv41-1017-gb10-sparks": "deepseek-v41-flash-1017-2x-dgx-sparks",
+    "dsv41-1214-exl3-2p5bpw-mcg-m5": "deepseek-v41-flash-1214-exl3-m5-ultra",
     "ergo-exl3-2x-m5-ultra": "ergo-exl3-2x-m5-ultra",
     "ergo-exl3-3bpw-m5-ultra": "ergo-exl3-3bpw-m5-ultra",
     "ergo-exl3-m5-ultra": "ergo-exl3-m5-ultra",
@@ -309,6 +311,8 @@ def _match_model_hardware(
         if "ablit" not in text:
             if is_2x_spark:
                 return "deepseek-v41-flash-1017-2x-dgx-sparks"
+            if is_1x_m5 and "1214" in text and "exl3" in text:
+                return "deepseek-v41-flash-1214-exl3-m5-ultra"
             if is_1x_m5 and "exl3" not in text:
                 return "deepseek-v41-flash-mlx-m5-ultra"
     if "bimo-7b" in text and is_1x_m5:
