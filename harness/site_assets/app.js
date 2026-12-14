@@ -3355,7 +3355,7 @@
         <div class="card-header"><h3 class="card-title">How Measurements Are Collected</h3></div>
         <p>
           By default, <code>python3 -m harness run &lt;target&gt;</code> (and <code>python3 -m harness logic &lt;target-or-url&gt;</code>)
-          runs the fast <strong>10-question logic gate</strong> in both Thinking-Off (4,096 tokens) and Thinking-On (up to 50,176 tokens,
+          runs the fast <strong>10-question logic gate</strong> in both Thinking-Off (up to 16,384 tokens) and Thinking-On (up to 50,176 tokens,
           auto-capped to the server window) modes as the initial quality screen, logging full Chain-of-Thought traces locally and archiving
           side-by-side diffs under <code>stats/logic/</code>. Deeper throughput, serving, soak, and full multi-hour quality suites
           (<code>--plan quick</code>, <code>quick-soak</code>, <code>quality-off</code>, <code>thinking</code>, <code>full</code>) are
@@ -3505,7 +3505,7 @@
       <div class="section-head" style="margin-top:0">
         <div>
           <h2>10-Question Logic &amp; Reasoning Assessment</h2>
-          <p>Default initial quality gate across 10 orthogonal logic dimensions, run in both Thinking-Off (4k budget) and Thinking-On (up to 50,176-token budget) modes with full thinking traces and direct shareable test links.</p>
+          <p>Default initial quality gate across 10 orthogonal logic dimensions, run in both Thinking-Off (up to 16,384-token budget) and Thinking-On (up to 50,176-token budget) modes with full thinking traces and direct shareable test links.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <span class="pill pill-info"><code>python3 -m harness run &lt;target&gt;</code></span>
@@ -3522,7 +3522,7 @@
         <div class="kpi-card">
           <span class="kpi-label">Avg Thinking Off</span>
           <span class="kpi-value" style="color:var(--c-spark)">${avgOff !== null ? fmt(avgOff, 1) + `<span class="kpi-unit">%</span>` : "-"}</span>
-          <span class="kpi-sub">Greedy baseline (max_tokens up to 4,096)</span>
+          <span class="kpi-sub">Greedy baseline (max_tokens up to 16,384)</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Avg Thinking On</span>

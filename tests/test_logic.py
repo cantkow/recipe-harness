@@ -329,6 +329,10 @@ class LogicCheckEndToEndTest(unittest.TestCase):
         self.assertEqual(r2["metrics"]["leaks"], 1)
 
     def test_budget_uses_50176_on_large_context_and_caps_on_32k(self) -> None:
+        r_off = checks.run("logic", self.target, {"thinking": False, "ids": ["river-capacity"]}, Path(self.dir.name), "lo-big")
+        self.assertEqual(r_off["metrics"]["max_tokens"], 16384)
+        self.assertEqual(FakeLogicServer.last_max_tokens[-1], 16384)
+
         r_big = checks.run("logic", self.target, {"thinking": True, "ids": ["river-capacity"]}, Path(self.dir.name), "lt-big")
         self.assertEqual(r_big["metrics"]["max_tokens"], 50176)
         self.assertEqual(FakeLogicServer.last_max_tokens[-1], 50176)

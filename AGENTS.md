@@ -31,7 +31,7 @@ it gets its own row in the overview. Machine-specific values go in `targets/<nam
 ## Measuring
 
 By default, `python3 -m harness run <target>` (and `python3 -m harness logic <target-or-url>`) runs the
-fast initial quality gate (`plans/logic.toml`, ~2-3 minutes): the 10-question logic battery (thinking off at 4,096 tokens
+fast initial quality gate (`plans/logic.toml`, ~2-3 minutes): the 10-question logic battery (thinking off at 16,384 tokens
 + thinking on up to 50,176 tokens, auto-capped to the server window), `structured` output, `tools` calling, the
 built-in offline `vision` check (auto-skipped on text-only models), and `speculative` decoding (drafted vs undrafted
 tok/s, speedup, and bit-for-bit greedy parity). Use `--plan logic-only` (or `--logic-only`) to run strictly the 10 logic

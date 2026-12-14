@@ -67,7 +67,7 @@ def main(argv=None) -> int:
     lg.add_argument("--model", help="model ID override (auto-detected from /v1/models when endpoint is a URL)")
     lg.add_argument("--mode", choices=("both", "off", "thinking"), default="both", help="which logic mode(s) to run (default: both)")
     lg.add_argument("--thinking-tokens", type=int, default=50176, help="max_tokens budget for thinking on (default: 50176, auto-capped to server window)")
-    lg.add_argument("--off-tokens", type=int, default=4096, help="max_tokens budget for thinking off (default: 4096)")
+    lg.add_argument("--off-tokens", type=int, default=16384, help="max_tokens budget for thinking off (default: 16384)")
     lg.add_argument("--workers", type=int, help="parallel requests (default: min(4, max_concurrency) for targets, 1 for raw URLs)")
     lg.add_argument("--ids", help="comma-separated subset of logic question IDs to run (implies --logic-only)")
     lg.add_argument("--logic-only", action="store_true", help="run only the 10 logic questions (skip structured, tools, vision, and speculative checks)")

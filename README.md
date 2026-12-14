@@ -25,7 +25,7 @@ python3 -m unittest discover -s tests
 ## Run
 
 **Default behavior (2-3 minutes):** By default, `recipe-harness` runs the **initial quality gate** against the running endpoint (`--plan logic`, `restart = false`):
-1. **10-Question Logic Battery** (Thinking Off at 4,096 tokens + Thinking On up to 50,176 tokens, auto-capped to the server window)
+1. **10-Question Logic Battery** (Thinking Off up to 16,384 tokens + Thinking On up to 50,176 tokens, auto-capped to the server window)
 2. **Structured Output** (`json_object`, `json_schema`, `guided_json`, `regex`, `choice`, `grammar` across greedy/sampled/thinking + drafted == plain + bad regex HTTP 400)
 3. **Tool Use** (`auto`, `required`, `named`, `named/thinking`, `named/stream` against a strict nested schema + drafted == plain)
 4. **Built-in Offline Vision** (6 synthetic PNG tests: color/shape, verbatim OCR `CODE-4829`, counting, left-vs-right spatial layout, 2-image OCR arithmetic, and bar chart height; auto-skips cleanly on text-only endpoints)
@@ -49,7 +49,7 @@ python3 -m harness check qwen38-int4mixed                        # verify endpoi
 ```
 
 What the default gate does automatically:
-- Runs all 10 mathematically verified, anti-memorization logic questions first with **Thinking Off** (`max_tokens = 4,096`), then with **Thinking On** (`max_tokens = 50,176`, auto-capped to the server's advertised context window minus prompt headroom).
+- Runs all 10 mathematically verified, anti-memorization logic questions first with **Thinking Off** (`max_tokens = 16,384`, auto-capped to the server window), then with **Thinking On** (`max_tokens = 50,176`, auto-capped to the server's advertised context window minus prompt headroom).
 - Verifies **structured output grammars**, **tool calling** (strict nested schemas, forced calls, streaming, thinking), and **built-in offline vision** (pure-Python synthetic PNGs sent as `data:image/png;base64,...`, auto-skipped when `/v1/models` reports a text-only model).
 - Logs every full Chain-of-Thought trace (`reasoning_content`) and final reply into `run.log`, writes readable `logic-off.transcript.md`, `logic-thinking.transcript.md`, `vision.transcript.md`, and side-by-side `logic-report.md` (including `tok/s` per question).
 - Records compact scores into `stats/<target>.json` and full before/after transcripts into `stats/logic/<target>.json`, powering the live [Before / After + Chain-of-Thought Inspector](https://recipes.c21r.com/logic/).
@@ -414,7 +414,7 @@ and the check's options).
 
 | Plan | Restarts | Scope / Duration | Checks |
 |---|---|---|---|
-| `logic` *(default)* | no | **Default initial gate (2-3 min)** | 10-question logic battery (`logic-off` 4,096 tok + `logic-thinking` 50,176 tok), `structured` (6 grammar formats + bad regex 400), `tools` (5 tool-call cases), built-in offline `vision` (6 synthetic PNG tests, auto-skipped on text-only models), and `speculative` (drafted vs undrafted tok/s, speedup, and greedy parity) |
+| `logic` *(default)* | no | **Default initial gate (2-3 min)** | 10-question logic battery (`logic-off` 16,384 tok + `logic-thinking` 50,176 tok), `structured` (6 grammar formats + bad regex 400), `tools` (5 tool-call cases), built-in offline `vision` (6 synthetic PNG tests, auto-skipped on text-only models), and `speculative` (drafted vs undrafted tok/s, speedup, and greedy parity) |
 | `logic-only` | no | Fast logic-only check (1-2 min) | 10-question logic battery ONLY (`logic-off` + `logic-thinking`, no structured/tools/vision/speculative) |
 | `speculative` | no | Standalone speculative decoding (~15-25s) | drafted vs undrafted (`draft=false`) streamed decode `tok/s`, speedup multiplier, greedy parity, and optional `server_log` rounds across `prose`, `code`, `structured`, and `list` |
 | `structured` | no | Standalone grammar + tools (~1-2 min) | `structured` output (json_object, json_schema, guided_json, regex, choice, grammar) and `tools` (auto, required, named, thinking, streamed) |

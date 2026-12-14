@@ -309,7 +309,7 @@ def _match_model_hardware(
         if "ablit" not in text:
             if is_2x_spark:
                 return "deepseek-v41-flash-1017-2x-dgx-sparks"
-            if is_1x_m5:
+            if is_1x_m5 and "exl3" not in text:
                 return "deepseek-v41-flash-mlx-m5-ultra"
     if "bimo-7b" in text and is_1x_m5:
         return "bimo-7b-cyberagent-bf16-m5-ultra"

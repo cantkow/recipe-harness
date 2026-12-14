@@ -15,7 +15,7 @@ Ten concise, objectively gradable questions across ten orthogonal dimensions of 
 Every question is mathematically verified to have a single unambiguous ground-truth answer and
 asks the model to finish with ``Answer: <value>``. Supports both thinking-off and thinking-on
 modes with generous auto-capped token budgets (default 50,176 tokens for thinking on, matching
-plans/thinking.toml's 48k reasoning + 1k answer headroom, and 4,096 tokens for thinking off).
+plans/thinking.toml's 48k reasoning + 1k answer headroom, and 16,384 tokens for thinking off).
 Full thinking traces (``reasoning_content``) and replies are logged to ``run.log``, saved in
 ``<name>.json``, and rendered to ``<name>.transcript.md``.
 """
@@ -35,7 +35,7 @@ from ..log import log
 
 _LOG_LOCK = threading.Lock()
 
-DEFAULT_OFF_TOKENS = 4096
+DEFAULT_OFF_TOKENS = 16384
 DEFAULT_THINKING_TOKENS = 50176  # 49,152 reasoning + 1,024 answer (matches plans/thinking.toml)
 PROMPT_HEADROOM = 1024
 MIN_OUTPUT_TOKENS = 1024
@@ -465,7 +465,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     budget = resolve_budget(requested_budget, info)
     temperature = float(spec.get("temperature", 0))
     extra = dict(spec.get("extra", {}))
-    timeout = float(spec.get("timeout", 1800 if thinking else 600))
+    timeout = float(spec.get("timeout", 1800 if thinking else 1200))
     log_thinking = bool(spec.get("log_thinking", True))
 
     if "workers" in spec:
