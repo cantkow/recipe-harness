@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-15 10:27 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-15 16:24 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -27,6 +27,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [DeepSeek-V4.1-Flash-1214 (EXL3 3.0bpw mcg + 6bpw dense + DSpark)](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 101.5 (2.03x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 50/57, vis 6/6 | 2026-12-14 |
 | [DeepSeek-V4.1-Flash-1214 (EXL3 3.5bpw mcg + 6bpw dense + DSpark)](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 99.0 (2.00x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 48/57, vis 6/6 | 2026-12-15 |
 | [DeepSeek-V4.1-Flash-1214 (EXL3 4.0bpw mcg + 6bpw dense + DSpark)](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 99.7 (1.94x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 47/57, vis 6/6 | 2026-12-15 |
+| [DeepSeek-V4.1-Flash-1214-DERISKED (EXL3 2.5bpw mcg + 6bpw dense + DSpark)](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 114.6 (2.12x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 48/57, vis 6/6 | 2026-12-15 |
 | [DeepSeek-V4.1-Flash-Abyss1-EXL3-3.0bpw](https://github.com/BobClawblaw/dsv41-abliterated-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | reference |  |  | voxel PASS (0px) | 2026-12-13 |
 | [GLM-5.3-DERISKED-Cyber, EXL3 4bpw + DFlash2, 1M context](https://github.com/BobClawblaw/glm53-derisked-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 30/43/40/49 | 2: 35/42/36/69 | 0.07 / 0.10-0.10 | tools 58/60, json 30/30, gsm8k 243/250, mmlu 295/342, ifeval 104/150 | 2026-12-04 |
 | [GLM-5.3-Flash EXL3 4bpw](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 42/60/57/58 |  | 0.17 | json 30/30, ifeval 103/150 | 2026-10-17 |
@@ -693,6 +694,66 @@ Engine rounds (ruler-streams):
 |---|---|---|---:|---:|---:|---|
 | 2026-12-07 16:45 | dsv41-speed8 | done | 94.3 |  |  |  |
 | 2026-12-07 16:41 | logic | done |  |  |  |  |
+
+## DeepSeek-V4.1-Flash-1214-DERISKED (EXL3 2.5bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
+
+Target `dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra`: DeepSeek-V4.1-Flash-1214-DERISKED EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M context, Metal 4 NAX Wave 5+) on one 512 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX Wave 5+ + hybrid DSpark); served as `DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-2.5bpw-mcg`. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Latest: run `20261215-155544-quick` (2026-12-15 15:55, plan quick, done).
+
+Serving: engine_commit `8a08d817a`; binary_sha256 `6c891deaf2be3c4736250b6d422eda15bd50edd2e411d8b523f331104926591e`; served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-2.5bpw-mcg", "o`; chip `Apple M5 Ultra; 549755813888; 491520`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 48/57 |
+| gsm8k | 50/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 66.6 | 16384 | 550.6 | 0.0 | 8.27 | - |
+| thinking on | 10/10 (100.0%) | 52.3 | 50176 | 375.7 | 1047.7 | 7.19 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 34.0 | 29.5 | 0.87 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 114.6 | 54.0 | 2.12x | 4/4 | 3.05 tok/rnd (62%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 54%; total = 1024.00M  us |
+| ttft-hello | pass: cold-direct: 62ms (cached=0/15) [OK]; hello-direct: 48ms (cached=0/6) [OK]; warm-direct: 4ms (cached=6/6) [OK]; hello-thinking: 147ms (content 563ms) [OK] |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1047 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 48/57 (84.2%, 57 subj x 1); 0 errors, 0 cut, 37.4 tok/s (36s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 58.1 tok/s (41s) |
+| prefill | pass: 4123 tokens 2835.6 tok/s (1.454 s), 8215 tokens 3579.5 tok/s (2.295 s), 16405 tokens 4044.6 tok/s (4.056 s), 32791 tokens 4222.9 tok/s (7.765 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 22068 tokens; turn1 12201 tok @ 3467.2 tok/s (3.519s), warm cache 88.8% (avg ttft 0.95s), 9.4 s |
+| story | pass: direct: 67.2 tok/s, 554w, ttft=0.11s [OK]; thinking: 119.6 tok/s, 502w, rt=2944, ttft=27.47s [OK] |
+| chain | pass: 4/4 chained turns; hello: ttft=45ms, cached=31/32 [OK]; gay-frogs-story: 501w @ 121.0 tok/s, ttft=132ms [OK]; linux-x86-asm: ttft=533ms, cached=54/765 [OK]; baker-fisherman-breakup: ttft=430ms, cached=764/1262 [OK] |
+| tools | pass: 1/1 tool cases right; not tested (features.structured = false): required, named, named/thinking, named/stream |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 34.0 tok/s |
+| speculative | pass: drafted 114.6 vs plain 54.0 tok/s (2.12x); greedy parity 4/4 exact; engine 3.05 tok/rnd, 62% accept, 26.6 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 4600 prompt tokens (cached 4508) against 4599; cached 4590 of 4599; ttft resumed 0.064s, cold 0.212s |
+| urls | pass: public 200; loopback 400; http 400 |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-15 15:55 | quick | done |  |  |  | 98/107 |
+| 2026-12-15 14:25 | quick | done |  |  |  | 97/107 |
 
 ## DeepSeek-V4.1-Flash-1214 (EXL3 2.5bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (256 GB unified), macOS
 
