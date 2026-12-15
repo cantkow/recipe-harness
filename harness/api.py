@@ -68,8 +68,9 @@ def chat(base: str, model: str, messages: list, timeout: float = 600, **extra) -
     if status == 200 and isinstance(d, dict):
         c = d["choices"][0]
         m = c.get("message") or {}
-        out.update(text=m.get("content") or "", reasoning=m.get("reasoning_content") or "", finish=c.get("finish_reason"),
-                   usage=d.get("usage") or {}, tool_calls=m.get("tool_calls"))
+        out.update(id=d.get("id"), text=m.get("content") or "", reasoning=m.get("reasoning_content") or "",
+                   finish=c.get("finish_reason"), usage=d.get("usage") or {}, tool_calls=m.get("tool_calls"),
+                   logprobs=c.get("logprobs"))
     else:
         out["error"] = d if isinstance(d, str) else json.dumps(d)[:2000]
     return out
@@ -92,7 +93,7 @@ def stream(base: str, model: str, messages: list, timeout: float = 600, **extra)
     usage, finish, and tool calls joined from their deltas."""
     body = {"model": model, "messages": messages, "stream": True, "stream_options": {"include_usage": True}, **honoured(base, model, extra)}
     req = urllib.request.Request(f"{base}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
-    t0, first, first_any, text, reasoning, usage, finish, calls = time.time(), None, None, "", "", {}, None, {}
+    t0, first, first_any, text, reasoning, usage, finish, calls, resp_id = time.time(), None, None, "", "", {}, None, {}, None
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             for line in r:
@@ -100,6 +101,8 @@ def stream(base: str, model: str, messages: list, timeout: float = 600, **extra)
                 if not line.startswith("data: ") or line == "data: [DONE]":
                     continue
                 d = json.loads(line[6:])
+                if resp_id is None and d.get("id"):
+                    resp_id = d["id"]
                 if d.get("usage"):
                     usage = d["usage"]
                 for c in d.get("choices", []):
@@ -123,7 +126,7 @@ def stream(base: str, model: str, messages: list, timeout: float = 600, **extra)
         return {"status": e.code, "error": e.read().decode(errors="replace")[:2000]}
     except Exception as e:
         return {"status": -1, "error": repr(e)[:500]}
-    return {"status": 200, "text": text, "reasoning": reasoning, "ttft": round(first, 3) if first is not None else None,
+    return {"status": 200, "id": resp_id, "text": text, "reasoning": reasoning, "ttft": round(first, 3) if first is not None else None,
             "ttft_any": round(first_any, 3) if first_any is not None else None, "usage": usage,
             "s": round(time.time() - t0, 3), "finish": finish, "tool_calls": [calls[i] for i in sorted(calls)] or None}
 

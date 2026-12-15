@@ -74,6 +74,72 @@ def _first_diff(a: str, b: str) -> int | None:
     return None if len(a) == len(b) else min(len(a), len(b))
 
 
+def _diff_snippet(drafted: str, plain: str, pos: int, before: int = 60, after: int = 80) -> dict[str, str]:
+    """Extract bounded shared prefix and diverging drafted/plain continuations around `pos`."""
+    lo = max(0, pos - before)
+    return {
+        "diff_context": drafted[lo:pos],
+        "drafted_diff": drafted[pos : pos + after],
+        "plain_diff": plain[pos : pos + after],
+    }
+
+
+def _probe_tie_margin(target: Target, msgs: list, kw: dict, diff_pos: int) -> dict | None:
+    """Re-run a diverging prompt undrafted with logprobs=True to measure the top-2 logprob margin at `diff_pos`."""
+    r = api.chat(target.url, target.model, msgs, draft=False, logprobs=True, top_logprobs=5, **kw)
+    if r.get("status") != 200:
+        return None
+    lp = r.get("logprobs")
+    content = lp.get("content") if isinstance(lp, dict) else None
+    if not isinstance(content, list) or not content:
+        return None
+
+    cursor = 0
+    picked_idx: int | None = None
+    picked_item: dict | None = None
+    for idx, item in enumerate(content):
+        if not isinstance(item, dict):
+            continue
+        tok = item.get("token")
+        if not isinstance(tok, str):
+            continue
+        nxt = cursor + len(tok)
+        if nxt > diff_pos:
+            picked_idx = idx
+            picked_item = item
+            break
+        cursor = nxt
+    if picked_item is None and content:
+        picked_idx = len(content) - 1
+        picked_item = content[-1] if isinstance(content[-1], dict) else None
+    if picked_item is None or picked_idx is None:
+        return None
+
+    raw_top = picked_item.get("top_logprobs")
+    cands: list[dict] = []
+    if isinstance(raw_top, list):
+        for cand in raw_top:
+            if isinstance(cand, dict) and isinstance(cand.get("token"), str) and isinstance(cand.get("logprob"), (int, float)):
+                cands.append({"token": cand["token"], "logprob": round(float(cand["logprob"]), 4)})
+        cands.sort(key=lambda x: x["logprob"], reverse=True)
+    if not cands and isinstance(picked_item.get("token"), str) and isinstance(picked_item.get("logprob"), (int, float)):
+        cands.append({"token": picked_item["token"], "logprob": round(float(picked_item["logprob"]), 4)})
+    if not cands:
+        return None
+
+    out: dict = {
+        "diff_token_idx": picked_idx,
+        "top_candidates": cands[:5],
+    }
+    if len(cands) >= 2:
+        out["top2_margin"] = round(cands[0]["logprob"] - cands[1]["logprob"], 4)
+    return out
+
+
+def _esc_snippet(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n").replace("`", "'")
+
+
 def _render_transcript(name: str, target: Target, cases: list[dict], summary_line: str, eng: dict | None) -> str:
     lines = [
         f"# Speculative Decoding Report: {target.name} ({name})",
@@ -98,8 +164,42 @@ def _render_transcript(name: str, target: Target, cases: list[dict], summary_lin
         pt = f"{c['plain_tps']:.1f}" if c.get("plain_tps") is not None else "-"
         sp = f"{c['speedup']:.2f}x" if c.get("speedup") is not None else "-"
         tt = f"{c['drafted_ttft']:.3f}s" if c.get("drafted_ttft") is not None else "-"
-        par = "EXACT" if c.get("exact") is True else ("DIFF" if c.get("exact") is False else "n/a")
+        if c.get("exact") is True:
+            par = "EXACT"
+        elif c.get("exact") is False:
+            pos = c.get("diff_pos")
+            margin = c.get("top2_margin")
+            detail = f"@{pos}" if pos is not None else ""
+            if margin is not None:
+                detail = f"{detail}, margin {margin:.4f}" if detail else f"margin {margin:.4f}"
+            par = f"DIFF ({detail})" if detail else "DIFF"
+        else:
+            par = "n/a"
         lines.append(f"| `{c['phase']}` | {dt} | {pt} | {sp} | {tt} | {par} | `{c.get('drafted_sha', '')}` |")
+
+    diverged = [c for c in cases if c.get("exact") is False]
+    if diverged:
+        lines += ["", "## Parity Divergences", ""]
+        for c in diverged:
+            pos = c.get("diff_pos")
+            hdr = f"### `{c['phase']}` (diff_pos={pos}"
+            if c.get("diff_token_idx") is not None:
+                hdr += f", token_idx={c['diff_token_idx']}"
+            if c.get("top2_margin") is not None:
+                hdr += f", top2_margin={c['top2_margin']:.4f}"
+            hdr += ")"
+            lines.append(hdr)
+            lines.append(f"- Drafted SHA: `{c.get('drafted_sha', '')}` vs Plain SHA: `{c.get('plain_sha', '')}`")
+            if c.get("top_candidates"):
+                cstr = ", ".join(f"`{_esc_snippet(x['token'])}` ({x['logprob']:.4f})" for x in c["top_candidates"][:5])
+                lines.append(f"- Plain top logprobs at divergence: {cstr}")
+            if c.get("diff_context") is not None:
+                lines.append(f"- Shared prefix: `...{_esc_snippet(c['diff_context'])}`")
+            if c.get("drafted_diff") is not None:
+                lines.append(f"- Drafted next: `{_esc_snippet(c['drafted_diff'])}`")
+            if c.get("plain_diff") is not None:
+                lines.append(f"- Plain next: `{_esc_snippet(c['plain_diff'])}`")
+            lines.append("")
     lines.append("")
     return "\n".join(lines)
 
@@ -132,7 +232,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
         if has_log and rd.get("status") == 200:
             from ..session import sh
             _, log_txt = sh(target, target["commands"]["server_log"], timeout=60, since=str(since))
-            drafted_done.extend(engine.parse(log_txt))
+            drafted_done.extend(engine.parse(log_txt, req_id=rd.get("id")))
 
         rp = None
         if not undrafted_unsupported:
@@ -154,13 +254,22 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
 
         exact: bool | None = None
         diff_pos: int | None = None
+        snippet: dict[str, str] = {}
+        probe: dict | None = None
         if rp and d_ok and p_ok:
-            exact = rd.get("text", "") == rp.get("text", "")
+            d_txt = rd.get("text", "")
+            p_txt = rp.get("text", "")
+            exact = d_txt == p_txt
             if not exact:
-                diff_pos = _first_diff(rd.get("text", ""), rp.get("text", ""))
+                diff_pos = _first_diff(d_txt, p_txt)
+                if diff_pos is not None:
+                    snippet = _diff_snippet(d_txt, p_txt, diff_pos)
+                    if spec.get("probe_logprobs", True):
+                        probe = _probe_tie_margin(target, msgs, kw, diff_pos)
 
         rec = {
             "phase": phase,
+            "drafted_id": rd.get("id"),
             "drafted_status": rd.get("status"),
             "drafted_tokens": d_tok,
             "drafted_s": rd.get("s"),
@@ -169,6 +278,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             "drafted_wall_tps": _wall_tps(rd),
             "drafted_sha": _sha12(rd.get("text", "")),
             "drafted_error": rd.get("error"),
+            "plain_id": rp.get("id") if rp else None,
             "plain_status": rp.get("status") if rp else None,
             "plain_tokens": p_tok,
             "plain_s": rp.get("s") if rp else None,
@@ -180,10 +290,18 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             "speedup": speedup,
             "exact": exact,
             "diff_pos": diff_pos,
+            **snippet,
+            **(probe or {}),
         }
         cases.append(rec)
         sp_s = f" ({speedup:.2f}x)" if speedup else ""
-        par_s = "EXACT" if exact is True else (f"DIFF@{diff_pos}" if exact is False else "no-plain")
+        if exact is True:
+            par_s = "EXACT"
+        elif exact is False:
+            mg = f" (margin {rec['top2_margin']:.4f})" if rec.get("top2_margin") is not None else ""
+            par_s = f"DIFF@{diff_pos}{mg}"
+        else:
+            par_s = "no-plain"
         log(f"[{name}] {phase}: drafted={d_tps} tok/s vs plain={p_tps} tok/s{sp_s}, parity={par_s}")
 
     d_vals = [c["drafted_tps"] for c in cases if c.get("drafted_tps") is not None]
@@ -266,6 +384,8 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
                     "drafted_ttft": c["drafted_ttft"],
                     "exact": c["exact"],
                     "drafted_sha": c["drafted_sha"],
+                    **({"diff_pos": c["diff_pos"]} if c.get("diff_pos") is not None else {}),
+                    **({"top2_margin": c["top2_margin"]} if c.get("top2_margin") is not None else {}),
                 }
                 for c in cases
             },

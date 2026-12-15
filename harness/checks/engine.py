@@ -12,18 +12,27 @@ from __future__ import annotations
 
 import re
 
-DONE = re.compile(r"\bdone \S+ .*?\bprompt=(\d+)\b.*?\bcached=(\d+)\b.*?\btokens=(\d+)\b.*?\brounds=(\d+) accepted=(\d+)/(\d+)")
+DONE = re.compile(r"\bdone (\S+) .*?\bprompt=(\d+)\b.*?\bcached=(\d+)\b.*?\btokens=(\d+)\b.*?\brounds=(\d+) accepted=(\d+)/(\d+)")
 
 
-def parse(text: str) -> list[dict]:
-    """The finished requests' counters in the log text."""
-    out = []
+def parse(text: str, req_id: str | None = None) -> list[dict]:
+    """The finished requests' counters in the log text (optionally filtered to `req_id` to prevent cross-check bleed)."""
+    rows: list[tuple[str, dict]] = []
     for line in text.splitlines():
         m = DONE.search(line)
         if m:
-            prompt, cached, tokens, rounds, accepted, proposed = map(int, m.groups())
-            out.append({"prompt": prompt, "cached": cached, "tokens": tokens, "rounds": rounds, "accepted": accepted, "proposed": proposed})
-    return out
+            rid = m.group(1)
+            prompt, cached, tokens, rounds, accepted, proposed = map(int, m.groups()[1:])
+            rows.append((rid, {"prompt": prompt, "cached": cached, "tokens": tokens,
+                               "rounds": rounds, "accepted": accepted, "proposed": proposed}))
+    if not req_id or not rows:
+        return [d for _, d in rows]
+    exact = [d for rid, d in rows if rid == req_id]
+    if exact:
+        return exact
+    if req_id.startswith("chatcmpl-") and any(rid.startswith("chatcmpl-") for rid, _ in rows):
+        return []
+    return [d for _, d in rows]
 
 
 def level(done: list[dict], per_stream: float | None) -> dict:

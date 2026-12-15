@@ -15,7 +15,8 @@ from harness.checks import speculative
 
 
 class FakeSpeculativeServer(BaseHTTPRequestHandler):
-    mode = "good"  # good | diverge_code | no_draft_param
+    mode = "good"  # good | diverge_code | diverge_code_logprobs | no_draft_param | with_ids
+    seq = 0
 
     def log_message(self, *a):
         pass
@@ -43,19 +44,57 @@ class FakeSpeculativeServer(BaseHTTPRequestHandler):
         prompt = body["messages"][-1]["content"]
         phase = next(p for p, txt in speculative.SPEC_PROMPTS if txt[:25] in prompt)
         text = f"Deterministic reply for {phase} phase with clean tokens."
-        if self.mode == "diverge_code" and phase == "code" and is_plain:
+        if self.mode in ("diverge_code", "diverge_code_logprobs") and phase == "code" and is_plain:
             text = f"Deterministic reply for {phase} phase with DIFFERENT tokens."
+
+        if not body.get("stream"):
+            if self.mode != "diverge_code_logprobs" or not body.get("logprobs"):
+                raw = json.dumps({"error": {"message": "logprobs unsupported"}}).encode()
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            prefix = f"Deterministic reply for {phase} phase with "
+            lp_content = [
+                {"token": prefix, "logprob": -0.01, "top_logprobs": [{"token": prefix, "logprob": -0.01}]},
+                {
+                    "token": "DIFFERENT",
+                    "logprob": -0.6800,
+                    "top_logprobs": [
+                        {"token": "DIFFERENT", "logprob": -0.6800},
+                        {"token": "clean", "logprob": -0.6925},
+                    ],
+                },
+                {"token": " tokens.", "logprob": -0.02, "top_logprobs": [{"token": " tokens.", "logprob": -0.02}]},
+            ]
+            raw = json.dumps({
+                "id": "chatcmpl-probe",
+                "choices": [{"message": {"content": text}, "finish_reason": "stop", "logprobs": {"content": lp_content}}],
+                "usage": {"prompt_tokens": 30, "completion_tokens": 64},
+            }).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        FakeSpeculativeServer.seq += 1
+        chunk_id = f"chatcmpl-req-{phase}" if self.mode == "with_ids" and not is_plain else None
+        extra_id = {"id": chunk_id} if chunk_id else {}
 
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         # First chunk immediately, second chunk slower for undrafted so speedup > 1.5x is measurable
         mid = len(text) // 2
-        self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {'content': text[:mid]}, 'finish_reason': None}]})}\n\n".encode())
+        self.wfile.write(f"data: {json.dumps({**extra_id, 'choices': [{'delta': {'content': text[:mid]}, 'finish_reason': None}]})}\n\n".encode())
         self.wfile.flush()
         time.sleep(0.06 if is_plain else 0.02)
-        self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {'content': text[mid:]}, 'finish_reason': 'stop'}]})}\n\n".encode())
-        self.wfile.write(f"data: {json.dumps({'choices': [], 'usage': {'prompt_tokens': 30, 'completion_tokens': 64}})}\n\n".encode())
+        self.wfile.write(f"data: {json.dumps({**extra_id, 'choices': [{'delta': {'content': text[mid:]}, 'finish_reason': 'stop'}]})}\n\n".encode())
+        self.wfile.write(f"data: {json.dumps({**extra_id, 'choices': [], 'usage': {'prompt_tokens': 30, 'completion_tokens': 64}})}\n\n".encode())
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
 
@@ -120,6 +159,48 @@ class SpeculativeCheckTest(unittest.TestCase):
         code_case = next(c for c in saved["cases"] if c["phase"] == "code")
         self.assertFalse(code_case["exact"])
         self.assertIsNotNone(code_case["diff_pos"])
+        self.assertIn("phase with ", code_case["diff_context"])
+        self.assertTrue(code_case["drafted_diff"].startswith("clean"))
+        self.assertTrue(code_case["plain_diff"].startswith("DIFFERENT"))
+        self.assertNotIn("top2_margin", code_case)
+        transcript = (run_dir / "speculative.transcript.md").read_text()
+        self.assertIn("## Parity Divergences", transcript)
+        self.assertIn(f"DIFF (@{code_case['diff_pos']})", transcript)
+        self.assertIn("DIFFERENT", transcript)
+
+    def test_parity_divergence_probes_logprob_tie_margin(self) -> None:
+        FakeSpeculativeServer.mode = "diverge_code_logprobs"
+        target = config.Target("t", {"url": self.url, "model": "m"})
+        run_dir = Path(self.dir.name)
+        res = checks.run("speculative", target, {"phases": ["code"]}, run_dir, "speculative")
+        self.assertFalse(res["ok"])
+        saved = json.loads((run_dir / "speculative.json").read_text())
+        code_case = saved["cases"][0]
+        self.assertEqual(code_case["diff_token_idx"], 1)
+        self.assertAlmostEqual(code_case["top2_margin"], 0.0125, places=4)
+        self.assertEqual(code_case["top_candidates"][0]["token"], "DIFFERENT")
+        self.assertEqual(code_case["top_candidates"][1]["token"], "clean")
+        self.assertAlmostEqual(res["metrics"]["by_phase"]["code"]["top2_margin"], 0.0125, places=4)
+        transcript = (run_dir / "speculative.transcript.md").read_text()
+        self.assertIn("margin 0.0125", transcript)
+        self.assertIn("Plain top logprobs at divergence:", transcript)
+
+    def test_server_log_filters_by_request_id_to_prevent_cross_check_bleed(self) -> None:
+        FakeSpeculativeServer.mode = "with_ids"
+        fake_log = (
+            "printf '%s\\n' "
+            "'done chatcmpl-stale-prefill prompt=203008 cached=0 tokens=50 rounds=25 accepted=25/50' "
+            "'done chatcmpl-req-prose prompt=30 cached=0 tokens=64 rounds=24 accepted=40/60'"
+        )
+        target = config.Target("t", {"url": self.url, "model": "m", "commands": {"server_log": fake_log}})
+        run_dir = Path(self.dir.name)
+        res = checks.run("speculative", target, {"phases": ["prose"]}, run_dir, "speculative")
+        self.assertTrue(res["ok"], res["summary"])
+        eng = res["metrics"]["engine"]
+        self.assertEqual(eng["requests"], 1)
+        self.assertEqual(eng["prompt"], 30)
+        self.assertEqual(eng["tokens"], 64)
+        self.assertAlmostEqual(eng["tokens_a_round"], 64 / 24, places=2)
 
     def test_third_party_server_rejecting_draft_flag_measures_gracefully(self) -> None:
         FakeSpeculativeServer.mode = "no_draft_param"
