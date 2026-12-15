@@ -1,6 +1,50 @@
 # DeepSeek-V4.1-Flash-1214 (EXL3 3.0bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `dsv41-1214-exl3-3bpw-mcg-m5`: DeepSeek-V4.1-Flash-1214 EXL3 3.0bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M shared KV pool, Metal 4 NAX) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX + hybrid DSpark). Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-exl3-3bpw-mcg-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1214-exl3-3bpw-mcg-m5`: DeepSeek-V4.1-Flash-1214 EXL3 3.0bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M shared KV pool, Metal 4 NAX) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX + hybrid DSpark). Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-exl3-3bpw-mcg-m5.json` (4 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-15 06:17: run `20261215-061704-voxel-coral`
+
+Plan voxel-coral, done; served as `DeepSeek-V4.1-Flash-1214-EXL3-3.0bpw-mcg`.
+
+Serving: engine_commit `8cf1d914ad`; binary_sha256 `369262b87771df2ad89be9c0d87d3c7ca5698b938d5788357e1c86feda0e641c`; served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1214-EXL3-3.0bpw-mcg", "object": "`; chip `Apple M5 Ultra; 274877906944; 235520`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 6 | 16 | 103 | 48.1 | 77.2 |
+
+![The Sunken Coral Metro Station](voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [interactive scene](voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.turntable.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean (77.2 tok/s); z-fighting worst=103px, coplanar=16, dup_voxels=6; failed: direct: duplicate/overlapping voxels (4 > 0), coplanar z-fighting face pairs (16 = 16 same-normal + 0 doubleside-opposing > 0); thinking: duplicate/overlapping voxels (6 > 0), coplanar z-fighting face pairs (12 = 12 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 103 px across 6 patches, threshold 32 px) |
+
+## 2026-12-15 06:03: run `20261215-060328-voxel`
+
+Plan voxel, done; served as `DeepSeek-V4.1-Flash-1214-EXL3-3.0bpw-mcg`.
+
+Serving: engine_commit `8cf1d914ad`; binary_sha256 `369262b87771df2ad89be9c0d87d3c7ca5698b938d5788357e1c86feda0e641c`; served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1214-EXL3-3.0bpw-mcg", "object": "`; chip `Apple M5 Ultra; 274877906944; 235520`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 26 | 88 | 41 | 28.3 | 85.8 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean (85.8 tok/s); z-fighting worst=41px, coplanar=88, dup_voxels=26; failed: direct: duplicate/overlapping voxels (26 > 0), coplanar z-fighting face pairs (78 = 78 same-normal + 0 doubleside-opposing > 0); thinking: duplicate/overlapping voxels (4 > 0), coplanar z-fighting face pairs (88 = 88 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 41 px across 5 patches, threshold 32 px) |
 
 ## 2026-12-15 03:23: run `20261215-032352-quick`
 
