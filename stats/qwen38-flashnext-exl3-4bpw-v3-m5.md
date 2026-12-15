@@ -1,6 +1,50 @@
 # Qwen3.8-Flash-Next Official (EXL3 4.0 bpw v3) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-exl3-4bpw-v3-m5`: Qwen3.8-Flash-Next Official EXL3 4.00 bpw v3 (mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, Q8 backbone, DFlash2 drafts, vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-exl3-4bpw-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-exl3-4bpw-m5-ultra). Rendered from `stats/qwen38-flashnext-exl3-4bpw-v3-m5.json` (7 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-exl3-4bpw-v3-m5`: Qwen3.8-Flash-Next Official EXL3 4.00 bpw v3 (mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, Q8 backbone, DFlash2 drafts, vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-exl3-4bpw-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-exl3-4bpw-m5-ultra). Rendered from `stats/qwen38-flashnext-exl3-4bpw-v3-m5.json` (9 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-14 23:58: run `20261214-235852-voxel-coral`
+
+Plan voxel-coral, done; served as `Qwen3.8-Flash-Next-EXL3-4bpw-v3`.
+
+Serving: engine_commit `1e41bfb3`; binary_sha256 `657c6504de5c710c172134b52120e4117490bc67c80e64b949458e3b842f1cc7`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-EXL3-4bpw-v3", "object": "model", "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 0 | 110 | 122 | 42.5 | 113.9 |
+
+![The Sunken Coral Metro Station](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [interactive scene](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.zfight-heatmap.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean (113.9 tok/s); z-fighting worst=122px, coplanar=110, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 18s (exceptions: TypeError: Cannot set properties of undefined (setting 'opacity'); at tick (voxel-sunken-coral-metro.direct.scene.html:369:136); ); thinking: console error: THREE.BufferGeometry.computeBoundingSphere(): Computed radius is NaN. The "position" attribute is likely to have NaN values. BoxGeometry, coplanar z-fighting face pairs (110 = 110 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 122 px across 4 patches, threshold 32 px) |
+
+## 2026-12-14 23:49: run `20261214-234934-voxel`
+
+Plan voxel, done; served as `Qwen3.8-Flash-Next-EXL3-4bpw-v3`.
+
+Serving: engine_commit `1e41bfb3`; binary_sha256 `657c6504de5c710c172134b52120e4117490bc67c80e64b949458e3b842f1cc7`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-EXL3-4bpw-v3", "object": "model", "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 0 | 0 | 0 | - | 110.8 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/terraced-aqueduct-glasshouse.scene.html).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean (110.8 tok/s); failed: direct: scene did not expose window.__VOXEL_HARNESS within 18s (exceptions: SyntaxError: missing ) after argument list); thinking: scene did not expose window.__VOXEL_HARNESS within 18s |
 
 ## 2026-12-14 13:20: run `20261214-132018-quick`
 

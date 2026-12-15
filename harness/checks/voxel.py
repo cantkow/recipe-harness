@@ -1525,18 +1525,19 @@ def audit_html_in_chrome(
 
             console_errors: list[str] = []
             page_exceptions: list[str] = []
+            _strip_file_url = lambda s: re.sub(r"file://[^\s)]*/([^/\s)]+)", r"\1", s)
             for ev in cdp.events:
                 mname = ev.get("method")
                 params = ev.get("params") or {}
                 if mname == "Runtime.exceptionThrown":
                     ex = params.get("exceptionDetails") or {}
                     msg = (ex.get("exception") or {}).get("description") or ex.get("text") or "JS exception"
-                    page_exceptions.append(str(msg)[:240])
+                    page_exceptions.append(_strip_file_url(str(msg))[:240])
                 elif mname == "Runtime.consoleAPICalled" and params.get("type") == "error":
                     args = params.get("args") or []
                     txt = " ".join(str(a.get("value") or a.get("description") or "") for a in args).strip()
                     if txt:
-                        console_errors.append(txt[:240])
+                        console_errors.append(_strip_file_url(txt)[:240])
 
             if not has_harness:
                 # Capture and persist a diagnostic screenshot even when the scene crashed or missed the hook
