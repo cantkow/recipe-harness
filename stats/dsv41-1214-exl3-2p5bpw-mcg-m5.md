@@ -1,6 +1,99 @@
 # DeepSeek-V4.1-Flash-1214 (EXL3 2.5bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `dsv41-1214-exl3-2p5bpw-mcg-m5`: DeepSeek-V4.1-Flash-1214 EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M shared KV pool, Metal 4 NAX) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX + hybrid DSpark). Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-exl3-2p5bpw-mcg-m5.json` (5 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1214-exl3-2p5bpw-mcg-m5`: DeepSeek-V4.1-Flash-1214 EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M shared KV pool, Metal 4 NAX) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX + hybrid DSpark). Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-exl3-2p5bpw-mcg-m5.json` (7 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-15 00:47: run `20261215-004734-prefill`
+
+Plan prefill, done; served as `DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg`.
+
+Serving: engine_commit `dcb25b2d67`; binary_sha256 `5a090011b59d8f8196821d8164f40e1836c750b63b6f0916ad4c758a07568ff3`; served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg", "object": "`; chip `Apple M5 Ultra; 274877906944; 235520`; suite_commit `b3b0ef38b8bc`
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 17%; total = 6144.00M  us |
+| prefill-off | pass: 2073 tokens 2179.8 tok/s (0.951 s), 8215 tokens 3130.7 tok/s (2.624 s), 32790 tokens 3533.4 tok/s (9.28 s), 131096 tokens 3515.1 tok/s (37.295 s) |
+| prefill-thinking | pass: 2098 tokens 2091.7 tok/s (1.003 s), 8243 tokens 3088.4 tok/s (2.669 s), 32819 tokens 3507.1 tok/s (9.358 s), 131120 tokens 3496.3 tok/s (37.502 s) |
+| memory-busy | measured: mac: System-wide memory free percentage: 17%; total = 6144.00M  us |
+
+## 2026-12-15 00:41: run `20261215-004137-quick`
+
+Plan quick, done; served as `DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg`.
+
+Serving: engine_commit `dcb25b2d67`; binary_sha256 `5a090011b59d8f8196821d8164f40e1836c750b63b6f0916ad4c758a07568ff3`; served_model `{"object": "list", "data": [{"id": "DeepSeek-V4.1-Flash-1214-EXL3-2.5bpw-mcg", "object": "`; chip `Apple M5 Ultra; 274877906944; 235520`; suite_commit `b3b0ef38b8bc`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 98.1 (98.1) | 177.2 (177.2) | 120.7 (120.7) | 135.7 (135.7) | 0.00-0.01 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 6.25 | 6.25 | 84% | 47.01 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 100.0 (100.0) | 179.0 (179.0) | 121.5 (121.5) | 138.0 (138.0) | 0.00-0.00 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 6.25 | 6.25 | 84% | 46.43 | 1 |
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 49/57 |
+| gsm8k | 50/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 64.6 | 16384 | 486.0 | 0.0 | 7.52 | - |
+| thinking on | 10/10 (100.0%) | 55.6 | 50176 | 357.8 | 1011.8 | 6.43 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 36.5 | 32.3 | 0.89 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 122.2 | 57.3 | 2.13x | 3/4 | 6.25 tok/rnd (84%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 24%; total = 7168.00M  us |
+| ttft-hello | pass: cold-direct: 251ms (cached=0/15) [OK]; hello-direct: 47ms (cached=0/6) [OK]; warm-direct: 4ms (cached=6/6) [OK]; hello-thinking: 125ms (content 333ms) [OK] |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1011 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 49/57 (86.0%, 57 subj x 1); 0 errors, 0 cut, 38.8 tok/s (34s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 59.4 tok/s (37s) |
+| prefill | pass: 4120 tokens 2363.7 tok/s (1.743 s), 8218 tokens 2954.0 tok/s (2.782 s), 16409 tokens 3269.4 tok/s (5.019 s), 32791 tokens 3384.7 tok/s (9.688 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 22117 tokens; turn1 12250 tok @ 2879.6 tok/s (4.254s), warm cache 88.8% (avg ttft 1.07s), 10.7 s |
+| story | pass: direct: 75.2 tok/s, 425w, ttft=0.10s [OK]; thinking: 78.7 tok/s, 446w, rt=332, ttft=4.17s [OK] |
+| asm | FAIL: 3/4 ASM checks right (128.2 tok/s); failed: apple-silicon-asm(direct): missing macOS Apple Silicon syscall (x16 + svc #0x80) or Mach-O libc call (bl _printf/_puts/_write) |
+| chain | pass: 4/4 chained turns; hello: ttft=40ms, cached=31/32 [OK]; gay-frogs-story: 501w @ 116.2 tok/s, ttft=117ms [OK]; linux-x86-asm: ttft=501ms, cached=54/729 [OK]; baker-fisherman-breakup: ttft=277ms, cached=728/961 [OK] |
+| tools | pass: 1/1 tool cases right; not tested (features.structured = false): required, named, named/thinking, named/stream |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 36.5 tok/s |
+| speculative | FAIL: drafted 122.2 vs plain 57.3 tok/s (2.13x); greedy parity 3/4 (diff: structured); engine 6.25 tok/rnd, 84% accept, 51.1 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 4585 prompt tokens (cached 4508) against 4584; cached 4577 of 4584; ttft resumed 0.062s, cold 0.178s |
+| urls | pass: public 200; loopback 400; http 400 |
 
 ## 2026-12-14 20:41: run `20261214-204136-voxel-coral`
 
