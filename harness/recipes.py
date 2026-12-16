@@ -202,6 +202,8 @@ RELATED_RECIPES: dict[str, tuple[str, ...]] = {
 RECIPE_EXTRA_DOCS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "model-unfiltering": (
         ("docs/RESEARCH_LOG.md", "research-log", "Research Log"),
+        ("docs/EXPERIMENT_DASHBOARD.md", "experiment-dashboard", "Experiment Dashboard"),
+        ("docs/BEHAVIORAL_SPEC.md", "behavioral-spec", "Behavioral Spec"),
     ),
 }
 
