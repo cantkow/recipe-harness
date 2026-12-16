@@ -1,0 +1,45 @@
+# Hy4-flash (EXL3 3.5bpw MoE + 4bpw dense + DFly2) on 1x Apple M5 Ultra (256 GB unified), macOS
+
+Target `hy4-flash-exl3-3p5bpw-dense4bpw-m5`: Hy4-flash custom balanced EXL3 (3.5bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2). Rendered from `stats/hy4-flash-exl3-3p5bpw-dense4bpw-m5.json` (1 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-16 08:50: run `20261216-085050-logic`
+
+Plan logic, done; served as `Hy4-flash-EXL3-3.5bpw-dense4bpw`.
+
+Serving: engine_commit `15ae8e5dd6`; binary_sha256 `1b76deab7e851a70621a7f4ff1dd195844a26b5e5fed4c16a20978353665cafe`; served_model `{"object": "list", "data": [{"id": "Hy4-flash-EXL3-3.5bpw-dense4bpw", "object": "model", "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 47/57 |
+| gsm8k | 50/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 108.2 | 16384 | 783.3 | 0.0 | 7.24 | - |
+| thinking on | 10/10 (100.0%) | 94.9 | 50176 | 551.8 | 1553.4 | 5.82 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 95.1 | 54.7 | 1.74x | 4/4 | 2.48 tok/rnd (34%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1553 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 47/57 (82.5%, 57 subj x 1); 0 errors, 1 cut, 77.1 tok/s (57s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 113.3 tok/s (92s) |
+| prefill | pass: 4736 tokens 1724.1 tok/s (2.747 s), 18677 tokens 1765.3 tok/s (10.58 s), 37189 tokens 1151.8 tok/s (32.287 s) |
+| agentic-hermes | pass: right; 8 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21519 tokens; turn1 11689 tok @ 405.4 tok/s (28.831s), warm cache 90.9% (avg ttft 1.17s), 37.1 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
+| speculative | pass: drafted 95.1 vs plain 54.7 tok/s (1.74x); greedy parity 4/4 exact; engine 2.48 tok/rnd, 34% accept, 26.1 ms/rnd |
+
