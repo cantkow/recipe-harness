@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-16 13:05 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-16 14:24 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -50,6 +50,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Hy4-flash (EXL3 2.5bpw mul1 + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 95.0 (1.84x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 47/57 | 2026-12-16 |
 | Hy4-flash (EXL3 3.5bpw MoE + 4bpw dense + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 105.9 (1.76x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
 | Hy4-flash (EXL3 3.5bpw mul1 + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 89.3 (1.78x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
+| Hy4-flash (EXL3 4.0bpw MoE + 4bpw dense + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 101.3 (1.73x) |  |  | logic 8/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
 | [Ling-3.2-flash EXL3 4bpw](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 61/80/70/77 |  | 0.18 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-11 |
 | [Ling-3.2-flash EXL3 5bpw-h8](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 48/66/66/73 |  | 0.58 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-11 |
@@ -2022,6 +2023,53 @@ Serving: engine_commit `15ae8e5dd6`; binary_sha256 `1b76deab7e851a70621a7f4ff1dd
 | 2026-12-16 08:40 | logic | done |  |  |  | 98/107 |
 | 2026-12-16 04:31 | logic | done |  |  |  | 98/107 |
 | 2026-12-16 00:14 | logic | done |  |  |  | 98/107 |
+
+## Hy4-flash (EXL3 4.0bpw MoE + 4bpw dense + DFly2) on 1x Apple M5 Ultra (256 GB unified), macOS
+
+Target `hy4-flash-exl3-4bpw-dense4bpw-m5`: Hy4-flash high-precision balanced EXL3 (4.0bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2); served as `Hy4-flash-EXL3-4.0bpw-dense4bpw`. Latest: run `20261216-141720-logic` (2026-12-16 14:17, plan logic, done).
+
+Serving: engine_commit `fe09d7063f`; binary_sha256 `fe566ce3abbe1a2fe859bd6fd904125e8a197152123a0f9dd60dd5ba3c23f95f`; served_model `{"object": "list", "data": [{"id": "Hy4-flash-EXL3-4.0bpw-dense4bpw", "object": "model", "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 48/57 |
+| gsm8k | 50/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 8/10 (80.0%) | 117.5 | 16384 | 741.8 | 0.0 | 6.31 | river-capacity, adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 106.3 | 50176 | 505.1 | 1411.0 | 4.75 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 101.3 | 58.7 | 1.73x | 4/4 | 2.33 tok/rnd (42%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 8/10 right (missed: river-capacity, adversarial-pigeonhole); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1411 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 48/57 (84.2%, 57 subj x 1); 0 errors, 0 cut, 71.3 tok/s (42s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 120.5 tok/s (86s) |
+| prefill | pass: 4677 tokens 1975.9 tok/s (2.367 s), 18657 tokens 2034.1 tok/s (9.172 s), 37086 tokens 1324.6 tok/s (27.998 s) |
+| agentic-hermes | pass: right; 8 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21611 tokens; turn1 11781 tok @ 473.5 tok/s (24.883s), warm cache 91.0% (avg ttft 1.05s), 32.3 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | measured: vision skipped: model advertises capabilities.vision = false (text-only) |
+| speculative | pass: drafted 101.3 vs plain 58.7 tok/s (1.73x); greedy parity 4/4 exact; engine 2.33 tok/rnd, 42% accept, 23.0 ms/rnd |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-16 14:17 | logic | done |  |  |  | 98/107 |
 
 ## Inkling-2-Small-DERISKED EXL3 2.55bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
