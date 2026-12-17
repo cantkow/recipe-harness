@@ -1,6 +1,6 @@
 # Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw v3) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw v3 (cab1fa66, mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, concurrent encoders, unfused m8 EXL3, Q4_g32 NAX backbone (sk16/sk8, Q8 head/routers), DFlash2 Q4_g32 NAX drafts (98k vocab cap), vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-uncensored-exl3-m5.json` (10 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw v3 (cab1fa66, mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, concurrent encoders, unfused m8 EXL3, Q4_g32 NAX backbone (sk16/sk8, Q8 head/routers), DFlash2 Q4_g32 NAX drafts (98k vocab cap), vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-uncensored-exl3-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-uncensored-exl3-m5-ultra). Rendered from `stats/qwen38-flashnext-uncensored-exl3-m5.json` (10 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-17 14:18: run `20261217-141828-logic`
 

@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-17 14:27 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-17 15:25 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -91,7 +91,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Qwen3.8-27B-Cybersec, bf16, mixed-mode | 1x Apple M5 Ultra (256 GB unified), macOS | 52/52/51/52 |  | 0.03 |  | 2026-11-16 |
 | [Qwen3.8-Flash-Next INT4-Mixed (AutoRound)](https://github.com/BobClawblaw/qwen38-flashnext-int4mixed-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 78/127/102/131 | 16: 305/516/393/527 | 0.04 / 0.46-0.51 | tools 60/60, json 30/30, gsm8k 241/250, mmlu 283/342, humaneval 157/164, ifeval 130/150 | 2026-10-27 |
 | [Qwen3.8-Flash-Next Official (EXL3 4.0 bpw v3)](https://github.com/BobClawblaw/qwen38-flashnext-exl3-4bpw-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 120/183/146/169 |  | 0.11 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 49/57, vis 6/6, voxel FAIL (122px) | 2026-12-14 |
-| [Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw v3)](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 101/122/125/132 |  | 0.09 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (14686px) | 2026-12-13 |
+| [Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw v3)](https://github.com/BobClawblaw/qwen38-flashnext-uncensored-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 101/122/125/132 |  | 0.09 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (14686px) | 2026-12-13 |
 | [Qwen3.8-Flash-Next, 6-bit with vision](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 122/166/140/173 |  | 0.07 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-13 |
 | [Qwen3.8-Flash-Next, MLX 6-bit](https://github.com/BobClawblaw/qwen38-flashnext-mlx6bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 145/206/172/194 | 4: 566/816/673/854 | 0.09 / 1.63-3.07 | gsm8k 242/250, mmlu 282/342, ifeval 134/150 | 2026-10-11 |
 | [Qwen4-35B-A3B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) | spec 354.4 (2.07x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-09 |
@@ -4068,7 +4068,7 @@ Target `qwen38-flashnext-mlx6bit-m5`: Qwen3.8-Flash-Next MLX 6-bit, TensorFold n
 
 ## Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw v3) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw v3 (cab1fa66, mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, concurrent encoders, unfused m8 EXL3, Q4_g32 NAX backbone (sk16/sk8, Q8 head/routers), DFlash2 Q4_g32 NAX drafts (98k vocab cap), vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw-v3`. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Latest: run `20261217-141828-logic` (2026-12-17 14:18, plan logic, done).
+Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw v3 (cab1fa66, mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, concurrent encoders, unfused m8 EXL3, Q4_g32 NAX backbone (sk16/sk8, Q8 head/routers), DFlash2 Q4_g32 NAX drafts (98k vocab cap), vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw-v3`. Recipe: [github.com/BobClawblaw/qwen38-flashnext-uncensored-exl3-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-uncensored-exl3-m5-ultra). Latest: run `20261217-141828-logic` (2026-12-17 14:18, plan logic, done).
 
 Serving: engine_commit `0c19d7c5`; binary_sha256 `6602ea7214484b7d104530e857699b9adb717efd5d16c7271fb498758fb9b08b`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw-v3", "object":`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
 
