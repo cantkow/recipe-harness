@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-16 14:24 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-17 00:24 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -48,7 +48,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Gemma 4 31B, oQ8e (8-bit) + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 40/63/52/55 | 4: 110/173/142/180 | 0.10 / 0.24-0.27 |  | 2026-10-16 |
 | Hy4-flash (EXL3 2.5bpw MoE + 4bpw dense + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 108.9 (1.80x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 47/57 | 2026-12-16 |
 | Hy4-flash (EXL3 2.5bpw mul1 + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 95.0 (1.84x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 47/57 | 2026-12-16 |
-| Hy4-flash (EXL3 3.5bpw MoE + 4bpw dense + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 105.9 (1.76x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
+| [Hy4-flash (EXL3 3.5bpw MoE + 4bpw dense + DFly2)](https://github.com/BobClawblaw/hy4-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 105.9 (1.76x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
 | Hy4-flash (EXL3 3.5bpw mul1 + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 89.3 (1.78x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
 | Hy4-flash (EXL3 4.0bpw MoE + 4bpw dense + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 101.3 (1.73x) |  |  | logic 8/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
@@ -1929,7 +1929,7 @@ Serving: engine_commit `64bfacfef4`; binary_sha256 `d0017f79bbcea2cc18e4966afb74
 
 ## Hy4-flash (EXL3 3.5bpw MoE + 4bpw dense + DFly2) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `hy4-flash-exl3-3p5bpw-dense4bpw-m5`: Hy4-flash custom balanced EXL3 (3.5bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2); served as `Hy4-flash-EXL3-3.5bpw-dense4bpw`. Latest: run `20261216-124845-logic` (2026-12-16 12:48, plan logic, done).
+Target `hy4-flash-exl3-3p5bpw-dense4bpw-m5`: Hy4-flash custom balanced EXL3 (3.5bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2); served as `Hy4-flash-EXL3-3.5bpw-dense4bpw`. Recipe: [github.com/BobClawblaw/hy4-flash-exl3-m5-ultra](https://github.com/BobClawblaw/hy4-flash-exl3-m5-ultra). Latest: run `20261216-124845-logic` (2026-12-16 12:48, plan logic, done).
 
 Serving: engine_commit `fe09d7063f`; binary_sha256 `fe566ce3abbe1a2fe859bd6fd904125e8a197152123a0f9dd60dd5ba3c23f95f`; served_model `{"object": "list", "data": [{"id": "Hy4-flash-EXL3-3.5bpw-dense4bpw", "object": "model", "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
 
