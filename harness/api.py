@@ -9,18 +9,18 @@ import urllib.error
 import urllib.request
 
 
-def _headers(json_body: bool = False) -> dict[str, str]:
-    hdrs: dict[str, str] = {"Content-Type": "application/json"} if json_body else {}
-    tok = (os.environ.get("HARNESS_API_KEY") or os.environ.get("OPENAI_API_KEY") or "").strip()
-    if tok:
-        hdrs["Authorization"] = f"Bearer {tok}"
+def _headers(extra: dict[str, str] | None = None) -> dict[str, str]:
+    hdrs = dict(extra) if extra else {}
+    key = (os.environ.get("OPENAI_API_KEY") or os.environ.get("TENSORFOLD_API_KEY") or os.environ.get("HARNESS_API_KEY") or "").strip()
+    if key and "Authorization" not in hdrs:
+        hdrs["Authorization"] = f"Bearer {key}"
     return hdrs
 
 
 def request(url: str, body: dict | None = None, timeout: float = 600) -> tuple[int, dict | str]:
     """(status, parsed JSON or error text); status -1 when the server could not be reached or dropped the request."""
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data, _headers(data is not None))
+    req = urllib.request.Request(url, data, _headers({"Content-Type": "application/json"} if data else None))
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read()
@@ -101,7 +101,7 @@ def stream(base: str, model: str, messages: list, timeout: float = 600, **extra)
     """One streamed completion: text, reasoning, time to the first content token (and to the first token of any kind),
     usage, finish, and tool calls joined from their deltas."""
     body = {"model": model, "messages": messages, "stream": True, "stream_options": {"include_usage": True}, **honoured(base, model, extra)}
-    req = urllib.request.Request(f"{base}/v1/chat/completions", json.dumps(body).encode(), _headers(True))
+    req = urllib.request.Request(f"{base}/v1/chat/completions", json.dumps(body).encode(), _headers({"Content-Type": "application/json"}))
     t0, first, first_any, text, reasoning, usage, finish, calls, resp_id = time.time(), None, None, "", "", {}, None, {}, None
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -142,7 +142,7 @@ def stream(base: str, model: str, messages: list, timeout: float = 600, **extra)
 
 def speech(base: str, body: dict, timeout: float = 600) -> dict:
     """One /v1/audio/speech request: status, the reply's bytes, seconds to its first byte and to its end."""
-    req = urllib.request.Request(f"{base}/v1/audio/speech", json.dumps(body).encode(), _headers(True))
+    req = urllib.request.Request(f"{base}/v1/audio/speech", json.dumps(body).encode(), _headers({"Content-Type": "application/json"}))
     t0, first, parts = time.time(), None, []
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -178,7 +178,7 @@ def images(base: str, body: dict, timeout: float = 600) -> dict:
 def images_stream(base: str, body: dict, timeout: float = 600) -> dict:
     """One streamed POST /v1/images/generations SSE request: progress count, previews, final PNGs, seconds."""
     import base64 as _b64
-    req = urllib.request.Request(f"{base}/v1/images/generations", json.dumps({**body, "stream": True}).encode(), _headers(True))
+    req = urllib.request.Request(f"{base}/v1/images/generations", json.dumps({**body, "stream": True}).encode(), _headers({"Content-Type": "application/json"}))
     t0, first, progress, previews, pngs = time.time(), None, 0, [], []
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -208,7 +208,7 @@ def images_stream(base: str, body: dict, timeout: float = 600) -> dict:
 
 def music(base: str, body: dict, timeout: float = 600) -> dict:
     """One POST /v1/audio/music call: returns WAV bytes, elapsed seconds, and X-MRT3-* server headers."""
-    req = urllib.request.Request(f"{base}/v1/audio/music", json.dumps(body).encode(), _headers(True))
+    req = urllib.request.Request(f"{base}/v1/audio/music", json.dumps(body).encode(), _headers({"Content-Type": "application/json"}))
     t0 = time.time()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
