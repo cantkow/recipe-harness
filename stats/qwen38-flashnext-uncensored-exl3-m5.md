@@ -1,6 +1,48 @@
 # Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw v3) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw v3 (cab1fa66, mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, concurrent encoders, unfused m8 EXL3, Q4_g32 NAX backbone (sk16/sk8, Q8 head/routers), DFlash2 Q4_g32 NAX drafts (98k vocab cap), vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-uncensored-exl3-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-uncensored-exl3-m5-ultra). Rendered from `stats/qwen38-flashnext-uncensored-exl3-m5.json` (10 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw v3 (cab1fa66, mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, concurrent encoders, unfused m8 EXL3, Q4_g32 NAX backbone (sk16/sk8, Q8 head/routers), DFlash2 Q4_g32 NAX drafts (98k vocab cap), vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-uncensored-exl3-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-uncensored-exl3-m5-ultra). Rendered from `stats/qwen38-flashnext-uncensored-exl3-m5.json` (12 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-17 15:38: run `20261217-153802-voxel-coral`
+
+Plan voxel-coral, done; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw-v3`.
+
+Serving: engine_commit `0c19d7c5`; binary_sha256 `6602ea7214484b7d104530e857699b9adb717efd5d16c7271fb498758fb9b08b`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw-v3", "object":`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 2/6 | 0 | 0 | 0 | - | 191.4 |
+
+Artifacts: [interactive scene](voxel/qwen38-flashnext-uncensored-exl3-m5/sunken-coral-metro.scene.html).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean (191.4 tok/s); live WebGL render skipped; failed: direct: repetition loop in content, missing 3D voxel/mesh geometry, missing procedural pixel/canvas textures; thinking: scene did not expose window.__VOXEL_HARNESS within 18s (exceptions: ReferenceError: x0 is not defined; at voxel-sunken-coral-metro.thinking.scene.html:508:16) |
+
+## 2026-12-17 15:30: run `20261217-153032-voxel`
+
+Plan voxel, done; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw-v3`.
+
+Serving: engine_commit `0c19d7c5`; binary_sha256 `6602ea7214484b7d104530e857699b9adb717efd5d16c7271fb498758fb9b08b`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw-v3", "object":`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 0 | 0 | 0 | - | 145.5 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/qwen38-flashnext-uncensored-exl3-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/qwen38-flashnext-uncensored-exl3-m5/terraced-aqueduct-glasshouse.scene.html).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean (145.5 tok/s); failed: direct: scene did not expose window.__VOXEL_HARNESS within 18s (exceptions: TypeError: Cannot read properties of undefined (reading 'push'); at buildTerrain (voxel-terraced-aqueduct.direct.scene.html:192:63); at voxel-terraced-aqueduct.direct.scene.html:348:1); thinking: scene did not expose window.__VOXEL_HARNESS within 18s (exceptions: SyntaxError: Identifier 'rad' has already been declared) |
 
 ## 2026-12-17 14:18: run `20261217-141828-logic`
 
