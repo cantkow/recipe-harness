@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-17 08:48 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-17 09:05 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -91,7 +91,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Qwen3.8-27B-Cybersec, bf16, mixed-mode | 1x Apple M5 Ultra (256 GB unified), macOS | 52/52/51/52 |  | 0.03 |  | 2026-11-16 |
 | [Qwen3.8-Flash-Next INT4-Mixed (AutoRound)](https://github.com/BobClawblaw/qwen38-flashnext-int4mixed-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 78/127/102/131 | 16: 305/516/393/527 | 0.04 / 0.46-0.51 | tools 60/60, json 30/30, gsm8k 241/250, mmlu 283/342, humaneval 157/164, ifeval 130/150 | 2026-10-27 |
 | [Qwen3.8-Flash-Next Official (EXL3 4.0 bpw v3)](https://github.com/BobClawblaw/qwen38-flashnext-exl3-4bpw-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 120/183/146/169 |  | 0.11 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 49/57, vis 6/6, voxel FAIL (122px) | 2026-12-14 |
-| [Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw)](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 101/122/125/132 |  | 0.09 | logic 10/10 -> 10/10, vis 6/6, voxel FAIL (14686px) | 2026-12-13 |
+| [Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw)](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 101/122/125/132 |  | 0.09 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6, voxel FAIL (14686px) | 2026-12-13 |
 | [Qwen3.8-Flash-Next, 6-bit with vision](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 122/166/140/173 |  | 0.07 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-13 |
 | [Qwen3.8-Flash-Next, MLX 6-bit](https://github.com/BobClawblaw/qwen38-flashnext-mlx6bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 145/206/172/194 | 4: 566/816/673/854 | 0.09 / 1.63-3.07 | gsm8k 242/250, mmlu 282/342, ifeval 134/150 | 2026-10-11 |
 | [Qwen4-35B-A3B EXL3 4bpw + DFlash2](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) | spec 354.4 (2.07x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-09 |
@@ -4068,28 +4068,56 @@ Target `qwen38-flashnext-mlx6bit-m5`: Qwen3.8-Flash-Next MLX 6-bit, TensorFold n
 
 ## Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw (mul1, Metal 4 NAX, Q8 backbone, MTP drafts, vision, disk-mapped FP8 PLE, 262k context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Latest: run `20261213-190615-voxel` (2026-12-13 19:06, plan voxel, failed).
+Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw (mul1, Metal 4 NAX, Q8 backbone, DFlash2 drafts, vision, disk-mapped FP8 PLE, 262k context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw`. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Latest: run `20261217-085648-logic` (2026-12-17 08:56, plan logic, done).
 
-### voxel
+Serving: engine_commit `dc7a409a`; binary_sha256 `9a8fe74f1ba225fcd55e53c9e817c6c66562df4e3377ea80e53d6554ff3779ae`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw", "object": "m`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
 
-| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| The Terraced Aqueduct & Botanical Glasshouse | direct | FAIL | 6/6 | 4009 | 10620 | 14686 | 17.1 | 103.8 |
+### suite
 
-![The Terraced Aqueduct & Botanical Glasshouse](stats/voxel/qwen38-flashnext-uncensored-exl3-m5/terraced-aqueduct-glasshouse.hero.png)
+| check | passed |
+|---|---:|
+| mmlu | 51/57 |
+| gsm8k | 49/50 |
 
-Artifacts: [interactive scene](stats/voxel/qwen38-flashnext-uncensored-exl3-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](stats/voxel/qwen38-flashnext-uncensored-exl3-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](stats/voxel/qwen38-flashnext-uncensored-exl3-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 155.1 | 16384 | 911.7 | 0.0 | 5.88 | - |
+| thinking on | 10/10 (100.0%) | 123.9 | 50176 | 478.1 | 1300.5 | 3.86 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 79.4 | 46.8 | 0.59 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 139.9 | 76.8 | 1.82x | 4/4 | 3.41 tok/rnd (59%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| voxel-terraced-aqueduct-glasshouse | FAIL: 0/1 voxel 'terraced-aqueduct-glasshouse' clean (103.8 tok/s); z-fighting worst=14686px, coplanar=10620, dup_voxels=4009; failed: direct: duplicate/overlapping voxels (4009 > 0), coplanar z-fighting face pairs (10620 = 10610 same-normal + 10 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 14686 px across 369 patches, threshold 32 px) |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1300 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 51/57 (89.5%, 57 subj x 1); 0 errors, 2 cut, 122.9 tok/s (203s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 157.0 tok/s (112s) |
+| prefill | pass: 4408 tokens 3119.6 tok/s (1.413 s), 17474 tokens 3131.5 tok/s (5.58 s), 34967 tokens 3104.9 tok/s (11.262 s) |
+| agentic-hermes | pass: right; 7 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 23700 tokens; turn1 13146 tok @ 2789.9 tok/s (4.712s), warm cache 90.2% (avg ttft 0.8s), 11.0 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 79.4 tok/s |
+| speculative | pass: drafted 139.9 vs plain 76.8 tok/s (1.82x); greedy parity 4/4 exact; engine 3.41 tok/rnd, 59% accept, 24.4 ms/rnd |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-17 08:56 | logic | done |  |  |  | 100/107 |
 | 2026-12-13 19:06 | voxel | failed |  |  |  |  |
 | 2026-12-13 18:19 | after-long | done | 121.5 |  |  |  |
 | 2026-12-13 17:00 | voxel-coral | done |  |  |  |  |
