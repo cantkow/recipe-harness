@@ -1,6 +1,53 @@
 # Qwen3.8-Flash-Next Uncensored (EXL3 4.0 bpw v3) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw v3 (cab1fa66, mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, Q8 backbone, DFlash2 drafts, vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-uncensored-exl3-m5.json` (9 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-uncensored-exl3-m5`: Qwen3.8-Flash-Next Uncensored EXL3 4.00 bpw v3 (cab1fa66, mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, concurrent encoders, unfused m8 EXL3, Q4_g32 NAX backbone (sk16/sk8, Q8 head/routers), DFlash2 Q4_g32 NAX drafts (98k vocab cap), vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-uncensored-exl3-m5.json` (10 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-17 14:18: run `20261217-141828-logic`
+
+Plan logic, done; served as `Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw-v3`.
+
+Serving: engine_commit `0c19d7c5`; binary_sha256 `6602ea7214484b7d104530e857699b9adb717efd5d16c7271fb498758fb9b08b`; served_model `{"object": "list", "data": [{"id": "Qwen3.8-Flash-Next-Uncensored-EXL3-4bpw-v3", "object":`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 48/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 184.0 | 16384 | 1255.8 | 0.0 | 6.83 | - |
+| thinking on | 10/10 (100.0%) | 120.2 | 50176 | 755.1 | 2184.7 | 6.28 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 73.2 | 36.7 | 0.5 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 192.8 | 93.5 | 2.06x | 4/4 | 3.34 tok/rnd (62%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2184 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 48/57 (84.2%, 57 subj x 1); 0 errors, 5 cut, 120.4 tok/s (221s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 1 cut, 194.7 tok/s (93s) |
+| prefill | pass: 4402 tokens 3412.4 tok/s (1.29 s), 17517 tokens 3095.4 tok/s (5.659 s), 34980 tokens 2978.8 tok/s (11.743 s) |
+| agentic-hermes | pass: right; 10 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 33931 tokens; turn1 13142 tok @ 2867.6 tok/s (4.583s), warm cache 89.6% (avg ttft 1.35s), 19.0 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 73.2 tok/s |
+| speculative | pass: drafted 192.8 vs plain 93.5 tok/s (2.06x); greedy parity 4/4 exact; engine 3.34 tok/rnd, 62% accept, 17.3 ms/rnd |
 
 ## 2026-12-17 10:57: run `20261217-105715-logic`
 
