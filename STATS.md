@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-17 15:43 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-17 22:29 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -61,6 +61,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34)](https://github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 41/63/48/54 |  | 0.32 |  | 2026-10-27 |
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, 32k context](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 23/41/25/32 |  | 0.47 |  | 2026-10-26 |
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/45/33/37 |  | 0.47 | gsm8k 242/250 | 2026-10-26 |
+| Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4) | 1x Apple M5 Ultra (256 GB unified), macOS | logic 114.0 |  |  | logic 10/10 -> 10/10, gsm8k 38/50, mmlu 34/57 | 2026-12-17 |
 | [NVIDIA Nemotron 3.5 Bolt 74B-A9B (24 GB: IQ2_XXS experts, Q8_0, NVFP4 Mamba) + vision](https://github.com/BobClawblaw/nemotron-bolt-74b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 150/150/150/150 |  | 0.03 | tools 58/60, json 30/30, gsm8k 241/250, mmlu 279/342, humaneval 153/164, ifeval 120/150 | 2026-10-15 |
 | [Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B 4-bit](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 114/111/108/85 | 2: 63/64/64/58 | 0.23 / 0.35-0.39 |  | 2026-10-26 |
 | [Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B MLX 4-bit](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 117/111/110/102 |  | 0.23 |  | 2026-10-28 |
@@ -3014,6 +3015,44 @@ Engine rounds (ruler-fresh):
 | 2026-10-27 11:05 | quick | done | 110.9 |  |  | 114/114 |
 | 2026-10-27 10:00 | speed | done | 110.9 |  |  |  |
 | 2026-10-27 09:36 | quick | done | 113.7 |  |  | 114/114 |
+
+## Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4) on 1x Apple M5 Ultra (256 GB unified), macOS
+
+Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Q8 decode, text-only, 131K context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=1 decode, Tekken v15); served as `NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL`. Latest: run `20261217-222419-logic` (2026-12-17 22:24, plan logic, done).
+
+Serving: engine_commit `18d1e8e7d1`; binary_sha256 `a62514969679846a2d988928444923ec964627f2bbc5196e4e3860954dd53afc`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL", "object": "`; chip `Apple M5 Ultra; 274877906944`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 34/57 |
+| gsm8k | 38/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 114.0 | 16384 | 790.3 | 2367.5 | 6.93 | - |
+| thinking on | 10/10 (100.0%) | 115.4 | 50176 | 695.6 | 2189.1 | 6.03 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2189 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 34/57 (59.6%, 57 subj x 1); 0 errors, 1 cut, 102.7 tok/s (27s) |
+| gsm8k | measured: gsm8k (thinking off): 38/50 (76.0%); 0 errors, 1 cut, 112.7 tok/s (73s) |
+| prefill | pass: 4405 tokens 6829.5 tok/s (0.645 s), 17493 tokens 7033.8 tok/s (2.487 s), 34979 tokens 6831.8 tok/s (5.12 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21346 tokens; turn1 11706 tok @ 6386.3 tok/s (1.833s), warm cache 0.0% (avg ttft 2.6s), 20.6 s |
+| tools | pass: 1/1 tool cases right; not tested (features.structured = false): required, named, named/thinking, named/stream |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-17 22:24 | logic | done |  |  |  | 72/107 |
 
 ## NVIDIA Nemotron 3.5 Bolt 74B-A9B (24 GB: IQ2_XXS experts, Q8_0, NVFP4 Mamba) + vision on 1x NVIDIA RTX 5090 (32 GB)
 
