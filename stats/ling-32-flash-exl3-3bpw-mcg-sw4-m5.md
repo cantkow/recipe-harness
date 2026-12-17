@@ -1,6 +1,50 @@
 # Ling-3.2-flash EXL3 3bpw-mcg-sw4 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-32-flash-exl3-3bpw-mcg-sw4-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + external Metal 4 DFlash2 + BF16 Qwen3-VL Vision, native 262K context) EXL3 3bpw-mcg-sw4 (3.18 eff. bpw: 3.0 bpw mcg L08..L63 + 4.0 bpw mcg L04..L07 & L64..L71, v3 exact TG-SRAM + per_group_g + block_actorder + intra_tile_weights, 65,536-token tool-calibrated streaming Hessian calibration, verbatim BF16 backbones, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX (q4_g64_all + GPU BlitEncoder snapshots + R=8192 prefill) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra). Rendered from `stats/ling-32-flash-exl3-3bpw-mcg-sw4-m5.json` (1 runs); aggregate tok/s, total (a stream).
+Target `ling-32-flash-exl3-3bpw-mcg-sw4-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + external Metal 4 DFlash2 + BF16 Qwen3-VL Vision, native 262K context) EXL3 3bpw-mcg-sw4 (3.18 eff. bpw: 3.0 bpw mcg L08..L63 + 4.0 bpw mcg L04..L07 & L64..L71, v3 exact TG-SRAM + per_group_g + block_actorder + intra_tile_weights, 65,536-token tool-calibrated streaming Hessian calibration, verbatim BF16 backbones, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX (q4_g64_all + GPU BlitEncoder snapshots + R=8192 prefill) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra). Rendered from `stats/ling-32-flash-exl3-3bpw-mcg-sw4-m5.json` (3 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-17 02:11: run `20261217-021153-voxel-coral`
+
+Plan voxel-coral, done; served as `Ling-3.2-flash`.
+
+Serving: engine_commit `b715135f3`; binary_sha256 `f87e8ebe2082fced34f7574ec597be4a0ee1b4b472632c81b86ff67d55ce57b1`; served_model `{"object": "list", "data": [{"id": "Ling-3.2-flash", "object": "model", "created": 1797473`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 0 | 0 | 0 | - | 67.6 |
+
+![The Sunken Coral Metro Station](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [interactive scene](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/sunken-coral-metro.scene.html).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean (67.6 tok/s); failed: direct: scene did not expose window.__VOXEL_HARNESS within 18s (exceptions: SyntaxError: Invalid or unexpected token); thinking: finish=length, scene did not expose window.__VOXEL_HARNESS within 18s |
+
+## 2026-12-17 01:40: run `20261217-014019-voxel`
+
+Plan voxel, done; served as `Ling-3.2-flash`.
+
+Serving: engine_commit `b715135f3`; binary_sha256 `f87e8ebe2082fced34f7574ec597be4a0ee1b4b472632c81b86ff67d55ce57b1`; served_model `{"object": "list", "data": [{"id": "Ling-3.2-flash", "object": "model", "created": 1797471`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 5 | 46 | 906 | 55.2 | 37.2 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean (37.2 tok/s); z-fighting worst=906px, coplanar=46, dup_voxels=5; failed: direct: duplicate/overlapping voxels (5 > 0), coplanar z-fighting face pairs (46 = 46 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 906 px across 38 patches, threshold 32 px); thinking: finish=length, missing runnable HTML scene |
 
 ## 2026-12-17 00:36: run `20261217-003650-quick`
 
