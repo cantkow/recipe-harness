@@ -73,6 +73,7 @@ KNOWN_RECIPES: tuple[str, ...] = (
     "glm53-flash-exl3-2x-dgx-sparks",
     "glm53-flash-mlx4bit-m5-ultra",
     "hy4-flash-exl3-m5-ultra",
+    "inkling2-small-derisked-exl3-m5-ultra",
     "ling-32-flash-exl3-m5-ultra",
     "magenta-rt3-m5-ultra",
     "minimax-m31-flash-exl3-m5-ultra",
@@ -138,6 +139,7 @@ TARGET_RECIPES: dict[str, str] = {
     "glm53-exl3-sparks": "glm53-flash-exl3-2x-dgx-sparks",
     "glm53-m5": "glm53-flash-mlx4bit-m5-ultra",
     "hy4-flash-exl3-3p5bpw-dense4bpw-m5": "hy4-flash-exl3-m5-ultra",
+    "inkling2-small-derisked-exl3-2p5bpw-m5": "inkling2-small-derisked-exl3-m5-ultra",
     "ling-32-flash-exl3-3bpw-mcg-sw4-m5": "ling-32-flash-exl3-m5-ultra",
     "magenta-rt3-m5": "magenta-rt3-m5-ultra",
     "minimax-m31-exl3-m5": "minimax-m31-flash-exl3-m5-ultra",
@@ -327,6 +329,9 @@ def _match_model_hardware(
     if "ling-3.2-flash" in text or "ling-32-flash" in text:
         if is_1x_m5 and "exl3" in text:
             return "ling-32-flash-exl3-m5-ultra"
+    if "inkling" in text and "small" in text:
+        if is_1x_m5 and "exl3" in text:
+            return "inkling2-small-derisked-exl3-m5-ultra"
     if "magenta" in text and ("rt3" in text or "realtime-3" in text or "realtime 3" in text or "mrt3" in text):
         if is_1x_m5 or not hw:
             return "magenta-rt3-m5-ultra"
