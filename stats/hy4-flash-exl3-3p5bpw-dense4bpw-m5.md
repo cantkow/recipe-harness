@@ -1,6 +1,50 @@
 # Hy4-flash (EXL3 3.5bpw MoE + 4bpw dense + DFly2) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `hy4-flash-exl3-3p5bpw-dense4bpw-m5`: Hy4-flash custom balanced EXL3 (3.5bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram + SigLIP2 vision 6bpw EXL3 -> BF16, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2). Recipe: [github.com/BobClawblaw/hy4-flash-exl3-m5-ultra](https://github.com/BobClawblaw/hy4-flash-exl3-m5-ultra). Rendered from `stats/hy4-flash-exl3-3p5bpw-dense4bpw-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `hy4-flash-exl3-3p5bpw-dense4bpw-m5`: Hy4-flash custom balanced EXL3 (3.5bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram + SigLIP2 vision 6bpw EXL3 -> BF16, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2). Recipe: [github.com/BobClawblaw/hy4-flash-exl3-m5-ultra](https://github.com/BobClawblaw/hy4-flash-exl3-m5-ultra). Rendered from `stats/hy4-flash-exl3-3p5bpw-dense4bpw-m5.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-17 02:24: run `20261217-022450-voxel-coral`
+
+Plan voxel-coral, done; served as `Hy4-flash-EXL3-3.5bpw-dense4bpw`.
+
+Serving: engine_commit `5fd0d0213e`; binary_sha256 `c360b66db8b527829a943c98dfb1482de1c6550afaf5f159c8f5b6b3d217c0a4`; served_model `{"object": "list", "data": [{"id": "Hy4-flash-EXL3-3.5bpw-dense4bpw", "object": "model", "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 1 | 8 | 19 | 34.5 | 56.8 |
+
+![The Sunken Coral Metro Station](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [interactive scene](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.turntable.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 1/2 voxel 'sunken-coral-metro' clean (56.8 tok/s); z-fighting worst=19px, coplanar=8, dup_voxels=1; failed: direct: duplicate/overlapping voxels (1 > 0), coplanar z-fighting face pairs (8 = 8 same-normal + 0 doubleside-opposing > 0) |
+
+## 2026-12-17 02:13: run `20261217-021309-voxel`
+
+Plan voxel, done; served as `Hy4-flash-EXL3-3.5bpw-dense4bpw`.
+
+Serving: engine_commit `5fd0d0213e`; binary_sha256 `c360b66db8b527829a943c98dfb1482de1c6550afaf5f159c8f5b6b3d217c0a4`; served_model `{"object": "list", "data": [{"id": "Hy4-flash-EXL3-3.5bpw-dense4bpw", "object": "model", "`; chip `Apple M5 Ultra; 274877906944`; suite_commit `b3b0ef38b8bc`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 0 | 82 | 0 | 13.9 | 53.6 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/terraced-aqueduct-glasshouse.turntable.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean (53.6 tok/s); z-fighting worst=0px, coplanar=82, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 18s (exceptions: TypeError: Cannot convert undefined or null to object; at Object.keys (<anonymous>); at Mesh.updateMorphTargets (https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js:11755:23); at new Mesh (https://cdn.jsdelivr.net/npm/); thinking: coplanar z-fighting face pairs (82 = 82 same-normal + 0 doubleside-opposing > 0) |
 
 ## 2026-12-17 01:10: run `20261217-011022-logic`
 
