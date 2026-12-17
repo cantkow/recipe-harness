@@ -140,6 +140,7 @@ TARGET_RECIPES: dict[str, str] = {
     "hy4-flash-exl3-3p5bpw-dense4bpw-m5": "hy4-flash-exl3-m5-ultra",
     "ling-32-flash-exl3-m5": "ling-32-flash-exl3-m5-ultra",
     "ling-32-flash-exl3-5bpw-h8-m5": "ling-32-flash-exl3-m5-ultra",
+    "ling-32-flash-exl3-3bpw-mcg-sw4-m5": "ling-32-flash-exl3-m5-ultra",
     "magenta-rt3-m5": "magenta-rt3-m5-ultra",
     "minimax-m31-exl3-m5": "minimax-m31-flash-exl3-m5-ultra",
     "minimax-m31-mix256k-m5": "minimax-m31-flash-mlx-m5-ultra",
