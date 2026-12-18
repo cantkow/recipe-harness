@@ -1477,8 +1477,8 @@ def audit_html_in_chrome(
 
     proc = None
     cdp = None
-    try:
-        with tempfile.TemporaryDirectory(prefix="recipe-voxel-chrome-") as prof_dir:
+    with tempfile.TemporaryDirectory(prefix="recipe-voxel-chrome-", ignore_cleanup_errors=True) as prof_dir:
+        try:
             cmd = [
                 chrome,
                 "--headless=new",
@@ -1756,24 +1756,25 @@ def audit_html_in_chrome(
                 "turntable_png": turntable_out.name if (turntable_out and turntable_out.is_file()) else None,
                 "heatmap_png": heatmap_out.name if (heatmap_out and heatmap_out.is_file()) else None,
             }
-    finally:
-        if cdp is not None:
-            cdp.close()
-        if proc is not None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=4)
-            except Exception:  # noqa: BLE001
+        finally:
+            if cdp is not None:
+                cdp.close()
+            if proc is not None:
                 try:
-                    proc.kill()
+                    proc.terminate()
+                    proc.wait(timeout=4)
                 except Exception:  # noqa: BLE001
-                    pass
-            for pipe in (proc.stdout, proc.stderr):
-                if pipe is not None:
                     try:
-                        pipe.close()
-                    except OSError:
+                        proc.kill()
+                        proc.wait(timeout=2)
+                    except Exception:  # noqa: BLE001
                         pass
+                for pipe in (proc.stdout, proc.stderr):
+                    if pipe is not None:
+                        try:
+                            pipe.close()
+                        except OSError:
+                            pass
 
 
 def evaluate_html_file(

@@ -1,6 +1,50 @@
 # Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `nemochonk-flash-422b-mxfp4-m5`: Mistral 5 Flash (NemoChonk-422B-A24B MXFP4/BF16 + Q4/Q8 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=5, MTP-3, Pixtral vision, Tekken v15). Rendered from `stats/nemochonk-flash-422b-mxfp4-m5.json` (1 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-flash-422b-mxfp4-m5`: Mistral 5 Flash (NemoChonk-422B-A24B MXFP4/BF16 + Q4/Q8 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=5, MTP-3, Pixtral vision, Tekken v15). Rendered from `stats/nemochonk-flash-422b-mxfp4-m5.json` (3 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-18 13:04: run `20261218-130440-voxel`
+
+Plan voxel, done; served as `NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `09e726937`; binary_sha256 `a356f6a09cdfa025cd17cf0eed5cbf8189f65f8dcfe5ab43c88aa817046eb571`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL", "object"`; chip `Apple M5 Ultra; 549755813888`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 66 | 104 | 139 | 36.9 | 86.7 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.turntable.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean, 2/2 rendered (86.7 tok/s); z-fighting worst=139px, coplanar=104, dup_voxels=66; failed: direct: duplicate/overlapping voxels (66 > 0), coplanar z-fighting face pairs (104 = 104 same-normal + 0 doubleside-opposing > 0), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: ReferenceError: Cannot access 'waterBoxes' before initialization; at ); thinking: coplanar z-fighting face pairs (52 = 52 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 139 px across 2 patches, threshold 32 px), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: ReferenceError: Cannot access 'decorBoxes' before initialization; at ) |
+
+## 2026-12-18 12:49: run `20261218-124917-voxel-coral`
+
+Plan voxel-coral, done; served as `NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `09e726937`; binary_sha256 `a356f6a09cdfa025cd17cf0eed5cbf8189f65f8dcfe5ab43c88aa817046eb571`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL", "object"`; chip `Apple M5 Ultra; 549755813888`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 4 | 4 | 6416 | 22.7 | 70.8 |
+
+![The Sunken Coral Metro Station](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [interactive scene](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.zfight-heatmap.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean, 2/2 rendered (70.8 tok/s); z-fighting worst=6416px, coplanar=4, dup_voxels=4; failed: direct: duplicate/overlapping voxels (4 > 0), coplanar z-fighting face pairs (4 = 4 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 6416 px across 108 patches, threshold 32 px); thinking: visual z-fighting detected during 3D rotation (worst angle 41 px across 3 patches, threshold 32 px) |
 
 ## 2026-12-18 08:45: run `20261218-084512-logic`
 
