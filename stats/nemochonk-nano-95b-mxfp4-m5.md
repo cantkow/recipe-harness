@@ -1,6 +1,50 @@
 # Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Q8/Q4 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=1, MTP-3, Pixtral vision, Tekken v15). Recipe: [github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra). Rendered from `stats/nemochonk-nano-95b-mxfp4-m5.json` (8 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Q8/Q4 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=1, MTP-3, Pixtral vision, Tekken v15). Recipe: [github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra). Rendered from `stats/nemochonk-nano-95b-mxfp4-m5.json` (10 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-18 03:18: run `20261218-031827-voxel-coral-high`
+
+Plan voxel-coral-high, done; served as `NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `6c49255154`; binary_sha256 `c7a27048844a420fdad0ad9349d17afac00f75c4d7866b68f2ca77e1fdb84b26`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL", "object": "`; chip `Apple M5 Ultra; 274877906944`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | thinking | FAIL | 6/6 | 1 | 1 | 0 | 51.5 | 123.7 |
+
+![The Sunken Coral Metro Station](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [interactive scene](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.turntable.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/1 voxel 'sunken-coral-metro' clean (123.7 tok/s); z-fighting worst=0px, coplanar=1, dup_voxels=1; failed: thinking: duplicate/overlapping voxels (1 > 0), coplanar z-fighting face pairs (1 = 1 same-normal + 0 doubleside-opposing > 0) |
+
+## 2026-12-18 03:09: run `20261218-030919-voxel-high`
+
+Plan voxel-high, done; served as `NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `6c49255154`; binary_sha256 `c7a27048844a420fdad0ad9349d17afac00f75c4d7866b68f2ca77e1fdb84b26`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL", "object": "`; chip `Apple M5 Ultra; 274877906944`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | thinking | FAIL | 6/6 | 0 | 0 | 0 | - | 119.4 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/1 voxel 'terraced-aqueduct-glasshouse' clean (119.4 tok/s); failed: thinking: scene did not expose window.__VOXEL_HARNESS within 18s (exceptions: Error: Duplicate voxel rejected: -14,7,14; at setVoxel (voxel-terraced-aqueduct.thinking.scene.html:353:25); at addCitrus (voxel-terraced-aqueduct.thinking.scene.html:618:3); at voxel-terraced-aqueduct.thinking.scene.html:650:1) |
 
 ## 2026-12-18 02:58: run `20261218-025800-logic`
 

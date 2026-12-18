@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-18 03:01 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-18 03:26 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -3018,55 +3018,32 @@ Engine rounds (ruler-fresh):
 
 ## Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Q8/Q4 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=1, MTP-3, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL`. Recipe: [github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra). Latest: run `20261218-025800-logic` (2026-12-18 02:58, plan logic, done).
+Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Q8/Q4 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=1, MTP-3, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL`. Recipe: [github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra). Latest: run `20261218-031827-voxel-coral-high` (2026-12-18 03:18, plan voxel-coral-high, done).
 
 Serving: engine_commit `6c49255154`; binary_sha256 `c7a27048844a420fdad0ad9349d17afac00f75c4d7866b68f2ca77e1fdb84b26`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL", "object": "`; chip `Apple M5 Ultra; 274877906944`
 
-### suite
+### voxel
 
-| check | passed |
-|---|---:|
-| mmlu | 33/57 |
-| gsm8k | 37/50 |
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | thinking | FAIL | 6/6 | 1 | 1 | 0 | 51.5 | 123.7 |
 
-### logic
+![The Sunken Coral Metro Station](stats/voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.hero.png)
 
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 175.3 | 16384 | 580.4 | 1717.3 | 3.31 | - |
-| thinking on | 10/10 (100.0%) | 168.4 | 50176 | 597.0 | 1848.1 | 3.55 | - |
-
-### vision
-
-| score | tok/s | avg tok | avg s | missed |
-|---:|---:|---:|---:|---|
-| 6/6 (100.0%) | 119.6 | 36.3 | 0.3 | - |
-
-### speculative
-
-| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
-|---:|---:|---:|---|---|
-| 169.8 | 113.5 | 1.50x | 4/4 | 1.98 tok/rnd (54%) |
+Artifacts: [interactive scene](stats/voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](stats/voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.turntable.png).
 
 ### checks
 
 | check | result |
 |---|---|
-| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1848 chars), 0 leaks |
-| mmlu | measured: mmlu (thinking off): 33/57 (57.9%, 57 subj x 1); 0 errors, 1 cut, 115.5 tok/s (23s) |
-| gsm8k | measured: gsm8k (thinking off): 37/50 (74.0%); 0 errors, 1 cut, 171.3 tok/s (44s) |
-| prefill | pass: 4396 tokens 6005.5 tok/s (0.732 s), 17486 tokens 6606.0 tok/s (2.647 s), 35022 tokens 6365.3 tok/s (5.502 s) |
-| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21392 tokens; turn1 11752 tok @ 5281.8 tok/s (2.225s), warm cache 88.6% (avg ttft 0.49s), 7.5 s |
-| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | FAIL: 3/5 tool cases right; failed named (calls ['book_flight', 'book_flight']); named/stream (calls ['book_flight', 'book_flight']) |
-| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 119.6 tok/s |
-| speculative | pass: drafted 169.8 vs plain 113.5 tok/s (1.50x); greedy parity 4/4 exact; engine 1.98 tok/rnd, 54% accept, 11.6 ms/rnd |
+| voxel-sunken-coral-metro | FAIL: 0/1 voxel 'sunken-coral-metro' clean (123.7 tok/s); z-fighting worst=0px, coplanar=1, dup_voxels=1; failed: thinking: duplicate/overlapping voxels (1 > 0), coplanar z-fighting face pairs (1 = 1 same-normal + 0 doubleside-opposing > 0) |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-18 03:18 | voxel-coral-high | done |  |  |  |  |
+| 2026-12-18 03:09 | voxel-high | done |  |  |  |  |
 | 2026-12-18 02:58 | logic | done |  |  |  | 70/107 |
 | 2026-12-18 01:16 | logic | done |  |  |  | 73/107 |
 | 2026-12-18 00:59 | voxel-coral | done |  |  |  |  |
