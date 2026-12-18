@@ -4858,7 +4858,11 @@
     const siteM = s.match(/^https?:\/\/recipes\.c21r\.com\/?(.*)$/i);
     if (siteM) {
       const rest = (siteM[1] || "").replace(/^\/+/, "");
-      return rest ? routeUrl(rest) : routeUrl("overview");
+      if (!rest) return routeUrl("overview");
+      if (/^(raw|archives|git|voxel|images|audio|data|og)\//i.test(rest)) {
+        return assetUrl(rest);
+      }
+      return routeUrl(rest);
     }
     const ghpM = s.match(/^https?:\/\/bobclawblaw\.github\.io\/recipe-harness\/?(.*)$/i);
     if (ghpM) {
@@ -4972,7 +4976,8 @@
       const iUrl = _resolveRepoUrl(img, owner, slug, branch, true, ctx);
       const hUrl = _resolveRepoUrl(href, owner, slug, branch, false, ctx);
       const isInternal = hUrl.startsWith("#") || hUrl.startsWith(SITE_ROOT);
-      const targetAttr = isInternal ? "" : ' target="_blank" rel="noopener"';
+      const isRawAsset = /(^|\/)(raw|archives|git)\//i.test(hUrl);
+      const targetAttr = isInternal && !isRawAsset ? "" : ' target="_blank" rel="noopener"';
       return `<a href="${esc(hUrl)}"${targetAttr}><img src="${esc(iUrl)}" alt="${esc(alt)}" loading="lazy"></a>`;
     });
     // Standalone images: ![alt](img)
@@ -4984,7 +4989,8 @@
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, txt, href) => {
       const hUrl = _resolveRepoUrl(href, owner, slug, branch, false, ctx);
       const isInternal = hUrl.startsWith("#") || hUrl.startsWith(SITE_ROOT);
-      const targetAttr = isInternal ? "" : ' target="_blank" rel="noopener"';
+      const isRawAsset = /(^|\/)(raw|archives|git)\//i.test(hUrl);
+      const targetAttr = isInternal && !isRawAsset ? "" : ' target="_blank" rel="noopener"';
       return `<a href="${esc(hUrl)}"${targetAttr}>${txt}</a>`;
     });
     // Bold & italic
@@ -5636,7 +5642,7 @@
     const hasFiles = filesList.length > 0;
     const activeQuickstart = (detail.mirrored && detail.mirror_quickstart) ? detail.mirror_quickstart : (detail.quickstart || detail.clone_cmd);
     const origQuickstart = detail.quickstart || detail.clone_cmd;
-    const hasAlternateQuickstart = Boolean(detail.mirrored && detail.mirror_quickstart && detail.mirror_quickstart !== origQuickstart);
+    const hasAlternateQuickstart = false;
     const mirrorCloneCmd = detail.mirror_clone_cmd || detail.clone_cmd;
 
     const reqTab = params && params.get ? (params.get("tab") || "") : "";
@@ -5690,7 +5696,11 @@
           }
           <button type="button" class="btn ${(detail.archive_rel || primaryDoc) ? "btn-ghost" : "btn-primary"} btn-sm" data-copy-raw="${esc(mirrorCloneCmd)}">Copy Mirror Clone</button>
           <button type="button" class="btn btn-ghost btn-sm" data-copy-link="recipe/${encodeURIComponent(detail.slug)}/">Copy Permalink</button>
-          <a class="btn btn-ghost btn-sm" href="${esc(detail.url)}" target="_blank" rel="noopener" title="Upstream GitHub URL">${GH_SVG} GitHub</a>
+          ${
+            !detail.mirrored
+              ? `<a class="btn btn-ghost btn-sm" href="${esc(detail.url)}" target="_blank" rel="noopener" title="Upstream GitHub URL">${GH_SVG} GitHub</a>`
+              : ""
+          }
         </div>
       </section>
 
@@ -5735,7 +5745,13 @@
                 <span><strong>${esc(d.title)}</strong> &middot; <code>${esc(d.path)}</code>${d.entries ? ` &middot; ${d.entries} entries` : ""}</span>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="btn btn-ghost btn-sm" data-copy-link="recipe/${encodeURIComponent(detail.slug)}/${encodeURIComponent(d.slug)}/">Copy Link</button>
-                  <a class="btn btn-ghost btn-sm" href="${esc(d.ghUrl)}" target="_blank" rel="noopener">${GH_SVG} Source on GitHub</a>
+                  ${
+                    detail.mirrored
+                      ? `<a class="btn btn-ghost btn-sm" href="${esc(assetUrl(`raw/${encodeURIComponent(detail.slug)}/${encodePathSegments(d.path)}`))}" target="_blank" rel="noopener">Raw (.md)</a>${
+                          hasFiles ? `<button type="button" class="btn btn-ghost btn-sm" data-rtab="files">Browse Files</button>` : ""
+                        }`
+                      : `<a class="btn btn-ghost btn-sm" href="${esc(d.ghUrl)}" target="_blank" rel="noopener">${GH_SVG} Source on GitHub</a>`
+                  }
                 </div>
               </div>
               ${

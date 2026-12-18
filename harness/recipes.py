@@ -213,7 +213,7 @@ RECIPE_EXTRA_DOCS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("docs/BEHAVIORAL_SPEC.md", "behavioral-spec", "Behavioral Spec"),
     ),
     "nemochonk-nano-95b-mxfp4-m5-ultra": (
-        ("docs/PR.md", "pr", "PR Patch & Diff"),
+        ("docs/PR.md", "pr", "PR Code & Diff"),
     ),
 }
 

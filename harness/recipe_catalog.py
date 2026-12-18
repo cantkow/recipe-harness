@@ -482,7 +482,7 @@ def build_mirror_quickstart(
     if mirror_url not in code and f"/{slug}" not in code:
         code = f"git clone {mirror_url}\ncd {slug}\n\n" + code
 
-    if uses_tensorfold and "insteadOf" not in code:
+    if uses_tensorfold and "insteadOf" not in code and f"github.com/{owner}" in (quickstart or ""):
         header = (
             f"# Route {owner} git clones (including TensorFold) through the Cloudflare mirror:\n"
             f'git config --global url."{git_base}".insteadOf "https://github.com/{owner}/"\n\n'
