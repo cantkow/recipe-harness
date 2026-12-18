@@ -4969,12 +4969,13 @@
       imgs.push(`<img src="${esc(iUrl)}" alt="${esc(altM ? altM[1] : "")}" loading="lazy"${wAttr}>`);
       return `\u0000I${imgs.length - 1}\u0000`;
     });
-    // Escape HTML
+    // Escape HTML (unescape &amp; back to & when extracting link/image URLs so esc() does not double-escape query params)
     s = esc(s);
+    const unamp = (u) => u.replace(/&amp;/g, "&");
     // Linked badge images: [![alt](img)](href)
     s = s.replace(/\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)/g, (_, alt, img, href) => {
-      const iUrl = _resolveRepoUrl(img, owner, slug, branch, true, ctx);
-      const hUrl = _resolveRepoUrl(href, owner, slug, branch, false, ctx);
+      const iUrl = _resolveRepoUrl(unamp(img), owner, slug, branch, true, ctx);
+      const hUrl = _resolveRepoUrl(unamp(href), owner, slug, branch, false, ctx);
       const isInternal = hUrl.startsWith("#") || hUrl.startsWith(SITE_ROOT);
       const isRawAsset = /(^|\/)(raw|archives|git)\//i.test(hUrl);
       const targetAttr = isInternal && !isRawAsset ? "" : ' target="_blank" rel="noopener"';
@@ -4982,12 +4983,12 @@
     });
     // Standalone images: ![alt](img)
     s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, img) => {
-      const iUrl = _resolveRepoUrl(img, owner, slug, branch, true, ctx);
+      const iUrl = _resolveRepoUrl(unamp(img), owner, slug, branch, true, ctx);
       return `<img src="${esc(iUrl)}" alt="${esc(alt)}" loading="lazy">`;
     });
     // Links: [text](href)
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, txt, href) => {
-      const hUrl = _resolveRepoUrl(href, owner, slug, branch, false, ctx);
+      const hUrl = _resolveRepoUrl(unamp(href), owner, slug, branch, false, ctx);
       const isInternal = hUrl.startsWith("#") || hUrl.startsWith(SITE_ROOT);
       const isRawAsset = /(^|\/)(raw|archives|git)\//i.test(hUrl);
       const targetAttr = isInternal && !isRawAsset ? "" : ' target="_blank" rel="noopener"';
