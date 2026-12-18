@@ -1,6 +1,50 @@
 # Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Q8/Q4 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=1, MTP-3, Pixtral vision, Tekken v15). Recipe: [github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra). Rendered from `stats/nemochonk-nano-95b-mxfp4-m5.json` (10 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Q8/Q4 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=1, MTP-3, Pixtral vision, Tekken v15). Recipe: [github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra). Rendered from `stats/nemochonk-nano-95b-mxfp4-m5.json` (12 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-18 04:29: run `20261218-042900-voxel-coral`
+
+Plan voxel-coral, done; served as `NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `6c49255154`; binary_sha256 `c7a27048844a420fdad0ad9349d17afac00f75c4d7866b68f2ca77e1fdb84b26`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL", "object": "`; chip `Apple M5 Ultra; 274877906944`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 93 | 98 | 343 | 34.5 | 136.9 |
+
+![The Sunken Coral Metro Station](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [interactive scene](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.turntable.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 1/2 voxel 'sunken-coral-metro' clean, 2/2 rendered (136.9 tok/s); z-fighting worst=343px, coplanar=98, dup_voxels=93; failed: direct: duplicate/overlapping voxels (93 > 0), coplanar z-fighting face pairs (98 = 98 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 343 px across 6 patches, threshold 32 px) |
+
+## 2026-12-18 04:21: run `20261218-042146-voxel`
+
+Plan voxel, done; served as `NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `6c49255154`; binary_sha256 `c7a27048844a420fdad0ad9349d17afac00f75c4d7866b68f2ca77e1fdb84b26`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL", "object": "`; chip `Apple M5 Ultra; 274877906944`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 16 | 108 | 20 | 44.0 | 139.6 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 1/2 voxel 'terraced-aqueduct-glasshouse' clean, 2/2 rendered (139.6 tok/s); z-fighting worst=20px, coplanar=108, dup_voxels=16; failed: direct: duplicate/overlapping voxels (16 > 0), coplanar z-fighting face pairs (108 = 108 same-normal + 0 doubleside-opposing > 0) |
 
 ## 2026-12-18 03:18: run `20261218-031827-voxel-coral-high`
 
