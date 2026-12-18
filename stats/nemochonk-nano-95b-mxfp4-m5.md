@@ -1,6 +1,67 @@
 # Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Q8/Q4 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, --no-thinking default, 131K context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=1, MTP-3, Pixtral vision, Tekken v15). Recipe: [github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra). Rendered from `stats/nemochonk-nano-95b-mxfp4-m5.json` (5 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Q8/Q4 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=1, MTP-3, Pixtral vision, Tekken v15). Recipe: [github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra). Rendered from `stats/nemochonk-nano-95b-mxfp4-m5.json` (7 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-18 01:20: run `20261218-012002-prefill-1m`
+
+Plan prefill-1m, done; served as `NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `c6937527ce`; binary_sha256 `ae9711a9b3b24958bb9aac724152580facd68a661b6cce1ba5a64ededfc5a361`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL", "object": "`; chip `Apple M5 Ultra; 274877906944`
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 65%; total = 10240.00M  u |
+| prefill-off | pass: 4425 tokens 6624.3 tok/s (0.668 s), 34964 tokens 6685.3 tok/s (5.23 s), 131012 tokens 5553.5 tok/s (23.591 s), 262293 tokens 4418.3 tok/s (59.365 s), 524204 tokens 3089.6 tok/s (169.667 s), 1023766 tokens 1971.0 tok/s (519.426 s) |
+| memory-busy | measured: mac: System-wide memory free percentage: 65%; total = 10240.00M  u |
+
+## 2026-12-18 01:16: run `20261218-011629-logic`
+
+Plan logic, done; served as `NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `c6937527ce`; binary_sha256 `ae9711a9b3b24958bb9aac724152580facd68a661b6cce1ba5a64ededfc5a361`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL", "object": "`; chip `Apple M5 Ultra; 274877906944`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 34/57 |
+| gsm8k | 39/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 180.3 | 16384 | 861.7 | 2548.5 | 4.78 | - |
+| thinking on | 10/10 (100.0%) | 174.5 | 50176 | 753.7 | 2460.5 | 4.32 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 124.6 | 35.7 | 0.29 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 179.9 | 116.2 | 1.55x | 4/4 | 2.15 tok/rnd (55%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2460 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 34/57 (59.6%, 57 subj x 1); 0 errors, 1 cut, 140.3 tok/s (20s) |
+| gsm8k | measured: gsm8k (thinking off): 39/50 (78.0%); 0 errors, 1 cut, 190.7 tok/s (43s) |
+| prefill | pass: 4396 tokens 6620.5 tok/s (0.664 s), 17554 tokens 6833.0 tok/s (2.569 s), 35045 tokens 6694.4 tok/s (5.235 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21408 tokens; turn1 11754 tok @ 6288.9 tok/s (1.869s), warm cache 0.0% (avg ttft 2.68s), 18.1 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | FAIL: 3/5 tool cases right; failed named (calls ['book_flight', 'book_flight']); named/stream (calls ['book_flight', 'book_flight']) |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 124.6 tok/s |
+| speculative | pass: drafted 179.9 vs plain 116.2 tok/s (1.55x); greedy parity 4/4 exact; engine 2.15 tok/rnd, 55% accept, 12.0 ms/rnd |
 
 ## 2026-12-18 00:59: run `20261218-005933-voxel-coral`
 
