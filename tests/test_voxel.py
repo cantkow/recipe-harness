@@ -503,12 +503,19 @@ class VoxelLiveChromeWebGLTests(unittest.TestCase):
 
 class VoxelThinkingBudgetDefaultsTest(unittest.TestCase):
     def test_defaults_and_capability_detection(self) -> None:
-        self.assertEqual(voxel.DEFAULT_THINKING_BUDGET, 24576)
+        self.assertEqual(voxel.DEFAULT_THINKING_BUDGET, 32768)
         self.assertEqual(voxel.DEFAULT_THINKING_TOKENS, 65536)
+        self.assertEqual(voxel.DEFAULT_UNCAPPED_THINKING_TOKENS, 131072)
+        self.assertEqual(voxel.VOXEL_HTML_HEADROOM, 24576)
+        self.assertEqual(voxel.DEFAULT_MAX_REPAIRS, 2)
         tf_info = {
             "ok": True,
             "raw": json.dumps({
-                "data": [{"id": "qwen38", "capabilities": {"thinking_budget": True}}],
+                "data": [{
+                    "id": "qwen38",
+                    "capabilities": {"thinking_budget": True},
+                    "reasoning": {"supported_efforts": ["max", "high", "low", "none"]},
+                }],
             }),
         }
         vllm_info = {
@@ -518,6 +525,195 @@ class VoxelThinkingBudgetDefaultsTest(unittest.TestCase):
         self.assertTrue(voxel._supports_thinking_budget(tf_info, "qwen38"))
         self.assertFalse(voxel._supports_thinking_budget(vllm_info, "qwen38"))
         self.assertFalse(voxel._supports_thinking_budget({}, "qwen38"))
+        self.assertEqual(voxel._supported_efforts(tf_info, "qwen38"), ["max", "high", "low", "none"])
+        self.assertEqual(voxel._supported_efforts(vllm_info, "qwen38"), [])
+
+    def test_resolve_voxel_budgets_and_efforts(self) -> None:
+        tf_1m = {
+            "ok": True,
+            "context_length": 1048576,
+            "max_output_tokens": 1048575,
+            "thinking_switch": True,
+            "raw": json.dumps({
+                "data": [{
+                    "id": "m",
+                    "capabilities": {"thinking_budget": True},
+                    "reasoning": {"supported_efforts": ["max", "high", "low", "none"]},
+                }],
+            }),
+        }
+        b = voxel._resolve_voxel_budgets(tf_1m, "m", {})
+        self.assertEqual(b["thinking_budget"], 32768)
+        self.assertEqual(b["thinking_max_tokens"], 65536)
+        self.assertEqual(b["thinking_reasoning_effort"], "high")  # medium falls back to high when budgeted
+        self.assertEqual(b["direct_reasoning_effort"], "none")
+        self.assertIsNone(b["direct_thinking_budget"])
+
+        # Explicit larger thinking_budget without explicit thinking_max_tokens expands total to keep HTML headroom
+        b_big = voxel._resolve_voxel_budgets(tf_1m, "m", {"thinking_budget": 49152})
+        self.assertEqual(b_big["thinking_budget"], 49152)
+        self.assertEqual(b_big["thinking_max_tokens"], 49152 + voxel.VOXEL_HTML_HEADROOM)
+
+        # Explicit small thinking_max_tokens clamps thinking_budget to protect HTML headroom
+        b_tight = voxel._resolve_voxel_budgets(tf_1m, "m", {"thinking_budget": 49152, "thinking_max_tokens": 65536})
+        self.assertEqual(b_tight["thinking_max_tokens"], 65536)
+        self.assertEqual(b_tight["thinking_budget"], 65536 - voxel.VOXEL_HTML_HEADROOM)
+
+        # Small 49K server context scales down gracefully while keeping half for HTML
+        tf_49k = {**tf_1m, "context_length": 49152, "max_output_tokens": 49152}
+        b_49 = voxel._resolve_voxel_budgets(tf_49k, "m", {})
+        self.assertEqual(b_49["thinking_max_tokens"], 49152 - voxel.VOXEL_PROMPT_HEADROOM)
+        self.assertLessEqual(b_49["thinking_budget"], b_49["thinking_max_tokens"] // 2)
+
+        # Uncapped server (no thinking_budget) expands thinking_max_tokens to 131K and prefers low effort when medium missing
+        uncapped = {
+            "ok": True,
+            "context_length": 262144,
+            "raw": json.dumps({
+                "data": [{"id": "m", "reasoning": {"supported_efforts": ["high", "low"]}}],
+            }),
+        }
+        b_unc = voxel._resolve_voxel_budgets(uncapped, "m", {"thinking_max_tokens": 65536, "uncapped_thinking_max_tokens": 131072})
+        self.assertIsNone(b_unc["thinking_budget"])
+        self.assertEqual(b_unc["thinking_max_tokens"], 131072)
+        self.assertEqual(b_unc["thinking_reasoning_effort"], "low")
+        self.assertIsNone(b_unc["direct_reasoning_effort"])
+
+        # Generic server without supported_efforts does not receive unadvertised reasoning_effort
+        generic = {"ok": True, "context_length": 131072, "raw": json.dumps({"data": [{"id": "m"}]})}
+        b_gen = voxel._resolve_voxel_budgets(generic, "m", {"reasoning_effort": "auto"})
+        self.assertIsNone(b_gen["thinking_reasoning_effort"])
+        self.assertIsNone(b_gen["direct_reasoning_effort"])
+
+        # Optional-reasoning server gets direct_thinking_budget=1 to stop spontaneous [THINK] stalls in direct mode
+        opt_r = {**tf_1m, "raw": json.dumps({"data": [{"id": "m", "capabilities": {"thinking_budget": True, "reasoning_optional": True}, "reasoning": {"supported_efforts": ["max", "high", "low", "none"]}}]})}
+        b_opt = voxel._resolve_voxel_budgets(opt_r, "m", {})
+        self.assertEqual(b_opt["direct_thinking_budget"], 1)
+        self.assertEqual(b_opt["direct_reasoning_effort"], "none")
+
+        # Locked-thinking server (thinking_switch=False) gets a tight direct thinking cap
+        locked = {**tf_1m, "thinking_switch": False, "raw": json.dumps({"data": [{"id": "m", "capabilities": {"thinking_budget": True}, "reasoning": {"supported_efforts": ["high", "low"]}}]})}
+        b_lock = voxel._resolve_voxel_budgets(locked, "m", {})
+        self.assertIsNotNone(b_lock["direct_thinking_budget"])
+        self.assertEqual(b_lock["direct_reasoning_effort"], "low")
+
+    def test_extract_html_handles_unclosed_fence(self) -> None:
+        raw = "```html\n<!DOCTYPE html><html><body><script>const x = 1;"
+        self.assertIn("const x = 1;", voxel.extract_html(raw))
+        raw_script = "```html\n<script>window.__VOXEL_HARNESS = {};"
+        self.assertIn("__VOXEL_HARNESS", voxel.extract_html(raw_script))
+
+    def test_prompt_forbids_throwing_in_setvoxel_and_self_check(self) -> None:
+        for sid in ("terraced-aqueduct-glasshouse", "sunken-coral-metro"):
+            prompt = voxel.SCENES[sid]["prompt"].lower()
+            self.assertIn("never throw", prompt)
+            self.assertIn("overwrite or skip duplicate keys", prompt)
+
+    def test_repair_loop_rescues_crash_and_preserves_first_shot_failure(self) -> None:
+        from unittest import mock
+
+        clean_html = _build_sunken_coral_metro_html(bug_mode="clean")
+        broken_html = clean_html.replace("window.__VOXEL_HARNESS", "throw new Error('boom'); //")
+        calls = []
+
+        def fake_stream(url, model, messages, timeout=600, **extra):
+            calls.append((messages, extra))
+            if len(calls) == 1:
+                return {"status": 200, "text": f"```html\n{broken_html}\n```", "reasoning": "plan", "finish": "stop", "usage": {"completion_tokens": 500}, "s": 2.0, "ttft_any": 0.1}
+            return {"status": 200, "text": f"```html\n{clean_html}\n```", "reasoning": "fix", "finish": "stop", "usage": {"completion_tokens": 520}, "s": 2.0, "ttft_any": 0.1}
+
+        def fake_audit(html_path, *, hero_out=None, turntable_out=None, **kw):
+            txt = html_path.read_text(encoding="utf-8")
+            if "throw new Error('boom')" in txt:
+                if hero_out:
+                    hero_out.write_bytes(b"BADPNG")
+                return {"skipped": False, "ok": False, "has_harness": False, "hero_png": hero_out.name if hero_out else None, "page_exceptions": ["Error: boom at scene.html:5:1"], "console_errors": [], "error": "scene crashed"}
+            if hero_out:
+                hero_out.write_bytes(b"GOODPNG")
+            if turntable_out:
+                turntable_out.write_bytes(b"GOODTT")
+            return {
+                "skipped": False, "ok": True, "has_harness": True,
+                "hero_png": hero_out.name if hero_out else None,
+                "turntable_png": turntable_out.name if turntable_out else None,
+                "heatmap_png": None, "page_exceptions": [], "console_errors": [],
+                "geometry": {"duplicate_voxels": 0, "coplanar_zfight_pairs": 0},
+                "max_angle_zfight_px": 0, "min_unique_colors": 64, "min_luma_std": 25.0, "min_orbit_delta": 18.0,
+            }
+
+        target = Target("t", {"url": "http://127.0.0.1:1", "model": "m", "features": {"thinking": True}})
+        with tempfile.TemporaryDirectory() as td:
+            rd = Path(td)
+            with mock.patch.object(voxel.api, "stream", side_effect=fake_stream), mock.patch.object(voxel, "audit_html_in_chrome", side_effect=fake_audit):
+                res = voxel._run_one_mode(
+                    target, voxel.SCENES["sunken-coral-metro"], rd, "v",
+                    thinking=True, max_tokens=65536, temp=0.6, top_p=0.95, seed=42, timeout=60,
+                    render=True, angles=4, viewport=(320, 240), load_timeout=10,
+                    delta_threshold=14, min_patch_px=8, max_zfight_px=32,
+                    max_duplicate_voxels=0, max_coplanar_pairs=0,
+                    thinking_budget=32768, reasoning_effort="high",
+                    max_repairs=2, repair_max_tokens=32768, repair_thinking_budget=8192,
+                    context_length=131072, supports_thinking_budget=True,
+                )
+            self.assertEqual(len(calls), 2)
+            self.assertFalse(res["ok"])  # strict one-shot pass gate preserved
+            self.assertFalse(res["first_shot_ok"])
+            self.assertTrue(res["rendered"])
+            self.assertTrue(res["repaired"])
+            self.assertTrue(res["repaired_clean"])
+            self.assertEqual(res["attempts"], 2)
+            self.assertEqual(res["thinking_budget"], 32768)  # initial configured budget preserved
+            self.assertEqual(calls[1][1]["thinking_budget"], 8192)  # repair turn used tight budget
+            self.assertIn("Error: boom", calls[1][0][-1]["content"])
+            self.assertTrue((rd / "v.thinking.attempt1.scene.html").is_file())
+            self.assertEqual((rd / "v.thinking.hero.png").read_bytes(), b"GOODPNG")
+            self.assertEqual((rd / "v.thinking.turntable.png").read_bytes(), b"GOODTT")
+
+    def test_repair_loop_does_not_retry_audit_only_failure_and_renders_static_errors(self) -> None:
+        from unittest import mock
+
+        clean_html = _build_sunken_coral_metro_html(bug_mode="clean")
+        bad_static_html = clean_html.replace("0.5, 180", "0.001, 50000")
+        calls = 0
+
+        def fake_stream(url, model, messages, timeout=600, **extra):
+            nonlocal calls
+            calls += 1
+            return {"status": 200, "text": f"```html\n{bad_static_html}\n```", "reasoning": "", "finish": "stop", "usage": {"completion_tokens": 500}, "s": 1.0, "ttft_any": 0.1}
+
+        def fake_audit(html_path, *, hero_out=None, turntable_out=None, **kw):
+            if hero_out:
+                hero_out.write_bytes(b"UGLYPNG")
+            if turntable_out:
+                turntable_out.write_bytes(b"UGLYTT")
+            return {
+                "skipped": False, "ok": True, "has_harness": True,
+                "hero_png": hero_out.name if hero_out else None,
+                "turntable_png": turntable_out.name if turntable_out else None,
+                "heatmap_png": None, "page_exceptions": [], "console_errors": [],
+                "geometry": {"duplicate_voxels": 3, "coplanar_zfight_pairs": 5},
+                "max_angle_zfight_px": 0, "min_unique_colors": 40, "min_luma_std": 20.0, "min_orbit_delta": 12.0,
+            }
+
+        target = Target("t", {"url": "http://127.0.0.1:1", "model": "m", "features": {"thinking": False}})
+        with tempfile.TemporaryDirectory() as td:
+            rd = Path(td)
+            with mock.patch.object(voxel.api, "stream", side_effect=fake_stream), mock.patch.object(voxel, "audit_html_in_chrome", side_effect=fake_audit):
+                res = voxel._run_one_mode(
+                    target, voxel.SCENES["sunken-coral-metro"], rd, "v",
+                    thinking=False, max_tokens=32768, temp=0.6, top_p=0.95, seed=42, timeout=60,
+                    render=True, angles=4, viewport=(320, 240), load_timeout=10,
+                    delta_threshold=14, min_patch_px=8, max_zfight_px=32,
+                    max_duplicate_voxels=0, max_coplanar_pairs=0,
+                    max_repairs=2,
+                )
+            self.assertEqual(calls, 1)  # rendered fine -> no repair wasted on ugly/audit-only failure
+            self.assertFalse(res["ok"])
+            self.assertTrue(res["rendered"])
+            self.assertFalse(res["repaired"])
+            self.assertTrue(any("near" in r for r in res["reasons"]))
+            self.assertTrue(any("duplicate" in r for r in res["reasons"]))
+            self.assertEqual((rd / "v.direct.hero.png").read_bytes(), b"UGLYPNG")
 
 
 if __name__ == "__main__":

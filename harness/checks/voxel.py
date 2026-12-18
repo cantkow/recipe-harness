@@ -51,9 +51,16 @@ from . import asm as asm_check, logic as logic_check
 
 DEFAULT_SCENE = "terraced-aqueduct-glasshouse"
 DEFAULT_DIRECT_TOKENS = 32768
-DEFAULT_THINKING_TOKENS = 65536  # bounded thinking total output (24K thinking + ~40K HTML headroom, auto-capped to server window)
-DEFAULT_THINKING_BUDGET = 24576  # reasoning-only cap sent when endpoint advertises capabilities.thinking_budget
-VOXEL_PROMPT_HEADROOM = 2048
+DEFAULT_THINKING_TOKENS = 65536  # bounded thinking total output when thinking_budget is enforced (32K thinking + 32K HTML headroom)
+DEFAULT_UNCAPPED_THINKING_TOKENS = 131072  # fallback total output when the server cannot enforce thinking_budget
+DEFAULT_THINKING_BUDGET = 32768  # reasoning-only cap sent when endpoint advertises capabilities.thinking_budget
+DEFAULT_REASONING_EFFORT = "auto"  # resolves to medium if supported, else high (budgeted) / low (uncapped); none in direct mode
+DEFAULT_MAX_REPAIRS = 2  # bounded render-only repair turns when a scene fails to finish or throws in Chrome
+DEFAULT_REPAIR_THINKING_BUDGET = 8192
+DEFAULT_REPAIR_MAX_TOKENS = 32768
+DEFAULT_LOAD_TIMEOUT = 30.0
+VOXEL_PROMPT_HEADROOM = 4096
+VOXEL_HTML_HEADROOM = 24576  # minimum post-thinking tokens kept available for the complete HTML/JS document
 DEFAULT_VIEWPORT = (640, 480)
 DEFAULT_HERO_VIEWPORT = (1200, 750)
 DEFAULT_ANGLES = 8
@@ -81,6 +88,7 @@ SCENES: dict[str, dict] = {
             "- Zero duplicate voxels and zero z-fighting (STRICTLY AUDITED - automatic FAIL if violated): "
             "(1) Route EVERY integer 1x1x1 voxel through a single occupancy Map keyed by 'x,y,z' (setVoxel(x, y, z, matKey)) "
             "before emitting THREE.InstancedMesh batches so ZERO integer cells ever contain duplicate or overlapping cubes. "
+            "In setVoxel, overwrite or skip duplicate keys and ignore out-of-bounds coordinates (never throw an exception on duplicates or bounds). "
             "(2) Never place any sub-voxel plaque, sign, glass pane, stair trim, bridge runner, or frame with a face "
             "coplanar (dist < 0.02) to any adjacent voxel or box face: either replace the underlying integer voxel in the "
             "Map instead of overlaying a slab, or offset thin decorative boxes by at least 0.06 units away from the "
@@ -89,8 +97,9 @@ SCENES: dict[str, dict] = {
             "keep its top/bottom strictly between integer Y planes (e.g. +0.08 / -0.08) so water faces never touch "
             "masonry faces. "
             "(4) Use THREE.FrontSide (never THREE.DoubleSide) on all box geometry, keep camera near=0.5 and far=220 "
-            "for full depth-buffer precision, and include a lightweight geometry self-check in your builder that rejects "
-            "or shifts any non-unit box that intersects an occupied voxel or sits coplanar with another face.\n\n"
+            "for full depth-buffer precision, and include a lightweight geometry self-check in your builder that skips "
+            "(returns early) or shifts any non-unit box that intersects an occupied voxel or sits coplanar with another face "
+            "(never throw a fatal exception from a geometry check).\n\n"
             "Spatial layout and required scene elements:\n"
             "- Geological cutaway base (y = 0..5, full 32 x 32 footprint): Visible layered strata along all four outer "
             "cutaway walls: dark basalt bedrock (y = 0..2), warm stratified sandstone (y = 3..4), and mossy cobble "
@@ -158,6 +167,7 @@ SCENES: dict[str, dict] = {
             "- Zero duplicate voxels and zero z-fighting (STRICTLY AUDITED - automatic FAIL if violated): "
             "(1) Route EVERY integer 1x1x1 voxel through a single occupancy Map keyed by 'x,y,z' (setVoxel(x, y, z, matKey)) "
             "before emitting THREE.InstancedMesh batches so ZERO integer cells ever contain duplicate or overlapping cubes. "
+            "In setVoxel, overwrite or skip duplicate keys and ignore out-of-bounds coordinates (never throw an exception on duplicates or bounds). "
             "(2) Never place any neon sign, route plaque, glass pane, steel rail, safety stripe, or trim box with a face "
             "coplanar (dist < 0.02) to any wall, floor, or tram face: either replace the integer voxel in the Map instead "
             "of overlaying a slab, or offset thin panels/rails cleanly by at least 0.06 units away from the backing "
@@ -166,8 +176,9 @@ SCENES: dict[str, dict] = {
             "and keep its top/bottom strictly between integer Y planes (e.g. +0.08 / -0.08) so water faces never touch "
             "concrete or tram faces. "
             "(4) Use THREE.FrontSide (never THREE.DoubleSide) on all box geometry, keep camera near=0.5 and far=220 "
-            "for full depth-buffer precision, and include a lightweight geometry self-check in your builder that rejects "
-            "or shifts any non-unit box that intersects an occupied voxel or sits coplanar with another face.\n\n"
+            "for full depth-buffer precision, and include a lightweight geometry self-check in your builder that skips "
+            "(returns early) or shifts any non-unit box that intersects an occupied voxel or sits coplanar with another face "
+            "(never throw a fatal exception from a geometry check).\n\n"
             "Spatial layout and required scene elements:\n"
             "- Cutaway seabed plinth (y = 0..4, full 32 x 32 footprint): Visible layered strata along all four outer "
             "cutaway walls: dark bedrock (y = 0..1), wet concrete/stone masonry (y = 2..3), and sandy seabed rim "
@@ -225,6 +236,7 @@ SCENES: dict[str, dict] = {
 }
 
 _HTML_FENCE_RE = re.compile(r"```(?:html|htm)?\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
+_OPEN_HTML_FENCE_RE = re.compile(r"```(?:html|htm)?\s*\n(.*)\Z", re.DOTALL | re.IGNORECASE)
 _PERSP_CAM_RE = re.compile(
     r"PerspectiveCamera\s*\(\s*([^,]+),\s*([^,]+),\s*([0-9.eE+-]+)\s*,\s*([0-9.eE+-]+)\s*\)"
 )
@@ -283,7 +295,14 @@ def extract_html(text: str) -> str:
         if start < 0:
             start = low.find("<html")
         end = low.rfind("</html>")
-        return stripped[start : end + 7] if end > start else stripped[start:]
+        chunk = stripped[start : end + 7] if end > start else stripped[start:]
+        return re.sub(r"\n?```\s*\Z", "", chunk).strip()
+    m_open = _OPEN_HTML_FENCE_RE.search(stripped)
+    if m_open:
+        cand = m_open.group(1).strip()
+        clow = cand.lower()
+        if "<script" in clow or "<html" in clow or "<!doctype html" in clow:
+            return cand
     return ""
 
 
@@ -1440,7 +1459,7 @@ def audit_html_in_chrome(
     angles: int = DEFAULT_ANGLES,
     viewport: tuple[int, int] = DEFAULT_VIEWPORT,
     hero_viewport: tuple[int, int] = DEFAULT_HERO_VIEWPORT,
-    load_timeout: float = 18.0,
+    load_timeout: float = DEFAULT_LOAD_TIMEOUT,
     delta_threshold: int = DEFAULT_DELTA_THRESHOLD,
     min_patch_px: int = DEFAULT_MIN_PATCH_PX,
     hero_out: Path | None = None,
@@ -1494,13 +1513,18 @@ def audit_html_in_chrome(
             cdp = _CDPClient(page["webSocketDebuggerUrl"], timeout=max(20.0, load_timeout + 10.0))
             cdp.call("Page.enable")
             cdp.call("Runtime.enable")
+            try:
+                cdp.call("Network.enable")
+            except Exception:  # noqa: BLE001
+                pass
             cdp.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False})
 
             cdp.call("Page.navigate", {"url": file_url})
 
-            # Wait for window.__VOXEL_HARNESS (or a painted WebGL canvas)
+            # Wait for window.__VOXEL_HARNESS (or fail fast once a fatal page exception lands)
             ready = False
             has_harness = False
+            has_canvas = False
             wait_t0 = time.monotonic()
             while time.monotonic() - wait_t0 < load_timeout:
                 st = cdp.eval_json(
@@ -1510,18 +1534,29 @@ def audit_html_in_chrome(
                     "  canvas: Boolean(document.querySelector('canvas'))"
                     "}))()"
                 )
-                if isinstance(st, dict) and st.get("harness"):
-                    ready = True
-                    has_harness = True
-                    break
+                if isinstance(st, dict):
+                    has_canvas = bool(st.get("canvas"))
+                    if st.get("harness"):
+                        ready = True
+                        has_harness = True
+                        break
+                    if (
+                        st.get("ready") == "complete"
+                        and (time.monotonic() - wait_t0) >= 3.0
+                        and any(ev.get("method") == "Runtime.exceptionThrown" for ev in cdp.events)
+                    ):
+                        break
                 time.sleep(0.25)
 
             # Allow 2 animation frames so procedural textures and initial shadow map settle
-            if ready:
-                cdp.eval_json(
-                    "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))",
-                    await_promise=True,
-                )
+            if ready or has_canvas:
+                try:
+                    cdp.eval_json(
+                        "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))",
+                        await_promise=True,
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
 
             console_errors: list[str] = []
             page_exceptions: list[str] = []
@@ -1538,6 +1573,15 @@ def audit_html_in_chrome(
                     txt = " ".join(str(a.get("value") or a.get("description") or "") for a in args).strip()
                     if txt:
                         console_errors.append(_strip_file_url(txt)[:240])
+                elif mname == "Network.loadingFailed":
+                    if params.get("canceled"):
+                        continue
+                    err_txt = str(params.get("errorText") or "loadingFailed")
+                    rtype = str(params.get("type") or "")
+                    if rtype in ("Script", "Document", "Fetch", "XHR", "") and err_txt:
+                        msg = f"network {rtype or 'resource'} failed: {err_txt}"[:240]
+                        if msg not in console_errors:
+                            console_errors.append(msg)
 
             if not has_harness:
                 # Capture and persist a diagnostic screenshot even when the scene crashed or missed the hook
@@ -1551,18 +1595,21 @@ def audit_html_in_chrome(
                         saved_hero = hero_out.name
                     rw, rh, rgb = decode_png_rgb(raw_shot)
                     rich = frame_richness(rgb, rw, rh)
+                detail = (
+                    f" (exceptions: {page_exceptions[0]})"
+                    if page_exceptions
+                    else (f" (console: {console_errors[0]})" if console_errors else "")
+                )
                 return {
                     "skipped": False,
                     "ok": False,
                     "has_harness": False,
+                    "has_canvas": has_canvas,
                     "console_errors": console_errors,
                     "page_exceptions": page_exceptions,
                     "richness": rich,
                     "hero_png": saved_hero,
-                    "error": (
-                        f"scene did not expose window.__VOXEL_HARNESS within {load_timeout:.0f}s"
-                        + (f" (exceptions: {page_exceptions[0]})" if page_exceptions else "")
-                    ),
+                    "error": f"scene did not expose window.__VOXEL_HARNESS within {load_timeout:.0f}s{detail}",
                 }
 
             # Freeze animations and initialize deterministic orbit stepping
@@ -1680,7 +1727,7 @@ def audit_html_in_chrome(
             for ev in cdp.events:
                 if ev.get("method") == "Runtime.exceptionThrown":
                     ex = (ev.get("params") or {}).get("exceptionDetails") or {}
-                    msg = str((ex.get("exception") or {}).get("description") or ex.get("text") or "JS exception")[:240]
+                    msg = _strip_file_url(str((ex.get("exception") or {}).get("description") or ex.get("text") or "JS exception"))[:240]
                     if msg not in page_exceptions:
                         page_exceptions.append(msg)
 
@@ -1736,7 +1783,7 @@ def evaluate_html_file(
     render: bool = True,
     angles: int = DEFAULT_ANGLES,
     viewport: tuple[int, int] = DEFAULT_VIEWPORT,
-    load_timeout: float = 18.0,
+    load_timeout: float = DEFAULT_LOAD_TIMEOUT,
     delta_threshold: int = DEFAULT_DELTA_THRESHOLD,
     min_patch_px: int = DEFAULT_MIN_PATCH_PX,
     max_zfight_px: int = DEFAULT_MAX_ZFIGHT_PX,
@@ -1758,7 +1805,16 @@ def evaluate_html_file(
     heatmap_out = artifact_dir / f"{prefix}.zfight-heatmap.png"
 
     live: dict = {"skipped": True, "reason": "render disabled"}
-    if render and static["ok"]:
+    low_html = html.lower()
+    can_render = bool(html.strip()) and ("<script" in low_html or "<html" in low_html or "<!doctype html" in low_html)
+    if render:
+        for stale in (hero_out, turntable_out, heatmap_out):
+            if stale.is_file():
+                try:
+                    stale.unlink()
+                except OSError:
+                    pass
+    if render and can_render:
         live = audit_html_in_chrome(
             html_path,
             angles=angles,
@@ -1846,98 +1902,281 @@ def _run_one_mode(
     max_coplanar_pairs: int,
     reasoning_effort: str | None = None,
     thinking_budget: int | None = None,
+    max_repairs: int = DEFAULT_MAX_REPAIRS,
+    repair_max_tokens: int = DEFAULT_REPAIR_MAX_TOKENS,
+    repair_thinking_budget: int | None = None,
+    context_length: int | None = None,
+    max_output_tokens: int | None = None,
+    supports_thinking_budget: bool = False,
+    supported_efforts: list[str] | None = None,
+    thinking_switch: bool | None = None,
 ) -> dict:
     mode = "thinking" if thinking else "direct"
-    extra: dict = {
-        "max_tokens": max_tokens,
-        "seed": seed,
-        "chat_template_kwargs": {"enable_thinking": thinking},
-    }
-    if not target.feature("thinking", True):
-        extra.pop("chat_template_kwargs", None)
-    if thinking:
-        if reasoning_effort:
-            extra["reasoning_effort"] = reasoning_effort
-        if thinking_budget is not None and int(thinking_budget) > 0:
-            extra["thinking_budget"] = int(thinking_budget)
-    if not target.feature("sampling"):
-        extra["temperature"] = 0
-    else:
-        if temp is not None:
-            extra["temperature"] = temp
-        if top_p is not None:
-            extra["top_p"] = top_p
+    stem = f"{name}.{mode}"
+    art_suffixes = (".scene.html", ".hero.png", ".turntable.png", ".zfight-heatmap.png")
+    eff_list = list(supported_efforts or [])
+    info_limits = {"context_length": context_length, "max_output_tokens": max_output_tokens}
 
-    r = api.stream(target.url, target.model, [{"role": "user", "content": scene["prompt"]}], timeout=timeout, **extra)
-    status = r.get("status")
-    text = (r.get("text") or "").strip()
-    reasoning = (r.get("reasoning") or "").strip()
-    finish = r.get("finish")
-    usage = r.get("usage") or {}
-    comp_tok = usage.get("completion_tokens") or 0
-    sec = r.get("s") or 0.0
-    ttft_any = r.get("ttft_any") if r.get("ttft_any") is not None else r.get("ttft")
-    tps = (
-        round((comp_tok - 1) / (sec - ttft_any), 1)
-        if (status == 200 and comp_tok > 1 and ttft_any is not None and sec > ttft_any)
-        else (round(comp_tok / sec, 1) if (status == 200 and comp_tok > 0 and sec > 0) else None)
-    )
+    def _clear_arts(directory: Path) -> None:
+        for suf in art_suffixes:
+            p = directory / f"{stem}{suf}"
+            if p.is_file():
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
 
-    reasons: list[str] = []
-    if status != 200:
-        reasons.append(f"HTTP {status}: {str(r.get('error', ''))[:160]}")
-    if finish != "stop":
-        reasons.append(f"finish={finish}")
-    if "<think>" in text or "</think>" in text:
-        reasons.append("think-tag leak in content")
-    if asm_check._has_loop(text, limit=6):
-        reasons.append("repetition loop in content")
+    def _copy_arts(src_dir: Path, dst_dir: Path) -> None:
+        _clear_arts(dst_dir)
+        for suf in art_suffixes:
+            p = src_dir / f"{stem}{suf}"
+            if p.is_file():
+                shutil.copy2(p, dst_dir / f"{stem}{suf}")
 
-    html = extract_html(text)
-    eval_res: dict | None = None
-    html_file: str | None = None
-    if not html:
-        reasons.append("missing runnable HTML scene")
-    else:
-        scene_path = run_dir / f"{name}.{mode}.scene.html"
-        scene_path.write_text(html + "\n", encoding="utf-8")
-        html_file = scene_path.name
-        eval_res = evaluate_html_file(
-            scene_path,
-            scene_id=scene["id"],
-            render=render,
-            angles=angles,
-            viewport=viewport,
-            load_timeout=load_timeout,
-            delta_threshold=delta_threshold,
-            min_patch_px=min_patch_px,
-            max_zfight_px=max_zfight_px,
-            max_duplicate_voxels=max_duplicate_voxels,
-            max_coplanar_pairs=max_coplanar_pairs,
-            out_dir=run_dir,
-            stem=f"{name}.{mode}",
+    def _stream_and_eval(
+        messages: list[dict[str, str]],
+        *,
+        att_thinking: bool,
+        att_max_tokens: int,
+        att_tb: int | None,
+        att_effort: str | None,
+        att_temp: float | None,
+        att_seed: int,
+    ) -> tuple[dict, str]:
+        extra: dict = {
+            "max_tokens": int(att_max_tokens),
+            "seed": int(att_seed),
+            "chat_template_kwargs": {"enable_thinking": att_thinking},
+        }
+        if not target.feature("thinking", True):
+            extra.pop("chat_template_kwargs", None)
+        if att_effort:
+            extra["reasoning_effort"] = att_effort
+        if att_tb is not None and int(att_tb) > 0:
+            extra["thinking_budget"] = int(att_tb)
+        if not target.feature("sampling"):
+            extra["temperature"] = 0
+        else:
+            if att_temp is not None:
+                extra["temperature"] = att_temp
+            if top_p is not None:
+                extra["top_p"] = top_p
+
+        r = api.stream(target.url, target.model, messages, timeout=timeout, **extra)
+        status = r.get("status")
+        text = (r.get("text") or "").strip()
+        reasoning = (r.get("reasoning") or "").strip()
+        finish = r.get("finish")
+        usage = r.get("usage") or {}
+        comp_tok = usage.get("completion_tokens") or 0
+        sec = r.get("s") or 0.0
+        ttft_any = r.get("ttft_any") if r.get("ttft_any") is not None else r.get("ttft")
+        tps = (
+            round((comp_tok - 1) / (sec - ttft_any), 1)
+            if (status == 200 and comp_tok > 1 and ttft_any is not None and sec > ttft_any)
+            else (round(comp_tok / sec, 1) if (status == 200 and comp_tok > 0 and sec > 0) else None)
         )
-        reasons.extend(eval_res["reasons"])
 
-    return {
-        "scene_id": scene["id"],
-        "mode": mode,
-        "thinking": thinking,
-        "ok": not reasons,
-        "reasons": reasons,
-        "status": status,
-        "finish": finish,
-        "completion_tokens": comp_tok,
-        "reasoning_chars": len(reasoning),
-        "reasoning_tail": reasoning[-800:] if (reasoning and finish == "length") else None,
-        "decode_tps": tps,
-        "ttft_any_s": round(ttft_any, 3) if ttft_any is not None else None,
-        "elapsed_s": round(sec, 3),
-        "html_file": html_file,
-        "static": (eval_res or {}).get("static"),
-        "live": (eval_res or {}).get("live"),
-        "error": r.get("error"),
-    }
+        reasons: list[str] = []
+        if status != 200:
+            reasons.append(f"HTTP {status}: {str(r.get('error', ''))[:160]}")
+        if finish != "stop":
+            reasons.append(f"finish={finish}")
+        if "<think>" in text or "</think>" in text:
+            reasons.append("think-tag leak in content")
+        if asm_check._has_loop(text, limit=6):
+            reasons.append("repetition loop in content")
+
+        _clear_arts(run_dir)
+        html = extract_html(text)
+        eval_res: dict | None = None
+        html_file: str | None = None
+        if not html:
+            reasons.append("missing runnable HTML scene")
+        else:
+            scene_path = run_dir / f"{stem}.scene.html"
+            scene_path.write_text(html + "\n", encoding="utf-8")
+            html_file = scene_path.name
+            eval_res = evaluate_html_file(
+                scene_path,
+                scene_id=scene["id"],
+                render=render,
+                angles=angles,
+                viewport=viewport,
+                load_timeout=load_timeout,
+                delta_threshold=delta_threshold,
+                min_patch_px=min_patch_px,
+                max_zfight_px=max_zfight_px,
+                max_duplicate_voxels=max_duplicate_voxels,
+                max_coplanar_pairs=max_coplanar_pairs,
+                out_dir=run_dir,
+                stem=stem,
+            )
+            reasons.extend(eval_res["reasons"])
+
+        live = (eval_res or {}).get("live")
+        rendered = bool(isinstance(live, dict) and not live.get("skipped") and live.get("ok") and live.get("has_harness"))
+        out = {
+            "scene_id": scene["id"],
+            "mode": mode,
+            "thinking": thinking,
+            "ok": not reasons,
+            "rendered": rendered,
+            "reasons": reasons,
+            "status": status,
+            "finish": finish,
+            "completion_tokens": comp_tok,
+            "reasoning_chars": len(reasoning),
+            "reasoning_tail": reasoning[-800:] if (reasoning and finish == "length") else None,
+            "decode_tps": tps,
+            "ttft_any_s": round(ttft_any, 3) if ttft_any is not None else None,
+            "elapsed_s": round(sec, 3),
+            "html_file": html_file,
+            "static": (eval_res or {}).get("static"),
+            "live": live,
+            "error": r.get("error"),
+            "max_tokens": int(att_max_tokens),
+            "thinking_budget": int(att_tb) if (att_tb is not None and int(att_tb) > 0) else None,
+            "reasoning_effort": att_effort,
+            "context_length": context_length,
+        }
+        return out, html
+
+    n_repairs = max(0, int(max_repairs))
+    messages: list[dict[str, str]] = [{"role": "user", "content": scene["prompt"]}]
+    att_thinking = thinking
+    att_max_tokens = max_tokens
+    att_tb = thinking_budget
+    att_effort = reasoning_effort
+    att_temp = temp
+    att_seed = seed
+
+    first_res: dict | None = None
+    best_res: dict | None = None
+    best_attempt = 1
+    attempts_run = 0
+    attempt1_html_file: str | None = None
+    total_elapsed = 0.0
+    total_comp_tok = 0
+
+    with tempfile.TemporaryDirectory(prefix="recipe-voxel-best-") as best_tmp:
+        best_dir = Path(best_tmp)
+        for attempt_idx in range(n_repairs + 1):
+            att, att_html = _stream_and_eval(
+                messages,
+                att_thinking=att_thinking,
+                att_max_tokens=att_max_tokens,
+                att_tb=att_tb,
+                att_effort=att_effort,
+                att_temp=att_temp,
+                att_seed=att_seed,
+            )
+            attempts_run = attempt_idx + 1
+            total_elapsed += float(att.get("elapsed_s") or 0.0)
+            total_comp_tok += int(att.get("completion_tokens") or 0)
+            if first_res is None:
+                first_res = att
+            if best_res is None or _attempt_rank(att) > _attempt_rank(best_res):
+                best_res = att
+                best_attempt = attempts_run
+                if n_repairs > 0:
+                    _copy_arts(run_dir, best_dir)
+
+            if attempt_idx >= n_repairs or not _needs_render_repair(att, render=render):
+                break
+
+            if attempt_idx == 0:
+                src_html = run_dir / f"{stem}.scene.html"
+                if src_html.is_file():
+                    attempt1_html_file = f"{stem}.attempt1.scene.html"
+                    shutil.copy2(src_html, run_dir / attempt1_html_file)
+                src_hero = run_dir / f"{stem}.hero.png"
+                if src_hero.is_file():
+                    shutil.copy2(src_hero, run_dir / f"{stem}.attempt1.hero.png")
+
+            next_msgs, is_trunc = _build_repair_messages(scene, att_html, att, context_length=context_length)
+            est_prompt = max(VOXEL_PROMPT_HEADROOM, sum(len(m["content"]) for m in next_msgs) // 3 + 2048)
+            avail = _clamp_output_tokens(max(max_tokens, repair_max_tokens), info_limits, prompt_headroom=est_prompt)
+            if context_length and (context_length - est_prompt) < 8192:
+                log(f"[{name}] {scene['id']} ({mode}): skipping repair (only {context_length - est_prompt} ctx tokens left)")
+                break
+
+            if is_trunc:
+                r_max = min(max_tokens, avail)
+                r_thinking = thinking
+                r_effort = reasoning_effort
+                if thinking and supports_thinking_budget:
+                    step_cap = 16384 if attempt_idx == 0 else DEFAULT_REPAIR_THINKING_BUDGET
+                    base_tb = thinking_budget if thinking_budget is not None else step_cap
+                    r_tb = min(base_tb, step_cap)
+                    if r_max > 16384:
+                        r_tb = max(1024, min(r_tb, r_max - 12288))
+                    else:
+                        r_tb = max(1024, r_max // 3)
+                elif thinking:
+                    r_tb = None
+                    if attempt_idx + 1 >= n_repairs and thinking_switch is not False and target.feature("thinking", True):
+                        r_thinking = False
+                        r_effort = "none" if "none" in eff_list else None
+                    elif "low" in eff_list:
+                        r_effort = "low"
+                else:
+                    r_tb = 1 if (supports_thinking_budget and (att.get("reasoning_chars") or 0) > 0 and thinking_switch is not False) else thinking_budget
+            else:
+                r_max = min(repair_max_tokens, avail)
+                r_thinking = thinking
+                r_effort = reasoning_effort
+                if thinking and repair_thinking_budget is not None:
+                    r_tb = max(1024, min(repair_thinking_budget, r_max - 16384)) if r_max > 18432 else max(1024, r_max // 3)
+                elif thinking and supports_thinking_budget:
+                    r_tb = max(1024, min(DEFAULT_REPAIR_THINKING_BUDGET, r_max - 16384)) if r_max > 18432 else max(1024, r_max // 3)
+                else:
+                    r_tb = 1 if (supports_thinking_budget and (att.get("reasoning_chars") or 0) > 0 and thinking_switch is not False) else thinking_budget
+
+            r_temp = min(float(temp), 0.2) if temp is not None else 0.2
+            top_err = (att.get("reasons") or ["render failed"])[0][:140]
+            rtb_note = f", thinking_budget={r_tb}" if r_tb else ""
+            rmode_note = ", fallback=direct" if (thinking and not r_thinking) else ""
+            log(
+                f"[{name}] {scene['id']} ({mode}): attempt {attempts_run} did not render ({top_err}); "
+                f"repair attempt {attempts_run + 1}/{n_repairs + 1} (max_tokens={r_max}{rtb_note}{rmode_note})"
+            )
+            messages = next_msgs
+            att_thinking = r_thinking
+            att_max_tokens = r_max
+            att_tb = r_tb
+            att_effort = r_effort
+            att_temp = r_temp
+            att_seed = seed + attempts_run
+
+        assert first_res is not None and best_res is not None
+        if attempts_run > 1 and best_attempt != attempts_run:
+            _copy_arts(best_dir, run_dir)
+
+    first_reasons = list(first_res.get("reasons") or [])
+    best_clean = bool(best_res.get("ok"))
+    repaired = best_attempt > 1
+    best_res["first_shot_ok"] = bool(first_res.get("ok"))
+    best_res["first_shot_rendered"] = bool(first_res.get("rendered"))
+    best_res["first_shot_reasons"] = first_reasons
+    best_res["attempts"] = attempts_run
+    best_res["best_attempt"] = best_attempt
+    best_res["repaired"] = repaired
+    best_res["repaired_clean"] = best_clean if repaired else None
+    best_res["repaired_from"] = first_reasons[0][:180] if (repaired and first_reasons) else None
+    best_res["attempt1_html_file"] = attempt1_html_file
+    best_res["total_elapsed_s"] = round(total_elapsed, 3)
+    best_res["total_completion_tokens"] = total_comp_tok
+    best_res["max_tokens"] = int(max_tokens)
+    best_res["thinking_budget"] = int(thinking_budget) if (thinking_budget is not None and int(thinking_budget) > 0) else None
+    best_res["reasoning_effort"] = reasoning_effort
+    if repaired:
+        note = f"repaired on attempt {best_attempt}/{attempts_run}" + (
+            f" (attempt 1: {first_reasons[0][:140]})" if first_reasons else ""
+        )
+        best_res["reasons"] = list(best_res.get("reasons") or []) + [note]
+        best_res["ok"] = False
+    return best_res
 
 
 def render_transcript(name: str, target_name: str, model: str, scene: dict, cases: list[dict], summary: str) -> str:
@@ -1952,7 +2191,7 @@ def render_transcript(name: str, target_name: str, model: str, scene: dict, case
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|",
     ]
     for c in cases:
-        st_lbl = "PASS" if c["ok"] else "FAIL"
+        st_lbl = "PASS" if c["ok"] else ("FAIL (repaired)" if c.get("repaired") else ("FAIL (rendered)" if c.get("rendered") else "FAIL"))
         dt = f"{c['decode_tps']:.1f}" if c.get("decode_tps") is not None else "-"
         s_info = c.get("static") or {}
         th = f"{s_info.get('theme_score', 0)}/{s_info.get('theme_total', 0)}" if s_info else "-"
@@ -1969,7 +2208,7 @@ def render_transcript(name: str, target_name: str, model: str, scene: dict, case
             dups = cop = zf = orb = "err"
         arts = [x for x in (c.get("html_file"), live.get("hero_png"), live.get("turntable_png"), live.get("heatmap_png")) if x]
         art_s = ", ".join(f"`{a}`" for a in arts) if arts else "-"
-        notes = "; ".join(c["reasons"]) if c["reasons"] else "clean"
+        notes = re.sub(r"\s+", " ", "; ".join(c["reasons"])).replace("|", "\\|").strip() if c["reasons"] else "clean"
         lines.append(f"| {c['mode']} | {st_lbl} | {c['completion_tokens']} | {dt} | {th} | {dups} | {cop} | {zf} | {orb} | {art_s} | {notes} |")
 
     for c in cases:
@@ -1987,22 +2226,333 @@ def render_transcript(name: str, target_name: str, model: str, scene: dict, case
     return "\n".join(lines) + "\n"
 
 
-def _supports_thinking_budget(info: dict, model: str | None = None) -> bool:
-    """Return True when /v1/models explicitly advertises capabilities.thinking_budget."""
+_LINE_REF_RE = re.compile(r"(?:scene\.html|\.html|<anonymous>|line)\s*[: ]\s*(\d+)", re.IGNORECASE)
+
+
+def _model_entry(info: dict, model: str | None = None) -> dict | None:
+    """Return the matching model object from ``probe_endpoint`` raw ``/v1/models`` JSON."""
     raw = info.get("raw")
     if not raw:
-        return False
+        return None
     try:
         data = json.loads(raw)
-    except Exception:
-        return False
+    except Exception:  # noqa: BLE001
+        return None
     items = data.get("data") if isinstance(data, dict) else None
     if not isinstance(items, list) or not items:
-        return False
+        return None
     explicit = model if model not in (None, "", "default") else None
     entry = next((m for m in items if isinstance(m, dict) and m.get("id") == explicit), None) or items[0]
+    return entry if isinstance(entry, dict) else None
+
+
+def _supports_thinking_budget(info: dict, model: str | None = None) -> bool:
+    """Return True when /v1/models explicitly advertises capabilities.thinking_budget."""
+    entry = _model_entry(info, model)
     caps = entry.get("capabilities") if isinstance(entry, dict) else None
     return bool(isinstance(caps, dict) and caps.get("thinking_budget"))
+
+
+def _supported_efforts(info: dict, model: str | None = None) -> list[str]:
+    """Return normalized lowercase ``reasoning.supported_efforts`` advertised by /v1/models."""
+    entry = _model_entry(info, model)
+    reasoning = entry.get("reasoning") if isinstance(entry, dict) else None
+    raw_list = reasoning.get("supported_efforts") if isinstance(reasoning, dict) else None
+    if not isinstance(raw_list, list):
+        return []
+    out: list[str] = []
+    for item in raw_list:
+        val = str(item).strip().lower()
+        if val and val not in out:
+            out.append(val)
+    return out
+
+
+def _resolve_reasoning_effort(
+    info: dict,
+    model: str | None,
+    requested: object,
+    *,
+    thinking: bool,
+    has_budget: bool,
+) -> str | None:
+    """Resolve a safe ``reasoning_effort`` value against ``/v1/models`` capabilities."""
+    supported = _supported_efforts(info, model)
+    req = str(requested).strip().lower() if requested is not None else ""
+    if not thinking:
+        if req in ("none", "off"):
+            if "none" in supported or (not supported and req == "none"):
+                return "none"
+            return None
+        if req and req != "auto":
+            if not supported or req in supported:
+                return req
+            return "none" if "none" in supported else None
+        if "none" in supported:
+            return "none"
+        if info.get("thinking_switch") is False and "low" in supported:
+            return "low"
+        return None
+
+    if req in ("", "auto"):
+        if not supported:
+            return None
+        order = ("medium", "high", "low", "max") if has_budget else ("medium", "low", "high", "max")
+        return next((e for e in order if e in supported), None)
+    if not supported or req in supported:
+        return req
+    fallbacks: dict[str, tuple[str, ...]] = {
+        "medium": ("high", "low", "max") if has_budget else ("low", "high", "max"),
+        "high": ("medium", "max", "low"),
+        "max": ("high", "medium", "low"),
+        "low": ("medium", "high", "max"),
+        "none": ("none", "low"),
+    }
+    return next((e for e in fallbacks.get(req, ()) if e in supported), None)
+
+
+def _clamp_output_tokens(requested: int, info: dict, prompt_headroom: int = VOXEL_PROMPT_HEADROOM) -> int:
+    """Clamp an output token cap to ``max_output_tokens`` and ``context_length - prompt_headroom``."""
+    cap = int(requested)
+    if info.get("max_output_tokens"):
+        cap = min(cap, int(info["max_output_tokens"]))
+    if info.get("context_length"):
+        cap = min(cap, max(logic_check.MIN_OUTPUT_TOKENS, int(info["context_length"]) - int(prompt_headroom)))
+    return max(logic_check.MIN_OUTPUT_TOKENS, cap)
+
+
+def _resolve_voxel_budgets(info: dict, model: str | None, spec: dict) -> dict:
+    """Compute stabilized direct/thinking/repair token limits and reasoning efforts for a voxel check."""
+    supports_tb = _supports_thinking_budget(info, model)
+    supported_efforts = _supported_efforts(info, model)
+    entry = _model_entry(info, model)
+    caps = entry.get("capabilities") if isinstance(entry, dict) else None
+    reasoning_optional = bool(isinstance(caps, dict) and caps.get("reasoning_optional"))
+    ctx_len = int(info["context_length"]) if info.get("context_length") else None
+    max_out = int(info["max_output_tokens"]) if info.get("max_output_tokens") else None
+
+    def _parse_req(raw_val: object, default_tok: int) -> int:
+        if isinstance(raw_val, str) and raw_val.strip().lower() == "max":
+            return int(max_out or ctx_len or default_tok)
+        return int(raw_val) if raw_val is not None else int(default_tok)
+
+    direct_max = _clamp_output_tokens(_parse_req(spec.get("direct_max_tokens"), DEFAULT_DIRECT_TOKENS), info)
+
+    raw_tb = spec.get("thinking_budget")
+    tb_disabled = raw_tb in (0, False, "0", "none", "off")
+    explicit_tb = raw_tb is not None and not tb_disabled
+    req_tb = int(raw_tb) if explicit_tb else DEFAULT_THINKING_BUDGET
+    can_send_tb = (not tb_disabled) and req_tb > 0 and (supports_tb or (explicit_tb and not info.get("raw")))
+
+    raw_tm = spec.get("thinking_max_tokens")
+    raw_utm = spec.get("uncapped_thinking_max_tokens")
+    uncapped_default = _parse_req(raw_utm, DEFAULT_UNCAPPED_THINKING_TOKENS) if raw_utm not in (0, False, "0") else 0
+    if raw_tm is not None:
+        parsed_tm = _parse_req(raw_tm, DEFAULT_THINKING_TOKENS)
+        if can_send_tb or (isinstance(raw_tm, str) and raw_tm.strip().lower() == "max"):
+            think_req = parsed_tm
+        else:
+            think_req = max(parsed_tm, uncapped_default) if uncapped_default > 0 else parsed_tm
+    else:
+        think_req = DEFAULT_THINKING_TOKENS if can_send_tb else (uncapped_default or DEFAULT_UNCAPPED_THINKING_TOKENS)
+
+    think_max = _clamp_output_tokens(think_req, info)
+    thinking_budget: int | None = None
+    if can_send_tb:
+        if raw_tm is None and req_tb + VOXEL_HTML_HEADROOM > think_max:
+            think_max = _clamp_output_tokens(req_tb + VOXEL_HTML_HEADROOM, info)
+        if think_max > 12288:
+            html_reserve = min(VOXEL_HTML_HEADROOM, max(8192, think_max // 2))
+        else:
+            html_reserve = think_max - max(2048, think_max // 3)
+        avail_tb = think_max - html_reserve
+        if avail_tb >= 1024:
+            thinking_budget = min(req_tb, avail_tb)
+        elif think_max > 3072:
+            thinking_budget = max(1024, think_max // 3)
+
+    direct_thinking_budget: int | None = None
+    if supports_tb and direct_max > 4096:
+        if info.get("thinking_switch") is False:
+            direct_thinking_budget = max(1024, min(DEFAULT_REPAIR_THINKING_BUDGET, direct_max // 3))
+        elif reasoning_optional:
+            # Cap spontaneous [THINK] blocks in direct mode without altering normal non-thinking replies.
+            direct_thinking_budget = 1
+
+    default_repair_max = DEFAULT_REPAIR_MAX_TOKENS if can_send_tb else max(DEFAULT_REPAIR_MAX_TOKENS, 49152)
+    repair_max = _clamp_output_tokens(_parse_req(spec.get("repair_max_tokens"), default_repair_max), info)
+    raw_rtb = spec.get("repair_thinking_budget")
+    if can_send_tb and raw_rtb not in (0, False, "0"):
+        req_rtb = int(raw_rtb) if raw_rtb is not None else DEFAULT_REPAIR_THINKING_BUDGET
+        repair_thinking_budget: int | None = max(1024, min(req_rtb, max(1024, repair_max - 16384))) if repair_max > 18432 else max(1024, repair_max // 3)
+    else:
+        repair_thinking_budget = None
+
+    raw_eff = spec.get("reasoning_effort", DEFAULT_REASONING_EFFORT)
+    thinking_effort = _resolve_reasoning_effort(info, model, raw_eff, thinking=True, has_budget=thinking_budget is not None)
+    direct_effort = _resolve_reasoning_effort(
+        info,
+        model,
+        spec.get("direct_reasoning_effort"),
+        thinking=False,
+        has_budget=direct_thinking_budget is not None,
+    )
+
+    return {
+        "context_length": ctx_len,
+        "max_output_tokens": max_out,
+        "supports_thinking_budget": supports_tb,
+        "supported_efforts": supported_efforts,
+        "direct_max_tokens": direct_max,
+        "direct_thinking_budget": direct_thinking_budget,
+        "direct_reasoning_effort": direct_effort,
+        "thinking_max_tokens": think_max,
+        "thinking_budget": thinking_budget,
+        "thinking_reasoning_effort": thinking_effort,
+        "repair_max_tokens": repair_max,
+        "repair_thinking_budget": repair_thinking_budget,
+    }
+
+
+def _extract_error_snippets(html: str, errors: list[str], *, context_lines: int = 10, max_snippets: int = 3) -> str:
+    """Return numbered line excerpts from ``html`` around line numbers referenced in browser errors."""
+    if not html or not errors:
+        return ""
+    lines = html.splitlines()
+    seen: list[int] = []
+    for err in errors:
+        for m in _LINE_REF_RE.finditer(str(err)):
+            ln = int(m.group(1))
+            if 1 <= ln <= len(lines) and ln not in seen:
+                seen.append(ln)
+                if len(seen) >= max_snippets:
+                    break
+        if len(seen) >= max_snippets:
+            break
+    if not seen:
+        return ""
+    parts: list[str] = []
+    for ln in seen:
+        lo = max(1, ln - context_lines)
+        hi = min(len(lines), ln + context_lines)
+        block = "\n".join(f"{'>>' if i == ln else '  '} {i:4d}: {lines[i - 1]}" for i in range(lo, hi + 1))
+        parts.append(f"Around line {ln}:\n{block}")
+    return "\n\n".join(parts)
+
+
+def _needs_render_repair(attempt: dict, *, render: bool) -> bool:
+    """Return True only when an attempt failed to finish or render (never for geometry/z-fight audit failures)."""
+    if attempt.get("status") != 200:
+        return False
+    if attempt.get("ok"):
+        return False
+    reasons = attempt.get("reasons") or []
+    if attempt.get("finish") != "stop":
+        return True
+    if not attempt.get("html_file"):
+        return True
+    if any("repetition loop" in r for r in reasons):
+        return True
+    if not render:
+        return False
+    live = attempt.get("live") or {}
+    if live.get("skipped"):
+        return False
+    if not live.get("ok") or not live.get("has_harness"):
+        return True
+    if live.get("page_exceptions"):
+        return True
+    if live.get("min_unique_colors", 999) < 12 or live.get("min_luma_std", 999.0) < 6.0:
+        return True
+    return False
+
+
+def _is_truncation_failure(attempt: dict) -> bool:
+    reasons = attempt.get("reasons") or []
+    return (
+        attempt.get("finish") != "stop"
+        or not attempt.get("html_file")
+        or any("repetition loop" in r for r in reasons)
+    )
+
+
+def _build_repair_messages(
+    scene: dict,
+    html: str,
+    attempt: dict,
+    *,
+    context_length: int | None,
+) -> tuple[list[dict[str, str]], bool]:
+    """Construct follow-up messages to rescue a non-rendering or truncated voxel scene."""
+    trunc = _is_truncation_failure(attempt)
+    live = attempt.get("live") or {}
+    errs = list(live.get("page_exceptions") or [])[:3] + list(live.get("console_errors") or [])[:3]
+    reason_lines = [r for r in (attempt.get("reasons") or []) if r][:4]
+    err_summary = "\n".join(f"- {e}" for e in (errs or reason_lines)) or "- scene failed to render"
+
+    if trunc or not html:
+        why = (
+            "Your previous attempt was truncated before finishing the runnable HTML document "
+            f"(finish={attempt.get('finish')}, tokens={attempt.get('completion_tokens')})."
+            if attempt.get("finish") != "stop"
+            else "Your previous attempt did not produce a valid runnable HTML document."
+        )
+        prompt = (
+            f"{scene['prompt']}\n\n"
+            f"IMPORTANT RETRY NOTE: {why} "
+            "Keep your internal reasoning very brief, write slightly more compact JavaScript, "
+            "never throw inside setVoxel or geometry checks (overwrite/skip duplicates and skip/shift overlaps), "
+            "and output the complete runnable single-file HTML inside one fenced ```html code block right now."
+        )
+        return [{"role": "user", "content": prompt}], True
+
+    snippets = _extract_error_snippets(html, errs)
+    snippet_block = f"\n\nRelevant source lines:\n{snippets}" if snippets else ""
+    fix_msg = (
+        "The HTML scene you just generated failed to load/render in headless Chrome:\n"
+        f"{err_summary}{snippet_block}\n\n"
+        "Fix ONLY what is needed so the page loads cleanly with zero JS exceptions, renders the 3D scene in Three.js, "
+        "and exposes window.__VOXEL_HARNESS = { scene, camera, renderer, controls, setOrbitAngle(rad), setPaused(paused) }. "
+        "In setVoxel, overwrite or skip duplicate 'x,y,z' keys and ignore out-of-bounds coordinates instead of throwing. "
+        "In any geometry self-check, skip (return early) or shift overlapping boxes instead of throwing. "
+        "Return the complete, updated single-file HTML inside one fenced ```html code block."
+    )
+    msgs = [
+        {"role": "user", "content": scene["prompt"]},
+        {"role": "assistant", "content": f"```html\n{html}\n```"},
+        {"role": "user", "content": fix_msg},
+    ]
+    if context_length:
+        est_tok = sum(len(m["content"]) for m in msgs) // 3 + 2048
+        if context_length - est_tok < 16384:
+            compact_prompt = (
+                f"{scene['prompt']}\n\n"
+                f"IMPORTANT RETRY NOTE: Your previous attempt failed to render with:\n{err_summary}\n"
+                "Avoid that error, keep reasoning brief, never throw inside setVoxel or geometry checks, "
+                "and output the complete runnable single-file HTML inside one fenced ```html code block."
+            )
+            return [{"role": "user", "content": compact_prompt}], True
+    return msgs, False
+
+
+def _attempt_rank(attempt: dict) -> tuple:
+    """Sort key picking the highest-value artifact across attempts (higher is better)."""
+    live = attempt.get("live") or {}
+    static = attempt.get("static") or {}
+    rendered = bool(live and not live.get("skipped") and live.get("ok") and live.get("has_harness"))
+    non_blank = rendered and live.get("min_unique_colors", 0) >= 12 and live.get("min_luma_std", 0.0) >= 6.0
+    no_exc = not (live.get("page_exceptions") or [])
+    return (
+        1 if attempt.get("ok") else 0,
+        1 if (non_blank and no_exc) else 0,
+        1 if rendered else 0,
+        1 if live.get("turntable_png") else 0,
+        1 if live.get("hero_png") else 0,
+        1 if attempt.get("html_file") else 0,
+        1 if attempt.get("finish") == "stop" else 0,
+        int(static.get("theme_score") or 0),
+        -len(attempt.get("reasons") or []),
+    )
 
 
 def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
@@ -2013,21 +2563,18 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
 
     timeout = float(spec.get("timeout", 1800))
     info = logic_check.probe_endpoint(target.url, target.model)
+    budgets = _resolve_voxel_budgets(info, target.model, spec)
 
-    def _resolve_voxel_budget(raw_val: object, default_tok: int) -> int:
-        if isinstance(raw_val, str) and raw_val.strip().lower() == "max":
-            req = int(info.get("max_output_tokens") or info.get("context_length") or default_tok)
-        else:
-            req = int(raw_val) if raw_val is not None else default_tok
-        cap = req
-        if info.get("max_output_tokens"):
-            cap = min(cap, int(info["max_output_tokens"]))
-        if info.get("context_length"):
-            cap = min(cap, max(logic_check.MIN_OUTPUT_TOKENS, int(info["context_length"]) - VOXEL_PROMPT_HEADROOM))
-        return max(logic_check.MIN_OUTPUT_TOKENS, cap)
+    direct_budget = budgets["direct_max_tokens"]
+    think_budget = budgets["thinking_max_tokens"]
+    thinking_budget = budgets["thinking_budget"]
+    direct_thinking_budget = budgets["direct_thinking_budget"]
+    thinking_effort = budgets["thinking_reasoning_effort"]
+    direct_effort = budgets["direct_reasoning_effort"]
+    max_repairs = max(0, int(spec.get("max_repairs", DEFAULT_MAX_REPAIRS)))
+    repair_max_tokens = budgets["repair_max_tokens"]
+    repair_thinking_budget = budgets["repair_thinking_budget"]
 
-    direct_budget = _resolve_voxel_budget(spec.get("direct_max_tokens"), DEFAULT_DIRECT_TOKENS)
-    think_budget = _resolve_voxel_budget(spec.get("thinking_max_tokens"), DEFAULT_THINKING_TOKENS)
     temp = float(spec["temperature"]) if "temperature" in spec else 0.6
     top_p = float(spec["top_p"]) if "top_p" in spec else 0.95
     seed = int(spec.get("seed", 42))
@@ -2035,25 +2582,12 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     angles = int(spec.get("angles", DEFAULT_ANGLES))
     vp = spec.get("viewport")
     viewport = (int(vp[0]), int(vp[1])) if isinstance(vp, (list, tuple)) and len(vp) == 2 else DEFAULT_VIEWPORT
-    load_timeout = float(spec.get("load_timeout", 18.0))
+    load_timeout = float(spec.get("load_timeout", DEFAULT_LOAD_TIMEOUT))
     delta_threshold = int(spec.get("delta_threshold", DEFAULT_DELTA_THRESHOLD))
     min_patch_px = int(spec.get("min_patch_px", DEFAULT_MIN_PATCH_PX))
     max_zfight_px = int(spec.get("max_zfight_px", DEFAULT_MAX_ZFIGHT_PX))
     max_duplicate_voxels = int(spec.get("max_duplicate_voxels", DEFAULT_MAX_DUPLICATE_VOXELS))
     max_coplanar_pairs = int(spec.get("max_coplanar_pairs", DEFAULT_MAX_COPLANAR_PAIRS))
-    reasoning_effort = str(spec["reasoning_effort"]) if spec.get("reasoning_effort") else None
-    raw_tb = spec.get("thinking_budget")
-    if raw_tb in (0, False, "0", "none", "off"):
-        thinking_budget = None
-    else:
-        explicit_tb = raw_tb is not None
-        req_tb = int(raw_tb) if explicit_tb else DEFAULT_THINKING_BUDGET
-        if req_tb > 0 and (_supports_thinking_budget(info, target.model) or (explicit_tb and not info.get("raw"))):
-            if think_budget > 9216:
-                req_tb = min(req_tb, think_budget - 8192)
-            thinking_budget = req_tb
-        else:
-            thinking_budget = None
 
     mode_spec = str(spec.get("mode", "both")).lower()
     allow_thinking = target.feature("thinking", True)
@@ -2069,8 +2603,12 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     for thinking in modes:
         m = "thinking" if thinking else "direct"
         mode_budget = think_budget if thinking else direct_budget
-        tb_note = f", thinking_budget={thinking_budget}" if (thinking and thinking_budget) else ""
-        log(f"[{name}] generating voxel scene '{scene['title']}' ({m}, max_tokens={mode_budget}{tb_note})")
+        mode_tb = thinking_budget if thinking else direct_thinking_budget
+        mode_effort = thinking_effort if thinking else direct_effort
+        tb_note = f", thinking_budget={mode_tb}" if mode_tb else ""
+        eff_note = f", effort={mode_effort}" if mode_effort else ""
+        ctx_note = f", ctx={budgets['context_length']}" if budgets.get("context_length") else ""
+        log(f"[{name}] generating voxel scene '{scene['title']}' ({m}, max_tokens={mode_budget}{tb_note}{eff_note}{ctx_note})")
         res = _run_one_mode(
             target,
             scene,
@@ -2091,8 +2629,16 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             max_zfight_px=max_zfight_px,
             max_duplicate_voxels=max_duplicate_voxels,
             max_coplanar_pairs=max_coplanar_pairs,
-            reasoning_effort=reasoning_effort,
-            thinking_budget=thinking_budget,
+            reasoning_effort=mode_effort,
+            thinking_budget=mode_tb,
+            max_repairs=max_repairs,
+            repair_max_tokens=repair_max_tokens,
+            repair_thinking_budget=repair_thinking_budget,
+            context_length=budgets.get("context_length"),
+            max_output_tokens=budgets.get("max_output_tokens"),
+            supports_thinking_budget=budgets["supports_thinking_budget"],
+            supported_efforts=budgets["supported_efforts"],
+            thinking_switch=info.get("thinking_switch"),
         )
         cases.append(res)
         tag = "PASS" if res["ok"] else f"FAIL ({'; '.join(res['reasons'])})"
@@ -2102,9 +2648,11 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             if (live and not live.get("skipped") and live.get("ok"))
             else ("render=skipped" if live.get("skipped") else "render=err")
         )
-        log(f"[{name}] {scene['id']} ({m}): {tag} | {res['completion_tokens']} tok, {res['decode_tps']} tok/s, {zf_note}")
+        att_note = f", attempts={res.get('attempts', 1)}" if res.get("attempts", 1) > 1 else ""
+        log(f"[{name}] {scene['id']} ({m}): {tag} | {res['completion_tokens']} tok, {res['decode_tps']} tok/s, {zf_note}{att_note}")
 
     passed = sum(1 for c in cases if c["ok"])
+    rendered_cnt = sum(1 for c in cases if c.get("rendered"))
     total = len(cases)
     all_ok = passed == total
     tps_vals = [c["decode_tps"] for c in cases if c.get("decode_tps") is not None]
@@ -2112,6 +2660,8 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     failed_bits = [f"{c['mode']}: {', '.join(c['reasons'])}" for c in cases if not c["ok"]]
 
     summary = f"{passed}/{total} voxel '{scene['id']}' clean"
+    if render:
+        summary += f", {rendered_cnt}/{total} rendered"
     if avg_tps is not None:
         summary += f" ({avg_tps} tok/s)"
     live_cases = [c["live"] for c in cases if isinstance(c.get("live"), dict) and not c["live"].get("skipped") and c["live"].get("ok")]
@@ -2143,10 +2693,9 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
 
     primary_case = (
         next((c for c in cases if c.get("ok")), None)
-        or next(
-            (c for c in cases if isinstance(c.get("live"), dict) and c["live"].get("ok") and c["live"].get("hero_png")),
-            None,
-        )
+        or next((c for c in cases if c.get("rendered") and c.get("first_shot_rendered")), None)
+        or next((c for c in cases if c.get("rendered")), None)
+        or next((c for c in cases if isinstance(c.get("live"), dict) and c["live"].get("hero_png")), None)
         or next((c for c in cases if c.get("html_file")), None)
         or (cases[-1] if cases else {})
     )
@@ -2164,6 +2713,16 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             "label": "Thinking On" if c.get("thinking") else "Thinking Off",
             "thinking": bool(c.get("thinking")),
             "ok": bool(c.get("ok")),
+            "rendered": bool(c.get("rendered")),
+            "first_shot_ok": bool(c.get("first_shot_ok", c.get("ok"))),
+            "first_shot_rendered": bool(c.get("first_shot_rendered", c.get("rendered"))),
+            "attempts": int(c.get("attempts", 1)),
+            "repaired": bool(c.get("repaired")),
+            "repaired_clean": c.get("repaired_clean"),
+            "repaired_from": c.get("repaired_from"),
+            "thinking_budget": c.get("thinking_budget"),
+            "reasoning_effort": c.get("reasoning_effort"),
+            "max_tokens": c.get("max_tokens"),
             "reasons": list(c.get("reasons") or []),
             "finish": c.get("finish"),
             "completion_tokens": c.get("completion_tokens"),
@@ -2191,7 +2750,21 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             "scene_title": scene["title"],
             "mode": "both" if len(modes_metrics) > 1 else (primary_case.get("mode") if isinstance(primary_case, dict) else None),
             "passed": passed,
+            "rendered": rendered_cnt,
             "total": total,
+            "first_shot_ok": all(bool(c.get("first_shot_ok", c.get("ok"))) for c in cases) if cases else False,
+            "repaired": any(bool(c.get("repaired")) for c in cases),
+            "attempts": max((int(c.get("attempts", 1)) for c in cases), default=1),
+            "config": {
+                "context_length": budgets.get("context_length"),
+                "supports_thinking_budget": budgets["supports_thinking_budget"],
+                "direct_max_tokens": direct_budget,
+                "direct_reasoning_effort": direct_effort,
+                "thinking_max_tokens": think_budget,
+                "thinking_budget": thinking_budget,
+                "thinking_reasoning_effort": thinking_effort,
+                "max_repairs": max_repairs,
+            },
             "avg_tps": avg_tps,
             "completion_tokens": primary_case.get("completion_tokens") if isinstance(primary_case, dict) else None,
             "elapsed_s": primary_case.get("elapsed_s") if isinstance(primary_case, dict) else None,

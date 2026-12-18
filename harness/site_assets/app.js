@@ -2622,6 +2622,8 @@
     const finishNote = m.finish && m.finish !== "stop" ? `finish=${m.finish}` : "";
     const statsPills = [
       `<span class="pill ${m.ok ? "pill-pass" : "pill-fail"}">${esc(label)}: ${m.ok ? "PASS" : "FAIL"}</span>`,
+      m.repaired ? `<span class="pill pill-warn">repaired (${Number(m.attempts || 2)} tries)</span>` : "",
+      !m.ok && m.rendered ? `<span class="pill pill-info">rendered</span>` : "",
       m.duplicate_voxels !== null && m.duplicate_voxels !== undefined ? `<span class="pill ${dups === 0 ? "pill-pass" : "pill-fail"}">${dups} dup</span>` : "",
       m.coplanar_zfight_pairs !== null && m.coplanar_zfight_pairs !== undefined ? `<span class="pill ${cop === 0 ? "pill-pass" : "pill-fail"}">${cop} coplanar</span>` : "",
       m.max_angle_zfight_px !== null && m.max_angle_zfight_px !== undefined ? `<span class="pill ${zfPx === 0 ? "pill-pass" : "pill-warn"}">${zfPx} px z-fight</span>` : "",
@@ -2629,6 +2631,8 @@
       m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? `<span class="pill">orbit ${fmt(m.min_orbit_delta, 1)}</span>` : "",
       tps ? `<span class="pill pill-draft">${fmt(tps, 1)} tok/s</span>` : "",
       tokNote ? `<span class="pill mono">${esc(tokNote)}</span>` : "",
+      m.reasoning_effort ? `<span class="pill mono">effort=${esc(m.reasoning_effort)}</span>` : "",
+      m.thinking_budget && (m.thinking || Number(m.thinking_budget) > 1) ? `<span class="pill mono">think&le;${Number(m.thinking_budget).toLocaleString()}</span>` : "",
       finishNote ? `<span class="pill pill-fail mono">${esc(finishNote)}</span>` : "",
     ].filter(Boolean).join("");
 
