@@ -84,6 +84,7 @@ KNOWN_RECIPES: tuple[str, ...] = (
     "moss-image-base-bf16-rtx-4090",
     "nanbeige43-33b-bf16-m5-ultra",
     "nanbeige43-33b-int4-m5-ultra",
+    "nemochonk-nano-95b-mxfp4-m5-ultra",
     "nemotron-bolt-74b-vision-rtx-5090",
     "ornith-15-122b-exl3-m5-ultra",
     "ornith-15-122b-mlx-m5-ultra",
@@ -155,6 +156,7 @@ TARGET_RECIPES: dict[str, str] = {
     "nanbeige43-33b-mlxdraft-m5": "nanbeige43-33b-bf16-m5-ultra",
     "nanbeige43-33b-int4-m5": "nanbeige43-33b-int4-m5-ultra",
     "nanbeige43-33b-int4draft-m5": "nanbeige43-33b-int4-m5-ultra",
+    "nemochonk-nano-95b-mxfp4-m5": "nemochonk-nano-95b-mxfp4-m5-ultra",
     "nemotron-bolt-5090": "nemotron-bolt-74b-vision-rtx-5090",
     "ornith-15-122b-exl3-m5": "ornith-15-122b-exl3-m5-ultra",
     "ornith-15-122b-obliterated-exl3-m5": "ornith-15-122b-obliterated-exl3-m5-ultra",
@@ -209,6 +211,9 @@ RECIPE_EXTRA_DOCS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("docs/RESEARCH_LOG.md", "research-log", "Research Log"),
         ("docs/EXPERIMENT_DASHBOARD.md", "experiment-dashboard", "Experiment Dashboard"),
         ("docs/BEHAVIORAL_SPEC.md", "behavioral-spec", "Behavioral Spec"),
+    ),
+    "nemochonk-nano-95b-mxfp4-m5-ultra": (
+        ("docs/PR.md", "pr", "PR Patch & Diff"),
     ),
 }
 

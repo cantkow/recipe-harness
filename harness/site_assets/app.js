@@ -5967,18 +5967,49 @@
           const resp = await fetch(rawUrl);
           if (!resp.ok) throw new Error("HTTP " + resp.status);
           const text = await resp.text();
+          const lines = text.split("\n");
+          const isDiff = /\.(patch|diff)$/i.test(relPath);
+          const baseName = relPath.split("/").pop() || "file";
+          const bodyHtml = isDiff
+            ? lines
+                .map((ln) => {
+                  const e = esc(ln) || " ";
+                  if (ln.startsWith("+++ ") || ln.startsWith("--- ") || ln.startsWith("diff --git ") || ln.startsWith("index ")) {
+                    return `<span class="diff-line diff-hdr">${e}</span>`;
+                  }
+                  if (ln.startsWith("@@ ")) {
+                    return `<span class="diff-line diff-hunk">${e}</span>`;
+                  }
+                  if (ln.startsWith("+")) {
+                    return `<span class="diff-line diff-add">${e}</span>`;
+                  }
+                  if (ln.startsWith("-")) {
+                    return `<span class="diff-line diff-del">${e}</span>`;
+                  }
+                  return `<span class="diff-line">${e}</span>`;
+                })
+                .join("")
+            : esc(text);
           viewerEl.innerHTML = `
             <div class="file-viewer">
               <div class="file-viewer-head">
-                <span>${esc(relPath)} (${fmtBytes(meta.size)}, ${text.split("\n").length} lines)</span>
+                <span>${esc(relPath)} (${fmtBytes(meta.size)}, ${lines.length.toLocaleString()} lines)</span>
                 <div style="display:flex;gap:6px">
-                  <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(text)}">Copy File</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="fb-copy-file-btn">Copy File</button>
+                  ${isDiff ? `<a class="btn btn-ghost btn-sm" href="${esc(rawUrl)}" download="${esc(baseName)}">Download</a>` : ""}
                   <a class="btn btn-ghost btn-sm" href="${esc(rawUrl)}" target="_blank" rel="noopener">Raw</a>
                 </div>
               </div>
-              <pre class="file-viewer-body"><code>${esc(text)}</code></pre>
+              <pre class="file-viewer-body${isDiff ? " is-diff" : ""}"><code>${bodyHtml}</code></pre>
             </div>`;
-          bindRawCopyButtons(viewerEl);
+          const copyFileBtn = document.getElementById("fb-copy-file-btn");
+          if (copyFileBtn) {
+            copyFileBtn.addEventListener("click", (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              copyText(text, copyFileBtn);
+            });
+          }
         } catch (err) {
           viewerEl.innerHTML = `<div class="file-viewer"><div class="file-viewer-head"><span>Failed to load ${esc(relPath)}: ${esc(err.message)}</span><a class="btn btn-ghost btn-sm" href="${esc(rawUrl)}" target="_blank" rel="noopener">Open Raw</a></div></div>`;
         }
