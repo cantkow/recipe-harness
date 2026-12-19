@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-19 07:15 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-19 08:44 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -63,8 +63,9 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/45/33/37 |  | 0.47 | gsm8k 242/250 | 2026-10-26 |
 | Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 75.8 (1.50x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (139px) | 2026-12-18 |
 | [Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4)](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 169.8 (1.50x) |  |  | logic 10/10 -> 10/10, gsm8k 37/50, mmlu 33/57, vis 6/6, voxel FAIL (343px) | 2026-12-18 |
-| [Muse-Glimmer-1.5-30B BF16 + DFlash-2](https://github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | -/133/35/39 |  | 1.04 | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 48/57, vis 6/6 | 2026-12-19 |
+| [Muse-Glimmer-1.5-30B BF16 + DFlash-2](https://github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | -/-/-/- |  | 10.49 | logic 10/10 -> 10/10, gsm8k 46/50, mmlu 31/57, vis 6/6 | 2026-12-19 |
 | [Muse-Glimmer-1.5-30B EXL3 2.5bpw-mcg + DFlash-2](https://github.com/cantkow/muse-glimmer-15-30b-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | -/228/135/- |  | 0.91 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 47/57, vis 6/6 | 2026-12-19 |
+| [Muse-Glimmer-1.5-30B EXL3 3.5bpw-mcg + DFlash-2](https://github.com/cantkow/muse-glimmer-15-30b-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | -/205/114/4994 |  | 0.50 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 47/57, vis 6/6 | 2026-12-19 |
 | [Muse-Glimmer-1.5-30B EXL3 3bpw-mcg + DFlash-2](https://github.com/cantkow/muse-glimmer-15-30b-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | -/485/160/- |  | 1.16 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 47/57, vis 6/6 | 2026-12-19 |
 | [Muse-Glimmer-1.5-30B EXL3 4bpw-mcg + DFlash-2](https://github.com/cantkow/muse-glimmer-15-30b-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | -/241/161/10952 |  | 1.49 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 50/57, vis 6/6 | 2026-12-19 |
 | [NVIDIA Nemotron 3.5 Bolt 74B-A9B (24 GB: IQ2_XXS experts, Q8_0, NVFP4 Mamba) + vision](https://github.com/BobClawblaw/nemotron-bolt-74b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 150/150/150/150 |  | 0.03 | tools 58/60, json 30/30, gsm8k 241/250, mmlu 279/342, humaneval 153/164, ifeval 120/150 | 2026-10-15 |
@@ -2542,85 +2543,57 @@ Serving: engine_commit `5e4b1fcffa`; binary_sha256 `9ba0199012293bdcb4af4aee0f29
 
 ## Muse-Glimmer-1.5-30B BF16 + DFlash-2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `muse-glimmer-15-30b-bf16-m5`: meta-models/Muse-Glimmer-1.5-30B (verbatim BF16, 52L hybrid 3:1 sliding RoPE / full NoPE, native 1M context 1,048,576, 50L ViT image + video tower) + official DFlash-2 drafter (meta-models/Muse-Glimmer-1.5-30B-assistant, BF16), TensorFold native Metal 4 NAX (--context 1048576 --parallel 2 --vision --drafter) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX; served as `Muse-Glimmer-1.5-30B`. Recipe: [github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra](https://github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra). Latest: run `20261219-015723-quick` (2026-12-19 01:57, plan quick, done).
+Target `muse-glimmer-15-30b-bf16-m5`: meta-models/Muse-Glimmer-1.5-30B (verbatim BF16, 52L hybrid 3:1 sliding RoPE / full NoPE, native 1M context 1,048,576, 50L ViT image + video tower) + official DFlash-2 drafter (meta-models/Muse-Glimmer-1.5-30B-assistant, BF16), TensorFold native Metal 4 NAX (--context 1048576 --parallel 2 --vision --drafter) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX; served as `Muse-Glimmer-1.5-30B`. Recipe: [github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra](https://github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra). Latest: run `20261219-071425-quick` (2026-12-19 07:14, plan quick, running).
 
-Serving: engine_commit `72987d22e`; binary_sha256 `ad5409a3d09c8769455bbe2dd7750e69903075b90a59a9ff6977e003c8d14b25`; served_model `{"object": "list", "data": [{"id": "Muse-Glimmer-1.5-30B", "object": "model", "created": 1`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc-dirty`
+Serving: engine_commit `28ec0dba6`; binary_sha256 `8cba2f6d74ce8cc018ff045dbd08e9795327e0cf86dcdbd855f262d2c4efc7d5`; served_model `{"object": "list", "data": [{"id": "Muse-Glimmer-1.5-30B", "object": "model", "created": 1`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc-dirty`
 
 ### ruler-fresh
 
 | streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
 |---:|---:|---:|---:|---:|---:|
-| 1 | - | 133.3 (133.3) | 35.3 (35.3) | 39.0 (39.0) | 1.04-6.68 s |
+| 1 | - | - | - | - | 10.49-13.29 s |
 
 Engine rounds (ruler-fresh):
 
 | streams | tokens a round | drafts a round | accepted | ms a round | requests |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 2.548 | 14.118 | 11% | 36.81 | 1 |
-
-### ruler-after
-
-| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
-|---:|---:|---:|---:|---:|---:|
-| 1 | - | 133.2 (133.2) | 35.3 (35.3) | 39.0 (39.0) | 0.91-6.57 s |
-
-Engine rounds (ruler-after):
-
-| streams | tokens a round | drafts a round | accepted | ms a round | requests |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 2.548 | 15.0 | 10% | 36.83 | 1 |
+| 1 | 2.51 | 8.735 | 17% |  | 1 |
 
 ### suite
 
 | check | passed |
 |---|---:|
-| mmlu | 48/57 |
-| gsm8k | 50/50 |
+| mmlu | 31/57 |
+| gsm8k | 46/50 |
 
 ### logic
 
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 38.8 | 16384 | 358.7 | 0.0 | 9.26 | - |
-| thinking on | 10/10 (100.0%) | 36.5 | 50176 | 1129.0 | 3846.3 | 30.9 | - |
-
-### vision
-
-| score | tok/s | avg tok | avg s | missed |
-|---:|---:|---:|---:|---|
-| 6/6 (100.0%) | 40.6 | 83.8 | 2.07 | - |
-
-### speculative
-
-| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
-|---:|---:|---:|---|---|
-| 47.6 | 19.1 | 2.49x | 4/4 |  |
+| thinking off | 10/10 (100.0%) | 44.6 | 16384 | 549.4 | 0.0 | 12.32 | - |
+| thinking on | 10/10 (100.0%) | 45.1 | 50176 | 657.8 | 2013.0 | 14.59 | - |
 
 ### checks
 
 | check | result |
 |---|---|
 | memory-idle | measured: mac: System-wide memory free percentage: 96%; total = 0.00M  used |
-| ttft-hello | pass: cold-direct: 1320ms (cached=0/162) [OK]; hello-direct: 887ms (cached=0/154) [OK]; warm-direct: 605ms (cached=152/154) [OK]; hello-thinking: 472ms (content 10951ms) [OK] |
+| ttft-hello | FAIL: cold-direct: n/a (cached=0/162) [FAIL (empty reply; no streamed token)]; hello-direct: n/a (cached=0/154) [FAIL (empty reply; no streamed token)]; warm-direct: n/a (cached=152/154) [FAIL (empty reply; no streamed token)]; hello-thinking: 463ms (content 8214ms) [OK] |
 | logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 3846 chars), 0 leaks |
-| mmlu | measured: mmlu (thinking off): 48/57 (84.2%, 57 subj x 1); 0 errors, 0 cut, 29.4 tok/s (164s) |
-| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 45.9 tok/s (116s) |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2013 chars), 0 leaks |
+| mmlu | FAIL: mmlu (thinking off): 31/57 (54.4%, 57 subj x 1); 0 errors, 17 cut, 43.0 tok/s (328s) |
+| gsm8k | measured: gsm8k (thinking off): 46/50 (92.0%); 0 errors, 3 cut, 46.7 tok/s (234s) |
 | prefill | FAIL: ; failed/slow: ['4096', '8192', '16384', '32768'] |
-| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21626 tokens; turn1 11968 tok @ 993.4 tok/s (12.048s), warm cache 88.4% (avg ttft 3.0s), 28.0 s |
-| story | pass: direct: 31.4 tok/s, 622w, ttft=15.26s [OK]; thinking: 55.5 tok/s, 500w, ttft=108.54s [OK] |
-| chain | pass: 4/4 chained turns; hello: ttft=346ms, cached=152/154 [OK]; gay-frogs-story: 499w @ 41.8 tok/s, ttft=378ms [OK]; linux-x86-asm: ttft=1016ms, cached=152/900 [OK]; baker-fisherman-breakup: ttft=546ms, cached=898/1058 [OK] |
-| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | pass: 5/5 tool cases right |
-| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 40.6 tok/s |
-| speculative | pass: drafted 47.6 vs plain 19.1 tok/s (2.49x); greedy parity 4/4 exact |
-| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
-| turns | measured: resumed == again: True; cold (padded) not compared: 5007 prompt tokens (cached 4443) against 5006; cached 4962 of 5006; ttft resumed Nones, cold Nones |
+| agentic-hermes | pass: right; 25 replies, 4/4 trail modules read, 1 repeat reads, longest identical run 1, peak prompt 36238 tokens; turn1 11972 tok @ 1034.1 tok/s (11.577s), warm cache 92.6% (avg ttft 10.94s), 314.6 s |
+| story | FAIL: direct: 17.7 tok/s, 0w, ttft=n/a [FAIL(finish=length, too short (0w < 250w))]; thinking: 30.9 tok/s, 503w, ttft=130.09s [OK] |
+| chain | FAIL: 2/4 chained turns; hello: ttft=620ms, cached=152/154 [FAIL(finish=length,empty content)]; gay-frogs-story: 500w @ 26.1 tok/s, ttft=410ms [OK]; linux-x86-asm: ttft=1705ms, cached=152/865 [OK]; baker-fisherman-breakup: ttft=779ms, cached=863/1072 [FAIL(fishing puns in only 2/4 sentences)] |
+| structured | FAIL: 18/18 obey, drafted == plain 11/12; a bad regex -> 400; failed guided_json/greedy drafted != plain |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-19 07:14 | quick | running | 0.0 |  |  | 77/107 |
 | 2026-12-19 01:57 | quick | done | 133.3 |  |  | 98/107 |
 | 2026-12-19 01:15 | structured | done |  |  |  |  |
 | 2026-12-19 01:13 | speculative | done |  |  |  |  |
@@ -2792,6 +2765,89 @@ Engine rounds (ruler-after):
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
 | 2026-12-19 04:45 | quick | done | 485.1 |  |  | 96/107 |
+
+## Muse-Glimmer-1.5-30B EXL3 3.5bpw-mcg + DFlash-2 on 1x Apple M5 Ultra (512 GB unified), macOS
+
+Target `muse-glimmer-15-30b-exl3-3p5bpw-mcg-m5`: Muse-Glimmer-1.5-30B (meta-models/Muse-Glimmer-1.5-30B, 52L 3:1 sliding-2048 RoPE / full NoPE gated attention + 50L BF16 ViT-G/14 perception encoder + official DFlash-2 drafter meta-models/Muse-Glimmer-1.5-30B-assistant, native 1M context) EXL3 3.5 bpw mcg (3.504 bpw weighted: 4bpw QKVG+O+Down+edge, 3bpw interior L03..L49 Gate/Up, v3 exact 16-bit TG-SRAM Viterbi + 131K-token agentic QEP alpha=0.25, shared-suh fused QKVG & GU, verbatim BF16 vision/embed/norms + load-time Q6 NAX lm_head), TensorFold native Metal 4 NAX on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX; served as `Muse-Glimmer-1.5-30B`. Recipe: [github.com/cantkow/muse-glimmer-15-30b-exl3-m5-ultra](https://github.com/cantkow/muse-glimmer-15-30b-exl3-m5-ultra). Latest: run `20261219-082937-quick` (2026-12-19 08:29, plan quick, done).
+
+Serving: engine_commit `58491d3f6`; binary_sha256 `3fc875502d00b74e14d30f4e68a462f17e08ddd26e1d945a2726bd87c1f98e98`; served_model `{"object": "list", "data": [{"id": "Muse-Glimmer-1.5-30B", "object": "model", "created": 1`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc-dirty`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | - | 205.1 (205.1) | 114.3 (114.3) | 4993.8 (4993.8) | 0.50-4.00 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.51 | 12.618 | 12% | 1.42 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | - | 205.0 (205.0) | 114.1 (114.1) | 10934.4 (10934.4) | 0.63-4.07 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.56 | 12.04 | 13% | 0.68 | 1 |
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 47/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 78.7 | 16384 | 361.7 | 0.0 | 4.59 | - |
+| thinking on | 10/10 (100.0%) | 71.1 | 50176 | 1319.9 | 4431.5 | 18.57 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 74.0 | 70.8 | 0.96 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 133.4 | 59.6 | 2.24x | 4/4 | 2.60 tok/rnd (13%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 96%; total = 0.00M  used |
+| ttft-hello | pass: cold-direct: 775ms (cached=0/162) [OK]; hello-direct: 546ms (cached=0/154) [OK]; warm-direct: 270ms (cached=152/154) [OK]; hello-thinking: 318ms (content 4946ms) [OK] |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 4431 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 47/57 (82.5%, 57 subj x 1); 0 errors, 0 cut, 61.4 tok/s (79s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 91.0 tok/s (61s) |
+| prefill | FAIL: ; failed/slow: ['4096', '8192', '16384', '32768'] |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21612 tokens; turn1 11954 tok @ 1349.5 tok/s (8.858s), warm cache 88.4% (avg ttft 2.1s), 19.9 s |
+| story | pass: direct: 62.5 tok/s, 606w, ttft=3.34s [OK]; thinking: 111.4 tok/s, 500w, ttft=53.73s [OK] |
+| chain | FAIL: 3/4 chained turns; hello: ttft=282ms, cached=152/154 [FAIL(finish=length,empty content)]; gay-frogs-story: 500w @ 99.9 tok/s, ttft=298ms [OK]; linux-x86-asm: ttft=826ms, cached=152/885 [OK]; baker-fisherman-breakup: ttft=511ms, cached=883/1044 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | FAIL: 2/5 tool cases right; failed required (finish length); named (book_flight: not the prompt's booking {'from': 'Oslo', 'to': 'Rome', 'cabin': 'business', 'passengers': [{'name': 'Ana', 'age': 31}, {'name': 'Ana', 'age': 31}, {'name': 'Leo', 'age': 6}]}); named/stream (book_flight: not the prompt's booking {'from': 'Oslo', 'to': 'Rome', 'cabin': 'business', 'passengers': [{'name': 'Ana', 'age': 31}, {'name': 'Ana', 'age': 31}, {'name': 'Leo', 'age': 6}]}) |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 74.0 tok/s |
+| speculative | pass: drafted 133.4 vs plain 59.6 tok/s (2.24x); greedy parity 4/4 exact; engine 2.60 tok/rnd, 13% accept, 19.5 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5009 prompt tokens (cached 4443) against 5008; cached 4962 of 5008; ttft resumed Nones, cold Nones |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-19 08:29 | quick | done | 205.1 |  |  | 96/107 |
 
 ## Muse-Glimmer-1.5-30B EXL3 4bpw-mcg + DFlash-2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
