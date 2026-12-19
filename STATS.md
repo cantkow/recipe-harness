@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-19 12:20 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-19 13:14 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -61,7 +61,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34)](https://github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 41/63/48/54 |  | 0.32 |  | 2026-10-27 |
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, 32k context](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 23/41/25/32 |  | 0.47 |  | 2026-10-26 |
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/45/33/37 |  | 0.47 | gsm8k 242/250 | 2026-10-26 |
-| Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 75.8 (1.50x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (139px) | 2026-12-18 |
+| Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 66.3 (2.10x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6, voxel FAIL (139px) | 2026-12-19 |
 | [Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4)](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 169.8 (1.50x) |  |  | logic 10/10 -> 10/10, gsm8k 37/50, mmlu 33/57, vis 6/6, voxel FAIL (343px) | 2026-12-18 |
 | [Muse-Glimmer-1.5-30B BF16 + DFlash-2](https://github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | -/132/39/42 |  | 0.89 | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 48/57, vis 6/6 | 2026-12-19 |
 | [Muse-Glimmer-1.5-30B EXL3 2.5bpw-mcg + DFlash-2](https://github.com/cantkow/muse-glimmer-15-30b-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | -/228/135/- |  | 0.91 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 47/57, vis 6/6 | 2026-12-19 |
@@ -3449,30 +3449,70 @@ Engine rounds (ruler-fresh):
 
 ## Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `nemochonk-flash-422b-mxfp4-m5`: Mistral 5 Flash (NemoChonk-422B-A24B MXFP4/BF16 + Q4/Q8 decode, MTP-3 speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (mistral5 MXFP4/BF16, TF_M5_Q8=5, MTP-3, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL`. Latest: run `20261218-130440-voxel` (2026-12-18 13:04, plan voxel, done).
+Target `nemochonk-flash-422b-mxfp4-m5`: Mistral 5 Flash (NemoChonk-422B-A24B native MXFP4 + lossless LBF11 BF16, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk MXFP4 + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL`. Latest: run `20261219-125752-quick` (2026-12-19 12:57, plan quick, done).
 
-Serving: engine_commit `09e726937`; binary_sha256 `a356f6a09cdfa025cd17cf0eed5cbf8189f65f8dcfe5ab43c88aa817046eb571`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL", "object"`; chip `Apple M5 Ultra; 549755813888`
+Serving: engine_commit `8241989f0`; binary_sha256 `7cd51b5e7ca26fc51d6c1a2cbc14c9b22f802122ca65db0393fd0e8a48d1829b`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL", "object"`; chip `Apple M5 Ultra; 549755813888`
 
-### voxel
+### suite
 
-| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 66 | 104 | 139 | 36.9 | 86.7 |
+| check | passed |
+|---|---:|
+| mmlu | 51/57 |
+| gsm8k | 49/50 |
 
-![The Terraced Aqueduct & Botanical Glasshouse](stats/voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.hero.png)
+### logic
 
-Artifacts: [interactive scene](stats/voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](stats/voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.turntable.png).
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 55.6 | 16384 | 733.8 | 0.0 | 13.2 | - |
+| thinking on | 10/10 (100.0%) | 57.4 | 50176 | 483.8 | 1254.5 | 8.43 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 17.5 | 14.7 | 0.84 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 66.3 | 31.5 | 2.10x | 4/4 | 3.72 tok/rnd (47%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean, 2/2 rendered (86.7 tok/s); z-fighting worst=139px, coplanar=104, dup_voxels=66; failed: direct: duplicate/overlapping voxels (66 > 0), coplanar z-fighting face pairs (104 = 104 same-normal + 0 doubleside-opposing > 0), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: ReferenceError: Cannot access 'waterBoxes' before initialization; at ); thinking: coplanar z-fighting face pairs (52 = 52 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 139 px across 2 patches, threshold 32 px), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: ReferenceError: Cannot access 'decorBoxes' before initialization; at ) |
+| memory-idle | measured: mac: System-wide memory free percentage: 95%; total = 1024.00M  us |
+| ttft-hello | pass: cold-direct: 2605ms (cached=0/17) [OK]; hello-direct: 197ms (cached=0/7) [OK]; warm-direct: 119ms (cached=6/7) [OK]; hello-thinking: 282ms (content 895ms) [OK] |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1254 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 51/57 (89.5%, 57 subj x 1); 0 errors, 0 cut, 42.3 tok/s (86s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 60.5 tok/s (178s) |
+| prefill | pass: 4411 tokens 1574.2 tok/s (2.802 s), 8722 tokens 1145.8 tok/s (7.612 s), 17509 tokens 1416.1 tok/s (12.364 s), 34987 tokens 1372.2 tok/s (25.497 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21098 tokens; turn1 11662 tok @ 379.7 tok/s (30.713s), warm cache 88.6% (avg ttft 3.37s), 48.5 s |
+| story | pass: direct: 39.8 tok/s, 388w, ttft=0.36s [OK]; thinking: 55.0 tok/s, 500w, rt=3825, ttft=77.37s [OK] |
+| chain | pass: 4/4 chained turns; hello: ttft=666ms, cached=13/16 [OK]; gay-frogs-story: 499w @ 60.2 tok/s, ttft=216ms [OK]; linux-x86-asm: ttft=748ms, cached=731/777 [OK]; baker-fisherman-breakup: ttft=503ms, cached=922/963 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 17.5 tok/s |
+| speculative | pass: drafted 66.3 vs plain 31.5 tok/s (2.10x); greedy parity 4/4 exact; engine 3.72 tok/rnd, 47% accept, 56.2 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 4876 prompt tokens (cached 0) against 4875; cached 4868 of 4875; ttft resumed 0.234s, cold 3.278s |
+| urls | pass: public 200; loopback 400; http 400 |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-19 12:57 | quick | done |  |  |  | 100/107 |
+| 2026-12-19 12:56 | vision-check | done |  |  |  |  |
+| 2026-12-19 12:38 | speculative | done |  |  |  |  |
+| 2026-12-19 12:37 | structured | done |  |  |  |  |
+| 2026-12-19 12:28 | speculative | done |  |  |  |  |
+| 2026-12-19 12:28 | tools | done |  |  |  |  |
+| 2026-12-19 12:26 | structured | done |  |  |  |  |
+| 2026-12-19 11:59 | quick | done |  |  |  | 100/107 |
 | 2026-12-18 13:04 | voxel | done |  |  |  |  |
 | 2026-12-18 12:49 | voxel-coral | done |  |  |  |  |
 | 2026-12-18 08:45 | logic | done |  |  |  | 97/107 |
