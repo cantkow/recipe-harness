@@ -1,6 +1,83 @@
 # Muse-Glimmer-1.5-30B BF16 + DFlash-2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `muse-glimmer-15-30b-bf16-m5`: meta-models/Muse-Glimmer-1.5-30B (verbatim BF16, 52L hybrid 3:1 sliding RoPE / full NoPE, native 1M context 1,048,576, 50L ViT image + video tower) + official DFlash-2 drafter (meta-models/Muse-Glimmer-1.5-30B-assistant, BF16), TensorFold native Metal 4 NAX (--context 1048576 --parallel 2 --vision --drafter) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra](https://github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra). Rendered from `stats/muse-glimmer-15-30b-bf16-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `muse-glimmer-15-30b-bf16-m5`: meta-models/Muse-Glimmer-1.5-30B (verbatim BF16, 52L hybrid 3:1 sliding RoPE / full NoPE, native 1M context 1,048,576, 50L ViT image + video tower) + official DFlash-2 drafter (meta-models/Muse-Glimmer-1.5-30B-assistant, BF16), TensorFold native Metal 4 NAX (--context 1048576 --parallel 2 --vision --drafter) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra](https://github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra). Rendered from `stats/muse-glimmer-15-30b-bf16-m5.json` (4 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-19 01:57: run `20261219-015723-quick`
+
+Plan quick, done; served as `Muse-Glimmer-1.5-30B`.
+
+Serving: engine_commit `72987d22e`; binary_sha256 `ad5409a3d09c8769455bbe2dd7750e69903075b90a59a9ff6977e003c8d14b25`; served_model `{"object": "list", "data": [{"id": "Muse-Glimmer-1.5-30B", "object": "model", "created": 1`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc-dirty`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | - | 133.3 (133.3) | 35.3 (35.3) | 39.0 (39.0) | 1.04-6.68 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.548 | 14.118 | 11% | 36.81 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | - | 133.2 (133.2) | 35.3 (35.3) | 39.0 (39.0) | 0.91-6.57 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.548 | 15.0 | 10% | 36.83 | 1 |
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 48/57 |
+| gsm8k | 50/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 38.8 | 16384 | 358.7 | 0.0 | 9.26 | - |
+| thinking on | 10/10 (100.0%) | 36.5 | 50176 | 1129.0 | 3846.3 | 30.9 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 40.6 | 83.8 | 2.07 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 47.6 | 19.1 | 2.49x | 4/4 |  |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 96%; total = 0.00M  used |
+| ttft-hello | pass: cold-direct: 1320ms (cached=0/162) [OK]; hello-direct: 887ms (cached=0/154) [OK]; warm-direct: 605ms (cached=152/154) [OK]; hello-thinking: 472ms (content 10951ms) [OK] |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 3846 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 48/57 (84.2%, 57 subj x 1); 0 errors, 0 cut, 29.4 tok/s (164s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 45.9 tok/s (116s) |
+| prefill | FAIL: ; failed/slow: ['4096', '8192', '16384', '32768'] |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21626 tokens; turn1 11968 tok @ 993.4 tok/s (12.048s), warm cache 88.4% (avg ttft 3.0s), 28.0 s |
+| story | pass: direct: 31.4 tok/s, 622w, ttft=15.26s [OK]; thinking: 55.5 tok/s, 500w, ttft=108.54s [OK] |
+| chain | pass: 4/4 chained turns; hello: ttft=346ms, cached=152/154 [OK]; gay-frogs-story: 499w @ 41.8 tok/s, ttft=378ms [OK]; linux-x86-asm: ttft=1016ms, cached=152/900 [OK]; baker-fisherman-breakup: ttft=546ms, cached=898/1058 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 40.6 tok/s |
+| speculative | pass: drafted 47.6 vs plain 19.1 tok/s (2.49x); greedy parity 4/4 exact |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5007 prompt tokens (cached 4443) against 5006; cached 4962 of 5006; ttft resumed Nones, cold Nones |
 
 ## 2026-12-19 01:15: run `20261219-011515-structured`
 
