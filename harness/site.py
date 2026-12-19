@@ -1552,8 +1552,8 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
 
     summary_payload = {
         "generated_utc": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
-        "repo": "BobClawblaw/recipe-harness",
-        "repo_url": "https://github.com/BobClawblaw/recipe-harness",
+        "repo": "cantkow/recipe-harness",
+        "repo_url": "https://github.com/cantkow",
         "meta": {
             "total_targets": len(targets),
             "total_runs": total_runs,
@@ -2042,7 +2042,7 @@ def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict) -> None
 
             title_match = re.search(r"<title>(.*?)</title>", raw, flags=re.IGNORECASE | re.DOTALL)
             if title_match and model_label.lower() not in title_match.group(1).lower():
-                new_title = f"{scene_title} — {model_label}" + (f" ({mode_label})" if mode_label else "")
+                new_title = f"{scene_title} - {model_label}" + (f" ({mode_label})" if mode_label else "")
                 raw = raw[: title_match.start()] + f"<title>{html_lib.escape(new_title)}</title>" + raw[title_match.end() :]
 
             body_close = re.search(r"</body>", raw, flags=re.IGNORECASE)
@@ -2086,13 +2086,13 @@ def _build_permalinks(
     reserved_top = {
         "overview", "recipes", "recipe", "models", "logic", "leaderboard", "charts",
         "quant", "modalities", "compare", "notes", "target", "data", "og", "git",
-        "raw", "archives", "bobclawblaw", "tensorfold", "recipe-harness",
+        "raw", "archives", "bobclawblaw", "cantkow", "tensorfold", "recipe-harness",
     }
     if _write_permalink_stub(
         out_dir,
-        ("BobClawblaw",),
+        ("cantkow",),
         "recipes",
-        "BobClawblaw Recipes Mirror",
+        "cantkow Recipes Mirror",
         "Mirrored GitHub recipe repositories, full source trees, downloadable archives, and working git clones on recipes.c21r.com.",
         _img("og/recipes.png"),
         site_name="recipes.c21r.com",
@@ -2100,10 +2100,10 @@ def _build_permalinks(
         count += 1
     if _write_permalink_stub(
         out_dir,
-        ("BobClawblaw", "TensorFold"),
+        ("cantkow", "TensorFold"),
         "recipes?mirror=tensorfold",
         "TensorFold Git Mirror",
-        "Cloudflare static git mirror for BobClawblaw/TensorFold (all branches and commits).",
+        "Cloudflare static git mirror for cantkow/TensorFold (all branches and commits).",
         _img("og/home.png"),
     ):
         count += 1
@@ -2112,16 +2112,16 @@ def _build_permalinks(
         ("TensorFold",),
         "recipes?mirror=tensorfold",
         "TensorFold Git Mirror",
-        "Cloudflare static git mirror for BobClawblaw/TensorFold (all branches and commits).",
+        "Cloudflare static git mirror for cantkow/TensorFold (all branches and commits).",
         _img("og/home.png"),
     ):
         count += 1
     if _write_permalink_stub(
         out_dir,
-        ("BobClawblaw", "recipe-harness"),
+        ("cantkow", "recipe-harness"),
         "overview",
-        "recipe-harness Mirror",
-        "Served model telemetry dashboard, 10-question logic ledger, and recipe-harness git mirror.",
+        "recipe-harness Telemetry",
+        "Served model telemetry dashboard and 10-question logic ledger on recipes.c21r.com.",
         _img("og/home.png"),
     ):
         count += 1
@@ -2142,7 +2142,7 @@ def _build_permalinks(
         r_img = _img(f"og/recipe/{rslug}.png") if f"og/recipe/{rslug}.png" in (og_manifest or {}) else (_img(f"og/target/{pt}.png") if pt else _img("og/recipes.png"))
         if _write_permalink_stub(out_dir, ("recipe", rslug), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
             count += 1
-        if _write_permalink_stub(out_dir, ("BobClawblaw", rslug), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
+        if _write_permalink_stub(out_dir, ("cantkow", rslug), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
             count += 1
         if rslug.lower() not in reserved_top:
             if _write_permalink_stub(out_dir, (rslug,), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
@@ -2160,7 +2160,7 @@ def _build_permalinks(
                 ddesc = dsum[:280]
             if _write_permalink_stub(out_dir, ("recipe", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
                 count += 1
-            if _write_permalink_stub(out_dir, ("BobClawblaw", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
+            if _write_permalink_stub(out_dir, ("cantkow", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
                 count += 1
             if rslug.lower() not in reserved_top:
                 if _write_permalink_stub(out_dir, (rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
@@ -2321,7 +2321,7 @@ def _build_permalinks(
         "    location.replace(root + '#/' + p + location.search);\n"
         "    return;\n"
         "  }\n"
-        "  var m = p.match(/^(?:bobclawblaw\\/)?([^\\/]+)(?:\\/(blob|tree)\\/[^\\/]+\\/(.+))?$/i);\n"
+        "  var m = p.match(/^(?:(?:cantkow|bobclawblaw)\\/)?([^\\/]+)(?:\\/(blob|tree)\\/[^\\/]+\\/(.+))?$/i);\n"
         "  if (m && m[1]) {\n"
         "    var slug = m[1].replace(/\\.git$/i, '');\n"
         "    if (slug.toLowerCase() === 'tensorfold') {\n"
@@ -2335,7 +2335,7 @@ def _build_permalinks(
         "    var q = '';\n"
         "    if (m[2] === 'blob' && m[3]) q = '?tab=files&file=' + encodeURIComponent(m[3]);\n"
         "    else if (m[2] === 'tree' && m[3]) q = '?tab=files&dir=' + encodeURIComponent(m[3]);\n"
-        "    if (p.toLowerCase().indexOf('bobclawblaw/') === 0 || m[2]) {\n"
+        "    if (p.toLowerCase().indexOf('cantkow/') === 0 || p.toLowerCase().indexOf('bobclawblaw/') === 0 || m[2]) {\n"
         "      location.replace(root + 'recipe/' + encodeURIComponent(slug) + '/' + q);\n"
         "      return;\n"
         "    }\n"

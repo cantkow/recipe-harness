@@ -2876,7 +2876,7 @@
             ${recipeBtn(t.recipe_url, t.recipe_repo, "GitHub Recipe", "btn btn-primary")}
             <button type="button" class="btn copy-link-btn" data-copy-link="target/${esc(t.target)}/">${LINK_SVG} Copy target link</button>
             <button type="button" class="btn ${inCmp ? "btn-primary" : ""}" id="dossier-cmp-btn">${inCmp ? "In Comparator" : "+ Add to Comparator"}</button>
-            <a href="${mirrorEnabled() ? assetUrl(`raw/recipe-harness/stats/${encodeURIComponent(t.target)}.md`) : `https://github.com/BobClawblaw/recipe-harness/blob/main/stats/${encodeURIComponent(t.target)}.md`}" target="_blank" rel="noopener" class="btn">Raw Ledger (.md)</a>
+            <a href="${mirrorEnabled() ? assetUrl(`raw/recipe-harness/stats/${encodeURIComponent(t.target)}.md`) : `https://github.com/cantkow/recipe-harness/blob/main/stats/${encodeURIComponent(t.target)}.md`}" target="_blank" rel="noopener" class="btn">Raw Ledger (.md)</a>
           </div>
         </div>
       </section>
@@ -3414,8 +3414,8 @@
   function renderNotes(app) {
     const d = state.data;
     const sections = d.notes_sections || [];
-    const statsMdHref = mirrorEnabled() ? assetUrl("raw/recipe-harness/STATS.md") : "https://github.com/BobClawblaw/recipe-harness/blob/main/STATS.md";
-    const statsPdfHref = mirrorEnabled() ? assetUrl("raw/recipe-harness/STATS.pdf") : "https://github.com/BobClawblaw/recipe-harness/blob/main/STATS.pdf";
+    const statsMdHref = mirrorEnabled() ? assetUrl("raw/recipe-harness/STATS.md") : "https://github.com/cantkow/recipe-harness/blob/main/STATS.md";
+    const statsPdfHref = mirrorEnabled() ? assetUrl("raw/recipe-harness/STATS.pdf") : "https://github.com/cantkow/recipe-harness/blob/main/STATS.pdf";
 
     app.innerHTML = `<div class="view-enter">
       <div class="section-head" style="margin-top:0">
@@ -4856,7 +4856,7 @@
     if (!href) return "#";
     const s = href.trim();
     const isMirrored = Boolean(ctx && ctx.mirrored);
-    const ownerLow = (owner || "BobClawblaw").toLowerCase();
+    const ownerLow = (owner || "cantkow").toLowerCase();
 
     // Rewrite same-site recipes.c21r.com links and old GitHub Pages telemetry links to local SPA routes
     const siteM = s.match(/^https?:\/\/recipes\.c21r\.com\/?(.*)$/i);
@@ -5258,8 +5258,8 @@
             <span style="font-size:12px;color:var(--ink-muted)">Synced ${esc(mirror.updated_utc || state.data.generated_utc)}</span>
           </div>
           <p class="mirror-banner-desc">
-            Every recipe repository (${mirroredCount} repos, ${totalFiles.toLocaleString()} browsable files) plus <code>TensorFold.git</code> and <code>recipe-harness.git</code> are mirrored directly on Cloudflare.
-            Run the one-time git redirect below so any existing <code>https://github.com/BobClawblaw/...</code> clone command (including <code>python3 -m mac up</code>) clones cleanly from this mirror:
+            Every recipe repository (${mirroredCount} repos, ${totalFiles.toLocaleString()} browsable files) plus <code>TensorFold.git</code> are mirrored directly on Cloudflare.
+            Run the one-time git redirect below so any existing <code>https://github.com/cantkow/...</code> clone command (including <code>python3 -m mac up</code>) clones cleanly from this mirror:
           </p>
           <div class="mirror-cmd-row">
             <code>${esc(mirror.instead_of_cmd || "")}</code>
@@ -5273,7 +5273,7 @@
               mirror.tensorfold
                 ? `<div class="mirror-core-card ${focusMirror === "tensorfold" ? "highlight" : ""}">
                     <div class="mirror-core-head">
-                      <span class="mirror-core-name">BobClawblaw/TensorFold.git</span>
+                      <span class="mirror-core-name">cantkow/TensorFold.git</span>
                       <span class="pill pill-info">${mirror.tensorfold.branches_count} branches</span>
                     </div>
                     <div class="mirror-core-meta">Engine mirror (HEAD <code>${esc((mirror.tensorfold.head_sha || "").slice(0, 10))}</code>, ${esc(mirror.tensorfold.head_date || "")}). Required by <code>python3 -m mac up</code>.</div>
@@ -5288,7 +5288,7 @@
               mirror.recipe_harness
                 ? `<div class="mirror-core-card">
                     <div class="mirror-core-head">
-                      <span class="mirror-core-name">BobClawblaw/recipe-harness.git</span>
+                      <span class="mirror-core-name">cantkow/recipe-harness.git</span>
                       <span class="pill">Benchmark Suite</span>
                     </div>
                     <div class="mirror-core-meta">Full harness + ledger git mirror (HEAD <code>${esc((mirror.recipe_harness.head_sha || "").slice(0, 10))}</code>, ${esc(mirror.recipe_harness.head_date || "")}).</div>

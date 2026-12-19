@@ -60,15 +60,15 @@ class SiteBuildTest(unittest.TestCase):
             self.assertGreater(by_id["cyber-frost-35b-nvfp4-5090"]["ruler"]["c1"]["code"], 300)
             self.assertEqual(
                 by_id["cyber-frost-35b-nvfp4-5090"]["recipe_url"],
-                "https://github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090",
+                "https://github.com/cantkow/cyber-frost-35b-nvfp4-5090",
             )
             self.assertEqual(
                 by_id["qwen4-35b-obliterated-exl3-5090"]["recipe_url"],
-                "https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090",
+                "https://github.com/cantkow/qwen4-35b-obliterated-exl3-5090",
             )
             self.assertEqual(
                 by_id["ergo-exl3-2x-m5-ultra"]["recipe_url"],
-                "https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra",
+                "https://github.com/cantkow/ergo-exl3-2x-m5-ultra",
             )
             self.assertGreaterEqual(len(by_id["ergo-exl3-2x-m5-ultra"]["trend"]), 8)
             self.assertIsNone(by_id["inkling-2-small-derisked-gb10"]["recipe_url"])

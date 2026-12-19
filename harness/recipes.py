@@ -15,7 +15,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_OWNER = "BobClawblaw"
+DEFAULT_OWNER = "cantkow"
+LEGACY_OWNERS = frozenset({"bobclawblaw"})
 
 # Repositories under BobClawblaw (or upstream) that are engines, tooling, or non-recipes and must never be linked as a model recipe.
 NON_RECIPE_REPOS = frozenset({
@@ -230,6 +231,8 @@ def _make_info(owner: str, name: str) -> dict[str, str] | None:
         name = name[:-4]
     if not owner or not name or name.lower() in NON_RECIPE_REPOS:
         return None
+    if owner.lower() in LEGACY_OWNERS:
+        owner = DEFAULT_OWNER
     repo = f"{owner}/{name}"
     return {
         "owner": owner,
@@ -263,7 +266,7 @@ def _extract_from_toml_text(text: str) -> dict[str, str] | None:
     """Extract an explicit ``github.com/BobClawblaw/<recipe>`` reference from a committed target TOML."""
     for m in _GH_URL_RE.finditer(text):
         owner, name = m.group(1), m.group(2)
-        if owner.lower() != DEFAULT_OWNER.lower():
+        if owner.lower() != DEFAULT_OWNER.lower() and owner.lower() not in LEGACY_OWNERS:
             continue
         info = _make_info(DEFAULT_OWNER, name)
         if info:

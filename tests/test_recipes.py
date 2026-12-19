@@ -23,8 +23,8 @@ class RecipeRecognitionTest(unittest.TestCase):
         for raw in cases:
             info = recipes.normalize_recipe_url(raw)
             self.assertIsNotNone(info, raw)
-            self.assertEqual(info["url"], "https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090")
-            self.assertEqual(info["repo"], "BobClawblaw/qwen4-35b-obliterated-exl3-5090")
+            self.assertEqual(info["url"], "https://github.com/cantkow/qwen4-35b-obliterated-exl3-5090")
+            self.assertEqual(info["repo"], "cantkow/qwen4-35b-obliterated-exl3-5090")
 
     def test_non_recipe_repos_excluded(self):
         for bad in (
@@ -37,16 +37,16 @@ class RecipeRecognitionTest(unittest.TestCase):
 
     def test_known_target_resolution(self):
         expected = {
-            "qwen4-35b-obliterated-exl3-5090": "BobClawblaw/qwen4-35b-obliterated-exl3-5090",
-            "cyber-frost-35b-nvfp4-5090": "BobClawblaw/cyber-frost-35b-nvfp4-5090",
-            "cyber-frost-35b-nvfp4-5090-dflash2": "BobClawblaw/cyber-frost-35b-nvfp4-5090-dflash2",
-            "ergo-exl3-2x-m5-ultra": "BobClawblaw/ergo-exl3-2x-m5-ultra",
-            "glm53-derisked-exl3-m5": "BobClawblaw/glm53-derisked-exl3-m5-ultra",
-            "dsv41-1017-gb10-sparks": "BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks",
-            "glm53-exl3-gb10-dflash2": "BobClawblaw/glm53-flash-exl3-2x-dgx-sparks",
-            "qwen38-27b-5090-mlx4": "BobClawblaw/qwen38-27b-vision-rtx-5090",
-            "zonos3-mini-5090": "BobClawblaw/zonos3-mini-rtx-5090",
-            "unlimited-ocr-2-4080": "BobClawblaw/unlimited-ocr-2-rtx-4080",
+            "qwen4-35b-obliterated-exl3-5090": "cantkow/qwen4-35b-obliterated-exl3-5090",
+            "cyber-frost-35b-nvfp4-5090": "cantkow/cyber-frost-35b-nvfp4-5090",
+            "cyber-frost-35b-nvfp4-5090-dflash2": "cantkow/cyber-frost-35b-nvfp4-5090-dflash2",
+            "ergo-exl3-2x-m5-ultra": "cantkow/ergo-exl3-2x-m5-ultra",
+            "glm53-derisked-exl3-m5": "cantkow/glm53-derisked-exl3-m5-ultra",
+            "dsv41-1017-gb10-sparks": "cantkow/deepseek-v41-flash-1017-2x-dgx-sparks",
+            "glm53-exl3-gb10-dflash2": "cantkow/glm53-flash-exl3-2x-dgx-sparks",
+            "qwen38-27b-5090-mlx4": "cantkow/qwen38-27b-vision-rtx-5090",
+            "zonos3-mini-5090": "cantkow/zonos3-mini-rtx-5090",
+            "unlimited-ocr-2-4080": "cantkow/unlimited-ocr-2-rtx-4080",
         }
         for tid, repo in expected.items():
             info = recipes.resolve_recipe(tid)
@@ -75,7 +75,7 @@ class RecipeRecognitionTest(unittest.TestCase):
             )
             info = recipes.resolve_recipe("future-model-5090", root=root)
             self.assertIsNotNone(info)
-            self.assertEqual(info["repo"], "BobClawblaw/future-model-exl3-5090")
+            self.assertEqual(info["repo"], "cantkow/future-model-exl3-5090")
 
     def test_adhoc_url_model_hardware_fallback(self):
         info = recipes.resolve_recipe(
@@ -84,7 +84,7 @@ class RecipeRecognitionTest(unittest.TestCase):
             hardware="1x NVIDIA RTX 5090 (32 GB)",
         )
         self.assertIsNotNone(info)
-        self.assertEqual(info["repo"], "BobClawblaw/qwen4-35b-obliterated-exl3-5090")
+        self.assertEqual(info["repo"], "cantkow/qwen4-35b-obliterated-exl3-5090")
 
     def test_markdown_link_unwrapping_in_text_and_pdf(self):
         md = "| [My Model](https://github.com/BobClawblaw/my-recipe) | 5090 |\nRecipe: [github.com/BobClawblaw/my-recipe](https://github.com/BobClawblaw/my-recipe).\n"
@@ -100,7 +100,7 @@ class RecipeRecognitionTest(unittest.TestCase):
             {"url": "http://127.0.0.1:30000", "model": "Qwen4-35B-A3B-OBLITERATED-EXL3-4bpw"},
         )
         rep = logic_check.format_report(t, [], [], off_budget=4096, think_budget=50176)
-        self.assertIn("https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090", rep)
+        self.assertIn("https://github.com/cantkow/qwen4-35b-obliterated-exl3-5090", rep)
 
 
 if __name__ == "__main__":
