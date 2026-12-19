@@ -152,6 +152,7 @@ TARGET_RECIPES: dict[str, str] = {
     "minimax-m31-nvfp4mix-gb10x2": "minimax-m31-flash-nvfp4-2x-dgx-sparks",
     "minimax-m31-nvfp4mix-dense4-gb10x2": "minimax-m31-flash-nvfp4-2x-dgx-sparks",
     "muse-glimmer-15-30b-bf16-m5": "muse-glimmer-15-30b-bf16-m5-ultra",
+    "muse-glimmer-15-30b-exl3-3bpw-mcg-m5": "muse-glimmer-15-30b-exl3-m5-ultra",
     "muse-glimmer-15-30b-exl3-4bpw-mcg-m5": "muse-glimmer-15-30b-exl3-m5-ultra",
     "nanbeige43-33b-m5": "nanbeige43-33b-bf16-m5-ultra",
     "nanbeige43-33b-256k-m5": "nanbeige43-33b-bf16-m5-ultra",
