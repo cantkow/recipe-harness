@@ -1,6 +1,50 @@
 # NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX 8-bit g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nemotron-cascade-3-30b-a3b-mlx-8bit-m5`: NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX affine 8-bit g64 from canonical BF16, 1M context, 2 streams, thinking default, tools, xgrammar structured output) on TensorFold native Metal 4 (Apple M5 Ultra). Engine: TensorFold native, Metal 4 (nemotron_h MLX 8-bit g64, origin/main e3569f2440). Rendered from `stats/nemotron-cascade-3-30b-a3b-mlx-8bit-m5.json` (1 runs); aggregate tok/s, total (a stream).
+Target `nemotron-cascade-3-30b-a3b-mlx-8bit-m5`: NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX affine 8-bit g64 from canonical BF16, 1M context, 2 streams, thinking default, tools, xgrammar structured output) on TensorFold native Metal 4 (Apple M5 Ultra). Engine: TensorFold native, Metal 4 (nemotron_h MLX 8-bit g64, origin/main e3569f2440). Rendered from `stats/nemotron-cascade-3-30b-a3b-mlx-8bit-m5.json` (3 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-20 23:44: run `20261220-234451-voxel-coral`
+
+Plan voxel-coral, done; served as `Nemotron-Labs-Cascade-3-30B-A3B`.
+
+Serving: engine_commit `e3569f2440`; binary_sha256 `96f9288c2181ce5c4b1fd7779b9354d3155bc5827db6c67881963cb4f8aad56d`; served_model `{"object": "list", "data": [{"id": "Nemotron-Labs-Cascade-3-30B-A3B", "object": "model", "`; chip `Apple M5 Ultra; 274877906944`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 0 | 0 | 22 | 27.6 | 173.5 |
+
+![The Sunken Coral Metro Station](voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [interactive scene](voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.zfight-heatmap.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 1/2 voxel 'sunken-coral-metro' clean, 2/2 rendered (173.5 tok/s); z-fighting worst=22px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: ReferenceError: x is not defined; at voxel-sunken-coral-metro.direct.) |
+
+## 2026-12-20 23:38: run `20261220-233838-voxel`
+
+Plan voxel, done; served as `Nemotron-Labs-Cascade-3-30B-A3B`.
+
+Serving: engine_commit `e3569f2440`; binary_sha256 `96f9288c2181ce5c4b1fd7779b9354d3155bc5827db6c67881963cb4f8aad56d`; served_model `{"object": "list", "data": [{"id": "Nemotron-Labs-Cascade-3-30B-A3B", "object": "model", "`; chip `Apple M5 Ultra; 274877906944`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 125 | 378 | 61 | 22.5 | 176.8 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [interactive scene](voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/terraced-aqueduct-glasshouse.turntable.png).
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean, 2/2 rendered (176.8 tok/s); z-fighting worst=61px, coplanar=378, dup_voxels=125; failed: direct: coplanar z-fighting face pairs (4 = 4 same-normal + 0 doubleside-opposing > 0); thinking: duplicate/overlapping voxels (125 > 0), coplanar z-fighting face pairs (378 = 378 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 61 px across 13 patches, threshold 32 px), repaired on attempt 2/2 (attempt 1: missing runnable HTML scene) |
 
 ## 2026-12-20 23:25: run `20261220-232551-logic`
 
