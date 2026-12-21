@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-20 23:50 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-21 06:04 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -65,7 +65,8 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 75.8 (1.50x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (139px) | 2026-12-18 |
 | [Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4)](https://github.com/cantkow/nemochonk-nano-95b-mxfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 443.1 (1.63x) |  |  | logic 10/10 -> 10/10, gsm8k 40/50, mmlu 37/57, vis 6/6, voxel FAIL (343px) | 2026-12-19 |
 | [NVIDIA Nemotron 3.5 Bolt 74B-A9B (24 GB: IQ2_XXS experts, Q8_0, NVFP4 Mamba) + vision](https://github.com/cantkow/nemotron-bolt-74b-vision-rtx-5090) | 1x NVIDIA RTX 5090 (32 GB) | 150/150/150/150 |  | 0.03 | tools 58/60, json 30/30, gsm8k 241/250, mmlu 279/342, humaneval 153/164, ifeval 120/150 | 2026-10-15 |
-| NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX 8-bit g64) | 1x Apple M5 Ultra (256 GB unified), macOS | logic 116.6 |  |  | logic 8/10 -> 10/10, gsm8k 47/50, mmlu 38/57, voxel FAIL (22px) | 2026-12-20 |
+| [NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX 4-bit g64)](https://github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx) | 1x NVIDIA DGX Spark (GB10, sm_121, 128 GB unified), Linux aarch64 | logic 91.1 |  |  | logic 7/10 -> 10/10, gsm8k 46/50, mmlu 34/57 | 2026-12-21 |
+| [NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX 8-bit g64)](https://github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx) | 1x Apple M5 Ultra (256 GB unified), macOS | logic 116.6 |  |  | logic 8/10 -> 10/10, gsm8k 47/50, mmlu 38/57, voxel FAIL (22px) | 2026-12-20 |
 | [Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B 4-bit](https://github.com/cantkow/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 114/111/108/85 | 2: 63/64/64/58 | 0.23 / 0.35-0.39 |  | 2026-10-26 |
 | [Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B MLX 4-bit](https://github.com/cantkow/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 117/111/110/102 |  | 0.23 |  | 2026-10-28 |
 | [Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B bf16](https://github.com/cantkow/nanbeige43-33b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 114/98/99/107 | 2: 44/59/54/56 | 0.23 / 0.34-0.39 |  | 2026-10-29 |
@@ -3224,9 +3225,48 @@ Engine rounds (ruler-after):
 | 2026-10-15 17:22 | quick | done | 149.8 |  |  | 54/114 |
 | 2026-10-15 17:13 | quick | done | 149.6 |  |  | 51/114 |
 
+## NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX 4-bit g64) on 1x NVIDIA DGX Spark (GB10, sm_121, 128 GB unified), Linux aarch64
+
+Target `nemotron-cascade-3-30b-a3b-mlx-4bit-gb10`: NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX affine 4-bit g64 from canonical BF16, 1M context, 2 streams, thinking default, tools, xgrammar structured output) on TensorFold native CUDA (1x NVIDIA DGX Spark GB10). Engine: TensorFold native, CUDA (nemotron_h MLX 4-bit g64, origin/main 0659703654); served as `Nemotron-Labs-Cascade-3-30B-A3B`. Recipe: [github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx](https://github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx). Latest: run `20261221-055301-logic` (2026-12-21 05:53, plan logic, done).
+
+Serving: engine_commit `0659703654`; binary_sha256 `9e3528ea57d705b7ed138ae7c3bbb8cfee192b9b51e2875bff0b3b4c23bfd5b0`; served_model `{"object": "list", "data": [{"id": "Nemotron-Labs-Cascade-3-30B-A3B", "object": "model", "`; gpu `NVIDIA GB10, 12.1, 580.196.07`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 34/57 |
+| gsm8k | 46/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 7/10 (70.0%) | 91.1 | 16384 | 2014.7 | 0.0 | 22.1 | river-capacity, adversarial-pigeonhole, modular-crt |
+| thinking on | 10/10 (100.0%) | 69.7 | 50176 | 2929.5 | 8721.0 | 42.01 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 7/10 right (missed: river-capacity, adversarial-pigeonhole, modular-crt); 0 errors, 1 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 8721 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 34/57 (59.6%, 57 subj x 1); 0 errors, 1 cut, 64.9 tok/s (69s) |
+| gsm8k | measured: gsm8k (thinking off): 46/50 (92.0%); 0 errors, 0 cut, 67.2 tok/s (73s) |
+| prefill | pass: 4137 tokens 6587.6 tok/s (0.628 s), 16425 tokens 6572.6 tok/s (2.499 s), 32807 tokens 5999.8 tok/s (5.468 s) |
+| agentic-hermes | pass: right; 7 replies, 4/4 trail modules read, 1 repeat reads, longest identical run 1, peak prompt 26007 tokens; turn1 13293 tok @ 6390.9 tok/s (2.08s), warm cache 89.2% (avg ttft 0.49s), 10.0 s |
+| structured | pass: 18/18 obey; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-21 05:53 | logic | done |  |  |  | 80/107 |
+
 ## NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX 8-bit g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nemotron-cascade-3-30b-a3b-mlx-8bit-m5`: NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX affine 8-bit g64 from canonical BF16, 1M context, 2 streams, thinking default, tools, xgrammar structured output) on TensorFold native Metal 4 (Apple M5 Ultra). Engine: TensorFold native, Metal 4 (nemotron_h MLX 8-bit g64, origin/main e3569f2440); served as `Nemotron-Labs-Cascade-3-30B-A3B`. Latest: run `20261220-234451-voxel-coral` (2026-12-20 23:44, plan voxel-coral, done).
+Target `nemotron-cascade-3-30b-a3b-mlx-8bit-m5`: NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX affine 8-bit g64 from canonical BF16, 1M context, 2 streams, thinking default, tools, xgrammar structured output) on TensorFold native Metal 4 (Apple M5 Ultra). Engine: TensorFold native, Metal 4 (nemotron_h MLX 8-bit g64, origin/main e3569f2440); served as `Nemotron-Labs-Cascade-3-30B-A3B`. Recipe: [github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx](https://github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx). Latest: run `20261220-234451-voxel-coral` (2026-12-20 23:44, plan voxel-coral, done).
 
 Serving: engine_commit `e3569f2440`; binary_sha256 `96f9288c2181ce5c4b1fd7779b9354d3155bc5827db6c67881963cb4f8aad56d`; served_model `{"object": "list", "data": [{"id": "Nemotron-Labs-Cascade-3-30B-A3B", "object": "model", "`; chip `Apple M5 Ultra; 274877906944`
 
