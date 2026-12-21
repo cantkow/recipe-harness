@@ -1,6 +1,222 @@
 # Mistral 5 Flash (NemoChonk-422B-A24B EXL3 4bpw Pruned) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `nemochonk-flash-422b-exl3-4bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B 4.0 bpw EXL3 dead-neuron-pruned 180.5 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 4bpw + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Recipe: [github.com/BobClawblaw/nemochonk-flash-422b-exl3-m5-ultra](https://github.com/BobClawblaw/nemochonk-flash-422b-exl3-m5-ultra). Rendered from `stats/nemochonk-flash-422b-exl3-4bpw-pruned-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-flash-422b-exl3-4bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B 4.0 bpw EXL3 dead-neuron-pruned 180.5 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 4bpw + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Recipe: [github.com/BobClawblaw/nemochonk-flash-422b-exl3-m5-ultra](https://github.com/BobClawblaw/nemochonk-flash-422b-exl3-m5-ultra). Rendered from `stats/nemochonk-flash-422b-exl3-4bpw-pruned-m5.json` (7 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-21 17:52: run `20261221-175226-quick`
+
+Plan quick, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned`.
+
+Serving: engine_commit `20eb5ac1ee`; binary_sha256 `0f6be494537791dd13334b86bb93dc9dbc0132e0d761a0575fdc1efe6dae454a`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned", "obje`; chip `Apple M5 Ultra; 549755813888`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 45/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 83.3 | 16384 | 534.4 | 0.0 | 6.41 | river-capacity |
+| thinking on | 10/10 (100.0%) | 77.6 | 50176 | 540.9 | 1399.7 | 6.97 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 11.4 | 9.2 | 0.81 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 117.3 | 49.5 | 2.37x | 4/4 | 3.33 tok/rnd (34%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 56%; total = 0.00M  used |
+| ttft-hello | pass: cold-direct: 124ms (cached=0/17) [OK]; hello-direct: 128ms (cached=0/7) [OK]; warm-direct: 205ms (cached=6/7) [OK]; hello-thinking: 299ms (content 887ms) [OK] |
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1399 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 45/57 (78.9%, 57 subj x 1); 0 errors, 2 cut, 63.1 tok/s (162s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 77.9 tok/s (156s) |
+| prefill | pass: 4421 tokens 1558.9 tok/s (2.836 s), 8754 tokens 1198.5 tok/s (7.304 s), 17523 tokens 1592.4 tok/s (11.004 s), 35044 tokens 1711.0 tok/s (20.481 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21219 tokens; turn1 11701 tok @ 1286.5 tok/s (9.095s), warm cache 88.7% (avg ttft 1.72s), 21.8 s |
+| story | pass: direct: 64.5 tok/s, 630w, ttft=0.61s [OK]; thinking: 88.1 tok/s, 500w, rt=3298, ttft=42.83s [OK] |
+| chain | pass: 4/4 chained turns; hello: ttft=703ms, cached=15/16 [OK]; gay-frogs-story: 498w @ 87.6 tok/s, ttft=128ms [OK]; linux-x86-asm: ttft=873ms, cached=694/740 [OK]; baker-fisherman-breakup: ttft=651ms, cached=920/961 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 11.4 tok/s |
+| speculative | pass: drafted 117.3 vs plain 49.5 tok/s (2.37x); greedy parity 4/4 exact; engine 3.33 tok/rnd, 34% accept, 28.4 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | FAIL: resumed == again: False; cold (padded) not compared: 4932 prompt tokens (cached 4298) against 4931; cached 4924 of 4931; ttft resumed 0.298s, cold 1.148s |
+| urls | pass: public 200; loopback 400; http 400 |
+
+## 2026-12-21 17:27: run `20261221-172717-quick`
+
+Plan quick, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned`.
+
+Serving: engine_commit `94aeae0aa8`; binary_sha256 `2337119425494f30bdc01048c40b65857403511b3c331db6ee74e54f7a7c58fb`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned", "obje`; chip `Apple M5 Ultra; 549755813888`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 45/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 83.7 | 16384 | 534.4 | 0.0 | 6.38 | river-capacity |
+| thinking on | 10/10 (100.0%) | 78.2 | 50176 | 540.9 | 1399.7 | 6.92 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 12.1 | 9.2 | 0.76 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 116.7 | 49.6 | 2.35x | 4/4 | 3.33 tok/rnd (34%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 56%; total = 0.00M  used |
+| ttft-hello | pass: cold-direct: 116ms (cached=0/17) [OK]; hello-direct: 125ms (cached=0/7) [OK]; warm-direct: 165ms (cached=6/7) [OK]; hello-thinking: 261ms (content 849ms) [OK] |
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1399 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 45/57 (78.9%, 57 subj x 1); 0 errors, 2 cut, 64.2 tok/s (159s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 79.0 tok/s (154s) |
+| prefill | pass: 4394 tokens 1549.4 tok/s (2.836 s), 8734 tokens 1176.6 tok/s (7.423 s), 17481 tokens 1558.0 tok/s (11.22 s), 34990 tokens 1666.4 tok/s (20.997 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21164 tokens; turn1 11702 tok @ 1272.0 tok/s (9.2s), warm cache 88.6% (avg ttft 1.69s), 19.7 s |
+| story | pass: direct: 64.4 tok/s, 630w, ttft=0.49s [OK]; thinking: 95.3 tok/s, 500w, rt=8638, ttft=94.77s [OK] |
+| chain | pass: 4/4 chained turns; hello: ttft=680ms, cached=15/16 [OK]; gay-frogs-story: 500w @ 94.2 tok/s, ttft=124ms [OK]; linux-x86-asm: ttft=849ms, cached=716/762 [OK]; baker-fisherman-breakup: ttft=576ms, cached=901/942 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 12.1 tok/s |
+| speculative | pass: drafted 116.7 vs plain 49.6 tok/s (2.35x); greedy parity 4/4 exact; engine 3.33 tok/rnd, 34% accept, 28.5 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | FAIL: resumed == again: False; cold (padded) not compared: 4932 prompt tokens (cached 4298) against 4931; cached 4924 of 4931; ttft resumed 0.275s, cold 1.101s |
+| urls | pass: public 200; loopback 400; http 400 |
+
+## 2026-12-21 17:11: run `20261221-171115-quick`
+
+Plan quick, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned`.
+
+Serving: engine_commit `b65e6a20c9`; binary_sha256 `2337119425494f30bdc01048c40b65857403511b3c331db6ee74e54f7a7c58fb`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned", "obje`; chip `Apple M5 Ultra; 549755813888`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 45/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 83.7 | 16384 | 534.4 | 0.0 | 6.38 | river-capacity |
+| thinking on | 10/10 (100.0%) | 77.6 | 50176 | 540.9 | 1399.7 | 6.97 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 11.8 | 9.2 | 0.78 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 117.2 | 49.6 | 2.36x | 4/4 | 3.33 tok/rnd (34%) |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 96%; total = 0.00M  used |
+| ttft-hello | pass: cold-direct: 1609ms (cached=0/17) [OK]; hello-direct: 80ms (cached=2/7) [OK]; warm-direct: 173ms (cached=2/7) [OK]; hello-thinking: 262ms (content 850ms) [OK] |
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1399 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 45/57 (78.9%, 57 subj x 1); 0 errors, 2 cut, 64.2 tok/s (159s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 79.0 tok/s (154s) |
+| prefill | pass: 4419 tokens 1535.4 tok/s (2.878 s), 8737 tokens 1191.8 tok/s (7.331 s), 17528 tokens 1224.2 tok/s (14.318 s), 34989 tokens 1228.5 tok/s (28.482 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21227 tokens; turn1 11662 tok @ 444.1 tok/s (26.261s), warm cache 88.7% (avg ttft 1.99s), 40.8 s |
+| story | pass: direct: 64.4 tok/s, 630w, ttft=0.57s [OK]; thinking: 85.9 tok/s, 500w, rt=2876, ttft=39.19s [OK] |
+| chain | pass: 4/4 chained turns; hello: ttft=689ms, cached=13/16 [OK]; gay-frogs-story: 498w @ 88.4 tok/s, ttft=126ms [OK]; linux-x86-asm: ttft=840ms, cached=709/755 [OK]; baker-fisherman-breakup: ttft=591ms, cached=913/954 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 11.8 tok/s |
+| speculative | pass: drafted 117.2 vs plain 49.6 tok/s (2.36x); greedy parity 4/4 exact; engine 3.33 tok/rnd, 34% accept, 28.4 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | FAIL: resumed == again: False; cold (padded) not compared: 4932 prompt tokens (cached 0) against 4931; cached 4924 of 4931; ttft resumed 0.276s, cold 3.482s |
+| urls | pass: public 200; loopback 400; http 400 |
+
+## 2026-12-21 15:32: run `20261221-153254-quick`
+
+Plan quick, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned`.
+
+Serving: engine_commit `b65e6a20c9`; binary_sha256 `afa1d3890d0040624a764e5f42bfe49b27a7c8935b44cef91b9c3231b98d615d`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned", "obje`; chip `Apple M5 Ultra; 549755813888`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 45/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 75.6 | 16384 | 469.9 | 0.0 | 6.22 | river-capacity |
+| thinking on | 10/10 (100.0%) | 73.8 | 50176 | 540.5 | 1561.5 | 7.33 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 14.1 | 9.2 | 0.65 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 111.2 | 47.0 | 2.37x | 4/4 |  |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 55%; total = 0.00M  used |
+| ttft-hello | pass: cold-direct: 110ms (cached=0/17) [OK]; hello-direct: 123ms (cached=0/7) [OK]; warm-direct: 72ms (cached=6/7) [OK]; hello-thinking: 175ms (content 929ms) [OK] |
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1561 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 45/57 (78.9%, 57 subj x 1); 0 errors, 4 cut, 68.5 tok/s (162s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 79.2 tok/s (152s) |
+| prefill | pass: 4404 tokens 1666.3 tok/s (2.643 s), 8792 tokens 1223.8 tok/s (7.184 s), 17549 tokens 1613.3 tok/s (10.878 s), 34982 tokens 1728.1 tok/s (20.243 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21228 tokens; turn1 11663 tok @ 470.4 tok/s (24.792s), warm cache 88.7% (avg ttft 2.76s), 42.9 s |
+| story | pass: direct: 60.7 tok/s, 413w, ttft=0.46s [OK]; thinking: 87.7 tok/s, 500w, rt=6303, ttft=76.58s [OK] |
+| chain | pass: 4/4 chained turns; hello: ttft=603ms, cached=13/16 [OK]; gay-frogs-story: 500w @ 86.3 tok/s, ttft=128ms [OK]; linux-x86-asm: ttft=715ms, cached=699/745 [OK]; baker-fisherman-breakup: ttft=466ms, cached=899/940 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 14.1 tok/s |
+| speculative | pass: drafted 111.2 vs plain 47.0 tok/s (2.37x); greedy parity 4/4 exact |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | FAIL: resumed == again: False; cold (padded) not compared: 4932 prompt tokens (cached 0) against 4931; cached 4924 of 4931; ttft resumed 0.231s, cold 3.136s |
+| urls | pass: public 200; loopback 400; http 400 |
 
 ## 2026-12-21 15:14: run `20261221-151451-quick`
 
