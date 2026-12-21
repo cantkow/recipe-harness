@@ -86,6 +86,7 @@ KNOWN_RECIPES: tuple[str, ...] = (
     "muse-glimmer-15-30b-exl3-m5-ultra",
     "nanbeige43-33b-bf16-m5-ultra",
     "nanbeige43-33b-int4-m5-ultra",
+    "nemochonk-flash-422b-exl3-2x-dgx-sparks",
     "nemochonk-flash-422b-exl3-m5-ultra",
     "nemochonk-nano-95b-mxfp4-m5-ultra",
     "nemotron-bolt-74b-vision-rtx-5090",
@@ -164,6 +165,7 @@ TARGET_RECIPES: dict[str, str] = {
     "nanbeige43-33b-mlxdraft-m5": "nanbeige43-33b-bf16-m5-ultra",
     "nanbeige43-33b-int4-m5": "nanbeige43-33b-int4-m5-ultra",
     "nanbeige43-33b-int4draft-m5": "nanbeige43-33b-int4-m5-ultra",
+    "nemochonk-flash-422b-exl3-4bpw-pruned-2xspark": "nemochonk-flash-422b-exl3-2x-dgx-sparks",
     "nemochonk-flash-422b-exl3-4bpw-pruned-m5": "nemochonk-flash-422b-exl3-m5-ultra",
     "nemochonk-nano-95b-mxfp4-m5": "nemochonk-nano-95b-mxfp4-m5-ultra",
     "nemotron-bolt-5090": "nemotron-bolt-74b-vision-rtx-5090",
@@ -358,6 +360,11 @@ def _match_model_hardware(
             return "minimax-m31-flash-mlx-m5-ultra"
         if is_2x_spark and "nvfp4" in text:
             return "minimax-m31-flash-nvfp4-2x-dgx-sparks"
+    if "nemochonk" in text and "422b" in text and "exl3" in text:
+        if is_2x_spark:
+            return "nemochonk-flash-422b-exl3-2x-dgx-sparks"
+        if is_1x_m5:
+            return "nemochonk-flash-422b-exl3-m5-ultra"
     if "nemotron" in text and "bolt" in text and is_5090:
         return "nemotron-bolt-74b-vision-rtx-5090"
     if "ornith" in text and "122b" in text and is_1x_m5:
