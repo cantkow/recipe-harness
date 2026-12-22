@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B EXL3 8bpw + DFlash2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-35b-a3b-exl3-8bpw-m5`: Qwen/Qwen4-35B-A3B EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, BF16/OTF-Q8 decode backbone, verbatim BF16 NAX prefill/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (7387aba30, gu_fused + TF_QWEN4_Q8_BACKBONE=1, 10,066 tok/s warm HTTP prefill + 220.2 tok/s drafted / 137.0 tok/s plain decode) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen4-35b-a3b-exl3-8bpw-metal](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-8bpw-metal). Rendered from `stats/qwen4-35b-a3b-exl3-8bpw-m5.json` (8 runs); aggregate tok/s, total (a stream).
+Target `qwen4-35b-a3b-exl3-8bpw-m5`: Qwen/Qwen4-35B-A3B EXL3 8bpw (mul1 routed experts, 65K-tok Hessian calibrated, BF16/OTF-Q8 decode backbone, verbatim BF16 NAX prefill/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (7387aba30, gu_fused + TF_QWEN4_Q8_BACKBONE=1, 10,066 tok/s warm HTTP prefill + 220.2 tok/s drafted / 137.0 tok/s plain decode) on one Apple M5 Ultra (bf16 KV, 65k, vision). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/cantkow/qwen4-35b-a3b-exl3-8bpw-metal](https://github.com/cantkow/qwen4-35b-a3b-exl3-8bpw-metal). Rendered from `stats/qwen4-35b-a3b-exl3-8bpw-m5.json` (8 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-09 06:12: run `20261209-001234-logic`
 

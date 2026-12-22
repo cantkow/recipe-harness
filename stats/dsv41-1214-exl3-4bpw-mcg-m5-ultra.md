@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-1214 (EXL3 4.0bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `dsv41-1214-exl3-4bpw-mcg-m5-ultra`: DeepSeek-V4.1-Flash-1214 EXL3 4.0bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M context, Metal 4 NAX Wave 5) on one 512 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX Wave 5 + hybrid DSpark). Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-exl3-4bpw-mcg-m5-ultra.json` (2 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1214-exl3-4bpw-mcg-m5-ultra`: DeepSeek-V4.1-Flash-1214 EXL3 4.0bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M context, Metal 4 NAX Wave 5) on one 512 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX Wave 5 + hybrid DSpark). Recipe: [github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-exl3-4bpw-mcg-m5-ultra.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-15 10:21: run `20261215-102129-quick`
 

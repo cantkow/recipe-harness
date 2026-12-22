@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Aurelia: Infinite Fractal Cathedral</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000; overflow: hidden;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  #c {
+    display: block; width: 100vw; height: 100vh;
+    background: #000; cursor: grab;
+  }
+  #c:active { cursor: grabbing; }
+  #hud {
+    position: fixed; left: 16px; bottom: 14px;
+    color: rgba(255, 220, 170, 0.72);
+    font-size: 11px; letter-spacing: 0.14em;
+    text-transform: uppercase;
+    pointer-events: none;
+    text-shadow: 0 0 12px rgba(255, 170, 80, 0.45), 0 1px 2px #000;
+    line-height: 1.7;
+    transition: opacity 0.25s ease;
+    user-select: none;
+  }
+  #hud b { color: rgba(255, 240, 210, 0.95); font-weight: 600; }
+  #hud .dim { color: rgba(180, 200, 220, 0.45); }
+  #hud.hidden { opacity: 0; }
+  #err {
+    position: fixed; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    color: #f88; background: #000; font-size: 14px;
+    text-align: center; padding: 24px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div><b>AURELIA</b> <span class="dim">// infinite fractal cathedral</span></div>
+  <div class="dim">drag&nbsp;·&nbsp;look&nbsp;&nbsp; scroll&nbsp;·&nbsp;zoom&nbsp;&nbsp; space&nbsp;·&nbsp;pause</div>
+</div>
+<div id="err"></div>
+
+<script>
+"use strict";
+(function () {
+
+// ---------------------------------------------------------------------------
+//  Canvas / GL setup
+// ---------------------------------------------------------------------------
+const canvas = document.getElementById('c');
+const hudEl  = document.getElementById('hud');
+const errEl  = document.getElementById('err');
+
+const gl = canvas.getContext('webgl2', {
+  antialias: false,
+  alpha: false,
+  depth: false,
+  stencil: false,
+  powerPreference: 'high-performance',
+  preserveDrawingBuffer: false
+});
+
+if (!gl) {
+  errEl.style.display = 'flex';
+  errEl.textContent = 'WebGL2 is not available in this browser.';
+  return;
+}
+
+// ---------------------------------------------------------------------------
+//  Shader sources
+// ---------------------------------------------------------------------------
+const VERT = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+// ----------------------------- SCENE ---------------------------------------
+const FRAG_SCENE = `#version 300 es
+precision highp float;
+
+uniform vec2  uRes;
+uniform float uTime;
+uniform vec3  uCamPos;
+uniform mat3  uCamMat;
+uniform float uFov;
+uniform vec3  uSunDir;
+
+out vec4 fragColor;
+
+#define PI 3.14159265359
+const float P = 14.0;          // nave repetition period
+const float FAR = 140.0;
+
+// ---------------------------------------------------------------------------
+//  hash / noise
+// ---------------------------------------------------------------------------
+float hash11(float p) {
+  p = fract(p * 0.1031);
+  p *= p + 33.33;
+  p *= p + p;
+  return fract(p);
+}
+float hash13(vec3 p3) {
+  p3 = fract(p3 * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float noise3(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float n000 = hash13(i + vec3(0.0, 0.0, 0.0));
+  float n100 = hash13(i + vec3(1.0, 0.0, 0.0));
+  float n010 = hash13(i + vec3(0.0, 1.0, 0.0));
+  float n110 = hash13(i + vec3(1.0, 1.0, 0.0));
+  float n001 = hash13(i + vec3(0.0, 0.0, 1.0));
+  float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
+  float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
+  float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
+  return mix(mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+             mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y), f.z);
+}
+
+// ---------------------------------------------------------------------------
+//  SDF primitives
+// ---------------------------------------------------------------------------
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+
+float sdBox(vec3 p, vec3 b) {
+  vec3 q = abs(p) - b;
+  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+}
+float sdCylY(vec3 p, float r, float h) {
+  vec2 d = vec2(length(p.xz) - r, abs(p.y) - h);
+  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+}
+
+// pointed (gothic) arch curve in 2D.  uv = (horizontal, vertical)
+// w = half span, h = apex height above springing line
+float arch2D(vec2 uv, float w, float h) {
+  float R = (h * h / w + w) * 0.5;
+  float c = (h * h / w - w) * 0.5;
+  float d1 = abs(length(uv - vec2( c, 0.0)) - R);
+  float d2 = abs(length(uv - vec2(-c, 0.0)) - R);
+  d1 = max(d1,  uv.x);   // keep x <= 0
+  d2 = max(d2, -uv.x);   // keep x >= 0
+  float d = min(d1, d2);
+  d = max(d, -uv.y);     // keep y >= 0
+  return d;
+}
+
+// ---------------------------------------------------------------------------
+//  Scene map.  returns vec2(distance, materialID)
+// ---------------------------------------------------------------------------
+vec2 map(vec3 p) {
+  vec3 q = p;
+  float d = 1e10;
+  float m = 0.0;
+
+  // ---------------- floor ----------------
+  float dF = q.y + 6.0 + 0.10 * sin(q.x * 0.7) * sin(q.z * 0.5);
+  if (dF < d) { d = dF; m = 1.0; }
+
+  // ---------------- z repetition ----------------
+  float zc   = mod(q.z, P);
+  float zcol = min(zc, P - zc);          // distance to nearest column plane
+
+  // ---------------- columns ----------------
+  {
+    vec3 lp = vec3(q.x, q.y, zcol);
+    for (int i = 0; i < 2; i++) {
+      float sx = (i == 0) ? -5.5 : 5.5;
+      vec3 cp = lp - vec3(sx, 0.0, 0.0);
+      float shaft = sdCylY(vec3(cp.x, cp.y + 2.0, cp.z), 0.72, 4.0);
+      float ang = atan(cp.z, cp.x);
+      shaft += 0.05 * sin(ang * 16.0);            // fluting
+      float cap  = sdBox(vec3(cp.x, cp.y - 2.15, cp.z), vec3(1.10, 0.35, 1.10));
+      float base = sdBox(vec3(cp.x, cp.y + 5.70, cp.z), vec3(1.20, 0.30, 1.20));
+      float dc = min(shaft, min(cap, base));
+      if (dc < d) { d = dc; m = 2.0; }
+    }
+  }
+
+  // ---------------- transverse arches (recursive filigree) ----------------
+  {
+    float dA = 1e10;
+    for (int i = 0; i < 3; i++) {
+      float s = pow(0.62, float(i));
+      vec2 uv = vec2(q.x, q.y - 2.0) / s;
+      float dc = arch2D(uv, 5.5, 8.0) * s;
+      float dz = zcol - float(i) * 0.42;
+      float d3 = length(vec2(dc, dz)) - 0.30 * s;
+      dA = min(dA, d3);
+    }
+    if (dA < d) { d = dA; m = 3.0; }
+  }
+
+  // ---------------- longitudinal arcade arches ----------------
+  {
+    vec2 uv = vec2(zc - P * 0.5, q.y - 2.0);
+    float dc = arch2D(uv, P * 0.5, 9.0);
+    float d3 = length(vec2(dc, abs(q.x) - 5.5)) - 0.26;
+    if (d3 < d) { d = d3; m = 3.0; }
+  }
+
+  // ---------------- barrel vault shell ----------------
+  {
+    float dv = abs(length(vec2(q.x, q.y - 3.5)) - 6.5) - 0.50;
+    dv = max(dv, 2.0 - q.y);
+    if (dv < d) { d = dv; m = 4.0; }
+  }
+
+  // ---------------- monumental bridges ----------------
+  {
+    float bz = abs(zc - P * 0.5);
+    float slab  = sdBox(vec3(q.x,        q.y - 4.60, bz), vec3(5.40, 0.22, 1.10));
+    float railL = sdBox(vec3(q.x + 5.20, q.y - 5.30, bz), vec3(0.12, 0.55, 1.10));
+    float railR = sdBox(vec3(q.x - 5.20, q.y - 5.30, bz), vec3(0.12, 0.55, 1.10));
+    float db = min(slab, min(railL, railR));
+    if (db < d) { d = db; m = 5.0; }
+  }
+
+  return vec2(d, m);
+}
+
+// ---------------------------------------------------------------------------
+//  normals / AO / shadows
+// ---------------------------------------------------------------------------
+vec3 calcNormal(vec3 p) {
+  const vec2 e = vec2(1.0, -1.0) * 0.0016;
+  return normalize(
+    e.xyy * map(p + e.xyy).x +
+    e.yyx * map(p + e.yyx).x +
+    e.yxy * map(p + e.yxy).x +
+    e.xxx * map(p + e.xxx).x
+  );
+}
+
+float calcAO(vec3 p, vec3 n) {
+  float occ = 0.0;
+  float sca = 1.0;
+  for (int i = 0; i < 5; i++) {
+    float h = 0.012 + 0.14 * float(i) / 4.0;
+    float dd = map(p + n * h).x;
+    occ += (h - dd) * sca;
+    sca *= 0.82;
+  }
+  return clamp(1.0 - 2.2 * occ, 0.0, 1.0);
+}
+
+float softshadow(vec3 ro, vec3 rd, float mint, float maxt, float k) {
+  float res = 1.0;
+  float t = mint;
+  for (int i = 0; i < 22; i++) {
+    float h = map(ro + rd * t).x;
+    res = min(res, k * h / t);
+    t += clamp(h, 0.03, 0.6);
+    if (res < 0.004 || t > maxt) break;
+  }
+  return clamp(res, 0.0, 1.0);
+}
+
+// ---------------------------------------------------------------------------
+//  sky
+// ---------------------------------------------------------------------------
+vec3 skyColor(vec3 rd) {
+  float y = rd.y;
+  vec3 col = mix(vec3(0.012, 0.016, 0.030),
+                 vec3(0.045, 0.070, 0.130),
+                 smoothstep(-0.25, 0.65, y));
+  float sd = max(dot(rd, uSunDir), 0.0);
+  col += vec3(1.00, 0.62, 0.28) * pow(sd, 220.0) * 26.0;
+  col += vec3(1.00, 0.48, 0.18) * pow(sd, 10.0) * 0.55;
+  col += vec3(0.30, 0.45, 0.75) * pow(sd, 2.0) * 0.06;
+  return col;
+}
+
+// ---------------------------------------------------------------------------
+//  shading
+// ---------------------------------------------------------------------------
+vec3 shade(vec3 p, vec3 n, vec3 rd, float mat, float tHit) {
+  vec3 albedo;
+  float rough, metal;
+
+  if (mat < 1.5) {
+    // obsidian marble floor
+    albedo = vec3(0.014, 0.014, 0.020);
+    rough = 0.12; metal = 0.0;
+    float v = noise3(p * 0.55);
+    albedo += vec3(0.055, 0.045, 0.070) * smoothstep(0.58, 0.82, v);
+  } else if (mat < 2.5) {
+    // brushed titanium columns
+    albedo = vec3(0.30, 0.31, 0.34);
+    rough = 0.34; metal = 1.0;
+  } else if (mat < 3.5) {
+    // metallic gold inlay ribs
+    albedo = vec3(0.95, 0.70, 0.28);
+    rough = 0.18; metal = 1.0;
+    // fractal orbit-trap style colour modulation
+    float t = sin(p.x * 3.1) * sin(p.y * 2.7) * sin(p.z * 3.3);
+    albedo *= 0.78 + 0.42 * t;
+  } else if (mat < 4.5) {
+    // vault obsidian
+    albedo = vec3(0.020, 0.020, 0.030);
+    rough = 0.26; metal = 0.0;
+  } else {
+    // bridge titanium
+    albedo = vec3(0.36, 0.37, 0.40);
+    rough = 0.30; metal = 1.0;
+  }
+
+  vec3 col = vec3(0.0);
+
+  // ---- key light (sun) ----
+  float ndl = max(dot(n, uSunDir), 0.0);
+  float sh  = softshadow(p + n * 0.02, uSunDir, 0.02, 46.0, 9.0);
+  vec3 sunCol = vec3(1.00, 0.72, 0.42) * 3.2;
+  col += albedo * sunCol * ndl * sh;
+
+  // ---- ambient hemisphere ----
+  vec3 amb = mix(vec3(0.020, 0.028, 0.055),
+                 vec3(0.080, 0.100, 0.160),
+                 n.y * 0.5 + 0.5);
+  float ao = calcAO(p, n);
+  col += albedo * amb * ao;
+
+  // ---- Fresnel specular ----
+  vec3 hv = normalize(uSunDir - rd);
+  float ndh = max(dot(n, hv), 0.0);
+  float spec = pow(ndh, mix(220.0, 10.0, rough));
+  float fres = pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+  vec3 F0 = mix(vec3(0.04), albedo, metal);
+  col += sunCol * spec * sh * mix(F0, vec3(1.0), fres) * (1.0 - rough * 0.45);
+
+  // ---- ceremonial energy channels ----
+  if (mat < 1.5) {
+    // warm amber strips running down the nave floor
+    float strip = smoothstep(0.55, 0.0, abs(abs(p.x) - 4.4));
+    float pulse = 0.55 + 0.45 * sin(p.z * 1.6 - uTime * 1.4);
+    col += vec3(1.00, 0.48, 0.14) * strip * pulse * 2.4;
+  } else if (mat > 1.5 && mat < 2.5) {
+    // ice-cyan rings on the columns
+    float ring = smoothstep(0.92, 1.0, sin(p.y * 2.6 + uTime * 0.9) * 0.5 + 0.5);
+    col += vec3(0.18, 0.72, 1.00) * ring * 1.6;
+  } else if (mat > 2.5 && mat < 3.5) {
+    // amber glow deep inside the gold ribs
+    float glow = smoothstep(0.75, 1.0, sin(p.x * 5.0 + p.y * 4.0 + uTime * 1.1) * 0.5 + 0.5);
+    col += vec3(1.00, 0.55, 0.18) * glow * 0.55;
+  }
+
+  // ---- atmospheric haze ----
+  float fogAmt = 1.0 - exp(-tHit * 0.016);
+  vec3 fogCol = mix(vec3(0.010, 0.014, 0.028),
+                    vec3(0.160, 0.105, 0.060),
+                    pow(max(dot(rd, uSunDir), 0.0), 4.0));
+  col = mix(col, fogCol, fogAmt);
+
+  return col;
+}
+
+// ---------------------------------------------------------------------------
+//  main
+// ---------------------------------------------------------------------------
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+  vec3 rd = normalize(uCamMat * vec3(uv, uFov));
+  vec3 ro = uCamPos;
+
+  float t = 0.0;
+  float mat = 0.0;
+  bool hit = false;
+
+  for (int i = 0; i < 96; i++) {
+    vec3 p = ro + rd * t;
+    vec2 h = map(p);
+    if (h.x < 0.0012 * t) { hit = true; mat = h.y; break; }
+    t += h.x * 0.92;
+    if (t > FAR) break;
+  }
+
+  vec3 col;
+  if (hit) {
+    vec3 p = ro + rd * t;
+    vec3 n = calcNormal(p);
+    col = shade(p, n, rd, mat, t);
+  } else {
+    col = skyColor(rd);
+  }
+
+  // subtle filmic dither to break banding
+  float dith = (hash13(vec3(gl_FragCoord.xy, uTime)) - 0.5) * 0.0015;
+  col += dith;
+
+  fragColor = vec4(max(col, 0.0), 1.0);
+}`;
+
+// ----------------------------- BRIGHT PASS ---------------------------------
+const FRAG_BRIGHT = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uThreshold;
+out vec4 fragColor;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec3 c = texture(uTex, uv).rgb;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float k = max(l - uThreshold, 0.0) / max(l, 1e-4);
+  fragColor = vec4(c * k, 1.0);
+}`;
+
+// ----------------------------- BLUR ----------------------------------------
+const FRAG_BLUR = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform vec2 uDir;
+out vec4 fragColor;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec2 texel = uDir / uRes;
+  vec3 sum = texture(uTex, uv).rgb * 0.227027;
+  sum += texture(uTex, uv + texel * 1.3846).rgb * 0.316216;
+  sum += texture(uTex, uv - texel * 1.3846).rgb * 0.316216;
+  sum += texture(uTex, uv + texel * 3.2308).rgb * 0.070270;
+  sum += texture(uTex, uv - texel * 3.2308).rgb * 0.070270;
+  fragColor = vec4(sum, 1.0);
+}`;
+
+// ----------------------------- COMPOSITE -----------------------------------
+const FRAG_COMPOSITE = `#version 300 es
+precision highp float;
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+uniform sampler2D uBright;
+uniform vec2  uRes;
+uniform vec2  uSunScreen;
+uniform float uSunVisible;
+uniform float uTime;
+out vec4 fragColor;
+
+// ACES filmic approximation
+vec3 aces(vec3 x) {
+  const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec3 scene = texture(uScene, uv).rgb;
+  vec3 bloom = texture(uBloom, uv).rgb;
+
+  // ---- screen-space god rays (radial blur from sun) ----
+  vec3 god = vec3(0.0);
+  if (uSunVisible > 0.5) {
+    vec2 delta = (uv - uSunScreen) / 28.0;
+    vec2 coord = uv;
+    float decay = 1.0;
+    for (int i = 0; i < 28; i++) {
+      coord -= delta;
+      vec3 s = texture(uBright, clamp(coord, 0.001, 0.999)).rgb;
+      god += s * decay;
+      decay *= 0.955;
+    }
+    god /= 28.0;
+  }
+
+  vec3 col = scene + bloom * 0.85 + god * vec3(1.0, 0.72, 0.42) * 1.35;
+
+  // ---- exposure + ACES ----
+  col *= 1.15;
+  col = aces(col);
+
+  // ---- deep sculptural contrast ----
+  col = pow(col, vec3(1.06));
+  float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col = mix(vec3(lum), col, 1.18);
+
+  // ---- vignette ----
+  vec2 q = uv - 0.5;
+  float vig = 1.0 - dot(q, q) * 0.85;
+  col *= clamp(vig, 0.0, 1.0);
+
+  // ---- grain ----
+  float g = hash12(gl_FragCoord.xy + fract(uTime) * 137.0) - 0.5;
+  col += g * 0.012;
+
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+
+// ---------------------------------------------------------------------------
+//  GL helpers
+// ---------------------------------------------------------------------------
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(s);
+    console.error('Shader compile error:', log, '\n', src);
+    throw new Error('Shader compile failed: ' + log);
+  }
+  return s;
+}
+
+function makeProgram(vsSrc, fsSrc) {
+  const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+  const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+  const p = gl.createProgram();
+  gl.attachShader(p, vs);
+  gl.attachShader(p, fs);
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(p);
+    console.error('Program link error:', log);
+    throw new Error('Program link failed: ' + log);
+  }
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  return p;
+}
+
+const progScene     = makeProgram(VERT, FRAG_SCENE);
+const progBright    = makeProgram(VERT, FRAG_BRIGHT);
+const progBlur      = makeProgram(VERT, FRAG_BLUR);
+const progComposite = makeProgram(VERT, FRAG_COMPOSITE);
+
+// fullscreen quad
+const quadBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+  -1, -1,  1, -1, -1,  1,
+  -1,  1,  1, -1,  1,  1
+]), gl.STATIC_DRAW);
+
+function bindQuad(prog) {
+  const loc = gl.getAttribLocation(prog, 'aPos');
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+}
+
+// ---------------------------------------------------------------------------
+//  Render targets
+// ---------------------------------------------------------------------------
+let RT = null;
+
+function createTexture(w, h, internalFormat, format, type, filter) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, w, h, 0, format, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+
+function createFBO(tex) {
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  if (status !== gl.FRAMEBUFFER_COMPLETE) {
+    console.warn('FBO incomplete:', status);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return fbo;
+}
+
+function destroyRT() {
+  if (!RT) return;
+  gl.deleteTexture(RT.sceneTex); gl.deleteFramebuffer(RT.sceneFBO);
+  gl.deleteTexture(RT.brightTex); gl.deleteFramebuffer(RT.brightFBO);
+  gl.deleteTexture(RT.blurATex); gl.deleteFramebuffer(RT.blurAFBO);
+  gl.deleteTexture(RT.blurBTex); gl.deleteFramebuffer(RT.blurBFBO);
+  RT = null;
+}
+
+function buildRT(w, h) {
+  destroyRT();
+  const scale = 0.72;
+  const rw = Math.max(2, Math.floor(w * scale));
+  const rh = Math.max(2, Math.floor(h * scale));
+  const bw = Math.max(2, Math.floor(rw * 0.5));
+  const bh = Math.max(2, Math.floor(rh * 0.5));
+
+  const halfFloat = gl.getExtension('EXT_color_buffer_float') ||
+                    gl.getExtension('EXT_color_buffer_half_float');
+  const useHalf = !!halfFloat;
+
+  const internalFmt = useHalf ? gl.RGBA16F : gl.RGBA8;
+  const type = useHalf ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+
+  const sceneTex  = createTexture(rw, rh, internalFmt, gl.RGBA, type, gl.LINEAR);
+  const brightTex = createTexture(bw, bh, internalFmt, gl.RGBA, type, gl.LINEAR);
+  const blurATex  = createTexture(bw, bh, internalFmt, gl.RGBA, type, gl.LINEAR);
+  const blurBTex  = createTexture(bw, bh, internalFmt, gl.RGBA, type, gl.LINEAR);
+
+  RT = {
+    w, h, rw, rh, bw, bh,
+    sceneTex,  sceneFBO:  createFBO(sceneTex),
+    brightTex, brightFBO: createFBO(brightTex),
+    blurATex,  blurAFBO:  createFBO(blurATex),
+    blurBTex,  blurBFBO:  createFBO(blurBTex)
+  };
+}
+
+// ---------------------------------------------------------------------------
+//  Camera / state
+// ---------------------------------------------------------------------------
+const DURATION = 32.0;
+
+let time = 0.0;
+let paused = false;
+let orbitAngle = 0.0;      // harness-controlled orbit offset
+let mouseYaw = 0.0;
+let mousePitch = 0.0;
+let zoom = 1.0;
+let hudVisible = true;
+
+let dragging = false;
+let lastX = 0, lastY = 0;
+
+const BASE_FOV = 1.05;
+
+function buildCamMatrix(yaw, pitch, roll) {
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const cy = Math.cos(yaw),   sy = Math.sin(yaw);
+
+  // forward: looking down -Z at yaw = 0
+  const fwd = [sy * cp, sp, -cy * cp];
+
+  // right = normalize(cross(fwd, worldUp))
+  let rx = fwd[1] * 0 - fwd[2] * 1;
+  let ry = fwd[2] * 0 - fwd[0] * 0;
+  let rz = fwd[0] * 1 - fwd[1] * 0;
+  // cross(fwd, (0,1,0)) = (fwd.y*0 - fwd.z*1, fwd.z*0 - fwd.x*0, fwd.x*1 - fwd.y*0)
+  rx = -fwd[2];
+  ry = 0;
+  rz = fwd[0];
+  const rl = Math.hypot(rx, ry, rz) || 1;
+  rx /= rl; ry /= rl; rz /= rl;
+
+  // up = cross(right, fwd)
+  let ux = ry * fwd[2] - rz * fwd[1];
+  let uy = rz * fwd[0] - rx * fwd[2];
+  let uz = rx * fwd[1] - ry * fwd[0];
+
+  // roll around forward
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+  const r2x = rx * cr + ux * sr;
+  const r2y = ry * cr + uy * sr;
+  const r2z = rz * cr + uz * sr;
+  const u2x = ux * cr - rx * sr;
+  const u2y = uy * cr - ry * sr;
+  const u2z = uz * cr - rz * sr;
+
+  return new Float32Array([
+    r2x, r2y, r2z,
+    u2x, u2y, u2z,
+    fwd[0], fwd[1], fwd[2]
+  ]);
+}
+
+function getCameraState(t) {
+  const u = ((t % DURATION) + DURATION) % DURATION / DURATION;
+  const ang = u * Math.PI * 2.0;
+
+  // glide along the nave (geometry repeats every 14 units)
+  const z = -u * 28.0;
+  const x = Math.sin(ang) * 2.2;
+  const y = 0.8 + Math.sin(ang * 2.0) * 1.15;
+
+  let yaw   = Math.sin(ang) * 0.26;
+  let pitch = Math.sin(ang * 2.0 + 1.0) * 0.13;
+  let roll  = Math.sin(ang) * 0.075;
+
+  yaw   += mouseYaw + orbitAngle;
+  pitch += mousePitch;
+
+  pitch = Math.max(-1.2, Math.min(1.2, pitch));
+
+  return {
+    pos: [x, y, z],
+    yaw, pitch, roll,
+    fov: BASE_FOV * zoom
+  };
+}
+
+// sun direction (world space, normalized)
+const SUN_DIR = (function () {
+  const v = [0.42, 0.78, 0.46];
+  const l = Math.hypot(v[0], v[1], v[2]);
+  return [v[0] / l, v[1] / l, v[2] / l];
+})();
+
+// ---------------------------------------------------------------------------
+//  Resize
+// ---------------------------------------------------------------------------
+function resize(w, h) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = Math.max(2, Math.floor(w * dpr));
+  const ch = Math.max(2, Math.floor(h * dpr));
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  buildRT(cw, ch);
+}
+
+function autoResize() {
+  resize(window.innerWidth, window.innerHeight);
+}
+window.addEventListener('resize', autoResize);
+autoResize();
+
+// ---------------------------------------------------------------------------
+//  Render
+// ---------------------------------------------------------------------------
+const sunScreen = [0, 0];
+let sunVisible = 0;
+
+function projectSun(cam) {
+  // build view basis
+  const m = buildCamMatrix(cam.yaw, cam.pitch, cam.roll);
+  const rx = [m[0], m[1], m[2]];
+  const ux = [m[3], m[4], m[5]];
+  const fx = [m[6], m[7], m[8]];
+
+  const d = SUN_DIR;
+  const zc = d[0] * fx[0] + d[1] * fx[1] + d[2] * fx[2];
+  if (zc <= 0.05) { sunVisible = 0; return; }
+
+  const xc = d[0] * rx[0] + d[1] * rx[1] + d[2] * rx[2];
+  const yc = d[0] * ux[0] + d[1] * ux[1] + d[2] * ux[2];
+
+  const ndcX = (xc / zc) / cam.fov;
+  const ndcY = (yc / zc) / cam.fov;
+
+  // convert to UV space (0..1)
+  const aspect = canvas.width / canvas.height;
+  sunScreen[0] = 0.5 + ndcX * 0.5 * aspect;
+  sunScreen[1] = 0.5 + ndcY * 0.5;
+
+  sunVisible = (sunScreen[0] > -0.4 && sunScreen[0] < 1.4 &&
+                sunScreen[1] > -0.4 && sunScreen[1] < 1.4) ? 1 : 0;
+}
+
+let frameCount = 0;
+let fpsAccum = 0;
+let fpsTimer = 0;
+let lastFrameTime = performance.now();
+let fps = 0;
+let frameMs = 0;
+
+function render(now) {
+  const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+  lastFrameTime = now;
+
+  if (!paused) {
+    time += dt;
+    if (time >= DURATION) time -= DURATION;
+  }
+
+  // fps
+  frameCount++;
+  fpsAccum += dt;
+  fpsTimer += dt;
+  if (fpsTimer > 0.5) {
+    fps = frameCount / fpsAccum;
+    frameCount = 0;
+    fpsAccum = 0;
+    fpsTimer = 0;
+  }
+
+  const cam = getCameraState(time);
+  projectSun(cam);
+
+  const camMat = buildCamMatrix(cam.yaw, cam.pitch, cam.roll);
+
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+
+  // ---------------- pass 1: scene ----------------
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.sceneFBO);
+  gl.viewport(0, 0, RT.rw, RT.rh);
+  gl.useProgram(progScene);
+  bindQuad(progScene);
+  gl.uniform2f(gl.getUniformLocation(progScene, 'uRes'), RT.rw, RT.rh);
+  gl.uniform1f(gl.getUniformLocation(progScene, 'uTime'), time);
+  gl.uniform3f(gl.getUniformLocation(progScene, 'uCamPos'),
+               cam.pos[0], cam.pos[1], cam.pos[2]);
+  gl.uniformMatrix3fv(gl.getUniformLocation(progScene, 'uCamMat'), false, camMat);
+  gl.uniform1f(gl.getUniformLocation(progScene, 'uFov'), cam.fov);
+  gl.uniform3f(gl.getUniformLocation(progScene, 'uSunDir'),
+               SUN_DIR[0], SUN_DIR[1], SUN_DIR[2]);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+  // ---------------- pass 2: bright ----------------
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.brightFBO);
+  gl.viewport(0, 0, RT.bw, RT.bh);
+  gl.useProgram(progBright);
+  bindQuad(progBright);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, RT.sceneTex);
+  gl.uniform1i(gl.getUniformLocation(progBright, 'uTex'), 0);
+  gl.uniform2f(gl.getUniformLocation(progBright, 'uRes'), RT.bw, RT.bh);
+  gl.uniform1f(gl.getUniformLocation(progBright, 'uThreshold'), 0.85);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+  // ---------------- pass 3: blur H ----------------
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.blurAFBO);
+  gl.viewport(0, 0, RT.bw, RT.bh);
+  gl.useProgram(progBlur);
+  bindQuad(progBlur);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, RT.brightTex);
+  gl.uniform1i(gl.getUniformLocation(progBlur, 'uTex'), 0);
+  gl.uniform2f(gl.getUniformLocation(progBlur, 'uRes'), RT.bw, RT.bh);
+  gl.uniform2f(gl.getUniformLocation(progBlur, 'uDir'), 1.0, 0.0);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+  // ---------------- pass 4: blur V ----------------
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.blurBFBO);
+  gl.viewport(0, 0, RT.bw, RT.bh);
+  gl.useProgram(progBlur);
+  bindQuad(progBlur);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, RT.blurATex);
+  gl.uniform1i(gl.getUniformLocation(progBlur, 'uTex'), 0);
+  gl.uniform2f(gl.getUniformLocation(progBlur, 'uRes'), RT.bw, RT.bh);
+  gl.uniform2f(gl.getUniformLocation(progBlur, 'uDir'), 0.0, 1.0);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+  // ---------------- pass 5: composite ----------------
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(progComposite);
+  bindQuad(progComposite);
+
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, RT.sceneTex);
+  gl.uniform1i(gl.getUniformLocation(progComposite, 'uScene'), 0);
+
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, RT.blurBTex);
+  gl.uniform1i(gl.getUniformLocation(progComposite, 'uBloom'), 1);
+
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, RT.brightTex);
+  gl.uniform1i(gl.getUniformLocation(progComposite, 'uBright'), 2);
+
+  gl.uniform2f(gl.getUniformLocation(progComposite, 'uRes'),
+               canvas.width, canvas.height);
+  gl.uniform2f(gl.getUniformLocation(progComposite, 'uSunScreen'),
+               sunScreen[0], sunScreen[1]);
+  gl.uniform1f(gl.getUniformLocation(progComposite, 'uSunVisible'), sunVisible);
+  gl.uniform1f(gl.getUniformLocation(progComposite, 'uTime'), time);
+
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+  frameMs = performance.now() - now;
+
+  requestAnimationFrame(render);
+}
+
+// ---------------------------------------------------------------------------
+//  Input
+// ---------------------------------------------------------------------------
+canvas.addEventListener('pointerdown', (e) => {
+  dragging = true;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  mouseYaw   -= dx * 0.0045;
+  mousePitch -= dy * 0.0045;
+  mousePitch = Math.max(-1.1, Math.min(1.1, mousePitch));
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  dragging = false;
+  try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+});
+
+canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  zoom *= Math.exp(e.deltaY * 0.0012);
+  zoom = Math.max(0.35, Math.min(3.0, zoom));
+}, { passive: false });
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    paused = !paused;
+  }
+});
+
+// ---------------------------------------------------------------------------
+//  Harness API
+// ---------------------------------------------------------------------------
+window.__VOXEL_HARNESS = {
+  kind: 'demoscene',
+  engine: 'webgl2-fractal',
+  canvas: canvas,
+  gl: gl,
+  duration: DURATION,
+
+  setTime(sec) {
+    time = ((sec % DURATION) + DURATION) % DURATION;
+  },
+
+  setPaused(p) {
+    paused = !!p;
+  },
+
+  setOrbitAngle(rad) {
+    orbitAngle = Number(rad) || 0;
+  },
+
+  setHudVisible(visible) {
+    hudVisible = !!visible;
+    hudEl.classList.toggle('hidden', !hudVisible);
+  },
+
+  setSize(w, h) {
+    resize(Math.max(2, Math.floor(w)), Math.max(2, Math.floor(h)));
+  },
+
+  getMetrics() {
+    return {
+      fps: Math.round(fps * 10) / 10,
+      frameMs: Math.round(frameMs * 100) / 100,
+      time: Math.round(time * 1000) / 1000,
+      paused: paused,
+      resolution: [canvas.width, canvas.height],
+      renderResolution: RT ? [RT.rw, RT.rh] : [0, 0],
+      drawCalls: 5,
+      triangles: 10,
+      hudVisible: hudVisible
+    };
+  }
+};
+
+// ---------------------------------------------------------------------------
+//  Go
+// ---------------------------------------------------------------------------
+requestAnimationFrame(render);
+
+})();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Aurelia: Infinite Fractal Cathedral &middot; 1x Apple M5 Ultra (512 GB unified), macOS &middot; <a href="/target/nemochonk-flash-422b-exl3-3bpw-pruned-m5/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

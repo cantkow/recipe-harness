@@ -1,6 +1,6 @@
 # Qwen3.8-Flash-Next Official (EXL3 4.0 bpw v3) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-exl3-4bpw-v3-m5`: Qwen3.8-Flash-Next Official EXL3 4.00 bpw v3 (mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, Q8 backbone, DFlash2 drafts, vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/qwen38-flashnext-exl3-4bpw-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-exl3-4bpw-m5-ultra). Rendered from `stats/qwen38-flashnext-exl3-4bpw-v3-m5.json` (10 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-exl3-4bpw-v3-m5`: Qwen3.8-Flash-Next Official EXL3 4.00 bpw v3 (mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, Q8 backbone, DFlash2 drafts, vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/cantkow/qwen38-flashnext-exl3-4bpw-m5-ultra](https://github.com/cantkow/qwen38-flashnext-exl3-4bpw-m5-ultra). Rendered from `stats/qwen38-flashnext-exl3-4bpw-v3-m5.json` (10 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-17 08:39: run `20261217-083919-logic`
 
@@ -63,7 +63,9 @@ Serving: engine_commit `1e41bfb3`; binary_sha256 `657c6504de5c710c172134b52120e4
 
 ![The Sunken Coral Metro Station](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.zfight-heatmap.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.scene.html) · [local scene html](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/sunken-coral-metro.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -85,7 +87,9 @@ Serving: engine_commit `1e41bfb3`; binary_sha256 `657c6504de5c710c172134b52120e4
 
 ![The Terraced Aqueduct & Botanical Glasshouse](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/terraced-aqueduct-glasshouse.hero.png)
 
-Artifacts: [interactive scene](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/terraced-aqueduct-glasshouse.scene.html).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/qwen38-flashnext-exl3-4bpw-v3-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/qwen38-flashnext-exl3-4bpw-v3-m5/terraced-aqueduct-glasshouse.scene.html).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
 
 ### checks
 

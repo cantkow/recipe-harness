@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `dsv41-1017-gb10-native-vision8`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw (EAQ v1) on latest native TensorFold (main e31eeb976 + CUDA vision, video_url, libtfgrammar, sm_121 x3gm v3), TP=2 on two DGX Sparks, 8 slots, 1M context and pool. Engine: TensorFold native (Zig, CUDA): main e31eeb976 + CUDA vision tower, video_url (libtfvideo), libtfgrammar, DSpark drafts, 8 slots. Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/BobClawblaw/deepseek-v41-flash-1017-2x-dgx-sparks). Rendered from `stats/dsv41-1017-gb10-native-vision8.json` (8 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1017-gb10-native-vision8`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw (EAQ v1) on latest native TensorFold (main e31eeb976 + CUDA vision, video_url, libtfgrammar, sm_121 x3gm v3), TP=2 on two DGX Sparks, 8 slots, 1M context and pool. Engine: TensorFold native (Zig, CUDA): main e31eeb976 + CUDA vision tower, video_url (libtfvideo), libtfgrammar, DSpark drafts, 8 slots. Recipe: [github.com/cantkow/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/cantkow/deepseek-v41-flash-1017-2x-dgx-sparks). Rendered from `stats/dsv41-1017-gb10-native-vision8.json` (8 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-07 08:00: run `20261207-020034-logic`
 

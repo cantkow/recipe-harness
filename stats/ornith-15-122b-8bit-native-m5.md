@@ -1,6 +1,6 @@
 # Ornith-1.5-122B, 8-bit MLX affine (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ornith-15-122b-8bit-native-m5`: Ornith-1.5-122B, the publisher's 8-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra](https://github.com/BobClawblaw/ornith-15-122b-mlx-m5-ultra). Rendered from `stats/ornith-15-122b-8bit-native-m5.json` (11 runs); aggregate tok/s, total (a stream).
+Target `ornith-15-122b-8bit-native-m5`: Ornith-1.5-122B, the publisher's 8-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/ornith-15-122b-mlx-m5-ultra](https://github.com/cantkow/ornith-15-122b-mlx-m5-ultra). Rendered from `stats/ornith-15-122b-8bit-native-m5.json` (11 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-31 06:09: run `20261031-060947-mlx-speed`
 

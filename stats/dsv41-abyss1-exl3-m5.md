@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-Abyss1-EXL3-3.0bpw on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `dsv41-abyss1-exl3-m5`: DeepSeek-V4.1-Flash-Abyss1 EXL3 3.0 bpw abliterated, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal 4 NAX + DSpark drafts. Recipe: [github.com/BobClawblaw/dsv41-abliterated-exl3-m5-ultra](https://github.com/BobClawblaw/dsv41-abliterated-exl3-m5-ultra). Rendered from `stats/dsv41-abyss1-exl3-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `dsv41-abyss1-exl3-m5`: DeepSeek-V4.1-Flash-Abyss1 EXL3 3.0 bpw abliterated, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal 4 NAX + DSpark drafts. Recipe: [github.com/cantkow/dsv41-abliterated-exl3-m5-ultra](https://github.com/cantkow/dsv41-abliterated-exl3-m5-ultra). Rendered from `stats/dsv41-abyss1-exl3-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-13 18:58: run `20261213-185853-voxel`
 
@@ -14,7 +14,9 @@ Plan voxel, done; served as `DeepSeek-V4.1-Flash-Abyss1-EXL3-3.0bpw`.
 
 ![The Sunken Coral Metro Station](voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.scene.html) · [local scene html](voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -34,7 +36,9 @@ Plan voxel, done; served as `DeepSeek-V4.1-Flash-Abyss1-EXL3-3.0bpw`.
 
 ![The Terraced Aqueduct & Botanical Glasshouse](voxel/dsv41-abyss1-exl3-m5/terraced-aqueduct-glasshouse.hero.png)
 
-Artifacts: [interactive scene](voxel/dsv41-abyss1-exl3-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/dsv41-abyss1-exl3-m5/terraced-aqueduct-glasshouse.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/dsv41-abyss1-exl3-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/dsv41-abyss1-exl3-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/dsv41-abyss1-exl3-m5/terraced-aqueduct-glasshouse.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
 
 ### checks
 

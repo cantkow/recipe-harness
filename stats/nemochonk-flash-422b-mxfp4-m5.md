@@ -259,7 +259,9 @@ Serving: engine_commit `09e726937`; binary_sha256 `a356f6a09cdfa025cd17cf0eed5cb
 
 ![The Terraced Aqueduct & Botanical Glasshouse](voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.hero.png)
 
-Artifacts: [interactive scene](voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
 
 ### checks
 
@@ -281,7 +283,9 @@ Serving: engine_commit `09e726937`; binary_sha256 `a356f6a09cdfa025cd17cf0eed5cb
 
 ![The Sunken Coral Metro Station](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.zfight-heatmap.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.scene.html) · [local scene html](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/nemochonk-flash-422b-mxfp4-m5/sunken-coral-metro.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 

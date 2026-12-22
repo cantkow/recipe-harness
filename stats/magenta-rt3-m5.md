@@ -1,6 +1,6 @@
 # Magenta RealTime 3 (mrt3_base) on 1x Apple M5 Ultra (512 GB), macOS
 
-Target `magenta-rt3-m5`: Magenta RealTime 3 (mrt3_base), BF16 Depthformer + FP32 SpectroStream + MusicCoCa flow mapper, TensorFold native Metal on one M5 Ultra (25 Hz 48 kHz stereo music + full-duplex A2A). Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/magenta-rt3-m5-ultra](https://github.com/BobClawblaw/magenta-rt3-m5-ultra). Rendered from `stats/magenta-rt3-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `magenta-rt3-m5`: Magenta RealTime 3 (mrt3_base), BF16 Depthformer + FP32 SpectroStream + MusicCoCa flow mapper, TensorFold native Metal on one M5 Ultra (25 Hz 48 kHz stereo music + full-duplex A2A). Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/magenta-rt3-m5-ultra](https://github.com/cantkow/magenta-rt3-m5-ultra). Rendered from `stats/magenta-rt3-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-10 08:44: run `20261210-084454-music`
 

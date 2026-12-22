@@ -1,6 +1,6 @@
 # Qwen3.8-Flash-Next INT4-Mixed (AutoRound) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `qwen38-int4mixed`: Qwen3.8-Flash-Next INT4-Mixed, TensorFold native, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/qwen38-flashnext-int4mixed-2x-dgx-sparks](https://github.com/BobClawblaw/qwen38-flashnext-int4mixed-2x-dgx-sparks). Rendered from `stats/qwen38-int4mixed.json` (21 runs); aggregate tok/s, total (a stream).
+Target `qwen38-int4mixed`: Qwen3.8-Flash-Next INT4-Mixed, TensorFold native, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA. Recipe: [github.com/cantkow/qwen38-flashnext-int4mixed-2x-dgx-sparks](https://github.com/cantkow/qwen38-flashnext-int4mixed-2x-dgx-sparks). Rendered from `stats/qwen38-int4mixed.json` (21 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-27 00:00: run `evidence/2026-10-27-native-v1.1.6`
 

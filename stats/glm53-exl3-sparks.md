@@ -1,6 +1,6 @@
 # GLM-5.3-Flash, EXL3 4 bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-sparks`: GLM-5.3-Flash EXL3 4 bpw, TensorFold native, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Rendered from `stats/glm53-exl3-sparks.json` (3 runs); aggregate tok/s, total (a stream).
+Target `glm53-exl3-sparks`: GLM-5.3-Flash EXL3 4 bpw, TensorFold native, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA. Recipe: [github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks). Rendered from `stats/glm53-exl3-sparks.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-14 00:00: run `evidence/2026-10-14`
 

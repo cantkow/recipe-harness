@@ -1,6 +1,6 @@
 # ZONOS3 Mini on 1x Apple M5 Ultra (256 GB), macOS
 
-Target `zonos3-mini-m5`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native Metal (zonos3) on one M5 Ultra (text to speech, four requests at once). Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/zonos3-mini-m5-ultra](https://github.com/BobClawblaw/zonos3-mini-m5-ultra). Rendered from `stats/zonos3-mini-m5.json` (10 runs); aggregate tok/s, total (a stream).
+Target `zonos3-mini-m5`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native Metal (zonos3) on one M5 Ultra (text to speech, four requests at once). Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/zonos3-mini-m5-ultra](https://github.com/cantkow/zonos3-mini-m5-ultra). Rendered from `stats/zonos3-mini-m5.json` (10 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-19 16:29: run `20261119-162920-speech-edit`
 

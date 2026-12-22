@@ -138,7 +138,9 @@ Serving: engine_commit `6c49255154`; binary_sha256 `c7a27048844a420fdad0ad9349d1
 
 ![The Sunken Coral Metro Station](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.scene.html) · [local scene html](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -160,7 +162,9 @@ Serving: engine_commit `6c49255154`; binary_sha256 `c7a27048844a420fdad0ad9349d1
 
 ![The Terraced Aqueduct & Botanical Glasshouse](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.hero.png)
 
-Artifacts: [interactive scene](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
 
 ### checks
 
@@ -182,7 +186,9 @@ Serving: engine_commit `6c49255154`; binary_sha256 `c7a27048844a420fdad0ad9349d1
 
 ![The Sunken Coral Metro Station](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.scene.html) · [local scene html](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/nemochonk-nano-95b-mxfp4-m5/sunken-coral-metro.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -204,7 +210,9 @@ Serving: engine_commit `6c49255154`; binary_sha256 `c7a27048844a420fdad0ad9349d1
 
 ![The Terraced Aqueduct & Botanical Glasshouse](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.hero.png)
 
-Artifacts: [interactive scene](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/nemochonk-nano-95b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
 
 ### checks
 
@@ -332,6 +340,8 @@ Serving: engine_commit `c6937527ce`; binary_sha256 `ae9711a9b3b24958bb9aac724152
 |---|---|---|---:|---:|---:|---:|---:|---:|
 | The Sunken Coral Metro Station | both | FAIL | - | 0 | 0 | 0 | - | 127.7 |
 
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
+
 ### checks
 
 | check | result |
@@ -349,6 +359,8 @@ Serving: engine_commit `c6937527ce`; binary_sha256 `ae9711a9b3b24958bb9aac724152
 | scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
 |---|---|---|---:|---:|---:|---:|---:|---:|
 | The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | - | 0 | 0 | 0 | - | 127.7 |
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
 
 ### checks
 

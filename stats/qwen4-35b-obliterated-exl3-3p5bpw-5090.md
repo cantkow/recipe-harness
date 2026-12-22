@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B-OBLITERATED EXL3 3.5bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen4-35b-obliterated-exl3-3p5bpw-5090`: Qwen4-35B-A3B-OBLITERATED EXL3 3.50 bpw (mixed 3/4 bpw mcg routed experts via TensorFold CUDA quantizer, BF16 backbone/MTP/vision, FP8 PLE) + RadixArk DFlash2 block-8 drafter + 262k BF16 KV + 1.2 GiB VRAM prompt cache on one RTX 5090. Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090](https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090). Rendered from `stats/qwen4-35b-obliterated-exl3-3p5bpw-5090.json` (1 runs); aggregate tok/s, total (a stream).
+Target `qwen4-35b-obliterated-exl3-3p5bpw-5090`: Qwen4-35B-A3B-OBLITERATED EXL3 3.50 bpw (mixed 3/4 bpw mcg routed experts via TensorFold CUDA quantizer, BF16 backbone/MTP/vision, FP8 PLE) + RadixArk DFlash2 block-8 drafter + 262k BF16 KV + 1.2 GiB VRAM prompt cache on one RTX 5090. Engine: TensorFold native, CUDA. Recipe: [github.com/cantkow/qwen4-35b-obliterated-exl3-5090](https://github.com/cantkow/qwen4-35b-obliterated-exl3-5090). Rendered from `stats/qwen4-35b-obliterated-exl3-3p5bpw-5090.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-15 21:05: run `20261215-210547-logic`
 

@@ -1,6 +1,6 @@
 # MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `minimax-m31-mix34-m5`: MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra](https://github.com/BobClawblaw/minimax-m31-flash-mlx-m5-ultra). Rendered from `stats/minimax-m31-mix34-m5.json` (22 runs); aggregate tok/s, total (a stream).
+Target `minimax-m31-mix34-m5`: MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/minimax-m31-flash-mlx-m5-ultra](https://github.com/cantkow/minimax-m31-flash-mlx-m5-ultra). Rendered from `stats/minimax-m31-mix34-m5.json` (22 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-27 23:57: run `20261027-235721-quick`
 

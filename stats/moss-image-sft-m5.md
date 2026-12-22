@@ -1,6 +1,6 @@
 # MOSS-Image-SFT on 1x Apple M5 Ultra (256 GB), macOS
 
-Target `moss-image-sft-m5`: MOSS-Image-SFT BF16 (5B DiT + Qwen3.5 encoder + FLUX.2 Winograd VAE), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/moss-image-base-bf16-m5-ultra](https://github.com/BobClawblaw/moss-image-base-bf16-m5-ultra). Rendered from `stats/moss-image-sft-m5.json` (1 runs); aggregate tok/s, total (a stream).
+Target `moss-image-sft-m5`: MOSS-Image-SFT BF16 (5B DiT + Qwen3.5 encoder + FLUX.2 Winograd VAE), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/moss-image-base-bf16-m5-ultra](https://github.com/cantkow/moss-image-base-bf16-m5-ultra). Rendered from `stats/moss-image-sft-m5.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-09 15:13: run `20261209-091302-images`
 

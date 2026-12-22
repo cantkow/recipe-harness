@@ -1,6 +1,6 @@
 # Qwen3.8-27B, MLX 4-bit, bf16 prompts + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen38-27b-5090-bf16prompt`: Qwen3.8-27B MLX 4-bit (TensorFold/Qwen3.8-27B-MLX-4bit) + DFlash2 served without --prompt-precision int8, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the int8-prompt A/B of 2026-11-08). Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/qwen38-27b-vision-rtx-5090](https://github.com/BobClawblaw/qwen38-27b-vision-rtx-5090). Rendered from `stats/qwen38-27b-5090-bf16prompt.json` (1 runs); aggregate tok/s, total (a stream).
+Target `qwen38-27b-5090-bf16prompt`: Qwen3.8-27B MLX 4-bit (TensorFold/Qwen3.8-27B-MLX-4bit) + DFlash2 served without --prompt-precision int8, TensorFold native CUDA on one RTX 5090 (bf16 prompts, fp8 KV, the int8-prompt A/B of 2026-11-08). Engine: TensorFold native, CUDA. Recipe: [github.com/cantkow/qwen38-27b-vision-rtx-5090](https://github.com/cantkow/qwen38-27b-vision-rtx-5090). Rendered from `stats/qwen38-27b-5090-bf16prompt.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-08 10:52: run `20261108-105200-quant-compare`
 

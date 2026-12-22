@@ -1,6 +1,6 @@
 # Ling-3.2-flash EXL3 3bpw-mcg-sw4 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-32-flash-exl3-3bpw-mcg-sw4-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + external Metal 4 DFlash2 + BF16 Qwen3-VL Vision, native 262K context) EXL3 3bpw-mcg-sw4 (3.18 eff. bpw: 3.0 bpw mcg L08..L63 + 4.0 bpw mcg L04..L07 & L64..L71, v3 exact TG-SRAM + per_group_g + block_actorder + intra_tile_weights, 65,536-token tool-calibrated streaming Hessian calibration, verbatim BF16 backbones, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX (packed Q4_g64 ks4/ks8 + 4-SG BN=128 BF16 GEMM + BK=192/64-split MLA + NAX qlat/uv decode + GPU BlitEncoder snapshots + R=16384 prefill) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra](https://github.com/BobClawblaw/ling-32-flash-exl3-m5-ultra). Rendered from `stats/ling-32-flash-exl3-3bpw-mcg-sw4-m5.json` (5 runs); aggregate tok/s, total (a stream).
+Target `ling-32-flash-exl3-3bpw-mcg-sw4-m5`: Ling-3.2-flash (inclusionAI/Ling-3.2-flash, 72L hybrid 7:1 KDA+MLA, 512E top-8 MoE + external Metal 4 DFlash2 + BF16 Qwen3-VL Vision, native 262K context) EXL3 3bpw-mcg-sw4 (3.18 eff. bpw: 3.0 bpw mcg L08..L63 + 4.0 bpw mcg L04..L07 & L64..L71, v3 exact TG-SRAM + per_group_g + block_actorder + intra_tile_weights, 65,536-token tool-calibrated streaming Hessian calibration, verbatim BF16 backbones, SwiGLU limit=10 on L64..L71), TensorFold native Metal 4 NAX (packed Q4_g64 ks4/ks8 + 4-SG BN=128 BF16 GEMM + BK=192/64-split MLA + NAX qlat/uv decode + GPU BlitEncoder snapshots + R=16384 prefill) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/cantkow/ling-32-flash-exl3-m5-ultra](https://github.com/cantkow/ling-32-flash-exl3-m5-ultra). Rendered from `stats/ling-32-flash-exl3-3bpw-mcg-sw4-m5.json` (5 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-18 03:15: run `20261218-031544-quick`
 
@@ -170,7 +170,9 @@ Serving: engine_commit `b715135f3`; binary_sha256 `f87e8ebe2082fced34f7574ec597b
 
 ![The Sunken Coral Metro Station](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/sunken-coral-metro.scene.html).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/sunken-coral-metro.scene.html) · [local scene html](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/sunken-coral-metro.scene.html).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -192,7 +194,9 @@ Serving: engine_commit `b715135f3`; binary_sha256 `f87e8ebe2082fced34f7574ec597b
 
 ![The Terraced Aqueduct & Botanical Glasshouse](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.hero.png)
 
-Artifacts: [interactive scene](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/ling-32-flash-exl3-3bpw-mcg-sw4-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
 
 ### checks
 

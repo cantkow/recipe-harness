@@ -1,6 +1,6 @@
 # MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `minimax-m31-nvfp4mix-dense4-gb10x2`: MiniMax-M3.1-Flash, NVFP4 x 15 layers + 3-bit, dense NVFP4 + MXFP8 head, DSpark drafts, 32k x 2 streams, TensorFold native CUDA, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA. Recipe: [github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks). Rendered from `stats/minimax-m31-nvfp4mix-dense4-gb10x2.json` (10 runs); aggregate tok/s, total (a stream).
+Target `minimax-m31-nvfp4mix-dense4-gb10x2`: MiniMax-M3.1-Flash, NVFP4 x 15 layers + 3-bit, dense NVFP4 + MXFP8 head, DSpark drafts, 32k x 2 streams, TensorFold native CUDA, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA. Recipe: [github.com/cantkow/minimax-m31-flash-nvfp4-2x-dgx-sparks](https://github.com/cantkow/minimax-m31-flash-nvfp4-2x-dgx-sparks). Rendered from `stats/minimax-m31-nvfp4mix-dense4-gb10x2.json` (10 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-26 21:50: run `20261026-215020-minimax-thinking`
 

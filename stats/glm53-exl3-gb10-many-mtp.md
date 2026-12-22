@@ -1,6 +1,6 @@
 # GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-many-mtp`: #1014 merged onto TensorFold main 76aafcf2, MTP head only (no --drafter), GLM-5.3-Flash EXL3 4bpw, TP=2. Engine: TensorFold native, CUDA: families/glm (many-mtp). Recipe: [github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/glm53-flash-exl3-2x-dgx-sparks). Rendered from `stats/glm53-exl3-gb10-many-mtp.json` (2 runs); aggregate tok/s, total (a stream).
+Target `glm53-exl3-gb10-many-mtp`: #1014 merged onto TensorFold main 76aafcf2, MTP head only (no --drafter), GLM-5.3-Flash EXL3 4bpw, TP=2. Engine: TensorFold native, CUDA: families/glm (many-mtp). Recipe: [github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks). Rendered from `stats/glm53-exl3-gb10-many-mtp.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-18 20:51: run `20261018-205115-glm-qual1014`
 

@@ -1,6 +1,6 @@
 # Hy4-flash (EXL3 3.5bpw MoE + 4bpw dense + DFly2) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `hy4-flash-exl3-3p5bpw-dense4bpw-m5`: Hy4-flash custom balanced EXL3 (3.5bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram + SigLIP2 vision 6bpw EXL3 -> BF16, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2). Recipe: [github.com/BobClawblaw/hy4-flash-exl3-m5-ultra](https://github.com/BobClawblaw/hy4-flash-exl3-m5-ultra). Rendered from `stats/hy4-flash-exl3-3p5bpw-dense4bpw-m5.json` (5 runs); aggregate tok/s, total (a stream).
+Target `hy4-flash-exl3-3p5bpw-dense4bpw-m5`: Hy4-flash custom balanced EXL3 (3.5bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram + SigLIP2 vision 6bpw EXL3 -> BF16, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2). Recipe: [github.com/cantkow/hy4-flash-exl3-m5-ultra](https://github.com/cantkow/hy4-flash-exl3-m5-ultra). Rendered from `stats/hy4-flash-exl3-3p5bpw-dense4bpw-m5.json` (5 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-17 02:24: run `20261217-022450-voxel-coral`
 
@@ -16,7 +16,9 @@ Serving: engine_commit `5fd0d0213e`; binary_sha256 `c360b66db8b527829a943c98dfb1
 
 ![The Sunken Coral Metro Station](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.scene.html) · [local scene html](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -38,7 +40,9 @@ Serving: engine_commit `5fd0d0213e`; binary_sha256 `c360b66db8b527829a943c98dfb1
 
 ![The Terraced Aqueduct & Botanical Glasshouse](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/terraced-aqueduct-glasshouse.hero.png)
 
-Artifacts: [interactive scene](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/terraced-aqueduct-glasshouse.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/terraced-aqueduct-glasshouse.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
 
 ### checks
 

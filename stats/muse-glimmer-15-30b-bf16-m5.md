@@ -1,6 +1,6 @@
 # Muse-Glimmer-1.5-30B BF16 + DFlash-2 on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `muse-glimmer-15-30b-bf16-m5`: meta-models/Muse-Glimmer-1.5-30B (verbatim BF16, 52L hybrid 3:1 sliding RoPE / full NoPE, native 1M context 1,048,576, 50L ViT image + video tower) + official DFlash-2 drafter (meta-models/Muse-Glimmer-1.5-30B-assistant, BF16), TensorFold native Metal 4 NAX (--context 1048576 --parallel 2 --vision --drafter) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra](https://github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra). Rendered from `stats/muse-glimmer-15-30b-bf16-m5.json` (6 runs); aggregate tok/s, total (a stream).
+Target `muse-glimmer-15-30b-bf16-m5`: meta-models/Muse-Glimmer-1.5-30B (verbatim BF16, 52L hybrid 3:1 sliding RoPE / full NoPE, native 1M context 1,048,576, 50L ViT image + video tower) + official DFlash-2 drafter (meta-models/Muse-Glimmer-1.5-30B-assistant, BF16), TensorFold native Metal 4 NAX (--context 1048576 --parallel 2 --vision --drafter) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX. Recipe: [github.com/cantkow/muse-glimmer-15-30b-bf16-m5-ultra](https://github.com/cantkow/muse-glimmer-15-30b-bf16-m5-ultra). Rendered from `stats/muse-glimmer-15-30b-bf16-m5.json` (6 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-19 08:44: run `20261219-084406-quick`
 

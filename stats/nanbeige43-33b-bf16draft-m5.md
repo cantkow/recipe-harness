@@ -1,6 +1,6 @@
 # Nanbeige4.3-33B bf16, drafted by Nanbeige4.1-3B bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-bf16draft-m5`: Nanbeige4.3-33B bf16 with Nanbeige4.1-3B bf16 drafting, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams, every stream drafted). Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra](https://github.com/BobClawblaw/nanbeige43-33b-bf16-m5-ultra). Rendered from `stats/nanbeige43-33b-bf16draft-m5.json` (5 runs); aggregate tok/s, total (a stream).
+Target `nanbeige43-33b-bf16draft-m5`: Nanbeige4.3-33B bf16 with Nanbeige4.1-3B bf16 drafting, TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams, every stream drafted). Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/nanbeige43-33b-bf16-m5-ultra](https://github.com/cantkow/nanbeige43-33b-bf16-m5-ultra). Rendered from `stats/nanbeige43-33b-bf16draft-m5.json` (5 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-29 18:02: run `20261029-180246-speed`
 

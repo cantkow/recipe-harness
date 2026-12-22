@@ -1,6 +1,6 @@
 # Bimo-7B-CyberAgent, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `bimo-7b-tools-m5`: Bimo-7B-CyberAgent bf16 as released with the base model's tool-rendering template, TensorFold native Metal (llama family, Qwen2) on one M5 Ultra (32768-token window, 2 streams). Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra](https://github.com/BobClawblaw/bimo-7b-cyberagent-bf16-m5-ultra). Rendered from `stats/bimo-7b-tools-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `bimo-7b-tools-m5`: Bimo-7B-CyberAgent bf16 as released with the base model's tool-rendering template, TensorFold native Metal (llama family, Qwen2) on one M5 Ultra (32768-token window, 2 streams). Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/bimo-7b-cyberagent-bf16-m5-ultra](https://github.com/cantkow/bimo-7b-cyberagent-bf16-m5-ultra). Rendered from `stats/bimo-7b-tools-m5.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-24 15:48: run `20261124-154833-quick`
 

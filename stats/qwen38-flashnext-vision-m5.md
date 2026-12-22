@@ -1,6 +1,6 @@
 # Qwen3.8-Flash-Next, 6-bit with vision on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-vision-m5`: Qwen3.8-Flash-Next 6-bit MTP with images and video (1M YaRN x4, 1 stream, --ple-on-ssd, 8 GiB cache), TensorFold native Metal 4 (97e033e666) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra](https://github.com/BobClawblaw/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-vision-m5.json` (20 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-vision-m5`: Qwen3.8-Flash-Next 6-bit MTP with images and video (1M YaRN x4, 1 stream, --ple-on-ssd, 8 GiB cache), TensorFold native Metal 4 (97e033e666) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/qwen38-flashnext-vision-m5-ultra](https://github.com/cantkow/qwen38-flashnext-vision-m5-ultra). Rendered from `stats/qwen38-flashnext-vision-m5.json` (20 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-13 00:27: run `20261213-002757-prefill`
 

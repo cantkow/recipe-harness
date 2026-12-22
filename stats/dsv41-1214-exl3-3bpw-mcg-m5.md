@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-1214 (EXL3 3.0bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `dsv41-1214-exl3-3bpw-mcg-m5`: DeepSeek-V4.1-Flash-1214 EXL3 3.0bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M shared KV pool, Metal 4 NAX) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX + hybrid DSpark). Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-exl3-3bpw-mcg-m5.json` (4 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1214-exl3-3bpw-mcg-m5`: DeepSeek-V4.1-Flash-1214 EXL3 3.0bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M shared KV pool, Metal 4 NAX) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX + hybrid DSpark). Recipe: [github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-exl3-3bpw-mcg-m5.json` (4 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-15 06:17: run `20261215-061704-voxel-coral`
 
@@ -16,7 +16,9 @@ Serving: engine_commit `8cf1d914ad`; binary_sha256 `369262b87771df2ad89be9c0d87d
 
 ![The Sunken Coral Metro Station](voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.scene.html) · [local scene html](voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -38,7 +40,9 @@ Serving: engine_commit `8cf1d914ad`; binary_sha256 `369262b87771df2ad89be9c0d87d
 
 ![The Terraced Aqueduct & Botanical Glasshouse](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.hero.png)
 
-Artifacts: [interactive scene](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/dsv41-1214-exl3-3bpw-mcg-m5/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
 
 ### checks
 
