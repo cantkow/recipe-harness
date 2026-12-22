@@ -57,6 +57,15 @@
     quantMetric: "c1_code",
     // Compare controls
     cmpPhaseMode: "c1",
+    // GPU Demos & 3D Voxel Showcase controls
+    demoView: "by-demo",
+    demoScene: "all",
+    demoFilter: "all",
+    demoSort: "rank",
+    voxelView: "by-demo",
+    voxelScene: "all",
+    voxelFilter: "all",
+    voxelSort: "rank",
   };
 
   /* Helpers */
@@ -677,9 +686,13 @@
     return { name, arg: rest[0] || null, rest, params };
   }
 
-  function updateActiveNav(name) {
+  function updateActiveNav(name, arg) {
+    let activeKey = name;
+    if (name === "modalities" && (arg === "demos" || arg === "voxel")) {
+      activeKey = "modalities/demos";
+    }
     document.querySelectorAll("#nav-links a, #mobile-nav a").forEach((a) => {
-      a.classList.toggle("active", a.dataset.route === name);
+      a.classList.toggle("active", a.dataset.route === activeKey);
     });
   }
 
@@ -818,10 +831,31 @@
       }
       if (r.prefill && r.prefill.peak_tps) {
         const kLabel = r.prefill.max_tokens >= 1024 ? `${Math.round(r.prefill.max_tokens / 1024)}K` : `${r.prefill.max_tokens} tok`;
-        pills.push(`<span class="pill pill-info" title="Peak prefill ${fmt(r.prefill.peak_tps, 1)} tok/s; ${r.prefill.max_tokens} tokens in ${fmt(r.prefill.max_seconds, 2)}s">prefill ${fmt(r.prefill.peak_tps, 0)} tok/s (${kLabel}, ${fmt(r.prefill.max_seconds, 2)}s)</span>`);
+        pills.push(`<span class="pill pill-info" title="Peak prefill ${fmt(r.prefill.peak_tps, 1)} tok/s; ${r.prefill.max_tokens} tokens in ${fmt(r.prefill.max_seconds, 2)}s">prefill ${fmt(r.prefill.peak_tps, 0)} tok/s (${kLabel})</span>`);
       }
       if (r.suite_count) {
         pills.push(`<span class="pill">${r.suite_count} suites</span>`);
+      }
+      const targetObj = state.byId[r.target];
+      if (targetObj && (r.plan === "gpu-demo" || r.plan === "voxel" || !pills.length)) {
+        const gd = getTargetGpuDemos(targetObj);
+        const vx = getTargetVoxels(targetObj);
+        if (gd.length && (r.plan === "gpu-demo" || !pills.length)) {
+          const score = scoreTargetAcrossSuite(targetObj, gd);
+          const lbl = score.isRef
+            ? `GPU Demos: ${gd.length}/${gd.length} Ref`
+            : `GPU Demos: ${score.totalPassModes}/${score.totalModes} pass (${score.totalRenderedModes}/${score.totalModes} rendered)`;
+          const cls = score.isRef ? "pill-ref" : (score.totalPassModes > 0 ? "pill-pass" : (score.totalRenderedModes > 0 ? "pill-warn" : "pill-fail"));
+          pills.push(`<span class="pill ${cls}">${esc(lbl)}</span>`);
+        }
+        if (vx.length && (r.plan === "voxel" || !pills.length)) {
+          const vScore = scoreTargetAcrossSuite(targetObj, vx);
+          const vLbl = vScore.isRef
+            ? `3D Voxels: ${vx.length}/${vx.length} Ref`
+            : `Voxel: ${vScore.totalPassModes}/${vScore.totalModes} pass`;
+          const vCls = vScore.isRef ? "pill-ref" : (vScore.totalPassModes > 0 ? "pill-pass" : (vScore.totalRenderedModes > 0 ? "pill-warn" : "pill-fail"));
+          pills.push(`<span class="pill ${vCls}">${esc(vLbl)}</span>`);
+        }
       }
 
       return `<tr class="row-clickable ${idx >= 12 ? "recent-extra" : ""}" data-nav="${esc(runHash)}" ${idx >= 12 ? "hidden" : ""}>
@@ -831,14 +865,14 @@
             <span class="mono" style="font-size:12px">${esc(r.started)}</span>
           </div>
         </td>
-        <td style="max-width:290px">
+        <td style="max-width:300px">
           <div class="model-cell">
             <span class="model-cell-title" style="white-space:normal">${esc(r.model_name)}</span>
-            <span class="model-cell-id" style="display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center">${r.family_slug ? `<a href="#/models/${encodeURIComponent(r.family_slug)}" onclick="event.stopPropagation()">${esc(r.family || r.target)}</a>` : ""}<span>${esc(r.target)}</span><span>${esc(r.run)}</span></span>
+            <span class="model-cell-id">${r.family_slug ? `<a href="#/models/${encodeURIComponent(r.family_slug)}" onclick="event.stopPropagation()">${esc(r.family || r.target)}</a> &middot; ` : ""}<span>${esc(r.target)}</span></span>
           </div>
         </td>
         <td>${hwBadge({ hw_key: r.hw_key, hw_short: r.hw_short })}</td>
-        <td><span class="pill">${esc(r.plan)}</span> <span class="pill ${stCls}">${esc(r.status || "done")}</span></td>
+        <td style="white-space:nowrap"><span class="pill">${esc(r.plan)}</span> <span class="pill ${stCls}">${esc(r.status || "done")}</span></td>
         <td><div class="suite-pills">${pills.join("") || `<span class="delta-neu">-</span>`}</div></td>
         <td class="num" onclick="event.stopPropagation()">
           <div style="display:inline-flex;gap:5px;align-items:center">
@@ -879,13 +913,12 @@
           Apple M5 Ultra, NVIDIA RTX 5090, 2x DGX Spark (TP=2), and desktop GPUs.
         </p>
         <div class="hero-actions">
-          <a href="#/models" class="btn btn-primary">Browse All Models (${(d.models || []).length})</a>
+          <a href="#/models" class="btn btn-primary">Browse Models (${(d.models || []).length})</a>
+          <a href="#/modalities/demos" class="btn">Live WebGL2 Demos</a>
           <a href="#/logic" class="btn">10-Question Logic Gate</a>
+          <a href="#/recipes" class="btn">Published Recipes (${(d.recipes || []).length})</a>
           <a href="#/leaderboard" class="btn">Master Leaderboard</a>
           <a href="#/quant" class="btn">Quantization Showdowns</a>
-          <a href="#/charts" class="btn">Scaling &amp; Prefill Charts</a>
-          <a href="#/modalities/demos" class="btn">Live WebGL2 GPU Demos</a>
-          <a href="#/modalities" class="btn">Modalities Hub</a>
         </div>
       </section>
 
@@ -2020,7 +2053,7 @@
     if (groupId) scrollToEl(document.getElementById("quant-group-" + groupId));
   }
 
-  /* VIEW 5: SPECIALIZED MODALITIES HUB (SPEECH, OCR, AGENTIC) */
+  /* VIEW 5: SPECIALIZED MODALITIES HUB (GPU DEMOS, 3D VOXELS, SPEECH, OCR, AGENTIC) */
 
   function renderModalities(app, sectionId) {
     const d = state.data;
@@ -2052,211 +2085,246 @@
     const s5090 = state.byId["zonos3-mini-5090"];
     const sm5 = state.byId["zonos3-mini-m5"];
 
-    app.innerHTML = `<div class="view-enter">
-      <div class="section-head" style="margin-top:0">
-        <div>
-          <h2>Specialized Modalities Hub</h2>
-          <p>Beyond standard text decoding: real-time WebGL2 GPU shader &amp; simulation demos, 3D voxel diorama &amp; demoscene qualification, real-time speech synthesis &amp; audio editing (ZONOS3 Mini), multi-GPU document OCR (Unlimited-OCR-2), and 262k-token agentic tool sessions.</p>
-        </div>
-      </div>
+    const demoScenesCount = Object.keys(d.gpu_demo_scenes || {}).length || 5;
+    const voxelScenesCount = Object.keys(d.voxel_scenes || {}).length || 3;
 
-      ${demoTargets.length ? `
-      <!-- REAL-TIME GPU SHADERS & GRAPHICS BENCHMARKS SECTION (SEPARATE FROM VOXEL) -->
-      <section class="card ${sectionId === "demos" ? "card-targeted" : ""}" id="mod-demos">
-        <div class="card-header">
-          <div>
-            <div style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
-              <span class="pill pill-pass">Real-Time GPU Shaders &amp; Graphics</span>
-              <span class="pill">Zero-CDN WebGL2</span>
-              <span class="pill">${demoCards.length} ${demoCards.length === 1 ? "demo" : "demos"} across ${demoTargets.length} ${demoTargets.length === 1 ? "model" : "models"}</span>
+    const tabs = [
+      ...(demoTargets.length ? [{ id: "demos", label: "GPU Shaders", count: `${demoScenesCount} demos` }] : []),
+      ...(voxelTargets.length ? [{ id: "voxel", label: "3D Voxels", count: `${voxelScenesCount} scenes` }] : []),
+      { id: "speech", label: "Speech & Audio", count: `${speechTargets.length} GPUs` },
+      { id: "ocr", label: "Document OCR", count: `${ocrTargets.length} GPUs` },
+      { id: "agentic", label: "Agentic Sessions", count: `${agenticTargets.reduce((s, t) => s + (t.agentic || []).length, 0)} runs` },
+    ];
+    const validIds = new Set(tabs.map((x) => x.id));
+    let activeTab = sectionId && validIds.has(sectionId) ? sectionId : (tabs[0] ? tabs[0].id : "speech");
+
+    function renderActivePanel() {
+      const panel = document.getElementById("mod-active-panel");
+      if (!panel) return;
+
+      if (activeTab === "demos" && demoTargets.length) {
+        panel.innerHTML = `<section class="card" id="mod-demos">
+          <div class="card-header">
+            <div>
+              <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                <span class="pill pill-pass">Real-Time GPU Shaders &amp; Graphics</span>
+                <span class="pill">Zero-CDN WebGL2</span>
+                <span class="pill">${demoScenesCount} benchmarks &middot; ${demoTargets.length} models</span>
+              </div>
+              <h3 class="card-title">Real-Time WebGL2 GPU Shaders &amp; Simulation Benchmarks</h3>
+              <p class="card-sub">Five standalone single-file WebGL2 graphics tests (separate from the voxel suite), ranked by first-shot pass rate and grouped cleanly by demo so you can compare every model side by side. Click any play button to run live in your browser.</p>
             </div>
-            <h3 class="card-title">Real-Time WebGL2 GPU Shaders &amp; Simulation Benchmarks</h3>
-            <p class="card-sub">Five standalone single-file WebGL2 graphics tests (separate from the voxel suite): relativistic black hole ray-bending, infinite SDF fractal cathedral, 100K GPGPU curl-noise particles, liquid chrome &amp; RGB Snell dispersion glass, and GPU Navier-Stokes fluid cymatics. Click any demo below to run it live in your browser, download the standalone HTML, or run the suite against your own model.</p>
+            <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/demos/">${LINK_SVG} Copy link</button>
           </div>
-          <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/demos/">${LINK_SVG} Copy link</button>
-        </div>
-        ${renderDemoQuickLaunchBar(demoCards, { isGpuSuite: true })}
-        <div class="voxel-showcase-grid">
-          ${demoCards.map(({ t, dm }) => renderGpuDemoCardInner(t, { compact: true, dm })).join("")}
-        </div>
-      </section>` : ""}
+          <div id="gpu-demo-explorer-root"></div>
+        </section>`;
+        mountDemoSuiteExplorer(document.getElementById("gpu-demo-explorer-root"), demoCards, { isGpuSuite: true });
+        bindCopyButtons(panel);
+        return;
+      }
 
-      ${voxelTargets.length ? `
-      <!-- 3D VOXEL QUALIFICATION SECTION -->
-      <section class="card ${sectionId === "voxel" ? "card-targeted" : ""}" id="mod-voxel">
-        <div class="card-header">
-          <div>
-            <div style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
-              <span class="pill pill-pass">3D Voxel Qualification</span>
-              <span class="pill">Dioramas + 90s Voxel Demoscene</span>
-              <span class="pill">${voxelCards.length} ${voxelCards.length === 1 ? "demo" : "demos"} across ${voxelTargets.length} ${voxelTargets.length === 1 ? "model" : "models"}</span>
+      if (activeTab === "voxel" && voxelTargets.length) {
+        panel.innerHTML = `<section class="card" id="mod-voxel">
+          <div class="card-header">
+            <div>
+              <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                <span class="pill pill-pass">3D Voxel Qualification</span>
+                <span class="pill">Dioramas + 90s Demoscene</span>
+                <span class="pill">${voxelScenesCount} scenes &middot; ${voxelTargets.length} models</span>
+              </div>
+              <h3 class="card-title">Creative 3D Voxel Dioramas &amp; 90s Voxel Demoscene Audit</h3>
+              <p class="card-sub">Single-file Three.js 32x24x32 voxel dioramas audited in headless Chrome WebGL for procedural pixel-art textures, 0 duplicate voxels, 0 coplanar faces, and 0 px rotational z-fighting, plus the WebGL2 4-act 90s voxel demoscene (Second Voxelity '94).</p>
             </div>
-            <h3 class="card-title">Creative 3D Voxel Dioramas &amp; 90s Voxel Demoscene Audit</h3>
-            <p class="card-sub">Single-file Three.js 32x24x32 voxel dioramas audited in headless Chrome WebGL for procedural 16x16 pixel-art textures, 0 duplicate voxels, 0 coplanar face pairs, and 0 px rotational z-fighting, plus the WebGL2 4-act 90s voxel demoscene (Second Voxelity '94). Launch any demo live in your browser or copy the CLI command to run it yourself.</p>
+            <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/voxel/">${LINK_SVG} Copy link</button>
           </div>
-          <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/voxel/">${LINK_SVG} Copy link</button>
-        </div>
-        ${renderDemoQuickLaunchBar(voxelCards.map(({ t, vx }) => ({ t, dm: vx })), { isGpuSuite: false })}
-        <div class="voxel-showcase-grid">
-          ${voxelCards.map(({ t, vx }) => renderVoxelCardInner(t, { compact: true, vx })).join("")}
-        </div>
-      </section>` : ""}
+          <div id="voxel-demo-explorer-root"></div>
+        </section>`;
+        mountDemoSuiteExplorer(document.getElementById("voxel-demo-explorer-root"), voxelCards.map(({ t, vx }) => ({ t, dm: vx })), { isGpuSuite: false });
+        bindCopyButtons(panel);
+        return;
+      }
 
-      <!-- SPEECH SECTION -->
-      <section class="card ${sectionId === "speech" ? "card-targeted" : ""}" id="mod-speech">
-        <div class="card-header">
-          <div>
-            <div style="display:flex;gap:8px;margin-bottom:4px">
-              <span class="pill pill-draft">Speech TTS &amp; Audio Editing</span>
-              <span class="pill">ZONOS3 Mini</span>
-              <span class="pill">${speechTargets.reduce((s, t) => s + t.runs_count, 0)} runs</span>
+      if (activeTab === "speech") {
+        panel.innerHTML = `<section class="card" id="mod-speech">
+          <div class="card-header">
+            <div>
+              <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                <span class="pill pill-draft">Speech TTS &amp; Audio Editing</span>
+                <span class="pill">ZONOS3 Mini</span>
+                <span class="pill">${speechTargets.reduce((s, t) => s + t.runs_count, 0)} runs</span>
+              </div>
+              <h3 class="card-title">ZONOS3 Mini: RTX 5090 (CUDA) vs Apple M5 Ultra (Metal)</h3>
+              <p class="card-sub">Tests /v1/audio/speech and /v1/audio/edit across cloning, text normalization, speaker/decoder controls, 4-way concurrency determinism (18/18 equal to alone), steering, LACI durations, and region editing.</p>
             </div>
-            <h3 class="card-title">ZONOS3 Mini: RTX 5090 (CUDA) vs Apple M5 Ultra (Metal)</h3>
-            <p class="card-sub">Tests /v1/audio/speech and /v1/audio/edit across cloning, text normalization, speaker/decoder controls, 4-way concurrency determinism (18/18 equal to alone), steering, LACI durations, and region editing.</p>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/speech/">${LINK_SVG} Copy link</button>
-            ${s5090 ? `<button type="button" class="btn btn-sm" data-go="zonos3-mini-5090">5090 Dossier (${s5090.runs_count} runs)</button>` : ""}
-            ${sm5 ? `<button type="button" class="btn btn-sm" data-go="zonos3-mini-m5">M5 Dossier (${sm5.runs_count} runs)</button>` : ""}
-          </div>
-        </div>
-
-        <div class="grid-4" style="margin-bottom:18px">
-          <div class="kpi-card">
-            <span class="kpi-label">RTX 5090 Single / 4x Conc</span>
-            <span class="kpi-value" style="color:var(--c-5090)">${s5090 && s5090.speech ? fmt(s5090.speech.peak_rt, 1) : "-"}x <span class="kpi-unit">/ ${s5090 && s5090.speech ? fmt(s5090.speech.peak_conc_rt, 1) : "-"}x RT</span></span>
-            <span class="kpi-sub">First byte: ${s5090 && s5090.speech ? fmt(s5090.speech.best_ttfb, 2) : "-"} s &middot; cuBLAS decoder</span>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">M5 Ultra Single / 4x Conc</span>
-            <span class="kpi-value" style="color:var(--c-m5)">${sm5 && sm5.speech ? fmt(sm5.speech.peak_rt, 1) : "-"}x <span class="kpi-unit">/ ${sm5 && sm5.speech ? fmt(sm5.speech.peak_conc_rt, 1) : "-"}x RT</span></span>
-            <span class="kpi-sub">First byte: ${sm5 && sm5.speech ? fmt(sm5.speech.best_ttfb, 2) : "-"} s &middot; TensorFold Metal</span>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">Concurrency Determinism</span>
-            <span class="kpi-value" style="color:var(--c-pass)">18 / 18</span>
-            <span class="kpi-sub">4 requests at once byte-identical to alone (5 mixes)</span>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">Speech Plan Coverage</span>
-            <span class="kpi-value">${s5090 && s5090.speech ? s5090.speech.plans_passed : 0} / ${s5090 && s5090.speech ? s5090.speech.plans_total : 7}</span>
-            <span class="kpi-sub">All 7 speech plans passing on both CUDA and Metal</span>
-          </div>
-        </div>
-
-        <div class="table-wrap" style="margin-bottom:18px">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Speech Plan</th>
-                <th>RTX 5090 (CUDA) Latest</th>
-                <th>Apple M5 Ultra (Metal) Latest</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${speechPlansOrder
-                .map((pl) => {
-                  const p5 = s5090 && s5090.speech ? s5090.speech.plans[pl] : null;
-                  const pm = sm5 && sm5.speech ? sm5.speech.plans[pl] : null;
-                  const renderCell = (p) => {
-                    if (!p) return `<span class="delta-neu">-</span>`;
-                    const badge = p.ok ? `<span class="pill pill-pass">PASS</span>` : `<span class="pill pill-fail">FAIL</span>`;
-                    const stat = p.is_edit
-                      ? `${p.passed}/${p.cases} edits (${fmt(p.edit_s_min, 2)}-${fmt(p.edit_s_max, 2)} s), aligned ${p.aligned_words || 0} words in ${fmt(p.align_s, 2)} s, refusals ${p.refusals || "-"}`
-                      : `${p.passed}/${p.cases} spoken, ${fmt(p.rt_min, 1)}-${fmt(p.rt_max, 1)}x RT${p.conc_rt_max ? `, 4x conc ${fmt(p.conc_rt_max, 1)}x RT` : ""}, TTFB ${fmt(p.ttfb_min, 2)}-${fmt(p.ttfb_max, 2)} s${p.wer_max !== undefined ? `, WER ${p.wer_min.toFixed(3)}-${p.wer_max.toFixed(3)}` : ""}`;
-                    return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${badge}<span class="mono" style="font-size:11.5px;color:var(--ink-2)">${esc(stat)}</span></div>`;
-                  };
-                  return `<tr>
-                    <td class="mono" style="font-weight:600;white-space:nowrap">${esc(pl)}</td>
-                    <td>${renderCell(p5)}</td>
-                    <td>${renderCell(pm)}</td>
-                  </tr>`;
-                })
-                .join("")}
-            </tbody>
-          </table>
-        </div>
-
-        <div class="grid-2">
-          <div>
-            <div class="kpi-label" style="margin-bottom:8px">RTX 5090 Peak Real-Time Factor Progression (${s5090 ? s5090.trend.length : 0} runs)</div>
-            <div class="chart-box" id="speech-trend-5090"></div>
-          </div>
-          <div>
-            <div class="kpi-label" style="margin-bottom:8px">Apple M5 Ultra Peak Real-Time Factor Progression (${sm5 ? sm5.trend.length : 0} runs)</div>
-            <div class="chart-box" id="speech-trend-m5"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- OCR SECTION -->
-      <section class="card ${sectionId === "ocr" ? "card-targeted" : ""}" id="mod-ocr">
-        <div class="card-header">
-          <div>
-            <div style="display:flex;gap:8px;margin-bottom:4px">
-              <span class="pill pill-warn">Document OCR</span>
-              <span class="pill">Unlimited-OCR-2 (bf16)</span>
-              <span class="pill">${ocrTargets.reduce((s, t) => s + t.runs_count, 0)} runs across 4 platforms</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/speech/">${LINK_SVG} Copy link</button>
+              ${s5090 ? `<button type="button" class="btn btn-sm" data-go="zonos3-mini-5090">5090 Dossier (${s5090.runs_count} runs)</button>` : ""}
+              ${sm5 ? `<button type="button" class="btn btn-sm" data-go="zonos3-mini-m5">M5 Dossier (${sm5.runs_count} runs)</button>` : ""}
             </div>
-            <h3 class="card-title">Unlimited-OCR-2 Cross-Hardware Benchmark</h3>
-            <p class="card-sub">Full-page PNG document extraction measuring decode tok/s, 2-stream concurrency, reference similarity, boxless text exactness, and bounding-box coordinate drift.</p>
           </div>
-          <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/ocr/">${LINK_SVG} Copy link</button>
-        </div>
 
-        <div class="grid-2" style="margin-bottom:16px">
-          <div>
-            <div class="kpi-label" style="margin-bottom:8px">Single-Stream Peak OCR Decode (tok/s)</div>
-            <div class="chart-box" id="ocr-hw-bars"></div>
+          <div class="grid-4" style="margin-bottom:18px">
+            <div class="kpi-card">
+              <span class="kpi-label">RTX 5090 Single / 4x Conc</span>
+              <span class="kpi-value" style="color:var(--c-5090)">${s5090 && s5090.speech ? fmt(s5090.speech.peak_rt, 1) : "-"}x <span class="kpi-unit">/ ${s5090 && s5090.speech ? fmt(s5090.speech.peak_conc_rt, 1) : "-"}x RT</span></span>
+              <span class="kpi-sub">First byte: ${s5090 && s5090.speech ? fmt(s5090.speech.best_ttfb, 2) : "-"} s &middot; cuBLAS decoder</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">M5 Ultra Single / 4x Conc</span>
+              <span class="kpi-value" style="color:var(--c-m5)">${sm5 && sm5.speech ? fmt(sm5.speech.peak_rt, 1) : "-"}x <span class="kpi-unit">/ ${sm5 && sm5.speech ? fmt(sm5.speech.peak_conc_rt, 1) : "-"}x RT</span></span>
+              <span class="kpi-sub">First byte: ${sm5 && sm5.speech ? fmt(sm5.speech.best_ttfb, 2) : "-"} s &middot; TensorFold Metal</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Concurrency Determinism</span>
+              <span class="kpi-value" style="color:var(--c-pass)">18 / 18</span>
+              <span class="kpi-sub">4 requests at once byte-identical to alone (5 mixes)</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Speech Plan Coverage</span>
+              <span class="kpi-value">${s5090 && s5090.speech ? s5090.speech.plans_passed : 0} / ${s5090 && s5090.speech ? s5090.speech.plans_total : 7}</span>
+              <span class="kpi-sub">All 7 speech plans passing on both CUDA and Metal</span>
+            </div>
           </div>
-          <div>
-            <div class="kpi-label" style="margin-bottom:8px">M5 Ultra Optimization Trend (225 to 309 tok/s across 16 runs)</div>
-            <div class="chart-box" id="ocr-trend-m5"></div>
+
+          <div class="table-wrap" style="margin-bottom:18px">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Speech Plan</th>
+                  <th>RTX 5090 (CUDA) Latest</th>
+                  <th>Apple M5 Ultra (Metal) Latest</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${speechPlansOrder
+                  .map((pl) => {
+                    const p5 = s5090 && s5090.speech ? s5090.speech.plans[pl] : null;
+                    const pm = sm5 && sm5.speech ? sm5.speech.plans[pl] : null;
+                    const renderCell = (p) => {
+                      if (!p) return `<span class="delta-neu">-</span>`;
+                      const badge = p.ok ? `<span class="pill pill-pass">PASS</span>` : `<span class="pill pill-fail">FAIL</span>`;
+                      const stat = p.is_edit
+                        ? `${p.passed}/${p.cases} edits (${fmt(p.edit_s_min, 2)}-${fmt(p.edit_s_max, 2)} s), aligned ${p.aligned_words || 0} words in ${fmt(p.align_s, 2)} s, refusals ${p.refusals || "-"}`
+                        : `${p.passed}/${p.cases} spoken, ${fmt(p.rt_min, 1)}-${fmt(p.rt_max, 1)}x RT${p.conc_rt_max ? `, 4x conc ${fmt(p.conc_rt_max, 1)}x RT` : ""}, TTFB ${fmt(p.ttfb_min, 2)}-${fmt(p.ttfb_max, 2)} s${p.wer_max !== undefined ? `, WER ${p.wer_min.toFixed(3)}-${p.wer_max.toFixed(3)}` : ""}`;
+                      return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${badge}<span class="mono" style="font-size:11.5px;color:var(--ink-2)">${esc(stat)}</span></div>`;
+                    };
+                    return `<tr>
+                      <td class="mono" style="font-weight:600;white-space:nowrap">${esc(pl)}</td>
+                      <td>${renderCell(p5)}</td>
+                      <td>${renderCell(pm)}</td>
+                    </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
           </div>
-        </div>
 
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Target</th>
-                <th>Hardware</th>
-                <th class="num">Decode (tok/s)</th>
-                <th class="num">2x Conc (tok/s)</th>
-                <th class="num">First Token</th>
-                <th class="num">Similarity</th>
-                <th class="num">Text Exact (no box)</th>
-                <th class="num">Box Drift</th>
-                <th class="num">Runs</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${ocrTargets
-                .map((t) => {
-                  const o = t.ocr || {};
-                  return `<tr class="row-clickable" data-go="${esc(t.target)}">
-                    <td class="mono" style="font-weight:600">${esc(t.target)}</td>
-                    <td>${hwBadge(t)}</td>
-                    <td class="num" style="font-weight:600">${o.decode_min ? `${fmt(o.decode_min, 0)}-${fmt(o.decode_max, 0)}` : "-"}</td>
-                    <td class="num">${o.conc_min ? `${fmt(o.conc_min, 0)}-${fmt(o.conc_max, 0)}` : "-"}</td>
-                    <td class="num">${o.ttft_min ? `${fmt(o.ttft_min, 2)}-${fmt(o.ttft_max, 2)} s` : "-"}</td>
-                    <td class="num"><span class="pill pill-pass">${o.sim_min ? `${o.sim_min.toFixed(4)}-${o.sim_max.toFixed(4)}` : "-"}</span></td>
-                    <td class="num">${o.text_exact !== undefined ? `${o.text_exact}/${o.text_cases}` : "-"}</td>
-                    <td class="num">${o.box_moved !== undefined ? `${o.box_moved}/${o.box_total} (max ${o.box_max_drift})` : "-"}</td>
-                    <td class="num">${t.runs_count}</td>
-                  </tr>`;
-                })
-                .join("")}
-            </tbody>
-          </table>
-        </div>
-      </section>
+          <div class="grid-2">
+            <div>
+              <div class="kpi-label" style="margin-bottom:8px">RTX 5090 Peak Real-Time Factor Progression (${s5090 ? s5090.trend.length : 0} runs)</div>
+              <div class="chart-box" id="speech-trend-5090"></div>
+            </div>
+            <div>
+              <div class="kpi-label" style="margin-bottom:8px">Apple M5 Ultra Peak Real-Time Factor Progression (${sm5 ? sm5.trend.length : 0} runs)</div>
+              <div class="chart-box" id="speech-trend-m5"></div>
+            </div>
+          </div>
+        </section>`;
+        if (s5090) C.targetTrend(document.getElementById("speech-trend-5090"), s5090.trend, { color: "var(--c-5090)" });
+        if (sm5) C.targetTrend(document.getElementById("speech-trend-m5"), sm5.trend, { color: "var(--c-m5)" });
+        panel.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+        bindCopyButtons(panel);
+        return;
+      }
 
-      <!-- AGENTIC SECTION -->
-      <section class="card ${sectionId === "agentic" ? "card-targeted" : ""}" id="mod-agentic">
+      if (activeTab === "ocr") {
+        panel.innerHTML = `<section class="card" id="mod-ocr">
+          <div class="card-header">
+            <div>
+              <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                <span class="pill pill-warn">Document OCR</span>
+                <span class="pill">Unlimited-OCR-2 (bf16)</span>
+                <span class="pill">${ocrTargets.reduce((s, t) => s + t.runs_count, 0)} runs across ${ocrTargets.length} platforms</span>
+              </div>
+              <h3 class="card-title">Unlimited-OCR-2 Cross-Hardware Benchmark</h3>
+              <p class="card-sub">Full-page PNG document extraction measuring decode tok/s, 2-stream concurrency, reference similarity, boxless text exactness, and bounding-box coordinate drift.</p>
+            </div>
+            <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/ocr/">${LINK_SVG} Copy link</button>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:16px">
+            <div>
+              <div class="kpi-label" style="margin-bottom:8px">Single-Stream Peak OCR Decode (tok/s)</div>
+              <div class="chart-box" id="ocr-hw-bars"></div>
+            </div>
+            <div>
+              <div class="kpi-label" style="margin-bottom:8px">M5 Ultra Optimization Trend (225 to 309 tok/s across 16 runs)</div>
+              <div class="chart-box" id="ocr-trend-m5"></div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Target</th>
+                  <th>Hardware</th>
+                  <th class="num">Decode (tok/s)</th>
+                  <th class="num">2x Conc (tok/s)</th>
+                  <th class="num">First Token</th>
+                  <th class="num">Similarity</th>
+                  <th class="num">Text Exact (no box)</th>
+                  <th class="num">Box Drift</th>
+                  <th class="num">Runs</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${ocrTargets
+                  .map((t) => {
+                    const o = t.ocr || {};
+                    return `<tr class="row-clickable" data-go="${esc(t.target)}">
+                      <td class="mono" style="font-weight:600">${esc(t.target)}</td>
+                      <td>${hwBadge(t)}</td>
+                      <td class="num" style="font-weight:600">${o.decode_min ? `${fmt(o.decode_min, 0)}-${fmt(o.decode_max, 0)}` : "-"}</td>
+                      <td class="num">${o.conc_min ? `${fmt(o.conc_min, 0)}-${fmt(o.conc_max, 0)}` : "-"}</td>
+                      <td class="num">${o.ttft_min ? `${fmt(o.ttft_min, 2)}-${fmt(o.ttft_max, 2)} s` : "-"}</td>
+                      <td class="num"><span class="pill pill-pass">${o.sim_min ? `${o.sim_min.toFixed(4)}-${o.sim_max.toFixed(4)}` : "-"}</span></td>
+                      <td class="num">${o.text_exact !== undefined ? `${o.text_exact}/${o.text_cases}` : "-"}</td>
+                      <td class="num">${o.box_moved !== undefined ? `${o.box_moved}/${o.box_total} (max ${o.box_max_drift})` : "-"}</td>
+                      <td class="num">${t.runs_count}</td>
+                    </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>`;
+        C.horizontalBars(
+          document.getElementById("ocr-hw-bars"),
+          ocrTargets.map((t) => ({
+            target: t.target,
+            label: t.hw_short,
+            value: t.ocr ? t.ocr.decode_max : 0,
+            valueText: t.ocr ? `${fmt(t.ocr.decode_max, 0)} tok/s` : "-",
+            deltaText: t.ocr && t.ocr.conc_max ? `2x: ${fmt(t.ocr.conc_max, 0)}` : "",
+            hw_key: t.hw_key,
+            tooltip: `<div class="tt-title">${esc(t.target)} (${esc(t.hw_short)})</div>
+                      <div class="tt-row"><span>Single-stream decode</span><strong>${t.ocr ? `${t.ocr.decode_min}-${t.ocr.decode_max} tok/s` : "-"}</strong></div>
+                      <div class="tt-row"><span>Similarity</span><strong>${t.ocr && t.ocr.sim_min ? `${t.ocr.sim_min}-${t.ocr.sim_max}` : "-"}</strong></div>`,
+          })),
+          { labelW: 150, rightW: 155, rowH: 34, width: 640, onSelect: openTarget }
+        );
+        const ocrM5 = state.byId["unlimited-ocr-2-m5"];
+        if (ocrM5) C.targetTrend(document.getElementById("ocr-trend-m5"), ocrM5.trend, { color: "var(--c-m5)" });
+        panel.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+        bindCopyButtons(panel);
+        return;
+      }
+
+      panel.innerHTML = `<section class="card" id="mod-agentic">
         <div class="card-header">
           <div>
-            <div style="display:flex;gap:8px;margin-bottom:4px">
+            <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
               <span class="pill pill-info">Long-Context Agentic Tool Sessions</span>
               <span class="pill">Up to 207,045-token live prompts</span>
             </div>
@@ -2303,37 +2371,42 @@
             </tbody>
           </table>
         </div>
-        <p class="card-sub" style="margin-top:12px">
+        <p class="card-sub" style="margin-top:14px">
           Note: On <code>qwen38-27b-m5</code> at 262k context with thinking on, expanding the Metal prompt cache from 8 GiB to 32 GiB eliminated 6 full-prompt recomputations and cut end-to-end wall time by <strong>5.2x</strong> (from 1,590.0 s down to 307.8 s, holding 27.4 GiB of states).
         </p>
+      </section>`;
+      panel.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+      bindCopyButtons(panel);
+    }
+
+    app.innerHTML = `<div class="view-enter">
+      <section class="page-head">
+        <div>
+          <h1 class="page-title">Specialized Modalities &amp; Visual Demos</h1>
+          <p class="page-sub">Interactive WebGL2 GPU shader benchmarks, 3D voxel diorama and demoscene qualification, real-time speech synthesis, multi-GPU document OCR, and 262k-token agentic tool sessions.</p>
+        </div>
       </section>
+
+      <nav class="mod-tabs" id="mod-tabs" aria-label="Modality categories">
+        ${tabs.map((tb) => `<button type="button" class="mod-tab-btn ${tb.id === activeTab ? "active" : ""}" data-mod-tab="${esc(tb.id)}">${esc(tb.label)} <span class="mod-tab-count">${esc(tb.count)}</span></button>`).join("")}
+      </nav>
+
+      <div id="mod-active-panel"></div>
     </div>`;
 
-    if (s5090) C.targetTrend(document.getElementById("speech-trend-5090"), s5090.trend, { color: "var(--c-5090)" });
-    if (sm5) C.targetTrend(document.getElementById("speech-trend-m5"), sm5.trend, { color: "var(--c-m5)" });
+    app.querySelectorAll("#mod-tabs [data-mod-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.dataset.modTab;
+        if (!next || next === activeTab) return;
+        activeTab = next;
+        app.querySelectorAll("#mod-tabs [data-mod-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+        syncHash("modalities/" + activeTab);
+        updateActiveNav("modalities", activeTab);
+        renderActivePanel();
+      });
+    });
 
-    C.horizontalBars(
-      document.getElementById("ocr-hw-bars"),
-      ocrTargets.map((t) => ({
-        target: t.target,
-        label: t.hw_short,
-        value: t.ocr ? t.ocr.decode_max : 0,
-        valueText: t.ocr ? `${fmt(t.ocr.decode_max, 0)} tok/s` : "-",
-        deltaText: t.ocr && t.ocr.conc_max ? `2x: ${fmt(t.ocr.conc_max, 0)}` : "",
-        hw_key: t.hw_key,
-        tooltip: `<div class="tt-title">${esc(t.target)} (${esc(t.hw_short)})</div>
-                  <div class="tt-row"><span>Single-stream decode</span><strong>${t.ocr ? `${t.ocr.decode_min}-${t.ocr.decode_max} tok/s` : "-"}</strong></div>
-                  <div class="tt-row"><span>Similarity</span><strong>${t.ocr && t.ocr.sim_min ? `${t.ocr.sim_min}-${t.ocr.sim_max}` : "-"}</strong></div>`,
-      })),
-      { labelW: 150, rightW: 155, rowH: 34, width: 640, onSelect: openTarget }
-    );
-
-    const ocrM5 = state.byId["unlimited-ocr-2-m5"];
-    if (ocrM5) C.targetTrend(document.getElementById("ocr-trend-m5"), ocrM5.trend, { color: "var(--c-m5)" });
-
-    app.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
-    bindCopyButtons(app);
-    if (sectionId) scrollToEl(document.getElementById("mod-" + sectionId));
+    renderActivePanel();
   }
 
   /* VIEW 6: SIDE-BY-SIDE COMPARATOR */
@@ -2584,6 +2657,51 @@
 
   /* VIEW 7: TARGET DOSSIER */
 
+  /* GPU DEMO & 3D VOXEL SHOWCASE ENGINE (RANKED, SCENE-FIRST, CLEAN COMPARISON) */
+
+  const DEMO_SCENE_META = {
+    "black-hole-lensing": {
+      order: 1,
+      short: "Event Horizon",
+      summary: "Relativistic Kerr-like gravitational ray-bending, Doppler-beamed accretion disk, Einstein photon ring, and procedural starfield in WebGL2.",
+    },
+    "fractal-golden-cathedral": {
+      order: 2,
+      short: "Aurelia",
+      summary: "Infinite 3D Mandelbox/KIFS signed-distance fractal cathedral with soft shadows, orbit-trap gold palettes, ambient occlusion, and volumetric light shafts.",
+    },
+    "gpu-curl-particles": {
+      order: 3,
+      short: "Aether Drift",
+      summary: "100,000+ GPU ping-pong float-texture particles advected through 3D divergence-free curl noise with luminous trails and attractor choreography.",
+    },
+    "chrome-glass-kinetics": {
+      order: 4,
+      short: "Mercuria '94",
+      summary: "90s demoscene mirror-chrome spheres, smooth-blended metaballs, and RGB Snell dispersion glass prism over a procedural horizon and studio HDRI.",
+    },
+    "navier-stokes-cymatics": {
+      order: 5,
+      short: "Chroma Fluid",
+      summary: "Multi-pass WebGL2 2D Navier-Stokes fluid solver (advection, vorticity, Jacobi pressure projection) coupled with glowing Chladni cymatic nodal rings.",
+    },
+    "second-voxelity-94": {
+      order: 1,
+      short: "Second Voxelity '94",
+      summary: "4-act 90s demoscene showcase rendered with a 3D DDA WebGL2 voxel raymarcher, starfield tunnel, voxel metaball crystal, and synthesized Web Audio.",
+    },
+    "terraced-aqueduct-glasshouse": {
+      order: 2,
+      short: "Terraced Aqueduct",
+      summary: "32x24x32 Three.js voxel diorama featuring a stepped stone aqueduct and botanical glasshouse, audited across 8 angles for 0 px rotational z-fighting.",
+    },
+    "sunken-coral-metro": {
+      order: 3,
+      short: "Sunken Coral Metro",
+      summary: "32x24x32 Three.js underwater metro station reclaimed by coral reefs, audited across 8 orbital angles for clean textures and zero coplanar overlap.",
+    },
+  };
+
   function getTargetVoxels(t) {
     if (!t) return [];
     if (Array.isArray(t.voxels) && t.voxels.length) {
@@ -2600,12 +2718,16 @@
     return [];
   }
 
+  function getSceneSpec(sid) {
+    const vScenes = (state.data && state.data.voxel_scenes) || {};
+    const dScenes = (state.data && state.data.gpu_demo_scenes) || {};
+    return (sid && (dScenes[sid] || vScenes[sid])) || null;
+  }
+
   function getVoxelPrompt(vx) {
     if (!vx) return "";
     if (vx.prompt) return vx.prompt;
-    const vScenes = (state.data && state.data.voxel_scenes) || {};
-    const dScenes = (state.data && state.data.gpu_demo_scenes) || {};
-    const spec = vx.scene_id ? (vScenes[vx.scene_id] || dScenes[vx.scene_id]) : null;
+    const spec = getSceneSpec(vx.scene_id);
     return (spec && spec.prompt) || "";
   }
 
@@ -2613,6 +2735,18 @@
     if (!vx) return false;
     const dScenes = (state.data && state.data.gpu_demo_scenes) || {};
     return Boolean(vx.scene_id && dScenes[vx.scene_id]);
+  }
+
+  function isDemosceneEntry(vx) {
+    if (!vx) return false;
+    if (vx.kind === "demoscene") return true;
+    const spec = getSceneSpec(vx.scene_id);
+    return Boolean(spec && spec.kind === "demoscene");
+  }
+
+  function isReferenceTarget(t) {
+    if (!t) return false;
+    return t.hw_key === "cloud" || t.target === "gemini-4-neon";
   }
 
   function demoCliCommand(vx) {
@@ -2623,345 +2757,951 @@
     return `python3 -m harness voxel http://127.0.0.1:8888 --scene ${sid} --open`;
   }
 
-  function renderDemoQuickLaunchBar(items, opts = {}) {
-    const isGpu = Boolean(opts.isGpuSuite);
-    const seen = new Set();
-    const byTarget = new Map();
-    (items || []).forEach(({ t, dm }) => {
-      if (!dm || !dm.html_file) return;
-      const key = `${t.target}:${dm.scene_id}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      if (!byTarget.has(t.target)) {
-        byTarget.set(t.target, { t, demos: [] });
-      }
-      byTarget.get(t.target).demos.push(dm);
-    });
-    if (!byTarget.size) return "";
-    const cliAll = isGpu
-      ? "python3 -m harness demo http://127.0.0.1:8888 --scene all --open"
-      : "python3 -m harness voxel http://127.0.0.1:8888 --scene second-voxelity-94 --open";
-    const multiTarget = byTarget.size > 1;
-    return `<div class="demo-launch-bar">
-      ${Array.from(byTarget.values()).map(({ t, demos }) => {
-        const model = t.model_name || t.target;
-        const rowLabel = multiTarget ? `${model}:` : "Run live in browser:";
-        return `<div class="demo-launch-group">
-          <span class="demo-launch-label">${esc(rowLabel)}</span>
-          <div class="demo-launch-links">
-            ${demos.map((dm) => {
-              const url = assetUrl(dm.html_file);
-              const shortTitle = (dm.scene_title || dm.scene_id).split(":")[0];
-              const okMark = dm.ok ? "pill-pass" : (dm.rendered ? "" : "pill-fail");
-              return `<a class="btn btn-sm demo-launch-pill ${okMark}" href="${esc(url)}" target="_blank" rel="noopener" title="Run ${esc(dm.scene_title || dm.scene_id)} by ${esc(model)} live in a new browser tab">&#9654; ${esc(shortTitle)}</a>`;
-            }).join("")}
-          </div>
-        </div>`;
-      }).join("")}
-      <div class="demo-cli-strip">
-        <span class="demo-cli-label">Run benchmark yourself:</span>
-        <code class="demo-cli-code">${esc(cliAll)}</code>
-        <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(cliAll)}">Copy CLI</button>
-      </div>
-    </div>`;
+  function demoSceneMeta(sid, fallbackTitle, fallbackCat) {
+    const meta = DEMO_SCENE_META[sid] || {};
+    const spec = getSceneSpec(sid) || {};
+    const title = spec.title || fallbackTitle || sid;
+    return {
+      id: sid,
+      order: meta.order || 99,
+      short: meta.short || title.split(":")[0],
+      title,
+      category: spec.category || fallbackCat || "",
+      summary: meta.summary || "",
+      prompt: spec.prompt || "",
+    };
   }
 
-  function isDemosceneEntry(vx) {
-    if (!vx) return false;
-    if (vx.kind === "demoscene") return true;
-    const vScenes = (state.data && state.data.voxel_scenes) || {};
-    const dScenes = (state.data && state.data.gpu_demo_scenes) || {};
-    const spec = vx.scene_id ? (vScenes[vx.scene_id] || dScenes[vx.scene_id]) : null;
-    return Boolean(spec && spec.kind === "demoscene");
-  }
-
-  function renderVoxelAttribution(t, vx, opts = {}) {
-    const title = vx.scene_title || vx.scene_id || "3D Voxel Scene";
-    const modelLabel = t.model_name || vx.model || t.served_model || t.target;
-    const servedId = vx.model || t.served_model || "";
-    const eng = t.engine_short || t.engine || "";
-    const hw = t.hw_short || t.hardware || "";
-    const cat = vx.category || "";
-    const runHref = vx.run ? `#/target/${encodeURIComponent(t.target)}/${encodeURIComponent(vx.run)}` : `#/target/${encodeURIComponent(t.target)}`;
-    return `<div class="voxel-attrib">
-      <div class="voxel-attrib-main">
-        <div class="voxel-attrib-row">
-          <span class="voxel-attrib-k">Generated by</span>
-          <a class="voxel-item-title" href="#/target/${encodeURIComponent(t.target)}">${esc(modelLabel)}</a>
-          ${servedId && servedId !== modelLabel && servedId !== "Gemini 4 Neon" ? `<span class="pill mono" style="font-size:11px">${esc(servedId)}</span>` : ""}
-          <span class="pill pill-info">${esc(title)}</span>
-          ${cat ? `<span class="pill pill-draft">${esc(cat)}</span>` : ""}
-        </div>
-        <div class="mono voxel-attrib-sub">
-          <span>${esc(t.target)}</span>
-          ${hw ? ` &middot; <span>${esc(hw)}</span>` : ""}
-          ${eng && eng !== modelLabel ? ` &middot; <span>${esc(eng)}</span>` : ""}
-          ${vx.engine_commit ? ` &middot; <span>commit ${esc(vx.engine_commit)}</span>` : ""}
-          ${vx.date ? ` &middot; <span>${esc(vx.date)}</span>` : ""}
-        </div>
-      </div>
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-        ${hwBadge(t)}
-        ${opts.compact ? `<a class="btn btn-ghost btn-sm" href="${esc(runHref)}">Run Dossier</a>` : ""}
-      </div>
-    </div>`;
-  }
-
-  function renderVoxelPromptBlock(vx, opts = {}) {
-    const prompt = getVoxelPrompt(vx);
-    if (!prompt) return "";
-    const title = vx.scene_title || vx.scene_id || "Voxel Scene";
-    return `<details class="voxel-details voxel-prompt-details" open>
-      <summary>
-        <span>Prompt used for "${esc(title)}"</span>
-      </summary>
-      <div class="voxel-prompt-body">
-        <div class="voxel-prompt-head">
-          <span class="mono" style="font-size:11px;color:var(--ink-muted)">Scene ID: ${esc(vx.scene_id || "")}</span>
-          <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(prompt)}">Copy Prompt</button>
-        </div>
-        <pre class="voxel-prompt-pre">${esc(prompt)}</pre>
-      </div>
-    </details>`;
-  }
-
-  function renderVoxelModePanel(t, title, m, opts = {}) {
-    const compact = Boolean(opts.compact);
-    const isDemo = Boolean(opts.isDemo);
-    const label = m.label || (m.mode === "thinking" ? "Thinking On" : m.mode === "direct" ? "Thinking Off" : (m.mode || "Result"));
-    const modelLabel = t.model_name || t.served_model || t.target;
-    const heroUrl = m.hero_png ? assetUrl(m.hero_png) : "";
-    const turnUrl = m.turntable_png ? assetUrl(m.turntable_png) : "";
-    const heatUrl = m.heatmap_png ? assetUrl(m.heatmap_png) : "";
-    const liveUrl = m.html_file ? assetUrl(m.html_file) : "";
-    const themes = m.theme_total ? `${m.theme_score ?? 0}/${m.theme_total} themes` : "";
-    const zfPx = m.max_angle_zfight_px ?? 0;
-    const dups = m.duplicate_voxels ?? 0;
-    const cop = m.coplanar_zfight_pairs ?? 0;
-    const shErr = m.shader_errors ?? 0;
-    const tps = m.decode_tps ?? m.avg_tps;
-    const tokNote = m.completion_tokens ? `${Number(m.completion_tokens).toLocaleString()} tok` : "";
-    const finishNote = m.finish && m.finish !== "stop" ? `finish=${m.finish}` : "";
-    const statsPills = [
-      `<span class="pill ${m.ok ? "pill-pass" : "pill-fail"}">${esc(label)}: ${m.ok ? "PASS" : "FAIL"}</span>`,
-      m.repaired ? `<span class="pill pill-warn">repaired (${Number(m.attempts || 2)} tries)</span>` : "",
-      !m.ok && m.rendered ? `<span class="pill pill-info">rendered</span>` : "",
-      isDemo
-        ? `<span class="pill ${shErr === 0 ? "pill-pass" : "pill-fail"}">${shErr} shader errors</span>`
-        : (m.duplicate_voxels !== null && m.duplicate_voxels !== undefined ? `<span class="pill ${dups === 0 ? "pill-pass" : "pill-fail"}">${dups} dup</span>` : ""),
-      !isDemo && m.coplanar_zfight_pairs !== null && m.coplanar_zfight_pairs !== undefined ? `<span class="pill ${cop === 0 ? "pill-pass" : "pill-fail"}">${cop} coplanar</span>` : "",
-      !isDemo && m.max_angle_zfight_px !== null && m.max_angle_zfight_px !== undefined ? `<span class="pill ${zfPx === 0 ? "pill-pass" : "pill-warn"}">${zfPx} px z-fight</span>` : "",
-      themes ? `<span class="pill pill-info">${esc(themes)}</span>` : "",
-      m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? `<span class="pill">${isDemo ? "motion" : "orbit"} ${fmt(m.min_orbit_delta, 1)}</span>` : "",
-      tps ? `<span class="pill pill-draft">${fmt(tps, 1)} tok/s</span>` : "",
-      tokNote ? `<span class="pill mono">${esc(tokNote)}</span>` : "",
-      m.reasoning_effort ? `<span class="pill mono">effort=${esc(m.reasoning_effort)}</span>` : "",
-      m.thinking_budget && (m.thinking || Number(m.thinking_budget) > 1) ? `<span class="pill mono">think&le;${Number(m.thinking_budget).toLocaleString()}</span>` : "",
-      finishNote ? `<span class="pill pill-fail mono">${esc(finishNote)}</span>` : "",
-    ].filter(Boolean).join("");
-
-    return `<div class="voxel-mode-col">
-      <div class="voxel-mode-caption">
-        <span><strong>${esc(modelLabel)}</strong> &middot; ${esc(label)}</span>
-        ${finishNote ? `<span class="mono" style="color:var(--c-fail)">${esc(finishNote)}</span>` : ""}
-      </div>
-      ${heroUrl ? `
-        <div class="voxel-hero-frame">
-          ${m.badge_in_hero ? "" : `
-          <div class="voxel-hero-badge" title="Generated by ${esc(modelLabel)} (${esc(label)})">
-            <span class="voxel-hero-badge-k">Generated by</span>
-            <strong>${esc(modelLabel)}</strong>
-            <span class="voxel-hero-badge-mode">${esc(label)}</span>
-          </div>`}
-          <a href="${esc(liveUrl || heroUrl)}" target="_blank" rel="noopener" title="Open interactive WebGL demo (${esc(label)}) by ${esc(modelLabel)}">
-            <img class="voxel-hero-img" src="${esc(heroUrl)}" alt="${esc(title)} (${esc(label)}) rendered by ${esc(modelLabel)}" loading="lazy" />
-          </a>
-        </div>
-      ` : `<div class="voxel-hero-frame voxel-hero-empty">No rendered frame (${esc((m.reasons || []).join("; ") || "generation failed")})</div>`}
-      <div class="voxel-meta-bar">
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${statsPills}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-          ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">&#9654; ${isDemo ? "Run Live Demo" : "Run Live 3D"}</a>` : ""}
-          ${liveUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(liveUrl)}" download="${esc((m.html_file || "demo.html").split("/").pop())}" title="Download standalone single-file HTML to run locally offline">Download HTML</a>` : ""}
-          ${liveUrl ? `<button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(absAssetUrl(m.html_file))}" title="Copy direct link to run this demo">${LINK_SVG} Copy Demo Link</button>` : ""}
-          ${heroUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heroUrl)}" target="_blank" rel="noopener">Hero PNG</a>` : ""}
-          ${turnUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(turnUrl)}" target="_blank" rel="noopener">${isDemo ? "8-Frame Storyboard" : "8-Angle Sheet"}</a>` : ""}
-          ${heatUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heatUrl)}" target="_blank" rel="noopener">Heatmap</a>` : ""}
-        </div>
-      </div>
-      ${(turnUrl || heatUrl) ? `
-        <details class="voxel-details" ${compact ? "" : "open"}>
-          <summary>${esc(label)}: ${isDemo ? "8-Frame Timeline Storyboard" : "8-Angle 360-Degree Turntable"}${heatUrl ? " + Z-Fighting Heatmap" : ""}</summary>
-          <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
-            ${turnUrl ? `
-              <a href="${esc(turnUrl)}" target="_blank" rel="noopener">
-                <img class="voxel-turntable-img" src="${esc(turnUrl)}" alt="${isDemo ? "8-frame timeline storyboard" : "8-angle turntable"} (${esc(label)}) for ${esc(modelLabel)}" loading="lazy" />
-              </a>` : ""}
-            ${heatUrl ? `
-              <a href="${esc(heatUrl)}" target="_blank" rel="noopener">
-                <img class="voxel-turntable-img" src="${esc(heatUrl)}" alt="Z-fighting heatmap (${esc(label)}) for ${esc(modelLabel)}" loading="lazy" />
-              </a>` : ""}
-          </div>
-        </details>
-      ` : ""}
-    </div>`;
-  }
-
-  function renderVoxelCardInner(t, opts = {}) {
-    const vx = opts.vx || (t && t.voxel);
-    if (!vx || !vx.scene_id) return "";
-    const compact = Boolean(opts.compact);
-    const isDemo = isDemosceneEntry(vx);
-    const title = vx.scene_title || vx.scene_id;
-    const modeEntries = [];
-    if (vx.modes && typeof vx.modes === "object") {
-      if (vx.modes.direct) modeEntries.push(vx.modes.direct);
-      if (vx.modes.thinking) modeEntries.push(vx.modes.thinking);
-      for (const [k, v] of Object.entries(vx.modes)) {
-        if (k !== "direct" && k !== "thinking" && v && typeof v === "object") modeEntries.push(v);
+  function evalDemoEntry(t, dm) {
+    const isRef = isReferenceTarget(t);
+    const modes = [];
+    if (dm && dm.modes && typeof dm.modes === "object") {
+      if (dm.modes.direct) modes.push({ key: "direct", label: dm.modes.direct.label || "Thinking Off", ...dm.modes.direct });
+      if (dm.modes.thinking) modes.push({ key: "thinking", label: dm.modes.thinking.label || "Thinking On", ...dm.modes.thinking });
+      for (const [k, v] of Object.entries(dm.modes)) {
+        if (k !== "direct" && k !== "thinking" && v && typeof v === "object") {
+          modes.push({ key: k, label: v.label || k, ...v });
+        }
       }
     }
+    if (!modes.length && dm) {
+      modes.push({
+        key: dm.mode || "single",
+        label: isRef ? "Reference Implementation" : (dm.mode === "thinking" ? "Thinking On" : dm.mode === "direct" ? "Thinking Off" : "Result"),
+        ok: Boolean(dm.ok),
+        rendered: dm.rendered !== undefined && dm.rendered !== null ? Boolean(dm.rendered) : Boolean(dm.hero_png),
+        repaired: Boolean(dm.repaired),
+        attempts: dm.attempts || 1,
+        hero_png: dm.hero_png,
+        turntable_png: dm.turntable_png,
+        heatmap_png: dm.heatmap_png,
+        html_file: dm.html_file,
+        badge_in_hero: dm.badge_in_hero,
+        shader_errors: dm.shader_errors,
+        duplicate_voxels: dm.duplicate_voxels,
+        coplanar_zfight_pairs: dm.coplanar_zfight_pairs,
+        max_angle_zfight_px: dm.max_angle_zfight_px,
+        theme_score: dm.theme_score,
+        theme_total: dm.theme_total,
+        min_orbit_delta: dm.min_orbit_delta,
+        decode_tps: dm.avg_tps,
+        avg_tps: dm.avg_tps,
+        completion_tokens: dm.completion_tokens,
+        finish: dm.finish,
+        reasons: dm.reasons,
+      });
+    }
 
-    const attribHtml = renderVoxelAttribution(t, vx, { compact });
-    const promptHtml = renderVoxelPromptBlock(vx, { compact });
+    const isDual = modes.length > 1;
+    const isModeRendered = (m) => m.rendered === true || ((m.rendered === undefined || m.rendered === null) && Boolean(m.hero_png));
+    const passModes = modes.filter((m) => m.ok === true);
+    const renderedModes = modes.filter((m) => isModeRendered(m));
+    const repairedCleanModes = modes.filter((m) => !m.ok && m.repaired && isModeRendered(m));
+    const passCount = passModes.length;
+    const modeCount = modes.length;
+    const renderedCount = renderedModes.length;
+    const repairedCleanCount = repairedCleanModes.length;
 
-    if (modeEntries.length > 1) {
-      return `<div class="voxel-item ${compact ? "voxel-item-compact" : ""}">
-        ${attribHtml}
-        <div class="voxel-mode-grid">
-          ${modeEntries.map((m) => renderVoxelModePanel(t, title, m, { compact, isDemo })).join("")}
-        </div>
-        ${promptHtml}
+    const tpsList = modes.map((m) => Number(m.decode_tps ?? m.avg_tps ?? 0)).filter((v) => v > 0);
+    const bestTps = tpsList.length ? Math.max(...tpsList) : 0;
+    const avgTps = tpsList.length ? tpsList.reduce((a, b) => a + b, 0) / tpsList.length : 0;
+    const motionList = modes.map((m) => Number(m.min_orbit_delta ?? 0)).filter((v) => v > 0);
+    const bestMotion = motionList.length ? Math.max(...motionList) : 0;
+
+    // Pick best runnable mode for 1-click Play buttons
+    const withHtml = modes.filter((m) => m.html_file && (isRef || isModeRendered(m)));
+    const playablePool = withHtml.length ? withHtml : modes.filter((m) => m.html_file);
+    let bestMode = null;
+    if (playablePool.length) {
+      const sortedPlay = [...playablePool].sort((a, b) => {
+        const ao = a.ok ? 2 : (isModeRendered(a) ? 1 : 0);
+        const bo = b.ok ? 2 : (isModeRendered(b) ? 1 : 0);
+        if (bo !== ao) return bo - ao;
+        const am = Number(a.min_orbit_delta || 0);
+        const bm = Number(b.min_orbit_delta || 0);
+        if (bm !== am) return bm - am;
+        return (b.key === "thinking" ? 1 : 0) - (a.key === "thinking" ? 1 : 0);
+      });
+      bestMode = sortedPlay[0];
+    } else if (dm && dm.html_file) {
+      bestMode = { html_file: dm.html_file, label: "Live Demo" };
+    }
+
+    let tier = 0;
+    if (isRef) tier = 5;
+    else if (passCount === modeCount && modeCount > 0) tier = 4;
+    else if (passCount > 0) tier = 3;
+    else if (repairedCleanCount > 0) tier = 2;
+    else if (renderedCount > 0) tier = 1;
+
+    let verdictLabel = "FAIL";
+    let verdictClass = "pill-fail";
+    let matrixLabel = "FAIL";
+    let matrixClass = "st-fail";
+    let dotColor = "var(--c-fail)";
+
+    if (isRef) {
+      verdictLabel = "Reference";
+      verdictClass = "pill-ref";
+      matrixLabel = "REF";
+      matrixClass = "st-ref";
+      dotColor = "#fbbf24";
+    } else if (passCount === modeCount && modeCount > 0) {
+      verdictLabel = isDual ? `${passCount}/${modeCount} First-Shot PASS` : "First-Shot PASS";
+      verdictClass = "pill-pass";
+      matrixLabel = isDual ? `${passCount}/${modeCount} PASS` : "PASS";
+      matrixClass = "st-pass";
+      dotColor = "var(--c-pass)";
+    } else if (passCount > 0) {
+      const who = passModes[0].label;
+      verdictLabel = `${passCount}/${modeCount} PASS (${who})`;
+      verdictClass = "pill-pass-soft";
+      matrixLabel = `${passCount}/${modeCount} PASS`;
+      matrixClass = "st-part";
+      dotColor = "var(--accent)";
+    } else if (repairedCleanCount > 0) {
+      verdictLabel = "Repaired · Rendered";
+      verdictClass = "pill-warn";
+      matrixLabel = "Repaired";
+      matrixClass = "st-warn";
+      dotColor = "var(--c-warn)";
+    } else if (renderedCount > 0) {
+      verdictLabel = `Rendered (${renderedCount}/${modeCount})`;
+      verdictClass = "pill-info";
+      matrixLabel = "Rendered";
+      matrixClass = "st-warn";
+      dotColor = "var(--c-warn)";
+    } else {
+      verdictLabel = isDual ? `FAIL (0/${modeCount} rendered)` : "FAIL";
+      verdictClass = "pill-fail";
+      matrixLabel = "FAIL";
+      matrixClass = "st-fail";
+      dotColor = "var(--c-fail)";
+    }
+
+    return {
+      isRef,
+      isDual,
+      modes,
+      passCount,
+      modeCount,
+      renderedCount,
+      repairedCleanCount,
+      bestMode,
+      bestTps,
+      avgTps,
+      bestMotion,
+      tier,
+      verdictLabel,
+      verdictClass,
+      matrixLabel,
+      matrixClass,
+      dotColor,
+    };
+  }
+
+  function scoreTargetAcrossSuite(t, entries) {
+    const isRef = isReferenceTarget(t);
+    const byScene = new Map();
+    let totalPassModes = 0;
+    let totalModes = 0;
+    let totalRenderedModes = 0;
+    let scenesPassed = 0;
+    let scenesRendered = 0;
+    const tpsVals = [];
+
+    (entries || []).forEach((dm) => {
+      if (!dm || !dm.scene_id) return;
+      const ev = evalDemoEntry(t, dm);
+      byScene.set(dm.scene_id, { dm, ev });
+      totalPassModes += ev.passCount;
+      totalModes += ev.modeCount;
+      totalRenderedModes += ev.renderedCount;
+      if (ev.passCount > 0) scenesPassed += 1;
+      if (ev.renderedCount > 0) scenesRendered += 1;
+      if (ev.avgTps > 0) tpsVals.push(ev.avgTps);
+    });
+
+    const avgTps = tpsVals.length ? tpsVals.reduce((a, b) => a + b, 0) / tpsVals.length : 0;
+    return {
+      t,
+      isRef,
+      byScene,
+      sceneCount: byScene.size,
+      totalPassModes,
+      totalModes,
+      totalRenderedModes,
+      scenesPassed,
+      scenesRendered,
+      avgTps,
+    };
+  }
+
+  function sortScoredTargets(list, sortMode) {
+    return [...list].sort((a, b) => {
+      if (sortMode === "name") {
+        return (a.t.model_name || a.t.target).localeCompare(b.t.model_name || b.t.target);
+      }
+      if (sortMode === "speed") {
+        if (a.isRef !== b.isRef) return a.isRef ? 1 : -1;
+        if (b.avgTps !== a.avgTps) return b.avgTps - a.avgTps;
+        if (b.totalPassModes !== a.totalPassModes) return b.totalPassModes - a.totalPassModes;
+        return (a.t.model_name || a.t.target).localeCompare(b.t.model_name || b.t.target);
+      }
+      // Default: "rank" - Reference pinned at top, then highest pass count, pass rate, scenes passed, rendered, speed
+      if (a.isRef !== b.isRef) return a.isRef ? -1 : 1;
+      if (b.totalPassModes !== a.totalPassModes) return b.totalPassModes - a.totalPassModes;
+      const aRate = a.totalPassModes / Math.max(1, a.totalModes);
+      const bRate = b.totalPassModes / Math.max(1, b.totalModes);
+      if (bRate !== aRate) return bRate - aRate;
+      if (b.scenesPassed !== a.scenesPassed) return b.scenesPassed - a.scenesPassed;
+      if (b.totalRenderedModes !== a.totalRenderedModes) return b.totalRenderedModes - a.totalRenderedModes;
+      if (b.avgTps !== a.avgTps) return b.avgTps - a.avgTps;
+      return (a.t.model_name || a.t.target).localeCompare(b.t.model_name || b.t.target);
+    });
+  }
+
+  function sortRowsForScene(rows, sortMode) {
+    return [...rows].sort((a, b) => {
+      if (sortMode === "name") {
+        return (a.t.model_name || a.t.target).localeCompare(b.t.model_name || b.t.target);
+      }
+      if (sortMode === "speed") {
+        if (a.ev.isRef !== b.ev.isRef) return a.ev.isRef ? 1 : -1;
+        if (b.ev.bestTps !== a.ev.bestTps) return b.ev.bestTps - a.ev.bestTps;
+        if (b.ev.tier !== a.ev.tier) return b.ev.tier - a.ev.tier;
+        return (a.t.model_name || a.t.target).localeCompare(b.t.model_name || b.t.target);
+      }
+      if (a.ev.isRef !== b.ev.isRef) return a.ev.isRef ? -1 : 1;
+      if (b.ev.tier !== a.ev.tier) return b.ev.tier - a.ev.tier;
+      if (b.ev.passCount !== a.ev.passCount) return b.ev.passCount - a.ev.passCount;
+      if (b.ev.renderedCount !== a.ev.renderedCount) return b.ev.renderedCount - a.ev.renderedCount;
+      if (b.ev.bestTps !== a.ev.bestTps) return b.ev.bestTps - a.ev.bestTps;
+      return (a.t.model_name || a.t.target).localeCompare(b.t.model_name || b.t.target);
+    });
+  }
+
+  function fmtCompactTokens(n) {
+    const v = Number(n || 0);
+    if (!v) return "";
+    if (v >= 10000) return `${(v / 1000).toFixed(1)}k tok`;
+    return `${v.toLocaleString()} tok`;
+  }
+
+  function renderDemoTelemetryLine(m, isDemo) {
+    const bits = [];
+    const shErr = m.shader_errors;
+    if (isDemo) {
+      if (shErr !== null && shErr !== undefined) {
+        bits.push(shErr === 0 ? `<span class="t-ok">0 shader err</span>` : `<span class="t-fail">${shErr} shader err</span>`);
+      }
+    } else {
+      if (m.duplicate_voxels !== null && m.duplicate_voxels !== undefined) {
+        bits.push(m.duplicate_voxels === 0 ? `<span class="t-ok">0 dup</span>` : `<span class="t-fail">${m.duplicate_voxels} dup</span>`);
+      }
+      if (m.coplanar_zfight_pairs !== null && m.coplanar_zfight_pairs !== undefined) {
+        bits.push(m.coplanar_zfight_pairs === 0 ? `<span class="t-ok">0 coplanar</span>` : `<span class="t-fail">${m.coplanar_zfight_pairs} coplanar</span>`);
+      }
+      if (m.max_angle_zfight_px !== null && m.max_angle_zfight_px !== undefined) {
+        bits.push(m.max_angle_zfight_px === 0 ? `<span class="t-ok">0 px z-fight</span>` : `<span class="t-warn">${m.max_angle_zfight_px} px z-fight</span>`);
+      }
+    }
+    if (m.theme_total) {
+      bits.push(`<span class="t-hi">${m.theme_score ?? 0}/${m.theme_total}</span> themes`);
+    }
+    if (m.min_orbit_delta !== null && m.min_orbit_delta !== undefined) {
+      bits.push(`${isDemo ? "motion" : "orbit"} <span class="t-hi">${fmt(m.min_orbit_delta, 1)}</span>`);
+    }
+    const tokStr = fmtCompactTokens(m.completion_tokens);
+    if (tokStr) bits.push(esc(tokStr));
+    if (m.finish && m.finish !== "stop") {
+      bits.push(`<span class="t-fail">finish=${esc(m.finish)}</span>`);
+    }
+    return bits.join(` <span style="opacity:0.4">&middot;</span> `);
+  }
+
+  function renderDemoHeroBox(t, title, m, opts = {}) {
+    const modelLabel = t.model_name || t.served_model || t.target;
+    const modeLabel = m.label || "";
+    const heroUrl = m.hero_png ? assetUrl(m.hero_png) : "";
+    const liveUrl = m.html_file ? assetUrl(m.html_file) : "";
+    const isDemo = Boolean(opts.isDemo);
+    const launchText = isDemo && opts.sceneId === "second-voxelity-94" ? "Run Live (Audio)" : "Launch Live Demo";
+    const modeRendered = m.rendered === true || ((m.rendered === undefined || m.rendered === null) && Boolean(heroUrl));
+
+    if (!heroUrl || !modeRendered) {
+      const why = (m.reasons || []).slice(0, 2).join("; ") || (m.finish && m.finish !== "stop" ? `Stopped early (finish=${m.finish})` : "No rendered frame captured");
+      return `<div class="voxel-hero-frame voxel-hero-empty">
+        <strong>Not Rendered</strong>
+        <span>${esc(why)}</span>
       </div>`;
     }
 
-    const heroUrl = vx.hero_png ? assetUrl(vx.hero_png) : "";
-    const turnUrl = vx.turntable_png ? assetUrl(vx.turntable_png) : "";
-    const heatUrl = vx.heatmap_png ? assetUrl(vx.heatmap_png) : "";
-    const liveUrl = vx.html_file ? assetUrl(vx.html_file) : "";
-    const themes = vx.theme_total ? `${vx.theme_score ?? 0}/${vx.theme_total} themes` : "";
-    const shErr = vx.shader_errors ?? 0;
-    const statsPills = [
-      `<span class="pill ${vx.ok ? "pill-pass" : "pill-fail"}">${vx.ok ? "PASS" : "FAIL"}</span>`,
-      isDemo
-        ? `<span class="pill ${shErr === 0 ? "pill-pass" : "pill-fail"}">${shErr} shader errors</span>`
-        : `<span class="pill ${vx.duplicate_voxels === 0 ? "pill-pass" : "pill-fail"}">${vx.duplicate_voxels ?? 0} dup voxels</span>`,
-      !isDemo ? `<span class="pill ${vx.coplanar_zfight_pairs === 0 ? "pill-pass" : "pill-fail"}">${vx.coplanar_zfight_pairs ?? 0} coplanar</span>` : "",
-      !isDemo ? `<span class="pill ${(vx.max_angle_zfight_px || 0) === 0 ? "pill-pass" : "pill-warn"}">${vx.max_angle_zfight_px ?? 0} px z-fight</span>` : "",
-      themes ? `<span class="pill pill-info">${esc(themes)}</span>` : "",
-      vx.min_orbit_delta !== null && vx.min_orbit_delta !== undefined ? `<span class="pill">${isDemo ? "motion" : "orbit"} ${fmt(vx.min_orbit_delta, 1)}</span>` : "",
-      vx.avg_tps ? `<span class="pill pill-draft">${fmt(vx.avg_tps, 1)} tok/s</span>` : "",
-    ].filter(Boolean).join("");
-    const launchLabel = isDemo
-      ? (vx.scene_id === "second-voxelity-94" ? "Run Live Demo (Audio)" : "Run Live Demo")
-      : "Run Live 3D Scene";
-    const sheetBtnLabel = isDemo ? "8-Frame Storyboard" : "8-Angle Sheet";
-    const sheetSummary = isDemo
-      ? (vx.scene_id === "second-voxelity-94" ? "4-Act Demoscene Storyboard (8 Frames)" : "8-Frame Timeline Storyboard")
-      : `8-Angle 360-Degree Turntable Contact Sheet${heatUrl ? " + Z-Fighting Heatmap" : ""}`;
-    const absLiveUrl = vx.html_file ? absAssetUrl(vx.html_file) : "";
-    const cliCmd = demoCliCommand(vx);
-
-    return `<div class="voxel-item ${compact ? "voxel-item-compact" : ""}">
-      ${attribHtml}
-      ${heroUrl ? `
-        <div class="voxel-hero-frame">
-          ${vx.badge_in_hero ? "" : `
-          <div class="voxel-hero-badge" title="Generated by ${esc(t.model_name || t.target)}">
-            <span class="voxel-hero-badge-k">Generated by</span>
-            <strong>${esc(t.model_name || t.target)}</strong>
-          </div>`}
-          <a href="${esc(liveUrl || heroUrl)}" target="_blank" rel="noopener" title="Run interactive WebGL demo by ${esc(t.model_name || t.target)} in a new tab">
-            <img class="voxel-hero-img" src="${esc(heroUrl)}" alt="${esc(title)} rendered by ${esc(t.model_name || t.target)}" loading="lazy" />
-          </a>
-        </div>
-      ` : ""}
-      <div class="voxel-meta-bar">
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${statsPills}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-          ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">&#9654; ${launchLabel}</a>` : ""}
-          ${liveUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(liveUrl)}" download="${esc(`${vx.scene_id}.scene.html`)}" title="Download standalone single-file HTML to run locally offline">Download HTML</a>` : ""}
-          ${absLiveUrl ? `<button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(absLiveUrl)}" title="Copy direct link so anyone can run this demo in their browser">${LINK_SVG} Copy Demo Link</button>` : ""}
-          ${heroUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heroUrl)}" target="_blank" rel="noopener">Full PNG</a>` : ""}
-          ${turnUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(turnUrl)}" target="_blank" rel="noopener">${sheetBtnLabel}</a>` : ""}
-          ${compact ? `<a class="btn btn-ghost btn-sm" href="#/target/${encodeURIComponent(t.target)}">Dossier</a>` : ""}
-        </div>
-      </div>
-      <div class="demo-cli-strip demo-cli-strip-compact">
-        <span class="demo-cli-label">Run yourself:</span>
-        <code class="demo-cli-code">${esc(cliCmd)}</code>
-        <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(cliCmd)}">Copy CLI</button>
-      </div>
-      ${turnUrl ? `
-        <details class="voxel-details" ${compact ? "" : "open"}>
-          <summary>${sheetSummary}</summary>
-          <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
-            <a href="${esc(turnUrl)}" target="_blank" rel="noopener">
-              <img class="voxel-turntable-img" src="${esc(turnUrl)}" alt="${esc(sheetSummary)} for ${esc(t.model_name || t.target)}" loading="lazy" />
-            </a>
-            ${heatUrl ? `
-              <a href="${esc(heatUrl)}" target="_blank" rel="noopener">
-                <img class="voxel-turntable-img" src="${esc(heatUrl)}" alt="Z-fighting heatmap for ${esc(t.model_name || t.target)}" loading="lazy" />
-              </a>
-            ` : ""}
-          </div>
-        </details>
-      ` : ""}
-      ${promptHtml}
+    return `<div class="voxel-hero-frame">
+      ${m.badge_in_hero ? "" : `
+        <div class="voxel-hero-badge" title="Generated by ${esc(modelLabel)}${modeLabel ? ` (${esc(modeLabel)})` : ""}">
+          <span class="voxel-hero-badge-k">Generated by</span>
+          <strong>${esc(modelLabel)}</strong>
+          ${modeLabel ? `<span class="voxel-hero-badge-mode">${esc(modeLabel)}</span>` : ""}
+        </div>`}
+      <a class="voxel-hero-link" href="${esc(liveUrl || heroUrl)}" target="_blank" rel="noopener" title="Open live interactive WebGL demo by ${esc(modelLabel)}${modeLabel ? ` (${esc(modeLabel)})` : ""}">
+        <img class="voxel-hero-img" src="${esc(heroUrl)}" alt="${esc(title)} rendered by ${esc(modelLabel)}" loading="lazy" />
+        ${liveUrl ? `<span class="voxel-hero-play">&#9654; ${esc(launchText)}</span>` : ""}
+      </a>
     </div>`;
   }
 
-  function renderGpuDemoCardInner(t, opts = {}) {
-    const dm = opts.dm;
-    if (!dm || !dm.scene_id) return "";
-    return renderVoxelCardInner(t, { compact: Boolean(opts.compact), vx: { ...dm, kind: "demoscene" } });
+  function renderDemoModeTile(t, dm, m, opts = {}) {
+    const isDemo = isDemosceneEntry(dm);
+    const title = dm.scene_title || dm.scene_id;
+    const liveUrl = m.html_file ? assetUrl(m.html_file) : "";
+    const absLiveUrl = m.html_file ? absAssetUrl(m.html_file) : "";
+    const heroUrl = m.hero_png ? assetUrl(m.hero_png) : "";
+    const turnUrl = m.turntable_png ? assetUrl(m.turntable_png) : "";
+    const heatUrl = m.heatmap_png ? assetUrl(m.heatmap_png) : "";
+    const tps = m.decode_tps ?? m.avg_tps;
+
+    const modeRendered = m.rendered === true || ((m.rendered === undefined || m.rendered === null) && Boolean(heroUrl));
+    let badgeHtml = `<span class="pill pill-fail">FAIL</span>`;
+    if (m.ok) {
+      badgeHtml = `<span class="pill pill-pass">PASS</span>`;
+    } else if (m.repaired && modeRendered) {
+      badgeHtml = `<span class="pill pill-warn">Repaired (${Number(m.attempts || 2)} tries)</span>`;
+    } else if (modeRendered) {
+      badgeHtml = `<span class="pill pill-info">Rendered</span>`;
+    }
+
+    const sheetLabel = isDemo ? "8-Frame Storyboard" : `8-Angle Turntable${heatUrl ? " + Heatmap" : ""}`;
+    const dlName = (m.html_file || `${dm.scene_id}.scene.html`).split("/").pop();
+
+    return `<div class="demo-mode-tile">
+      <div class="demo-mode-head">
+        <span class="demo-mode-title">
+          <span>${esc(m.label)}</span>
+          ${badgeHtml}
+        </span>
+        ${tps ? `<span class="demo-mode-speed">${fmt(tps, 1)} tok/s</span>` : ""}
+      </div>
+      ${renderDemoHeroBox(t, title, m, { isDemo, sceneId: dm.scene_id })}
+      <div class="demo-telemetry-line">${renderDemoTelemetryLine(m, isDemo)}</div>
+      <div class="demo-action-row">
+        ${liveUrl ? `<a class="btn btn-primary btn-xs" href="${esc(liveUrl)}" target="_blank" rel="noopener">&#9654; Run Live</a>` : ""}
+        ${liveUrl ? `<a class="btn btn-subtle btn-xs" href="${esc(liveUrl)}" download="${esc(dlName)}" title="Download standalone single-file HTML">HTML</a>` : ""}
+        ${absLiveUrl ? `<button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(absLiveUrl)}" title="Copy direct link to run this demo">${LINK_SVG} Link</button>` : ""}
+        ${heroUrl ? `<a class="btn btn-ghost btn-xs" href="${esc(heroUrl)}" target="_blank" rel="noopener">PNG</a>` : ""}
+        ${turnUrl ? `<a class="btn btn-ghost btn-xs" href="${esc(turnUrl)}" target="_blank" rel="noopener">${isDemo ? "Storyboard" : "8-Angle"}</a>` : ""}
+      </div>
+      ${(turnUrl || heatUrl) ? `
+        <details class="voxel-details">
+          <summary>${esc(sheetLabel)}</summary>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
+            ${turnUrl ? `<a href="${esc(turnUrl)}" target="_blank" rel="noopener"><img class="voxel-turntable-img" src="${esc(turnUrl)}" alt="${esc(sheetLabel)} (${esc(m.label)})" loading="lazy" /></a>` : ""}
+            ${heatUrl ? `<a href="${esc(heatUrl)}" target="_blank" rel="noopener"><img class="voxel-turntable-img" src="${esc(heatUrl)}" alt="Z-fighting heatmap (${esc(m.label)})" loading="lazy" /></a>` : ""}
+          </div>
+        </details>
+      ` : ""}
+    </div>`;
+  }
+
+  function renderDemoComparisonRow(t, dm, opts = {}) {
+    const ev = opts.ev || evalDemoEntry(t, dm);
+    const isDemo = isDemosceneEntry(dm);
+    const meta = demoSceneMeta(dm.scene_id, dm.scene_title, dm.category);
+    const modelLabel = t.model_name || dm.model || t.served_model || t.target;
+    const rankNum = opts.rankNum;
+    const cardId = opts.cardId || "";
+    const showSceneTitle = Boolean(opts.showSceneTitle);
+    const showPromptDrawer = Boolean(opts.showPromptDrawer);
+    const runHref = dm.run ? `#/target/${encodeURIComponent(t.target)}/${encodeURIComponent(dm.run)}` : `#/target/${encodeURIComponent(t.target)}`;
+
+    let rankHtml = "";
+    if (ev.isRef) {
+      rankHtml = `<span class="rank-badge rank-ref" title="Reference implementation">REF</span>`;
+    } else if (rankNum) {
+      rankHtml = `<span class="rank-badge ${rankNum === 1 && ev.passCount > 0 ? "rank-top" : ""}">#${rankNum}</span>`;
+    }
+
+    const headLeft = showSceneTitle
+      ? `<div class="demo-compare-identity">
+          ${opts.sceneIndex ? `<span class="rank-badge">${String(opts.sceneIndex).padStart(2, "0")}</span>` : ""}
+          <span class="demo-model-name">${esc(meta.title)}</span>
+          ${meta.category ? `<span class="pill" style="font-size:10.5px">${esc(meta.category)}</span>` : ""}
+        </div>`
+      : `<div class="demo-compare-identity">
+          ${rankHtml}
+          <span class="demo-gen-tag">Generated by</span>
+          <a class="demo-model-name" href="#/target/${encodeURIComponent(t.target)}">${esc(modelLabel)}</a>
+          ${hwBadge(t)}
+        </div>`;
+
+    const headRight = `<div class="demo-compare-right">
+      <span class="pill ${ev.verdictClass}">${esc(ev.verdictLabel)}</span>
+      ${!opts.hideDossierLink ? `<a class="btn btn-ghost btn-xs" href="${esc(runHref)}">Dossier &rarr;</a>` : ""}
+    </div>`;
+
+    let bodyHtml = "";
+    if (!ev.isRef && ev.renderedCount === 0) {
+      // Compact honest failure row (no giant wasted empty frame boxes)
+      const reasonBits = ev.modes.map((m) => {
+        const why = (m.reasons || []).slice(0, 1).join("; ") || (m.finish && m.finish !== "stop" ? `finish=${m.finish}` : "did not render");
+        const tps = m.decode_tps ?? m.avg_tps;
+        return `<span><strong>${esc(m.label)}:</strong> ${esc(why)}${tps ? ` (${fmt(tps, 1)} tok/s)` : ""}</span>`;
+      }).join("");
+      const dlLinks = ev.modes
+        .filter((m) => m.html_file)
+        .map((m) => `<a class="btn btn-subtle btn-xs" href="${esc(assetUrl(m.html_file))}" download="${esc(m.html_file.split("/").pop())}">Download ${esc(m.label)} HTML</a>`)
+        .join("");
+      bodyHtml = `<div class="demo-fail-body">
+        <div class="demo-fail-modes">${reasonBits}</div>
+        ${dlLinks ? `<div class="demo-action-row">${dlLinks}</div>` : ""}
+      </div>`;
+    } else if (ev.isDual) {
+      bodyHtml = `<div class="demo-dual-grid">
+        ${ev.modes.map((m) => renderDemoModeTile(t, dm, m)).join("")}
+      </div>`;
+    } else {
+      const m = ev.modes[0];
+      const liveUrl = m.html_file ? assetUrl(m.html_file) : "";
+      const absLiveUrl = m.html_file ? absAssetUrl(m.html_file) : "";
+      const heroUrl = m.hero_png ? assetUrl(m.hero_png) : "";
+      const turnUrl = m.turntable_png ? assetUrl(m.turntable_png) : "";
+      const heatUrl = m.heatmap_png ? assetUrl(m.heatmap_png) : "";
+      const dlName = (m.html_file || `${dm.scene_id}.scene.html`).split("/").pop();
+      const sheetLabel = isDemo
+        ? (dm.scene_id === "second-voxelity-94" ? "4-Act Demoscene Storyboard (8 Frames)" : "8-Frame Timeline Storyboard")
+        : `8-Angle 360-Degree Turntable${heatUrl ? " + Z-Fighting Heatmap" : ""}`;
+      const statBoxes = isDemo
+        ? [
+            { k: "Shader Errors", v: `${m.shader_errors ?? 0}`, cls: (m.shader_errors ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-fail)" },
+            { k: "Themes Matched", v: m.theme_total ? `${m.theme_score ?? 0}/${m.theme_total}` : "-", cls: "" },
+            { k: "Motion Delta", v: m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? fmt(m.min_orbit_delta, 1) : "-", cls: "" },
+            { k: "Attribution", v: ev.isRef ? "Reference" : (m.decode_tps ? `${fmt(m.decode_tps, 1)} tok/s` : "Measured"), cls: "" },
+          ]
+        : [
+            { k: "Duplicate Voxels", v: `${m.duplicate_voxels ?? 0}`, cls: (m.duplicate_voxels ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-fail)" },
+            { k: "Coplanar Faces", v: `${m.coplanar_zfight_pairs ?? 0}`, cls: (m.coplanar_zfight_pairs ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-fail)" },
+            { k: "Z-Fighting", v: `${m.max_angle_zfight_px ?? 0} px`, cls: (m.max_angle_zfight_px ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-warn)" },
+            { k: "Orbit Delta", v: m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? fmt(m.min_orbit_delta, 1) : "-", cls: "" },
+          ];
+      bodyHtml = `<div class="demo-single-layout">
+        <div>${renderDemoHeroBox(t, meta.title, m, { isDemo, sceneId: dm.scene_id })}</div>
+        <div class="demo-single-meta">
+          <div style="font-size:13px;color:var(--ink-2);line-height:1.55">
+            Generated by <strong>${esc(modelLabel)}</strong>${dm.date ? ` &middot; <span class="mono" style="color:var(--ink-muted)">${esc(dm.date)}</span>` : ""}
+          </div>
+          <div class="demo-stat-grid">
+            ${statBoxes.map((b) => `<div class="demo-stat-box"><div class="demo-stat-k">${esc(b.k)}</div><div class="demo-stat-v" ${b.cls ? `style="${b.cls}"` : ""}>${esc(b.v)}</div></div>`).join("")}
+          </div>
+          <div class="demo-action-row">
+            ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">&#9654; ${isDemo && dm.scene_id === "second-voxelity-94" ? "Run Live Demo (Audio)" : "Run Live Demo"}</a>` : ""}
+            ${liveUrl ? `<a class="btn btn-subtle btn-sm" href="${esc(liveUrl)}" download="${esc(dlName)}">Download HTML</a>` : ""}
+            ${absLiveUrl ? `<button type="button" class="btn btn-subtle btn-sm" data-copy-raw="${esc(absLiveUrl)}">${LINK_SVG} Copy Link</button>` : ""}
+            ${heroUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heroUrl)}" target="_blank" rel="noopener">Full PNG</a>` : ""}
+          </div>
+          ${(turnUrl || heatUrl) ? `
+            <details class="voxel-details">
+              <summary>${esc(sheetLabel)}</summary>
+              <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
+                ${turnUrl ? `<a href="${esc(turnUrl)}" target="_blank" rel="noopener"><img class="voxel-turntable-img" src="${esc(turnUrl)}" alt="${esc(sheetLabel)}" loading="lazy" /></a>` : ""}
+                ${heatUrl ? `<a href="${esc(heatUrl)}" target="_blank" rel="noopener"><img class="voxel-turntable-img" src="${esc(heatUrl)}" alt="Z-fighting heatmap" loading="lazy" /></a>` : ""}
+              </div>
+            </details>
+          ` : ""}
+        </div>
+      </div>`;
+    }
+
+    const prompt = showPromptDrawer ? getVoxelPrompt(dm) : "";
+    const promptBlock = prompt
+      ? `<div style="padding:0 18px 14px">
+          <details class="voxel-details voxel-prompt-details">
+            <summary>View Benchmark Prompt &amp; CLI Command</summary>
+            <div class="voxel-prompt-body">
+              <div class="voxel-prompt-head">
+                <code class="demo-cli-code">${esc(demoCliCommand(dm))}</code>
+                <div style="display:flex;gap:6px">
+                  <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(demoCliCommand(dm))}">Copy CLI</button>
+                  <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(prompt)}">Copy Prompt</button>
+                </div>
+              </div>
+              <pre class="voxel-prompt-pre">${esc(prompt)}</pre>
+            </div>
+          </details>
+        </div>`
+      : "";
+
+    return `<article class="demo-compare-card ${ev.isRef ? "is-ref" : ""}" ${cardId ? `id="${esc(cardId)}"` : ""}>
+      <div class="demo-compare-head">${headLeft}${headRight}</div>
+      ${bodyHtml}
+      ${promptBlock}
+    </article>`;
+  }
+
+  function renderDemoScoreboardMatrix(scoredTargets, scenes, opts = {}) {
+    const isGpu = Boolean(opts.isGpuSuite);
+    const cliAll = isGpu
+      ? "python3 -m harness demo http://127.0.0.1:8888 --scene all --open"
+      : "python3 -m harness voxel http://127.0.0.1:8888 --scene second-voxelity-94 --open";
+
+    let localRank = 0;
+    const rowsHtml = scoredTargets.map((row) => {
+      if (!row.isRef) localRank += 1;
+      const rankBadge = row.isRef
+        ? `<span class="rank-badge rank-ref" title="Reference implementation">REF</span>`
+        : `<span class="rank-badge ${localRank === 1 && row.totalPassModes > 0 ? "rank-top" : ""}">#${localRank}</span>`;
+      const rowCls = row.isRef ? "demo-row-ref" : (localRank === 1 && row.totalPassModes > 0 ? "demo-row-leader" : "");
+      const scoreMain = row.isRef
+        ? `${row.sceneCount}/${row.sceneCount} Reference`
+        : `${row.totalPassModes}/${row.totalModes} pass`;
+      const scoreSub = row.isRef
+        ? "Visual baseline"
+        : `${row.totalRenderedModes}/${row.totalModes} rendered${row.avgTps > 0 ? ` · ${fmt(row.avgTps, 1)} tok/s` : ""}`;
+
+      const cellsHtml = scenes.map((sc) => {
+        const hit = row.byScene.get(sc.id);
+        if (!hit) return `<td style="text-align:center"><span class="delta-neu">-</span></td>`;
+        const { ev } = hit;
+        const playUrl = (ev.isRef || ev.renderedCount > 0) && ev.bestMode && ev.bestMode.html_file ? assetUrl(ev.bestMode.html_file) : "";
+        const tip = `${row.t.model_name}: ${ev.verdictLabel} on ${sc.short}. Click badge to inspect below.`;
+        return `<td style="text-align:center">
+          <div class="matrix-cell-wrap">
+            <button type="button" class="matrix-status-btn ${ev.matrixClass}" data-jump-scene="${esc(sc.id)}" data-jump-target="${esc(row.t.target)}" title="${esc(tip)}">${esc(ev.matrixLabel)}</button>
+            ${playUrl ? `<a class="matrix-play-link" href="${esc(playUrl)}" target="_blank" rel="noopener" title="Run ${esc(sc.short)} by ${esc(row.t.model_name)} live in a new tab">&#9654;</a>` : ""}
+          </div>
+        </td>`;
+      }).join("");
+
+      return `<tr class="${rowCls}">
+        <td>${rankBadge}</td>
+        <td>
+          <div class="matrix-model-cell">
+            <a class="matrix-model-link" href="#/target/${encodeURIComponent(row.t.target)}">${esc(row.t.model_name || row.t.target)}</a>
+            <div>${hwBadge(row.t)}</div>
+          </div>
+        </td>
+        <td class="matrix-score-cell">
+          <div class="matrix-score-main">${esc(scoreMain)}</div>
+          <div class="matrix-score-sub">${esc(scoreSub)}</div>
+        </td>
+        ${cellsHtml}
+      </tr>`;
+    }).join("");
+
+    return `<div class="demo-matrix-card">
+      <div class="demo-matrix-head">
+        <div>
+          <h4 class="demo-matrix-title">${isGpu ? "Model x Demo Scoreboard" : "Model x Voxel Scene Scoreboard"}</h4>
+          <p class="demo-matrix-sub">Ranked by first-shot passes, then rendered frames and decode speed. Click any status badge to jump directly to its side-by-side comparison, or click &#9654; to run live.</p>
+        </div>
+      </div>
+      <div class="demo-matrix-scroll">
+        <table class="demo-matrix-table">
+          <thead>
+            <tr>
+              <th style="width:52px">Rank</th>
+              <th>Model &amp; Hardware</th>
+              <th>Overall</th>
+              ${scenes.map((sc, i) => `<th class="col-scene" data-select-scene="${esc(sc.id)}" title="Filter to ${esc(sc.title)}">${String(i + 1).padStart(2, "0")}. ${esc(sc.short)}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <div class="demo-cli-strip">
+        <span class="demo-cli-label">Run suite yourself</span>
+        <code class="demo-cli-code">${esc(cliAll)}</code>
+        <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(cliAll)}">Copy CLI</button>
+      </div>
+    </div>`;
+  }
+
+  function mountDemoSuiteExplorer(root, items, opts = {}) {
+    if (!root) return;
+    const isGpu = Boolean(opts.isGpuSuite);
+    const prefix = isGpu ? "demo" : "voxel";
+    const keyView = isGpu ? "demoView" : "voxelView";
+    const keyScene = isGpu ? "demoScene" : "voxelScene";
+    const keyFilter = isGpu ? "demoFilter" : "voxelFilter";
+    const keySort = isGpu ? "demoSort" : "voxelSort";
+
+    // Build canonical ordered scenes list from items
+    const sceneMap = new Map();
+    const byTarget = new Map();
+    (items || []).forEach(({ t, dm }) => {
+      if (!dm || !dm.scene_id) return;
+      if (!sceneMap.has(dm.scene_id)) {
+        sceneMap.set(dm.scene_id, demoSceneMeta(dm.scene_id, dm.scene_title, dm.category));
+      }
+      if (!byTarget.has(t.target)) {
+        byTarget.set(t.target, { t, entries: [] });
+      }
+      byTarget.get(t.target).entries.push(dm);
+    });
+
+    const scenes = Array.from(sceneMap.values()).sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+    const scoredBase = Array.from(byTarget.values()).map(({ t, entries }) => scoreTargetAcrossSuite(t, entries));
+    const rankedTargets = sortScoredTargets(scoredBase, "rank");
+
+    if (state[keyScene] !== "all" && !sceneMap.has(state[keyScene])) {
+      state[keyScene] = "all";
+    }
+
+    root.innerHTML = `
+      ${renderDemoScoreboardMatrix(rankedTargets, scenes, { isGpuSuite: isGpu })}
+
+      <div class="demo-toolbar">
+        <div class="demo-toolbar-row">
+          <div class="demo-scene-pills" id="${prefix}-scene-pills">
+            <button type="button" class="demo-scene-pill ${state[keyScene] === "all" ? "active" : ""}" data-scene="all">All ${scenes.length} ${isGpu ? "Demos" : "Scenes"}</button>
+            ${scenes.map((sc, i) => {
+              const cnt = scoredBase.filter((r) => r.byScene.has(sc.id)).length;
+              return `<button type="button" class="demo-scene-pill ${state[keyScene] === sc.id ? "active" : ""}" data-scene="${esc(sc.id)}"><span class="demo-scene-num">${String(i + 1).padStart(2, "0")}</span> ${esc(sc.short)} <span class="demo-scene-num">(${cnt})</span></button>`;
+            }).join("")}
+          </div>
+          <div class="demo-controls-right">
+            <div class="seg-group" id="${prefix}-view-group">
+              <button type="button" class="seg-btn ${state[keyView] === "by-demo" ? "active" : ""}" data-dview="by-demo">By ${isGpu ? "Demo" : "Scene"}</button>
+              <button type="button" class="seg-btn ${state[keyView] === "by-model" ? "active" : ""}" data-dview="by-model">By Model</button>
+            </div>
+            <div class="seg-group" id="${prefix}-filter-group">
+              <button type="button" class="seg-btn ${state[keyFilter] === "all" ? "active" : ""}" data-dfilter="all">All</button>
+              <button type="button" class="seg-btn ${state[keyFilter] === "pass" ? "active" : ""}" data-dfilter="pass">Passing</button>
+              <button type="button" class="seg-btn ${state[keyFilter] === "rendered" ? "active" : ""}" data-dfilter="rendered">Rendered</button>
+            </div>
+            <select class="select" id="${prefix}-sort-select" style="padding:6px 10px;font-size:12.5px">
+              <option value="rank" ${state[keySort] === "rank" ? "selected" : ""}>Sort: Best Rank</option>
+              <option value="speed" ${state[keySort] === "speed" ? "selected" : ""}>Sort: Fastest tok/s</option>
+              <option value="name" ${state[keySort] === "name" ? "selected" : ""}>Sort: Model Name</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="demo-chapters-stack" id="${prefix}-explorer-body"></div>
+    `;
+
+    function matchesFilter(ev) {
+      if (state[keyFilter] === "pass") return ev.isRef || ev.passCount > 0;
+      if (state[keyFilter] === "rendered") return ev.isRef || ev.renderedCount > 0;
+      return true;
+    }
+
+    function drawBody() {
+      const body = document.getElementById(`${prefix}-explorer-body`);
+      if (!body) return;
+      const visibleScenes = state[keyScene] === "all" ? scenes : scenes.filter((s) => s.id === state[keyScene]);
+
+      if (state[keyView] === "by-model") {
+        const sortedModels = sortScoredTargets(scoredBase, state[keySort]);
+        let rankCounter = 0;
+        const sections = sortedModels.map((row) => {
+          if (!row.isRef) rankCounter += 1;
+          const modelScenes = visibleScenes
+            .map((sc, idx) => {
+              const hit = row.byScene.get(sc.id);
+              if (!hit || !matchesFilter(hit.ev)) return null;
+              return { sc, idx: sc.order || idx + 1, dm: hit.dm, ev: hit.ev };
+            })
+            .filter(Boolean);
+          if (!modelScenes.length) return "";
+          const badge = row.isRef
+            ? `<span class="rank-badge rank-ref">REF</span>`
+            : `<span class="rank-badge ${rankCounter === 1 && row.totalPassModes > 0 ? "rank-top" : ""}">#${rankCounter}</span>`;
+          const tally = row.isRef
+            ? `${row.sceneCount}/${row.sceneCount} Reference`
+            : `${row.totalPassModes}/${row.totalModes} first-shot pass · ${row.totalRenderedModes}/${row.totalModes} rendered${row.avgTps > 0 ? ` · ${fmt(row.avgTps, 1)} tok/s avg` : ""}`;
+          return `<section class="demo-chapter">
+            <div class="demo-chapter-head">
+              <div class="demo-chapter-left">
+                ${badge}
+                <div>
+                  <div class="demo-chapter-title-row">
+                    <h4 class="demo-chapter-title">${esc(row.t.model_name || row.t.target)}</h4>
+                    ${hwBadge(row.t)}
+                  </div>
+                  <p class="demo-chapter-desc">${esc(tally)}</p>
+                </div>
+              </div>
+              <div class="demo-chapter-actions">
+                <a class="btn btn-subtle btn-sm" href="#/target/${encodeURIComponent(row.t.target)}">Target Dossier &rarr;</a>
+              </div>
+            </div>
+            <div class="demo-compare-list">
+              ${modelScenes.map(({ sc, idx, dm, ev }) => renderDemoComparisonRow(row.t, dm, {
+                ev,
+                sceneIndex: idx,
+                showSceneTitle: true,
+                hideDossierLink: true,
+                cardId: `demo-card-${prefix}-${sc.id}-${row.t.target}`,
+              })).join("")}
+            </div>
+          </section>`;
+        }).filter(Boolean);
+
+        body.innerHTML = sections.length
+          ? sections.join("")
+          : `<div class="card" style="text-align:center;color:var(--ink-muted)">No demos match the active filter.</div>`;
+        bindCopyButtons(body);
+        return;
+      }
+
+      // Default: "by-demo" (Scene-first comparison chapters!)
+      const chapters = visibleScenes.map((sc) => {
+        const sceneIdx = scenes.findIndex((s) => s.id === sc.id) + 1;
+        const rawRows = [];
+        scoredBase.forEach((mRow) => {
+          const hit = mRow.byScene.get(sc.id);
+          if (hit) rawRows.push({ t: mRow.t, dm: hit.dm, ev: hit.ev });
+        });
+        const sortedAll = sortRowsForScene(rawRows, state[keySort]);
+        const localTotal = rawRows.filter((r) => !r.ev.isRef).length;
+        const localPass = rawRows.filter((r) => !r.ev.isRef && r.ev.passCount > 0).length;
+        const localRendered = rawRows.filter((r) => !r.ev.isRef && r.ev.renderedCount > 0).length;
+        const filteredRows = sortedAll.filter((r) => matchesFilter(r.ev));
+        if (!filteredRows.length) return "";
+
+        const cliCmd = demoCliCommand({ scene_id: sc.id });
+        const promptDrawerId = `prompt-drawer-${prefix}-${sc.id}`;
+        let localRankNum = 0;
+
+        return `<section class="demo-chapter" id="demo-chapter-${esc(prefix)}-${esc(sc.id)}">
+          <div class="demo-chapter-head">
+            <div class="demo-chapter-left">
+              <span class="demo-chapter-num">${String(sceneIdx).padStart(2, "0")}</span>
+              <div>
+                <div class="demo-chapter-title-row">
+                  <h4 class="demo-chapter-title">${esc(sc.title)}</h4>
+                  ${sc.category ? `<span class="pill pill-info">${esc(sc.category)}</span>` : ""}
+                  ${localTotal > 0 ? `<span class="pill ${localPass > 0 ? "pill-pass" : "pill-warn"}">${localPass}/${localTotal} local passed &middot; ${localRendered}/${localTotal} rendered</span>` : ""}
+                </div>
+                ${sc.summary ? `<p class="demo-chapter-desc">${esc(sc.summary)}</p>` : ""}
+              </div>
+            </div>
+            <div class="demo-chapter-actions">
+              ${sc.prompt ? `<button type="button" class="btn btn-subtle btn-sm" data-toggle-prompt="${esc(promptDrawerId)}">View Prompt</button>` : ""}
+              <button type="button" class="btn btn-subtle btn-sm" data-copy-raw="${esc(cliCmd)}" title="${esc(cliCmd)}">Copy CLI</button>
+            </div>
+          </div>
+          ${sc.prompt ? `
+            <div class="voxel-details voxel-prompt-details" id="${esc(promptDrawerId)}" hidden>
+              <div class="voxel-prompt-head">
+                <span class="mono" style="font-size:11.5px;color:var(--ink-muted)">Prompt used for "${esc(sc.title)}" (${esc(sc.id)})</span>
+                <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(sc.prompt)}">Copy Prompt</button>
+              </div>
+              <pre class="voxel-prompt-pre" style="margin-top:8px">${esc(sc.prompt)}</pre>
+            </div>
+          ` : ""}
+          <div class="demo-compare-list">
+            ${filteredRows.map(({ t, dm, ev }) => {
+              if (!ev.isRef) localRankNum += 1;
+              return renderDemoComparisonRow(t, dm, {
+                ev,
+                rankNum: ev.isRef ? 0 : localRankNum,
+                cardId: `demo-card-${prefix}-${sc.id}-${t.target}`,
+              });
+            }).join("")}
+          </div>
+        </section>`;
+      }).filter(Boolean);
+
+      body.innerHTML = chapters.length
+        ? chapters.join("")
+        : `<div class="card" style="text-align:center;color:var(--ink-muted)">No demos match the active filter. Try switching filter to "All".</div>`;
+
+      body.querySelectorAll("[data-toggle-prompt]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const el = document.getElementById(btn.dataset.togglePrompt);
+          if (!el) return;
+          const nowHidden = !el.hidden;
+          el.hidden = nowHidden;
+          btn.textContent = nowHidden ? "View Prompt" : "Hide Prompt";
+        });
+      });
+      bindCopyButtons(body);
+    }
+
+    function syncScenePills() {
+      root.querySelectorAll(`#${prefix}-scene-pills [data-scene]`).forEach((b) => {
+        b.classList.toggle("active", b.dataset.scene === state[keyScene]);
+      });
+    }
+
+    // Wire toolbar controls
+    root.querySelectorAll(`#${prefix}-scene-pills [data-scene]`).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state[keyScene] = btn.dataset.scene;
+        syncScenePills();
+        drawBody();
+      });
+    });
+
+    root.querySelectorAll(`#${prefix}-view-group [data-dview]`).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state[keyView] = btn.dataset.dview;
+        root.querySelectorAll(`#${prefix}-view-group [data-dview]`).forEach((b) => b.classList.toggle("active", b === btn));
+        drawBody();
+      });
+    });
+
+    root.querySelectorAll(`#${prefix}-filter-group [data-dfilter]`).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state[keyFilter] = btn.dataset.dfilter;
+        root.querySelectorAll(`#${prefix}-filter-group [data-dfilter]`).forEach((b) => b.classList.toggle("active", b === btn));
+        drawBody();
+      });
+    });
+
+    const sortEl = document.getElementById(`${prefix}-sort-select`);
+    if (sortEl) {
+      sortEl.addEventListener("change", () => {
+        state[keySort] = sortEl.value;
+        drawBody();
+      });
+    }
+
+    // Wire Scoreboard Matrix column headers (click to filter to scene) & status badges (click to jump)
+    root.querySelectorAll("[data-select-scene]").forEach((th) => {
+      th.addEventListener("click", () => {
+        const sid = th.dataset.selectScene;
+        state[keyScene] = state[keyScene] === sid ? "all" : sid;
+        syncScenePills();
+        drawBody();
+        const ch = document.getElementById(`demo-chapter-${prefix}-${sid}`);
+        if (ch) scrollToEl(ch);
+      });
+    });
+
+    root.querySelectorAll("[data-jump-scene]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sid = btn.dataset.jumpScene;
+        const tid = btn.dataset.jumpTarget;
+        if (state[keyScene] !== "all" && state[keyScene] !== sid) {
+          state[keyScene] = sid;
+          syncScenePills();
+        }
+        if (state[keyFilter] !== "all") {
+          state[keyFilter] = "all";
+          root.querySelectorAll(`#${prefix}-filter-group [data-dfilter]`).forEach((b) => b.classList.toggle("active", b.dataset.dfilter === "all"));
+        }
+        drawBody();
+        const targetCard = document.getElementById(`demo-card-${prefix}-${sid}-${tid}`);
+        if (targetCard) {
+          root.querySelectorAll(".demo-compare-card.is-targeted").forEach((c) => c.classList.remove("is-targeted"));
+          targetCard.classList.add("is-targeted");
+          scrollToEl(targetCard);
+        }
+      });
+    });
+
+    bindCopyButtons(root);
+    drawBody();
+  }
+
+  function renderDossierDemoStrip(t, entries) {
+    const chips = (entries || []).map((dm, idx) => {
+      const ev = evalDemoEntry(t, dm);
+      const meta = demoSceneMeta(dm.scene_id, dm.scene_title, dm.category);
+      const playUrl = ev.bestMode && ev.bestMode.html_file ? assetUrl(ev.bestMode.html_file) : "";
+      if (playUrl) {
+        return `<a class="dossier-demo-chip" href="${esc(playUrl)}" target="_blank" rel="noopener" title="Run ${esc(meta.title)} live (${esc(ev.verdictLabel)})">
+          <span class="dossier-demo-dot" style="background:${ev.dotColor}"></span>
+          <span>${String(idx + 1).padStart(2, "0")}. ${esc(meta.short)}</span>
+          <span style="color:var(--accent);font-size:11px">&#9654;</span>
+        </a>`;
+      }
+      return `<span class="dossier-demo-chip" style="opacity:0.75">
+        <span class="dossier-demo-dot" style="background:${ev.dotColor}"></span>
+        <span>${String(idx + 1).padStart(2, "0")}. ${esc(meta.short)}</span>
+      </span>`;
+    }).join("");
+    return `<div class="dossier-demo-strip">
+      <span class="demo-cli-label" style="margin-right:4px">Quick launch</span>
+      ${chips}
+    </div>`;
   }
 
   function renderGpuDemoCard(t, headingPrefix = "") {
-    const dms = getTargetGpuDemos(t);
-    if (!dms.length) return "";
+    const raw = getTargetGpuDemos(t);
+    if (!raw.length) return "";
+    const dms = [...raw].sort((a, b) => demoSceneMeta(a.scene_id).order - demoSceneMeta(b.scene_id).order);
+    const sc = scoreTargetAcrossSuite(t, dms);
+    const tally = sc.isRef
+      ? `${dms.length}/${dms.length} Reference`
+      : `${sc.totalPassModes}/${sc.totalModes} first-shot pass · ${sc.totalRenderedModes}/${sc.totalModes} rendered`;
     return `<section class="card">
       <div class="card-header">
         <div>
-          <div style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
-            <span class="pill pill-pass">Real-Time GPU Shaders &amp; Graphics</span>
-            <span class="pill">${dms.length} ${dms.length === 1 ? "demo" : "demos"}</span>
+          <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+            <span class="pill pill-pass">Real-Time GPU Shaders</span>
+            <span class="pill ${sc.isRef ? "pill-ref" : (sc.totalPassModes > 0 ? "pill-pass" : "pill-warn")}">${esc(tally)}</span>
           </div>
-          <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}Real-Time WebGL2 GPU Shaders &amp; Simulation Suite</h3>
+          <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}Real-Time WebGL2 GPU Shaders Suite</h3>
           <p class="card-sub">Generated by <strong>${esc(t.model_name || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}) and audited in headless Chrome WebGL2 across 8 timeline storyboard frames with zero external dependencies.</p>
         </div>
-        <a class="btn btn-ghost btn-sm" href="#/modalities/demos">Open GPU Demos Hub</a>
+        <a class="btn btn-subtle btn-sm" href="#/modalities/demos">Compare All Models &rarr;</a>
       </div>
-      ${renderDemoQuickLaunchBar(dms.map((dm) => ({ t, dm })), { isGpuSuite: true })}
-      <div class="voxel-showcase-grid">
-        ${dms.map((dm) => renderGpuDemoCardInner(t, { compact: dms.length > 1, dm })).join("")}
+      ${renderDossierDemoStrip(t, dms)}
+      <div class="demo-compare-list">
+        ${dms.map((dm, i) => renderDemoComparisonRow(t, { ...dm, kind: "demoscene" }, {
+          sceneIndex: i + 1,
+          showSceneTitle: true,
+          showPromptDrawer: true,
+          hideDossierLink: true,
+        })).join("")}
       </div>
     </section>`;
   }
 
   function renderVoxelCard(t, headingPrefix = "") {
-    const vxs = getTargetVoxels(t);
-    if (!vxs.length) return "";
-    return vxs.map((vx) => {
-      const title = vx.scene_title || vx.scene_id;
-      const isDemo = isDemosceneEntry(vx);
-      const subText = isDemo
-        ? `Generated by <strong>${esc(t.model_name || vx.model || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}) and audited in headless Chrome WebGL2 across 8 choreography timeline frames for shader compilation, motion delta, and zero runtime errors${vx.mode ? ` (${esc(vx.mode)} mode)` : ""}.`
-        : `Generated by <strong>${esc(t.model_name || vx.model || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}${t.engine_short && t.engine_short !== t.model_name ? `, ${esc(t.engine_short)}` : ""}) and audited in headless Chrome WebGL across 8 orbital angles for geometry overlap, coplanar faces, and rotational z-fighting${vx.mode ? ` (${esc(vx.mode)} mode)` : ""}.`;
-      return `<section class="card">
-        <div class="card-header">
-          <div>
-            <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}3D Voxel Qualification: ${esc(title)}</h3>
-            <p class="card-sub">${subText}</p>
+    const raw = getTargetVoxels(t);
+    if (!raw.length) return "";
+    const vxs = [...raw].sort((a, b) => demoSceneMeta(a.scene_id).order - demoSceneMeta(b.scene_id).order);
+    const sc = scoreTargetAcrossSuite(t, vxs);
+    const tally = sc.isRef
+      ? `${vxs.length}/${vxs.length} Reference`
+      : `${sc.totalPassModes}/${sc.totalModes} first-shot pass · ${sc.totalRenderedModes}/${sc.totalModes} rendered`;
+    return `<section class="card">
+      <div class="card-header">
+        <div>
+          <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+            <span class="pill pill-pass">3D Voxel Qualification</span>
+            <span class="pill ${sc.isRef ? "pill-ref" : (sc.totalPassModes > 0 ? "pill-pass" : "pill-warn")}">${esc(tally)}</span>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <span class="pill ${vx.ok ? "pill-pass" : "pill-fail"}">${vx.ok ? "PASS" : "FAIL"}</span>
-            ${vx.date ? `<span class="pill">${esc(vx.date)}</span>` : ""}
-          </div>
+          <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}3D Voxel Dioramas &amp; Demoscene</h3>
+          <p class="card-sub">Generated by <strong>${esc(t.model_name || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}) and audited in headless Chrome WebGL for clean textures, geometry overlap, and motion.</p>
         </div>
-        ${renderVoxelCardInner(t, { compact: false, vx })}
-      </section>`;
-    }).join("");
+        <a class="btn btn-subtle btn-sm" href="#/modalities/voxel">Compare All Models &rarr;</a>
+      </div>
+      ${renderDossierDemoStrip(t, vxs)}
+      <div class="demo-compare-list">
+        ${vxs.map((vx, i) => renderDemoComparisonRow(t, vx, {
+          sceneIndex: i + 1,
+          showSceneTitle: true,
+          showPromptDrawer: true,
+          hideDossierLink: true,
+        })).join("")}
+      </div>
+    </section>`;
   }
 
   async function renderTargetDossier(app, targetId, runId, params) {
@@ -3191,8 +3931,11 @@
         </section>
       ` : ""}
 
-      <div class="grid-2">
-        ${t.rounds && Object.keys(t.rounds).length ? `
+      ${(() => {
+        const hasRounds = Boolean(t.rounds && Object.keys(t.rounds).length);
+        const hasPrefill = Boolean((t.prefill_off && t.prefill_off.length) || (t.prefill_thinking && t.prefill_thinking.length));
+        if (!hasRounds && !hasPrefill) return "";
+        const roundsHtml = hasRounds ? `
           <section class="card">
             <div class="card-header">
               <div>
@@ -3227,10 +3970,8 @@
                 </tbody>
               </table>
             </div>
-          </section>
-        ` : ""}
-
-        ${(t.prefill_off && t.prefill_off.length) || (t.prefill_thinking && t.prefill_thinking.length) ? `
+          </section>` : "";
+        const prefillHtml = hasPrefill ? `
           <section class="card">
             <div class="card-header">
               <div>
@@ -3239,9 +3980,9 @@
               </div>
             </div>
             <div class="chart-box" id="dossier-prefill"></div>
-          </section>
-        ` : ""}
-      </div>
+          </section>` : "";
+        return (hasRounds && hasPrefill) ? `<div class="grid-2">${roundsHtml}${prefillHtml}</div>` : `${roundsHtml}${prefillHtml}`;
+      })()}
 
       ${suiteOffKeys.length ? `
         <section class="card">
@@ -4458,8 +5199,19 @@
             const bv = mod.best_vision;
             const isRecent = latestDay && mod.last_date && mod.last_date >= latestDay.slice(0, 8) + String(Math.max(1, Number(latestDay.slice(8, 10)) - 1)).padStart(2, "0");
 
-            const speedVal = bs ? `${fmt(bs.value, bs.source === "ocr" ? 0 : 1)} ${bs.unit}` : "-";
-            const speedSub = bs ? `${bs.source} · ${bs.hw_short}` : mod.modality;
+            const modTargets = (mod.targets || []).map((tid) => state.byId[tid]).filter(Boolean);
+            const modGpuCount = modTargets.reduce((s, tt) => s + getTargetGpuDemos(tt).length, 0);
+            const modVoxCount = modTargets.reduce((s, tt) => s + getTargetVoxels(tt).length, 0);
+            const isRefMod = modTargets.length > 0 && modTargets.every((tt) => isReferenceTarget(tt));
+
+            let speedLabel = "Best Speed";
+            let speedVal = bs ? `${fmt(bs.value, bs.source === "ocr" ? 0 : 1)} ${bs.unit}` : "-";
+            let speedSub = bs ? `${bs.source} · ${bs.hw_short}` : mod.modality;
+            if (!bs && modGpuCount > 0) {
+              speedLabel = "GPU Demos";
+              speedVal = isRefMod ? `${modGpuCount}/${modGpuCount} Ref` : `${modGpuCount} demos`;
+              speedSub = "WebGL2 shaders";
+            }
 
             let qualLabel = "Quality";
             let qualVal = "-";
@@ -4472,6 +5224,10 @@
               qualLabel = "Suite Avg";
               qualVal = `${fmt(bq.composite, 1)}%`;
               qualSub = `${bq.composite_n} core suites`;
+            } else if (modVoxCount > 0) {
+              qualLabel = "3D Voxels";
+              qualVal = isRefMod ? `${modVoxCount}/${modVoxCount} Ref` : `${modVoxCount} scenes`;
+              qualSub = "diorama + 90s demo";
             } else if (mod.modality === "speech") {
               qualLabel = "Speech";
               qualVal = mod.best_peak_agg ? `${fmt(mod.best_peak_agg.value, 1)}x RT` : "TTS + edit";
@@ -4495,6 +5251,10 @@
               thirdLabel = "Vision";
               thirdVal = `${bv.right}/${bv.n}`;
               thirdSub = "multimodal check";
+            } else if (isRefMod && (modGpuCount > 0 || modVoxCount > 0)) {
+              thirdLabel = "Role";
+              thirdVal = "Baseline";
+              thirdSub = "visual reference";
             } else if (mod.capabilities && mod.capabilities.max_context) {
               thirdLabel = "Context";
               thirdVal = ctxFmt(mod.capabilities.max_context);
@@ -4523,13 +5283,13 @@
 
               <div class="model-mini-kpis">
                 <div class="model-mini-kpi">
-                  <span class="model-mini-label">Best Speed</span>
-                  <span class="model-mini-val" style="color:${bs ? C.hwColor(bs.hw_key) : "var(--ink)"}">${esc(speedVal)}</span>
+                  <span class="model-mini-label">${esc(speedLabel)}</span>
+                  <span class="model-mini-val" style="color:${bs ? C.hwColor(bs.hw_key) : (isRefMod ? "#fbbf24" : "var(--ink)")}">${esc(speedVal)}</span>
                   <span class="model-mini-sub">${esc(speedSub)}</span>
                 </div>
                 <div class="model-mini-kpi">
                   <span class="model-mini-label">${esc(qualLabel)}</span>
-                  <span class="model-mini-val" style="color:${bl && bl.think_right === bl.think_n ? "var(--c-pass)" : "var(--ink)"}">${esc(qualVal)}</span>
+                  <span class="model-mini-val" style="color:${(bl && bl.think_right === bl.think_n) || (isRefMod && modVoxCount > 0) ? "var(--c-pass)" : "var(--ink)"}">${esc(qualVal)}</span>
                   <span class="model-mini-sub">${esc(qualSub)}</span>
                 </div>
                 <div class="model-mini-kpi">
@@ -5393,6 +6153,27 @@
     });
   }
 
+  function cleanRecipeDesc(r) {
+    const raw = String((r && r.description) || "").trim();
+    const looksLikeLinkBar =
+      raw.includes("Live Telemetry Dossier") ||
+      raw.includes("Telemetry Dossier (") ||
+      raw.includes("10-Question Logic Gate |") ||
+      (raw.match(/\s\|\s/g) || []).length >= 2 ||
+      /^[-*]\s+/.test(raw);
+    if (raw && !looksLikeLinkBar) {
+      return raw;
+    }
+    const parts = [];
+    if (r.formats && r.formats.length) parts.push(r.formats.slice(0, 3).join(" / "));
+    if (r.hardware && r.hardware.length) parts.push(`on ${r.hardware.slice(0, 2).join(" & ")}`);
+    const suffix = r.runs_count ? ` (${r.runs_count} verified ${r.runs_count === 1 ? "run" : "runs"})` : "";
+    if (parts.length) {
+      return `Turnkey local serving recipe (${parts.join(" ")})${suffix}.`;
+    }
+    return "Turnkey local serving recipe with full documentation and verified telemetry.";
+  }
+
   function renderRecipes(app, params) {
     const all = state.data.recipes || [];
     const totalRuns = all.reduce((s, r) => s + (r.runs_count || 0), 0);
@@ -5402,7 +6183,6 @@
     const mirror = state.data.mirror || {};
     const focusMirror = params && params.get ? (params.get("mirror") || "").toLowerCase() : "";
 
-    // Collect distinct hardware & format facets
     const hwSet = new Set();
     const fmtSet = new Set();
     all.forEach((r) => {
@@ -5411,27 +6191,6 @@
     });
     const hwOpts = ["all", ...Array.from(hwSet).sort()];
     const fmtOpts = ["all", ...Array.from(fmtSet).sort()];
-
-    const q = state.recipesQuery.trim().toLowerCase();
-    let filtered = all.filter((r) => {
-      if (state.recipesHw !== "all" && !(r.hardware || []).includes(state.recipesHw)) return false;
-      if (state.recipesFmt !== "all" && !(r.formats || []).includes(state.recipesFmt)) return false;
-      if (state.recipesModality !== "all" && r.primary_modality !== state.recipesModality) return false;
-      if (q) {
-        const hay = [r.slug, r.title, r.repo, r.description, r.engine, ...(r.hardware || []), ...(r.formats || []), ...(r.topics || [])]
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    filtered = [...filtered].sort((a, b) => {
-      if (state.recipesSort === "stars") return (b.stars || 0) - (a.stars || 0) || (b.runs_count || 0) - (a.runs_count || 0);
-      if (state.recipesSort === "runs") return (b.runs_count || 0) - (a.runs_count || 0) || (b.stars || 0) - (a.stars || 0);
-      if (state.recipesSort === "alpha") return a.slug.localeCompare(b.slug);
-      return (b.last_date || b.pushed_at || "").localeCompare(a.last_date || a.pushed_at || "") || (b.runs_count || 0) - (a.runs_count || 0);
-    });
 
     const mirrorBannerHtml = mirror.enabled
       ? `<section class="mirror-banner">
@@ -5450,7 +6209,7 @@
             <code>${esc(mirror.instead_of_cmd || "")}</code>
             <div style="display:flex;gap:6px;flex-shrink:0">
               <button type="button" class="btn btn-primary btn-sm" data-copy-raw="${esc(mirror.instead_of_cmd || "")}">Copy Git Redirect</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(mirror.undo_instead_of_cmd || "")}" title="Copy command to revert back to GitHub later">Copy Undo</button>
+              <button type="button" class="btn btn-subtle btn-sm" data-copy-raw="${esc(mirror.undo_instead_of_cmd || "")}" title="Copy command to revert back to GitHub later">Copy Undo</button>
             </div>
           </div>
           <div class="mirror-core-grid">
@@ -5464,7 +6223,7 @@
                     <div class="mirror-core-meta">Engine mirror (HEAD <code>${esc((mirror.tensorfold.head_sha || "").slice(0, 10))}</code>, ${esc(mirror.tensorfold.head_date || "")}). Required by <code>python3 -m mac up</code>.</div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">
                       <button type="button" class="btn btn-primary btn-sm" data-copy-raw="${esc(mirror.tensorfold.clone_cmd)}">Copy git clone</button>
-                      <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(mirror.tensorfold.git_url)}">Copy URL</button>
+                      <button type="button" class="btn btn-subtle btn-sm" data-copy-raw="${esc(mirror.tensorfold.git_url)}">Copy URL</button>
                     </div>
                   </div>`
                 : ""
@@ -5478,9 +6237,9 @@
                     </div>
                     <div class="mirror-core-meta">Full harness + ledger git mirror (HEAD <code>${esc((mirror.recipe_harness.head_sha || "").slice(0, 10))}</code>, ${esc(mirror.recipe_harness.head_date || "")}).</div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">
-                      <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(mirror.recipe_harness.clone_cmd)}">Copy git clone</button>
-                      <a class="btn btn-ghost btn-sm" href="${esc(assetUrl("raw/recipe-harness/STATS.md"))}" target="_blank" rel="noopener">STATS.md</a>
-                      <a class="btn btn-ghost btn-sm" href="${esc(assetUrl("raw/recipe-harness/STATS.pdf"))}" target="_blank" rel="noopener">STATS.pdf</a>
+                      <button type="button" class="btn btn-subtle btn-sm" data-copy-raw="${esc(mirror.recipe_harness.clone_cmd)}">Copy git clone</button>
+                      <a class="btn btn-subtle btn-sm" href="${esc(assetUrl("raw/recipe-harness/STATS.md"))}" target="_blank" rel="noopener">STATS.md</a>
+                      <a class="btn btn-subtle btn-sm" href="${esc(assetUrl("raw/recipe-harness/STATS.pdf"))}" target="_blank" rel="noopener">STATS.pdf</a>
                     </div>
                   </div>`
                 : ""
@@ -5489,72 +6248,43 @@
         </section>`
       : "";
 
-    const cardsHtml = filtered.length
-      ? filtered
-          .map((r) => {
-            const spd = r.best_speed ? `${fmt(r.best_speed.value, 1)} ${r.best_speed.unit}` : "-";
-            const pf = r.best_prefill ? `${fmt(r.best_prefill.tps, 0)} tok/s` : "-";
-            const lg = r.best_logic ? `${r.best_logic.think_right}/${r.best_logic.think_n}` : (r.runs_count ? `${r.runs_count} runs` : "-");
-            const lgLbl = r.best_logic ? "10-Q Logic" : "Runs";
-            const cloneCmd = r.mirror_clone_cmd || r.clone_cmd;
-            const tags = [
-              ...(r.hardware || []).slice(0, 2).map((h) => `<span class="pill pill-info">${esc(h)}</span>`),
-              ...(r.formats || []).slice(0, 3).map((f) => `<span class="pill">${esc(f)}</span>`),
-              r.has_toml ? `<span class="pill pill-pass">recipe.toml</span>` : "",
-              r.mirrored && r.files_count ? `<span class="pill">${r.files_count} files</span>` : "",
-            ].join("");
-            return `<article class="recipe-card" data-recipe-slug="${esc(r.slug)}">
-              <div class="recipe-card-head">
-                <div>
-                  <h3 class="recipe-card-title">${esc(r.title)}</h3>
-                  <div class="recipe-card-slug">${esc(r.repo)}</div>
-                </div>
-                ${r.mirrored ? `<span class="pill pill-pass" title="Full git + files mirrored on Cloudflare">Mirrored</span>` : (r.stars ? `<span class="pill" title="GitHub stars">&#9733; ${r.stars}</span>` : "")}
-              </div>
-              <p class="recipe-card-desc">${esc(r.description || "Turnkey local serving recipe.")}</p>
-              <div class="recipe-card-tags">${tags}</div>
-              <div class="recipe-card-metrics">
-                <div><div class="recipe-metric-label">${esc(r.best_speed ? r.best_speed.label : "Speed")}</div><div class="recipe-metric-val">${esc(spd)}</div></div>
-                <div><div class="recipe-metric-label">Peak Prefill</div><div class="recipe-metric-val">${esc(pf)}</div></div>
-                <div><div class="recipe-metric-label">${lgLbl}</div><div class="recipe-metric-val">${esc(lg)}</div></div>
-              </div>
-              <div class="recipe-card-actions">
-                <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(cloneCmd)}">Copy git clone</button>
-                <div style="display:flex;gap:6px;align-items:center">
-                  ${
-                    r.archive_rel
-                      ? `<a class="btn btn-ghost btn-sm" href="${esc(assetUrl(r.archive_rel))}" download="${esc(r.slug)}.tar.gz" onclick="event.stopPropagation()" title="Download ${r.archive_kind === "code-only" ? "code-only " : ""}archive (${fmtBytes(r.archive_bytes)})">.tar.gz</a>`
-                      : `<a class="btn btn-ghost btn-sm" href="${esc(r.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">GitHub</a>`
-                  }
-                  <a class="btn btn-primary btn-sm" href="${esc(routeUrl("recipe/" + encodeURIComponent(r.slug)))}" onclick="event.stopPropagation()">Open Recipe</a>
-                </div>
-              </div>
-            </article>`;
-          })
-          .join("")
-      : `<div class="card"><p style="color:var(--ink-muted);margin:0">No recipes match the current filters.</p></div>`;
-
-    app.innerHTML = `
+    app.innerHTML = `<div class="view-enter">
       <section class="page-head">
         <div>
           <h1 class="page-title">Published Recipes</h1>
           <p class="page-sub">Turnkey serving recipes for Apple Silicon Metal, RTX 5090/4090, and 2x DGX Spark: full docs, browsable source trees, downloadable archives, working git clones, and live verified benchmarks.</p>
         </div>
         <div class="page-actions">
-          <button type="button" class="btn btn-ghost btn-sm" data-copy-link="recipes/">Copy Permalink</button>
+          <button type="button" class="btn btn-subtle btn-sm copy-link-btn" data-copy-link="recipes/">${LINK_SVG} Copy Permalink</button>
         </div>
       </section>
 
       ${mirrorBannerHtml}
 
-      <section class="kpi-grid" style="margin-bottom:20px">
-        <div class="kpi"><div class="kpi-label">Published Recipes</div><div class="kpi-val">${all.length}</div><div class="kpi-sub">${withReadme} with full bundled README</div></div>
-        <div class="kpi"><div class="kpi-label">Mirrored Files</div><div class="kpi-val">${totalFiles.toLocaleString()}</div><div class="kpi-sub">${mirroredCount} repos with git + archives</div></div>
-        <div class="kpi"><div class="kpi-label">Verified Runs</div><div class="kpi-val">${totalRuns}</div><div class="kpi-sub">Linked directly to recipe pages</div></div>
-        <div class="kpi"><div class="kpi-label">Hardware Targets</div><div class="kpi-val">${hwSet.size}</div><div class="kpi-sub">Apple Silicon &amp; NVIDIA CUDA</div></div>
+      <section class="kpi-grid kpi-grid-4">
+        <div class="kpi-card">
+          <span class="kpi-label">Published Recipes</span>
+          <span class="kpi-value">${all.length}</span>
+          <span class="kpi-sub">${withReadme} with full bundled README</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Mirrored Files</span>
+          <span class="kpi-value" style="color:var(--c-m5)">${totalFiles.toLocaleString()}</span>
+          <span class="kpi-sub">${mirroredCount} repos with git + archives</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Verified Runs</span>
+          <span class="kpi-value" style="color:var(--c-5090)">${totalRuns.toLocaleString()}</span>
+          <span class="kpi-sub">Linked directly to recipe pages</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Hardware Targets</span>
+          <span class="kpi-value" style="color:var(--c-spark)">${hwSet.size}</span>
+          <span class="kpi-sub">Apple Silicon &amp; NVIDIA CUDA</span>
+        </div>
       </section>
 
-      <section class="card" style="margin-bottom:18px;padding:14px 16px">
+      <section class="card" style="margin-bottom:20px;padding:16px 18px">
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
           <input type="search" id="recipes-search" class="input" style="flex:1;min-width:220px" placeholder="Filter recipes by model, hardware, format, or repo..." value="${esc(state.recipesQuery)}">
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
@@ -5568,46 +6298,124 @@
             </select>
           </div>
         </div>
-        <div style="font-size:12px;color:var(--ink-muted);margin-top:8px">Showing ${filtered.length} of ${all.length} recipes</div>
+        <div id="recipes-count-line" style="font-size:12.5px;color:var(--ink-muted);margin-top:9px"></div>
       </section>
 
-      <section class="recipes-grid">${cardsHtml}</section>
-    `;
+      <section class="recipes-grid" id="recipes-grid-body"></section>
+    </div>`;
+
+    function drawRecipes() {
+      const q = state.recipesQuery.trim().toLowerCase();
+      let filtered = all.filter((r) => {
+        if (state.recipesHw !== "all" && !(r.hardware || []).includes(state.recipesHw)) return false;
+        if (state.recipesFmt !== "all" && !(r.formats || []).includes(state.recipesFmt)) return false;
+        if (state.recipesModality !== "all" && r.primary_modality !== state.recipesModality) return false;
+        if (q) {
+          const hay = [r.slug, r.title, r.repo, r.description, r.engine, ...(r.hardware || []), ...(r.formats || []), ...(r.topics || [])]
+            .join(" ")
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered = [...filtered].sort((a, b) => {
+        if (state.recipesSort === "stars") return (b.stars || 0) - (a.stars || 0) || (b.runs_count || 0) - (a.runs_count || 0);
+        if (state.recipesSort === "runs") return (b.runs_count || 0) - (a.runs_count || 0) || (b.stars || 0) - (a.stars || 0);
+        if (state.recipesSort === "alpha") return a.slug.localeCompare(b.slug);
+        return (b.last_date || b.pushed_at || "").localeCompare(a.last_date || a.pushed_at || "") || (b.runs_count || 0) - (a.runs_count || 0);
+      });
+
+      const cntEl = document.getElementById("recipes-count-line");
+      if (cntEl) cntEl.textContent = `Showing ${filtered.length} of ${all.length} recipes`;
+
+      const gridEl = document.getElementById("recipes-grid-body");
+      if (!gridEl) return;
+
+      gridEl.innerHTML = filtered.length
+        ? filtered
+            .map((r) => {
+              const spd = r.best_speed ? `${fmt(r.best_speed.value, 1)} ${r.best_speed.unit}` : "-";
+              const spdLbl = r.best_speed ? r.best_speed.label : "Speed";
+              const midLbl = r.best_prefill ? "Peak Prefill" : "Verified Runs";
+              const midVal = r.best_prefill ? `${fmt(r.best_prefill.tps, 0)} tok/s` : (r.runs_count ? `${r.runs_count} ${r.runs_count === 1 ? "run" : "runs"}` : "-");
+              const lg = r.best_logic ? `${r.best_logic.think_right}/${r.best_logic.think_n}` : (r.last_date ? r.last_date : "-");
+              const lgLbl = r.best_logic ? "10-Q Logic" : "Updated";
+              const cloneCmd = r.mirror_clone_cmd || r.clone_cmd;
+              const tags = [
+                ...(r.hardware || []).slice(0, 2).map((h) => `<span class="pill pill-info">${esc(h)}</span>`),
+                ...(r.formats || []).slice(0, 3).map((f) => `<span class="pill">${esc(f)}</span>`),
+                r.has_toml ? `<span class="pill pill-pass">recipe.toml</span>` : "",
+                r.mirrored && r.files_count ? `<span class="pill">${r.files_count} files</span>` : "",
+              ].join("");
+              return `<article class="recipe-card" data-recipe-slug="${esc(r.slug)}">
+                <div class="recipe-card-head">
+                  <div>
+                    <h3 class="recipe-card-title">${esc(r.title)}</h3>
+                    <div class="recipe-card-slug">${esc(r.repo)}</div>
+                  </div>
+                  ${r.mirrored ? `<span class="pill pill-pass" title="Full git + files mirrored on Cloudflare">Mirrored</span>` : (r.stars ? `<span class="pill" title="GitHub stars">&#9733; ${r.stars}</span>` : "")}
+                </div>
+                <p class="recipe-card-desc">${esc(cleanRecipeDesc(r))}</p>
+                <div class="recipe-card-tags">${tags}</div>
+                <div class="recipe-card-metrics">
+                  <div><div class="recipe-metric-label">${esc(spdLbl)}</div><div class="recipe-metric-val">${esc(spd)}</div></div>
+                  <div><div class="recipe-metric-label">${esc(midLbl)}</div><div class="recipe-metric-val">${esc(midVal)}</div></div>
+                  <div><div class="recipe-metric-label">${esc(lgLbl)}</div><div class="recipe-metric-val">${esc(lg)}</div></div>
+                </div>
+                <div class="recipe-card-actions">
+                  <button type="button" class="btn btn-subtle btn-sm" data-copy-raw="${esc(cloneCmd)}">Copy git clone</button>
+                  <div style="display:flex;gap:6px;align-items:center">
+                    ${
+                      r.archive_rel
+                        ? `<a class="btn btn-subtle btn-sm" href="${esc(assetUrl(r.archive_rel))}" download="${esc(r.slug)}.tar.gz" onclick="event.stopPropagation()" title="Download ${r.archive_kind === "code-only" ? "code-only " : ""}archive (${fmtBytes(r.archive_bytes)})">.tar.gz</a>`
+                        : `<a class="btn btn-subtle btn-sm" href="${esc(r.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">GitHub</a>`
+                    }
+                    <a class="btn btn-primary btn-sm" href="${esc(routeUrl("recipe/" + encodeURIComponent(r.slug)))}" onclick="event.stopPropagation()">Open Recipe</a>
+                  </div>
+                </div>
+              </article>`;
+            })
+            .join("")
+        : `<div class="card" style="grid-column:1/-1;text-align:center"><p style="color:var(--ink-muted);margin:0">No recipes match the current filters.</p></div>`;
+
+      bindRawCopyButtons(gridEl);
+      gridEl.querySelectorAll("[data-recipe-slug]").forEach((card) => {
+        card.addEventListener("click", () => openRecipe(card.dataset.recipeSlug));
+      });
+    }
 
     bindCopyButtons(app);
-    bindRawCopyButtons(app);
+    drawRecipes();
 
     const searchEl = document.getElementById("recipes-search");
     if (searchEl) {
       searchEl.addEventListener("input", () => {
         state.recipesQuery = searchEl.value;
-        renderRecipes(app, params);
+        drawRecipes();
       });
     }
     const hwEl = document.getElementById("recipes-hw");
     if (hwEl) {
       hwEl.addEventListener("change", () => {
         state.recipesHw = hwEl.value;
-        renderRecipes(app, params);
+        drawRecipes();
       });
     }
     const fmtEl = document.getElementById("recipes-fmt");
     if (fmtEl) {
       fmtEl.addEventListener("change", () => {
         state.recipesFmt = fmtEl.value;
-        renderRecipes(app, params);
+        drawRecipes();
       });
     }
     const sortEl = document.getElementById("recipes-sort");
     if (sortEl) {
       sortEl.addEventListener("change", () => {
         state.recipesSort = sortEl.value;
-        renderRecipes(app, params);
+        drawRecipes();
       });
     }
-    app.querySelectorAll("[data-recipe-slug]").forEach((card) => {
-      card.addEventListener("click", () => openRecipe(card.dataset.recipeSlug));
-    });
   }
 
   function extractMarkdownToc(md) {
@@ -5764,31 +6572,41 @@
         }
       });
     });
+    linkedDemoCards.sort((a, b) => demoSceneMeta(a.dm.scene_id).order - demoSceneMeta(b.dm.scene_id).order);
+    linkedVoxelCards.sort((a, b) => demoSceneMeta(a.vx.scene_id).order - demoSceneMeta(b.vx.scene_id).order);
     const recipeDemoHtml = linkedDemoCards.length
       ? `<div class="card" style="margin-bottom:20px">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+          <div class="card-header">
             <div>
-              <h2 style="margin:0;font-size:16px">Real-Time GPU Shaders &amp; Graphics Benchmarks (${linkedDemoCards.length} ${linkedDemoCards.length === 1 ? "demo" : "demos"})</h2>
-              <p class="card-sub" style="margin:3px 0 0">Live headless Chrome WebGL2 GPU shader and simulation benchmarks with model attribution and exact prompts below.</p>
+              <h2 class="card-title">Real-Time GPU Shaders &amp; Graphics Benchmarks (${linkedDemoCards.length} ${linkedDemoCards.length === 1 ? "demo" : "demos"})</h2>
+              <p class="card-sub">Live headless Chrome WebGL2 GPU shader and simulation benchmarks with Thinking Off vs Thinking On side-by-side comparison and direct launch links.</p>
             </div>
-            <a class="btn btn-ghost btn-sm" href="#/modalities/demos">Compare vs Frontier Reference</a>
+            <a class="btn btn-subtle btn-sm" href="#/modalities/demos">Compare All Models &rarr;</a>
           </div>
-          <div class="voxel-showcase-grid">
-            ${linkedDemoCards.map(({ t, dm }) => renderGpuDemoCardInner(t, { compact: linkedDemoCards.length > 1, dm })).join("")}
+          <div class="demo-compare-list">
+            ${linkedDemoCards.map(({ t, dm }, idx) => renderDemoComparisonRow(t, { ...dm, kind: "demoscene" }, {
+              sceneIndex: idx + 1,
+              showSceneTitle: true,
+              showPromptDrawer: true,
+            })).join("")}
           </div>
         </div>`
       : "";
     const recipeVoxelHtml = recipeDemoHtml + (linkedVoxelCards.length
       ? `<div class="card" style="margin-bottom:20px">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+          <div class="card-header">
             <div>
-              <h2 style="margin:0;font-size:16px">3D Voxel Qualification Output (${linkedVoxelCards.length} ${linkedVoxelCards.length === 1 ? "demo" : "demos"})</h2>
-              <p class="card-sub" style="margin:3px 0 0">Live headless Chrome WebGL render &amp; z-fighting audit generated during qualification, with model attribution and exact prompts below.</p>
+              <h2 class="card-title">3D Voxel Qualification Output (${linkedVoxelCards.length} ${linkedVoxelCards.length === 1 ? "demo" : "demos"})</h2>
+              <p class="card-sub">Live headless Chrome WebGL renders and z-fighting audits generated during qualification, ordered cleanly by scene.</p>
             </div>
-            <a class="btn btn-ghost btn-sm" href="#/modalities/voxel">Compare vs Frontier Reference</a>
+            <a class="btn btn-subtle btn-sm" href="#/modalities/voxel">Compare All Models &rarr;</a>
           </div>
-          <div class="voxel-showcase-grid">
-            ${linkedVoxelCards.map(({ t, vx }) => renderVoxelCardInner(t, { compact: linkedVoxelCards.length > 1, vx })).join("")}
+          <div class="demo-compare-list">
+            ${linkedVoxelCards.map(({ t, vx }, idx) => renderDemoComparisonRow(t, vx, {
+              sceneIndex: idx + 1,
+              showSceneTitle: true,
+              showPromptDrawer: true,
+            })).join("")}
           </div>
         </div>`
       : "");
@@ -6353,7 +7171,7 @@
     C.hideTooltip();
     const { name, arg, rest, params } = currentRoute();
     const app = document.getElementById("app");
-    updateActiveNav(name === "target" ? "models" : (name === "recipe" ? "recipes" : name));
+    updateActiveNav(name === "target" ? "models" : (name === "recipe" ? "recipes" : name), arg);
     syncCompareUI();
 
     window.scrollTo({ top: 0, behavior: "instant" });

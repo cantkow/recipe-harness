@@ -315,6 +315,10 @@ class SiteBuildTest(unittest.TestCase):
             self.assertIn('href="../data/summary.json"', recipes_html)
             self.assertIn('href="../raw/recipe-harness/STATS.md"', recipes_html)
             self.assertIn('href="../raw/recipe-harness/STATS.pdf"', recipes_html)
+            self.assertIn('data-route="modalities/demos"', recipes_html)
+            self.assertIn("function mountDemoSuiteExplorer(", app_js)
+            self.assertIn("function renderDemoScoreboardMatrix(", app_js)
+            self.assertIn("function evalDemoEntry(", app_js)
 
 
 if __name__ == "__main__":
