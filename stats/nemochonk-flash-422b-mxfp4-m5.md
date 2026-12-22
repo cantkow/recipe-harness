@@ -1,6 +1,31 @@
 # Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `nemochonk-flash-422b-mxfp4-m5`: Mistral 5 Flash (NemoChonk-422B-A24B native MXFP4 + lossless LBF11 BF16, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk MXFP4 + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Rendered from `stats/nemochonk-flash-422b-mxfp4-m5.json` (13 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-flash-422b-mxfp4-m5`: Mistral 5 Flash (NemoChonk-422B-A24B native MXFP4 + lossless LBF11 BF16, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk MXFP4 + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Rendered from `stats/nemochonk-flash-422b-mxfp4-m5.json` (15 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-21 00:24: run `20261221-002425-prefill`
+
+Plan prefill, running; served as `NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `b376866c54`; binary_sha256 `8ffe5bfbc90dacc711eb6947e3d9e83c4a630a0959f18b36bae28cbe4cba17a0`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL", "object"`; chip `Apple M5 Ultra; 549755813888`
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 91%; total = 3072.00M  us |
+| prefill-off | pass: 2224 tokens 363.9 tok/s (6.111 s), 8748 tokens 1079.3 tok/s (8.105 s), 35050 tokens 1221.3 tok/s (28.698 s), 139849 tokens 1242.7 tok/s (112.536 s) |
+
+## 2026-12-21 00:21: run `20261221-002154-sampling`
+
+Plan sampling, done; served as `NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `b376866c54`; binary_sha256 `8ffe5bfbc90dacc711eb6947e3d9e83c4a630a0959f18b36bae28cbe4cba17a0`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.MXFP4-MiSTRAL", "object"`; chip `Apple M5 Ultra; 549755813888`
+
+### checks
+
+| check | result |
+|---|---|
+| sampling | FAIL: 2/9 seeded replies equal on repeat and undrafted; 0 errors |
 
 ## 2026-12-19 12:57: run `20261219-125752-quick`
 

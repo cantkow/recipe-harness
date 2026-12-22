@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-21 23:25 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-22 00:28 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -62,7 +62,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, 32k context](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 23/41/25/32 |  | 0.47 |  | 2026-10-26 |
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context](https://github.com/BobClawblaw/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/45/33/37 |  | 0.47 | gsm8k 242/250 | 2026-10-26 |
 | [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 4bpw Pruned)](https://github.com/BobClawblaw/nemochonk-flash-422b-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 120.5 (2.36x) |  |  | logic 9/10 -> 10/10, gsm8k 49/50, mmlu 45/57, vis 6/6 | 2026-12-21 |
-| [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 4bpw Pruned)](https://github.com/BobClawblaw/nemochonk-flash-422b-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 35.5 (1.73x) |  |  | logic 9/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6 | 2026-12-21 |
+| [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 4bpw Pruned)](https://github.com/BobClawblaw/nemochonk-flash-422b-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 40.8 (1.67x) |  |  | logic 9/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6 | 2026-12-22 |
 | Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 66.3 (2.10x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6, voxel FAIL (139px) | 2026-12-21 |
 | [Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4)](https://github.com/BobClawblaw/nemochonk-nano-95b-mxfp4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 169.8 (1.50x) |  |  | logic 10/10 -> 10/10, gsm8k 37/50, mmlu 33/57, vis 6/6, voxel FAIL (343px) | 2026-12-18 |
 | [Muse-Glimmer-1.5-30B BF16 + DFlash-2](https://github.com/BobClawblaw/muse-glimmer-15-30b-bf16-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | -/132/39/42 |  | 0.89 | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 48/57, vis 6/6 | 2026-12-19 |
@@ -3451,62 +3451,29 @@ Engine rounds (ruler-fresh):
 
 ## Mistral 5 Flash (NemoChonk-422B-A24B EXL3 4bpw Pruned) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `nemochonk-flash-422b-exl3-4bpw-pruned-2xspark`: Mistral 5 Flash (NemoChonk-422B-A24B 4.0 bpw EXL3 dead-neuron-pruned 180.5 GiB, TP=2+EP=2 over 200 GbE RoCE RDMA, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (2x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 4bpw + dead-neuron-pruned EP=2 MoE + TP=2 RoCE RDMA + lossless LBF11 BF16, MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned`. Recipe: [github.com/BobClawblaw/nemochonk-flash-422b-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/nemochonk-flash-422b-exl3-2x-dgx-sparks). Latest: run `20261221-221714-quick` (2026-12-21 22:17, plan quick, done).
+Target `nemochonk-flash-422b-exl3-4bpw-pruned-2xspark`: Mistral 5 Flash (NemoChonk-422B-A24B 4.0 bpw EXL3 dead-neuron-pruned 180.5 GiB, TP=2+EP=2 over 200 GbE RoCE RDMA, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (2x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 4bpw + dead-neuron-pruned EP=2 MoE + TP=2 RoCE RDMA + lossless LBF11 BF16, MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned`. Recipe: [github.com/BobClawblaw/nemochonk-flash-422b-exl3-2x-dgx-sparks](https://github.com/BobClawblaw/nemochonk-flash-422b-exl3-2x-dgx-sparks). Latest: run `20261222-002713-speculative` (2026-12-22 00:27, plan speculative, done).
 
-Serving: engine_commit `113a81ee52`; binary_sha256 `294dff891d99248bb08c03fbe3ef8b2cf4afa5851980d27841bed963fa54c267`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned", "obje`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
-
-### suite
-
-| check | passed |
-|---|---:|
-| mmlu | 50/57 |
-| gsm8k | 48/50 |
-
-### logic
-
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 9/10 (90.0%) | 34.2 | 16384 | 399.5 | 0.0 | 11.68 | river-capacity |
-| thinking on | 10/10 (100.0%) | 29.9 | 50176 | 448.4 | 1224.6 | 14.97 | - |
-
-### vision
-
-| score | tok/s | avg tok | avg s | missed |
-|---:|---:|---:|---:|---|
-| 6/6 (100.0%) | 14.7 | 15.8 | 1.08 | - |
+Serving: engine_commit `731450b762`; binary_sha256 `5c47e72a2b3b68a7ae72ae9621962f614f432d6a01773c64742e08f111be0812`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-4bpw-Pruned", "obje`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
 
 ### speculative
 
 | drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
 |---:|---:|---:|---|---|
-| 35.5 | 20.5 | 1.73x | 4/4 | 2.57 tok/rnd (56%) |
+| 40.8 | 24.4 | 1.67x | 4/4 | 2.39 tok/rnd (60%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| memory-idle | measured: rank0: Mem:           121Gi       110Gi        10Gi       1.9Gi    ; rank1: Mem:           121Gi       111Gi       4.1Gi       1.8Gi |
-| ttft-hello | pass: cold-direct: 226ms (cached=0/17) [OK]; hello-direct: 208ms (cached=0/7) [OK]; warm-direct: 77ms (cached=6/7) [OK]; hello-thinking: 278ms (content 1501ms) [OK] |
-| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 16384 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1224 chars), 0 leaks |
-| mmlu | measured: mmlu (thinking off): 50/57 (87.7%, 57 subj x 1); 0 errors, 0 cut, 28.9 tok/s (225s) |
-| gsm8k | measured: gsm8k (thinking off): 48/50 (96.0%); 0 errors, 1 cut, 33.6 tok/s (366s) |
-| prefill | pass: 4385 tokens 876.6 tok/s (5.002 s), 8771 tokens 900.6 tok/s (9.739 s), 17541 tokens 842.0 tok/s (20.832 s), 35056 tokens 916.8 tok/s (38.237 s) |
-| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21141 tokens; turn1 11705 tok @ 626.2 tok/s (18.692s), warm cache 86.0% (avg ttft 3.18s), 36.7 s |
-| story | pass: direct: 24.4 tok/s, 397w, ttft=0.59s [OK]; thinking: 30.9 tok/s, 498w, rt=5961, ttft=206.19s [OK] |
-| chain | pass: 4/4 chained turns; hello: ttft=215ms, cached=13/16 [OK]; gay-frogs-story: 500w @ 31.4 tok/s, ttft=335ms [OK]; linux-x86-asm: ttft=1031ms, cached=38/766 [OK]; baker-fisherman-breakup: ttft=693ms, cached=765/985 [OK] |
-| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | pass: 5/5 tool cases right |
-| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 14.7 tok/s |
-| speculative | pass: drafted 35.5 vs plain 20.5 tok/s (1.73x); greedy parity 4/4 exact; engine 2.57 tok/rnd, 56% accept, 72.3 ms/rnd |
-| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
-| turns | measured: resumed == again: True; cold (padded) not compared: 4876 prompt tokens (cached 0) against 4875; cached 0 of 4875; ttft resumed 5.835s, cold 5.539s |
-| urls | pass: public 200; loopback 400; http 400 |
+| speculative | pass: drafted 40.8 vs plain 24.4 tok/s (1.67x); greedy parity 4/4 exact; engine 2.39 tok/rnd, 60% accept, 58.6 ms/rnd |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-22 00:27 | speculative | done |  |  |  |  |
+| 2026-12-21 23:52 | speculative | done |  |  |  |  |
+| 2026-12-21 23:26 | speculative | done |  |  |  |  |
 | 2026-12-21 22:17 | quick | done |  |  |  | 98/107 |
 | 2026-12-21 18:14 | quick | done |  |  |  | 97/107 |
 | 2026-12-21 17:29 | quick | done |  |  |  | 99/107 |
