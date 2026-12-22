@@ -11,7 +11,7 @@ import urllib.request
 
 def _headers(extra: dict[str, str] | None = None) -> dict[str, str]:
     hdrs = dict(extra) if extra else {}
-    key = (os.environ.get("OPENAI_API_KEY") or os.environ.get("TENSORFOLD_API_KEY") or os.environ.get("HARNESS_API_KEY") or "").strip()
+    key = (os.environ.get("HARNESS_API_KEY") or os.environ.get("TENSORFOLD_API_KEY") or os.environ.get("OPENAI_API_KEY") or "").strip()
     if key and "Authorization" not in hdrs:
         hdrs["Authorization"] = f"Bearer {key}"
     return hdrs

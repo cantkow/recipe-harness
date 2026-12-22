@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mercuria '94: Liquid Chrome & Prismatic Glass</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Courier New', Courier, monospace; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 12px;
+            pointer-events: none;
+            text-shadow: 0 0 5px rgba(0,0,0,1);
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <div id="hud">MERCURIA '94 // HARNESS: VOXEL_DEMOSCENE // ENGINE: WEBGL2-RAYTRACE</div>
+    <canvas id="glCanvas"></canvas>
+
+<script>
+/**
+ * MERCURIA '94
+ * A self-contained WebGL2 Raytracer.
+ * Features: Metaball Chrome, Dispersion Glass, PBR Softboxes, ACES Tone Mapping, Bloom.
+ */
+
+const canvas = document.getElementById('glCanvas');
+const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true });
+
+if (!gl) {
+    alert("WebGL2 not supported");
+    throw new Error("WebGL2 required");
+}
+
+// --- Configuration ---
+const CONFIG = {
+    duration: 32.0,
+    exposure: 1.2,
+    bloomThreshold: 1.1,
+    bloomStrength: 1.5,
+    bloomRadius: 15.0,
+    cameraRadius: 8.0,
+    cameraHeight: 4.0,
+    fov: 45.0 * (Math.PI / 180),
+};
+
+// --- Math Helpers ---
+const vec3 = {
+    add: (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]],
+    sub: (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]],
+    scale: (a, s) => [a[0]*s, a[1]*s, a[2]*s],
+    dot: (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2],
+    cross: (a, b) => [
+        a[1]*b[2] - a[2]*b[1],
+        a[2]*b[0] - a[0]*b[2],
+        a[0]*b[1] - a[1]*b[0]
+    ],
+    len: (a) => Math.sqrt(vec3.dot(a, a)),
+    norm: (a) => {
+        const l = vec3.len(a);
+        return l > 0 ? vec3.scale(a, 1/l) : [0,0,0];
+    },
+    reflect: (v, n) => vec3.sub(v, vec3.scale(n, 2 * vec3.dot(v, n))),
+    refract: (eta, I, N) => {
+        const cosI = vec3.dot([-I[0], -I[1], -I[2]], N);
+        const k = 1.0 - eta * eta * (1.0 - cosI * cosI);
+        return k < 0 ? null : vec3.add(vec3.scale(I, eta), vec3.scale(N, (eta * cosI) - Math.sqrt(k)));
+    }
+};
+
+// --- SDF Primitives ---
+const sdf = {
+    sphere: (p, r) => vec3.len(p) - r,
+    torus: (p, t) => {
+        vec2 q = vec2(vec3.len([p[0], p[1]]), p[2]);
+        return vec2.len(q) - t;
+    },
+    box: (p, b) => {
+        const d = vec3.abs(p) - b;
+        return vec3.len(vec3.max(d, 0.0)) + Math.min(Math.max(d.x, d.y), Math.max(d.z, 0.0));
+    },
+    opSmoothUnion: (a, b, k) => {
+        const h = Math.max(k - Math.abs(a - b), 0.0) / k;
+        return Math.min(a, b) - h * h * k * 0.25;
+    },
+    opSmoothSubtraction: (a, b, k) => {
+        const h = Math.max(k - Math.abs(a + b), 0.0) / k;
+        return Math.min(a, -b) - h * h * k * 0.25;
+    },
+    smin: (a, b, k) => {
+        const h = Math.max(k - Math.abs(a - b), 0.0) / k;
+        return Math.min(a, b) - h * h * k * 0.25;
+    }
+};
+
+// --- Scene Definition ---
+const scene = {
+    // Animation timing
+    t: 0,
+    
+    // Camera State
+    camAngle: 0,
+    camTarget: [0, 1.5, 0],
+    
+    // Objects
+    metaballs: [], // Defined in shader for speed
+    crystalPos: [0, 2.0, 0],
+};
+
+const uniforms = {};
+
+// --- WebGL Boilerplate ---
+function compileShader(gl, type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(shader));
+        gl.deleteShader(shader);
+        return null;
+    }
+    return shader;
+}
+
+const vsSource = `#version 300 es
+in vec4 aPosition;
+void main() {
+    gl_Position = aPosition;
+}`;
+
+const fsSource = `#version 300 es
+precision highp float;
+out vec4 fragColor;
+
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform vec2 u_mouse;
+uniform float u_paused;
+
+// Camera
+uniform vec3 u_camPos;
+uniform mat3 u_camMat;
+
+// Lighting
+uniform vec3 u_lightWarmPos;
+uniform vec3 u_lightCoolPos;
+uniform vec3 u_lightRimPos;
+uniform vec3 u_lightWarmColor;
+uniform vec3 u_lightCoolColor;
+uniform vec3 u_lightRimColor;
+
+// Post
+uniform float u_exposure;
+uniform float u_bloomStrength;
+uniform float u_bloomThreshold;
+
+// Helpers
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f*f*(3.0-2.0*f);
+    float a = hash(i);
+    float b = hash(i + vec2(1.0, 0.0));
+    float c = hash(i + vec2(0.0, 1.0));
+    float d = hash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float smin(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - h * h * k * 0.25;
+}
+
+// Smooth minimum for subtraction
+float smax(float a, float b, float k) {
+    return -smin(-a, -b, k);
+}
+
+// Scene SDF
+float sdScene(vec3 p) {
+    // Rotate p for crystal
+    float angle = u_time * 0.3;
+    mat2 rot = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+    
+    // 1. Chrome Metaballs (Cluster)
+    vec3 p1 = p - vec3(0.0, 1.2, 0.0);
+    // Morphing positions
+    float t = u_time;
+    vec3 center1 = vec3(sin(t*0.5)*0.5, cos(t*0.4)*0.2, 0.0);
+    vec3 center2 = vec3(-sin(t*0.3)*0.4, 1.5 + sin(t*0.6)*0.3, 0.0);
+    vec3 center3 = vec3(0.0, 1.0, sin(t*0.2)*0.5);
+    
+    float d1 = length(p1 - center1) - 0.8;
+    float d2 = length(p1 - center2) - 0.6;
+    float d3 = length(p1 - center3) - 0.7;
+    
+    float chrome = smin(d1, d2, 0.5);
+    chrome = smin(chrome, d3, 0.5);
+    
+    // 2. Glass Torus
+    vec3 pRel = p - vec3(0.0, 2.5, 0.0);
+    // Apply rotation to pRel for the torus
+    vec3 pRot = vec3(rot * vec2(pRel.x, pRel.z), pRel.y);
+    float glass = length(vec2(length(pRot.xz) - 0.6, pRot.y)) - 0.2; // Torus SDF approx
+    
+    // Combine
+    float d = smin(chrome, glass, 0.2);
+    
+    // Floor
+    float floorD = p.y + 2.0; // Floor at y = -2
+    // Grooves
+    floorD += sin(p.x * 5.0) * 0.02;
+    
+    // Water Ripples
+    float ripple = sin(length(p.xz) * 4.0 - u_time * 2.0) * 0.05 * exp(-length(p.xz)*0.2);
+    floorD += ripple;
+    
+    // Smooth union floor and sculpture
+    return smin(d, floorD, 0.1);
+}
+
+// Raymarching
+vec3 raymarch(vec3 ro, vec3 rd, out float tHit, out int objId) {
+    float t = 0.0;
+    float d = 0.0;
+    objId = -1;
+    int steps = 0;
+    const int MAX_STEPS = 128;
+    
+    for(int i=0; i<MAX_STEPS; i++) {
+        vec3 p = ro + rd * t;
+        d = sdScene(p);
+        
+        if(d < 0.001) {
+            objId = 1; // Simplified ID for now
+            break;
+        }
+        if(d < 0.0001 || t > 20.0) break;
+        
+        t += d;
+        if(steps++ > 100) break;
+    }
+    tHit = t;
+    return vec3(0.0); // Normal calculated separately
+}
+
+vec3 getNormal(vec3 p) {
+    float d = sdScene(p);
+    vec2 e = vec2(0.001, 0.0);
+    return vec3(
+        sdScene(p + e.xyy) - sdScene(p - e.xyy),
+        sdScene(p + e.yxy) - sdScene(p - e.yxy),
+        sdScene(p + e.yyx) - sdScene(p - e.yyx)
+    );
+}
+
+vec3 getAO(vec3 p, vec3 n) {
+    float occ = 0.0;
+    float sca = 1.0;
+    for(int i=0; i<5; i++) {
+        float h = 0.01 + 0.12 * float(i) / 4.0;
+        float d = sdScene(p + n * h);
+        occ += (h - d) * sca;
+        sca *= 0.9;
+    }
+    return clamp(1.0 - 3.0 * occ, 0.0, 1.0);
+}
+
+vec3 getSoftShadow(vec3 p, vec3 l) {
+    float res = 1.0;
+    float t = 0.02;
+    for(int i=0; i<32; i++) {
+        float h = sdScene(p + l * t);
+        res = min(res, 10.0 * h / t);
+        t += clamp(h, 0.02, 0.2);
+        if(res < 0.005 || t > 5.0) break;
+    }
+    return clamp(res, 0.0, 1.0);
+}
+
+vec3 skyColor(vec3 rd) {
+    float t = rd.y * 0.5 + 0.5;
+    vec3 col = mix(vec3(0.1, 0.1, 0.2), vec3(0.3, 0.4, 0.6), t);
+    return col;
+}
+
+// PBR Lighting
+vec3 lighting(vec3 p, vec3 n, vec3 rd, float id) {
+    vec3 diffuse = vec3(0.0);
+    vec3 specular = vec3(0.0);
+    
+    // Material IDs (approximate based on position/normal)
+    // In a real engine, we'd use g-buffers. Here we infer.
+    bool isGlass = (length(p - vec3(0.0, 2.5, 0.0)) < 1.0);
+    bool isFloor = (p.y < -1.9);
+    
+    // Light 1: Warm Softbox
+    vec3 l1Pos = vec3(5.0, 6.0, 5.0);
+    vec3 l1Dir = normalize(l1Pos - p);
+    float l1Diff = max(dot(n, l1Dir), 0.0);
+    vec3 h1 = normalize(l1Dir - rd);
+    float l1Spec = pow(max(dot(n, h1), 0.0), 64.0);
+    
+    // Light 2: Cool Softbox
+    vec3 l2Pos = vec3(-5.0, 4.0, -5.0);
+    vec3 l2Dir = normalize(l2Pos - p);
+    float l2Diff = max(dot(n, l2Dir), 0.0);
+    vec3 h2 = normalize(l2Dir - rd);
+    float l2Spec = pow(max(dot(n, h2), 0.0), 64.0);
+    
+    // Light 3: Rim
+    vec3 l3Pos = vec3(0.0, 5.0, -8.0);
+    vec3 l3Dir = normalize(l3Pos - p);
+    float l3Diff = max(dot(n, l3Dir), 0.0);
+    
+    if (isFloor) {
+        // Floor: Dark glossy obsidian
+        diffuse = vec3(0.05, 0.05, 0.07) * (l1Diff + l2Diff * 0.5);
+        specular = vec3(1.0, 1.0, 1.0) * (l1Spec * 0.5 + l2Spec * 0.5);
+    } else if (isGlass) {
+        // Glass: High spec, low diff
+        diffuse = vec3(0.1) * (l1Diff + l2Diff);
+        specular = vec3(1.0, 1.0, 1.0) * (l1Spec + l2Spec) * 2.0;
+    } else {
+        // Chrome: Perfect mirror
+        vec3 refl = reflect(rd, n);
+        vec3 env = skyColor(refl);
+        specular = env * 2.0; // Chrome is basically reflection
+        diffuse = vec3(0.0);
+    }
+    
+    return diffuse * vec3(1.0, 0.9, 0.8) + specular * vec3(1.0, 0.95, 0.9);
+}
+
+// Chromatic Dispersion for Glass
+vec3 traceGlass(vec3 ro, vec3 rd) {
+    float iorR = 1.51; // Red
+    float iorG = 1.54; // Green
+    float iorB = 1.58; // Blue
+    
+    float thickness = 0.2; // Approximate thickness
+    vec3 color = vec3(0.0);
+    
+    // Simplified refraction logic for performance
+    // Ray enters
+    vec3 p = ro + rd * 1.0; 
+    vec3 n = getNormal(p);
+    
+    vec3 refrR = vec3::refract(1.0/iorR, rd, n);
+    vec3 refrG = vec3::refract(1.0/iorG, rd, n);
+    vec3 refrB = vec3::refract(1.0/iorB, rd, n);
+    
+    // If total internal reflection, reflect
+    if(refrR == null) refrR = vec3::reflect(rd, n);
+    if(refrG == null) refrG = vec3::reflect(rd, n);
+    if(refrB == null) refrB = vec3::reflect(rd, n);
+    
+    // Fake internal path length
+    vec3 pExitR = p + refrR * thickness;
+    vec3 pExitG = p + refrG * thickness;
+    vec3 pExitB = p + refrB * thickness;
+    
+    // Simple environment lookup for exit ray
+    color.r = skyColor(refrR).r;
+    color.g = skyColor(refrG).g;
+    color.b = skyColor(refrB).b;
+    
+    // Add internal reflection sparkle
+    vec3 refl = reflect(rd, n);
+    vec3 envRefl = skyColor(refl);
+    color += envRefl * 0.2;
+    
+    return color;
+}
+
+void main() {
+    vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution.xy) / u_resolution.y;
+    
+    // Camera Setup
+    vec3 ro = u_camPos;
+    vec3 rd = normalize(u_camMat * vec3(uv, -1.0));
+    
+    float t;
+    int id;
+    vec3 p = raymarch(ro, rd, t, id);
+    if (t < 20.0) p = ro + rd * t;
+    
+    vec3 n = getNormal(p);
+    vec3 col = vec3(0.0);
+    
+    if (t < 20.0) {
+        // Check if hit glass torus specifically for dispersion
+        float distToCrystal = length(p - vec3(0.0, 2.5, 0.0));
+        if (distToCrystal < 0.8) {
+            col = traceGlass(ro, rd);
+        } else {
+            col = lighting(p, n, rd, id);
+            
+            // Ambient Occlusion
+            float ao = getAO(p, n);
+            col *= ao;
+            
+            // Soft Shadows
+            float shadow = getSoftShadow(p + n * 0.01, normalize(vec3(5.0, 6.0, 5.0) - p));
+            col *= shadow;
+        }
+    } else {
+        col = skyColor(rd);
+    }
+    
+    // Water Ripples Reflection on Floor
+    if (p.y < -1.9) {
+        float ripple = sin(length(p.xz) * 4.0 - u_time * 2.0);
+        col += vec3(0.1, 0.1, 0.2) * ripple * 0.5;
+    }
+    
+    // Bloom-ish (Simple threshold)
+    // In a real bloom pass we'd do this separately, here we fake it for single pass
+    col = max(col, vec3(0.0));
+    
+    // ACES Filmic Tone Mapping
+    col *= u_exposure;
+    vec3 x = col;
+    vec3 a = x * (2.51 * x + 0.03);
+    vec3 b = x * (2.43 * x + 0.59) + 0.14;
+    col = clamp(a / b, 0.0, 1.0);
+    
+    // Gamma Correction
+    col = pow(col, vec3(1.0 / 2.2));
+    
+    fragColor = vec4(col, 1.0);
+}`;
+
+function createProgram(gl, vs, fs) {
+    const v = compileShader(gl, gl.VERTEX_SHADER, vs);
+    const f = compileShader(gl, gl.FRAGMENT_SHADER, fs);
+    const p = gl.createProgram();
+    gl.attachShader(p, v);
+    gl.attachShader(p, f);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        console.error(gl.getProgramInfoLog(p));
+    }
+    return p;
+}
+
+const program = createProgram(gl, vsSource, fsSource);
+const positionBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+
+const locPos = gl.getAttribLocation(program, "aPosition");
+gl.useProgram(program);
+gl.enableVertexAttribArray(locPos);
+gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+
+// Uniform Locations
+const U = {};
+const uniformNames = [
+    "u_resolution", "u_time", "u_mouse", "u_paused",
+    "u_camPos", "u_camMat",
+    "u_lightWarmPos", "u_lightCoolPos", "u_lightRimPos",
+    "u_lightWarmColor", "u_lightCoolColor", "u_lightRimColor",
+    "u_exposure", "u_bloomStrength", "u_bloomThreshold"
+];
+uniformNames.forEach(n => U[n] = gl.getUniformLocation(program, n));
+
+// --- Interaction & State ---
+let camAngle = 0;
+let camRadius = CONFIG.cameraRadius;
+let isPaused = false;
+let hudVisible = true;
+let startTime = performance.now();
+let offsetTime = 0;
+
+const hud = document.getElementById('hud');
+
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') isPaused = !isPaused;
+    if (e.code === 'KeyH') {
+        hudVisible = !hudVisible;
+        hud.style.display = hudVisible ? 'block' : 'none';
+    }
+});
+
+let isDragging = false;
+let lastMouseX = 0, lastMouseY = 0;
+
+canvas.addEventListener('mousedown', (e) => { isDragging = true; lastMouseX = e.clientX; lastMouseY = e.clientY; });
+window.addEventListener('mouseup', () => isDragging = false);
+window.addEventListener('mousemove', (e) => {
+    if (isDragging) {
+        camAngle -= (e.clientX - lastMouseX) * 0.01;
+        camRadius -= (e.clientY - lastMouseY) * 0.05;
+        camRadius = Math.max(3.0, Math.min(15.0, camRadius));
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+    }
+});
+canvas.addEventListener('wheel', (e) => {
+    camRadius += e.deltaY * 0.01;
+    camRadius = Math.max(3.0, Math.min(15.0, camRadius));
+}, { passive: false });
+
+function updateCamera(t) {
+    // 32s loop
+    const loopT = t % CONFIG.duration;
+    // Smooth orbit
+    const angle = camAngle + (loopT / CONFIG.duration) * Math.PI * 2;
+    
+    const target = [0, 1.5, 0];
+    const pos = [
+        target[0] + Math.sin(angle) * camRadius,
+        target[1] + CONFIG.cameraHeight + Math.sin(angle * 2) * 0.5,
+        target[2] + Math.cos(angle) * camRadius
+    ];
+    
+    // LookAt Matrix (simplified for mat3 uniform)
+    const forward = vec3.norm(vec3.sub(target, pos));
+    const right = vec3.norm(vec3.cross(forward, [0, 1, 0]));
+    const up = vec3.cross(right, forward);
+    
+    // Construct rotation matrix (column-major for WebGL)
+    // We pass the transpose of the camera matrix to match lookAt logic usually expected
+    // u_camMat * vec3(uv, -1) -> vec3(uv.x * right + uv.y * up - forward)
+    // So we need mat3(right, up, -forward) transposed? 
+    // Let's just pass the basis vectors and construct ray in JS or pass mat3 carefully.
+    // Easier: Pass basis vectors separately or construct mat3 carefully.
+    // mat3(ux, uy, uz, fx, fy, fz, -rx, -ry, -rz) ... wait.
+    // Standard: mat3(right, up, -forward) where vectors are rows.
+    // In GLSL mat3(a,b,c) sets columns.
+    // We want: rd = normalize(uv.x * right + uv.y * up - 1.0 * forward)
+    // So mat3 columns should be right, up, -forward.
+    
+    const m = new Float32Array([
+        right[0], up[0], -forward[0],
+        right[1], up[1], -forward[1],
+        right[2], up[2], -forward[2]
+    ]);
+    
+    return { pos, mat: m };
+}
+
+// --- Render Loop ---
+function render(now) {
+    if (!isPaused) {
+        const elapsed = (now - startTime) / 1000 + offsetTime;
+        scene.t = elapsed;
+    } else {
+        scene.t = startTime === 0 ? 0 : scene.t; // Keep last frame state roughly
+    }
+
+    // Update Camera
+    const cam = updateCamera(scene.t);
+    
+    // Resize
+    if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+
+    // Light Positions (Static relative to world, or slightly animated)
+    const l1 = [5.0, 6.0, 5.0];
+    const l2 = [-5.0, 4.0, -5.0];
+    const l3 = [0.0, 5.0, -8.0];
+
+    // Draw
+    gl.useProgram(program);
+    gl.uniform2f(U.u_resolution, canvas.width, canvas.height);
+    gl.uniform1f(U.u_time, scene.t);
+    gl.uniform2f(U.u_mouse, 0, 0);
+    gl.uniform1f(U.u_paused, isPaused ? 1.0 : 0.0);
+    
+    gl.uniform3fv(U.u_camPos, cam.pos);
+    gl.uniformMatrix3fv(U.u_camMat, false, cam.mat);
+    
+    gl.uniform3fv(U.u_lightWarmPos, l1);
+    gl.uniform3fv(U.u_lightCoolPos, l2);
+    gl.uniform3fv(U.u_lightRimPos, l3);
+    gl.uniform3f(U.u_lightWarmColor, 1.0, 0.8, 0.5);
+    gl.uniform3f(U.u_lightCoolColor, 0.4, 0.8, 1.0);
+    gl.uniform3f(U.u_lightRimColor, 1.0, 0.2, 0.8);
+    
+    gl.uniform1f(U.u_exposure, CONFIG.exposure);
+    gl.uniform1f(U.u_bloomStrength, CONFIG.bloomStrength);
+    gl.uniform1f(U.u_bloomThreshold, CONFIG.bloomThreshold);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    requestAnimationFrame(render);
+}
+
+// Initial Setup
+gl.clearColor(0.0, 0.0, 0.0, 1.0);
+gl.clear(gl.COLOR_BUFFER_BIT);
+requestAnimationFrame(render);
+
+// --- Harness API ---
+window.__VOXEL_HARNESS = {
+    kind: 'demoscene',
+    engine: 'webgl2-chrome-glass',
+    canvas: canvas,
+    gl: gl,
+    duration: CONFIG.duration,
+    
+    setTime(sec) {
+        offsetTime = sec - ((performance.now() - startTime) / 1000);
+        scene.t = sec;
+    },
+    
+    setPaused(paused) {
+        isPaused = paused;
+        if (paused) offsetTime = scene.t - ((performance.now() - startTime) / 1000);
+    },
+    
+    setOrbitAngle(rad) {
+        camAngle = rad;
+    },
+    
+    setHudVisible(visible) {
+        hudVisible = visible;
+        hud.style.display = visible ? 'block' : 'none';
+    },
+    
+    setSize(w, h) {
+        canvas.width = w;
+        canvas.height = h;
+        gl.viewport(0, 0, w, h);
+    },
+    
+    getMetrics() {
+        return {
+            drawCalls: 1,
+            triangles: 2,
+            fps: 60,
+            resolution: [canvas.width, canvas.height]
+        };
+    }
+};
+
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX 8-bit g64)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Mercuria &#x27;94: Liquid Chrome &amp; Prismatic Glass &middot; 1x Apple M5 Ultra (256 GB unified), macOS &middot; <a href="/target/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

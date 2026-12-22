@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aurelia: Infinite Fractal Cathedral</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;}
+  #c:active{cursor:grabbing;}
+  #hud{position:fixed;left:0;right:0;bottom:0;padding:10px 16px;display:flex;gap:18px;align-items:center;
+       color:#e8dcc0;font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+       background:linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0));pointer-events:none;
+       text-shadow:0 1px 6px rgba(0,0,0,.9);transition:opacity .25s;}
+  #hud .t{color:#ffcf7a;}
+  #hud .sep{opacity:.35;}
+  #hud.hidden{opacity:0;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <span class="t">AURELIA</span><span class="sep">/</span>
+  <span>Infinite Fractal Cathedral</span><span class="sep">/</span>
+  <span id="hudTime">00.0s</span><span class="sep">/</span>
+  <span id="hudState">gliding</span><span class="sep">/</span>
+  <span>drag: orbit · wheel: zoom · space: pause</span>
+</div>
+
+<script>
+"use strict";
+(function(){
+/* ============================================================
+   Aurelia: Infinite Fractal Cathedral
+   Single-file WebGL2 raymarched fractal megastructure demo.
+   ============================================================ */
+
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', {
+  antialias:false, alpha:false, depth:false, stencil:false,
+  powerPreference:'high-performance', preserveDrawingBuffer:false
+});
+if(!gl){ document.body.innerHTML = '<pre style="color:#f88;padding:20px">WebGL2 not supported.</pre>'; return; }
+
+/* ---------- shader helpers ---------- */
+function compile(type, src){
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){
+    console.error(gl.getShaderInfoLog(s));
+    console.error(src.split('\n').map((l,i)=>(i+1)+': '+l).join('\n'));
+    throw new Error('shader compile failed');
+  }
+  return s;
+}
+function program(vs, fs){
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)){
+    console.error(gl.getProgramInfoLog(p));
+    throw new Error('program link failed');
+  }
+  return p;
+}
+function makeTex(w,h,internal,format,type,filter){
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D,0,internal,w,h,0,format,type,null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function makeFBO(w,h,internal,format,type,filter){
+  const tex = makeTex(w,h,internal,format,type,filter);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return {fbo, tex, w, h};
+}
+
+/* ---------- fullscreen quad ---------- */
+const quadVS = `#version 300 es
+precision highp float;
+const vec2 P[3] = vec2[3](vec2(-1.0,-1.0), vec2(3.0,-1.0), vec2(-1.0,3.0));
+out vec2 vUv;
+void main(){
+  vec2 p = P[gl_VertexID];
+  vUv = p*0.5+0.5;
+  gl_Position = vec4(p,0.0,1.0);
+}`;
+
+/* ---------- main fractal raymarch fragment ---------- */
+const mainFS = `#version 300 es
+precision highp float;
+precision highp int;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime;
+uniform vec3  uCamPos;
+uniform mat3  uCamMat;   // columns: right, up, forward
+uniform float uFocal;
+
+const int   MAX_STEPS = 150;
+const float MAX_DIST  = 220.0;
+const float SURF      = 0.0009;
+
+/* ---------- hashes / noise ---------- */
+float hash11(float p){ p = fract(p*0.1031); p *= p+33.33; p *= p+p; return fract(p); }
+float hash21(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float noise2(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f*f*(3.0-2.0*f);
+  float a = hash21(i);
+  float b = hash21(i+vec2(1,0));
+  float c = hash21(i+vec2(0,1));
+  float d = hash21(i+vec2(1,1));
+  return mix(mix(a,b,f.x), mix(c,d,f.x), f.y);
+}
+float fbm(vec2 p){
+  float s=0.0, a=0.5;
+  for(int i=0;i<4;i++){ s += a*noise2(p); p*=2.03; a*=0.5; }
+  return s;
+}
+
+/* ---------- SDF primitives ---------- */
+float sdBox(vec3 p, vec3 b){
+  vec3 q = abs(p)-b;
+  return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0);
+}
+float sdBox2(vec3 p, vec3 b){
+  vec3 q = abs(p)-b;
+  return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0);
+}
+float sdOcta(vec3 p, float s){
+  p = abs(p);
+  return (p.x+p.y+p.z-s)*0.57735027;
+}
+float sdSphere(vec3 p, float r){ return length(p)-r; }
+float sdTorus(vec3 p, vec2 t){
+  vec2 q = vec2(length(p.xz)-t.x, p.y);
+  return length(q)-t.y;
+}
+float sdCapsule(vec3 p, vec3 a, vec3 b, float r){
+  vec3 pa = p-a, ba = b-a;
+  float h = clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0);
+  return length(pa-ba*h)-r;
+}
+float sdCyl(vec3 p, float h, float r){
+  vec2 d = abs(vec2(length(p.xz),p.y)) - vec2(r,h);
+  return min(max(d.x,d.y),0.0) + length(max(d,0.0));
+}
+
+/* ---------- domain folds (KIFS) ---------- */
+vec3 fold(vec3 p, vec3 c){
+  p = abs(p) - c;
+  return p;
+}
+
+/* ---------- orbit trap accumulator ---------- */
+vec4 gOrbit;
+vec4 gAux;   // x: channel mask, y: filigree mask, z: bridge mask, w: depth
+
+/* ---------- architectural fractal SDF ----------
+   Combines:
+     - Menger sponge style recursive cathedral vaults
+     - Apollonian / Mandelbox domain folding for filigree
+     - Golden ribbed columns and bridges
+   Returns distance; fills gOrbit (orbit trap) and gAux (material hints).
+*/
+float mapCathedral(vec3 p){
+  // base scale for infinite repetition of the nave
+  vec3 q = p;
+  q.xz = mod(q.xz + 12.0, 24.0) - 12.0;
+
+  // ---- recursive Menger-like cathedral vault ----
+  float d = 1e9;
+  vec3 m = q;
+  float scale = 1.0;
+  vec4 trap = vec4(1e9);
+  float filigree = 0.0;
+  float bridge = 0.0;
+
+  // 5 levels of KIFS folding for deep architectural detail
+  for(int i=0;i<5;i++){
+    // fold into a cathedral bay cell
+    m = fold(m, vec3(2.4, 1.6, 2.4));
+    // rotate slightly for gothic asymmetry
+    float a = 0.12 + 0.04*float(i);
+    float c = cos(a), s = sin(a);
+    m.xz = mat2(c,-s,s,c)*m.xz;
+
+    // Menger-style cross subtraction
+    float k = 1.0/scale;
+    vec3 mm = m*k;
+    float dd = sdBox(mm, vec3(1.0, 1.0, 1.0));
+    // subtract central cross (Menger)
+    float cross1 = sdBox(mm, vec3(0.5, 1.2, 1.2));
+    float cross2 = sdBox(mm, vec3(1.2, 0.5, 1.2));
+    float cross3 = sdBox(mm, vec3(1.2, 1.2, 0.5));
+    float sub = min(cross1, min(cross2, cross3));
+    dd = max(dd, -sub);
+
+    // orbit trap: distance to a golden spiral attractor
+    vec3 t = abs(mm) - vec3(0.35);
+    trap = min(trap, vec4(abs(t), 1.0));
+
+    // filigree ribs: thin tori around the bay
+    float rib = sdTorus(mm, vec2(1.05, 0.06));
+    filigree += rib * scale;
+
+    // bridge: horizontal slab crossing the bay
+    float br = sdBox(mm - vec3(0.0, 0.15, 0.0), vec3(1.15, 0.05, 0.22));
+    bridge += br * scale;
+
+    d = min(d, dd / k);
+    m = m*2.0 - vec3(0.35, 0.25, 0.35);
+    scale *= 2.0;
+  }
+
+  // ---- Apollonian / Mandelbox style filigree cluster ----
+  vec3 ap = q;
+  float apD = 1e9;
+  float apScale = 1.0;
+  for(int i=0;i<4;i++){
+    ap = abs(ap) - vec3(0.55, 0.35, 0.55);
+    ap = ap*1.85 - vec3(0.25, 0.15, 0.25);
+    float r2 = dot(ap, ap);
+    float k = clamp(1.0/max(r2, 0.25), 0.5, 2.0);
+    ap *= k;
+    apScale *= 1.85;
+    float s = sdOcta(ap, 1.0) / apScale;
+    apD = min(apD, s);
+    trap = min(trap, vec4(abs(ap)*0.3, 1.0));
+  }
+  d = min(d, apD);
+
+  // ---- soaring columns: vertical cylinders along the nave ----
+  vec3 colP = q;
+  colP.xz = abs(colP.xz) - vec2(6.0, 6.0);
+  float colD = sdCyl(colP, 40.0, 0.55);
+  // column capitals
+  float capD = sdBox(colP - vec3(0.0, 3.2, 0.0), vec3(0.9, 0.25, 0.9));
+  colD = min(colD, capD);
+  d = min(d, colD);
+
+  // ---- monumental bridges spanning the nave ----
+  vec3 bp = q;
+  bp.y = abs(bp.y) - 4.5;
+  float brD = sdBox(bp, vec3(11.0, 0.18, 1.4));
+  // bridge arches
+  float arch = sdTorus(bp.xzy, vec2(1.4, 0.14));
+  brD = min(brD, arch);
+  bridge = min(bridge, brD);
+  d = min(d, brD);
+
+  // ---- floor / ground plane ----
+  float floorD = q.y + 6.0;
+  d = min(d, floorD);
+
+  // ---- recessed energy channels (glowing grooves) ----
+  vec3 ep = q;
+  ep.xz = abs(ep.xz) - vec2(3.0, 3.0);
+  float chan = sdBox(ep, vec3(0.12, 0.35, 0.12));
+  d = min(d, chan);
+
+  gOrbit = trap;
+  gAux = vec4(chan, filigree, bridge, 0.0);
+  return d;
+}
+
+/* ---------- normal ---------- */
+vec3 calcNormal(vec3 p){
+  vec2 e = vec2(1.0, -1.0)*0.0008;
+  return normalize(
+    e.xyy*mapCathedral(p+e.xyy) +
+    e.yyx*mapCathedral(p+e.yyx) +
+    e.yxy*mapCathedral(p+e.yxy) +
+    e.xxx*mapCathedral(p+e.xxx)
+  );
+}
+
+/* ---------- soft shadow ---------- */
+float softShadow(vec3 ro, vec3 rd, float mint, float maxt, float k){
+  float res = 1.0;
+  float t = mint;
+  for(int i=0;i<48;i++){
+    float h = mapCathedral(ro + rd*t);
+    res = min(res, k*h/t);
+    t += clamp(h, 0.02, 0.6);
+    if(res < 0.002 || t > maxt) break;
+  }
+  return clamp(res, 0.0, 1.0);
+}
+
+/* ---------- ambient occlusion ---------- */
+float calcAO(vec3 p, vec3 n){
+  float occ = 0.0;
+  float sca = 1.0;
+  for(int i=0;i<6;i++){
+    float h = 0.05 + 0.12*float(i);
+    float d = mapCathedral(p + n*h);
+    occ += (h-d)*sca;
+    sca *= 0.72;
+  }
+  return clamp(1.0 - 2.2*occ, 0.0, 1.0);
+}
+
+/* ---------- volumetric god rays ---------- */
+float godRays(vec3 ro, vec3 rd, vec3 lightDir, float maxT){
+  float acc = 0.0;
+  float t = 0.5;
+  const int N = 24;
+  for(int i=0;i<N;i++){
+    vec3 p = ro + rd*t;
+    float dens = 0.02 + 0.03*fbm(p.xz*0.15 + uTime*0.05);
+    // sunbeam shaft: aligned with light direction
+    float shaft = pow(max(dot(normalize(p - vec3(0.0, 8.0, 0.0)), lightDir), 0.0), 6.0);
+    acc += dens * shaft * (1.0/(1.0 + t*0.05));
+    t += 1.6;
+    if(t > maxT) break;
+  }
+  return acc * 0.9;
+}
+
+/* ---------- material shading ---------- */
+vec3 shade(vec3 p, vec3 n, vec3 rd, vec3 lightDir, float t){
+  // re-evaluate orbit trap at hit
+  mapCathedral(p);
+  vec4 trap = gOrbit;
+  vec4 aux  = gAux;
+
+  // ---- material selection from orbit trap ----
+  float trapVal = clamp(trap.x*0.5 + trap.y*0.3 + trap.z*0.2, 0.0, 1.0);
+  float goldMask   = smoothstep(0.55, 0.85, trapVal);
+  float obsMask    = smoothstep(0.35, 0.55, trapVal) * (1.0 - goldMask);
+  float titanMask  = 1.0 - goldMask - obsMask;
+
+  // ---- PBR-ish parameters ----
+  vec3 goldCol   = vec3(1.00, 0.78, 0.28);
+  vec3 obsCol    = vec3(0.035, 0.030, 0.045);
+  vec3 titanCol  = vec3(0.62, 0.66, 0.72);
+
+  vec3 albedo = goldCol*goldMask + obsCol*obsMask + titanCol*titanMask;
+  float metallic = goldMask*1.0 + obsMask*0.15 + titanMask*0.85;
+  float rough    = goldMask*0.18 + obsMask*0.55 + titanMask*0.32;
+
+  // ---- lighting ----
+  vec3 V = -rd;
+  vec3 L = normalize(lightDir);
+  vec3 H = normalize(L + V);
+
+  float ndl = max(dot(n, L), 0.0);
+  float ndv = max(dot(n, V), 0.0);
+  float ndh = max(dot(n, H), 0.0);
+
+  // shadow
+  float sh = softShadow(p + n*0.01, L, 0.02, 60.0, 12.0);
+  // AO
+  float ao = calcAO(p, n);
+
+  // diffuse
+  vec3 diff = albedo * (1.0 - metallic) * ndl * sh;
+
+  // specular (GGX-ish approximation)
+  float a = rough*rough;
+  float a2 = a*a;
+  float d = ndh*ndh*(a2-1.0)+1.0;
+  float D = a2 / (3.14159*d*d);
+  float fres = pow(1.0 - ndv, 5.0);
+  vec3 F0 = mix(vec3(0.04), albedo, metallic);
+  vec3 F = F0 + (1.0-F0)*fres;
+  float G = 0.5 / (ndl*(1.0-rough) + rough + 0.001);
+  vec3 spec = F * D * G * ndl * sh;
+
+  // ambient
+  vec3 amb = albedo * 0.06 * ao;
+
+  // ---- glowing energy channels (warm amber + ice cyan) ----
+  float chanMask = smoothstep(0.02, 0.0, aux.x);
+  float pulse = 0.6 + 0.4*sin(uTime*2.0 + p.y*0.8);
+  vec3 amber = vec3(1.0, 0.55, 0.12) * pulse;
+  vec3 cyan  = vec3(0.15, 0.85, 1.0) * (1.0-pulse);
+  vec3 glow  = mix(amber, cyan, smoothstep(-2.0, 2.0, p.y)) * chanMask * 2.2;
+
+  // ---- filigree golden ribs emission ----
+  float filMask = smoothstep(0.15, 0.0, aux.y);
+  vec3 filGlow = goldCol * filMask * 0.35 * (0.7 + 0.3*sin(uTime*1.3));
+
+  // ---- god rays contribution ----
+  float gr = godRays(p, rd, L, t);
+
+  vec3 col = diff + spec + amb + glow + filGlow;
+  col += vec3(1.0, 0.85, 0.6) * gr * 0.25;
+
+  // atmospheric fog
+  float fog = 1.0 - exp(-t*0.012);
+  vec3 fogCol = vec3(0.06, 0.05, 0.09) + vec3(0.10, 0.07, 0.03)*gr;
+  col = mix(col, fogCol, fog*0.85);
+
+  return col;
+}
+
+/* ---------- raymarch ---------- */
+vec3 render(vec3 ro, vec3 rd){
+  float t = 0.0;
+  float d = 0.0;
+  bool hit = false;
+  for(int i=0;i<MAX_STEPS;i++){
+    vec3 p = ro + rd*t;
+    d = mapCathedral(p);
+    if(d < SURF){ hit = true; break; }
+    t += d*0.85;
+    if(t > MAX_DIST) break;
+  }
+
+  vec3 lightDir = normalize(vec3(0.35, 0.85, 0.25));
+  vec3 col;
+  if(hit){
+    vec3 p = ro + rd*t;
+    vec3 n = calcNormal(p);
+    col = shade(p, n, rd, lightDir, t);
+  } else {
+    // sky / void
+    float sky = 0.5 + 0.5*rd.y;
+    col = mix(vec3(0.015,0.012,0.025), vec3(0.05,0.04,0.09), sky);
+    // distant god rays
+    col += vec3(1.0,0.8,0.5) * godRays(ro, rd, lightDir, MAX_DIST) * 0.15;
+  }
+  return col;
+}
+
+void main(){
+  vec2 uv = (vUv*2.0 - 1.0);
+  uv.x *= uRes.x / uRes.y;
+
+  vec3 rd = normalize(uCamMat * vec3(uv, uFocal));
+
+  // subtle chromatic aberration
+  vec3 col;
+  vec3 rdR = normalize(uCamMat * vec3(uv*1.002, uFocal));
+  vec3 rdG = rd;
+  vec3 rdB = normalize(uCamMat * vec3(uv*0.998, uFocal));
+  col.r = render(uCamPos, rdR).r;
+  col.g = render(uCamPos, rdG).g;
+  col.b = render(uCamPos, rdB).b;
+
+  // vignette
+  float vig = 1.0 - 0.35*dot(vUv-0.5, vUv-0.5);
+  col *= vig;
+
+  fragColor = vec4(col, 1.0);
+}`;
+
+/* ---------- bright extract ---------- */
+const brightFS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform float uThreshold;
+void main(){
+  vec3 c = texture(uTex, vUv).rgb;
+  float l = dot(c, vec3(0.2126,0.7152,0.0722));
+  float k = max(l - uThreshold, 0.0) / max(l, 0.0001);
+  fragColor = vec4(c*k, 1.0);
+}`;
+
+/* ---------- separable gaussian blur ---------- */
+const blurFS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform vec2 uDir;
+uniform vec2 uRes;
+void main(){
+  vec2 texel = 1.0/uRes;
+  vec3 sum = vec3(0.0);
+  float wsum = 0.0;
+  for(int i=-8;i<=8;i++){
+    float w = exp(-float(i*i)/32.0);
+    vec2 off = uDir * texel * float(i) * 1.5;
+    sum += texture(uTex, vUv + off).rgb * w;
+    wsum += w;
+  }
+  fragColor = vec4(sum/wsum, 1.0);
+}`;
+
+/* ---------- composite + ACES ---------- */
+const compFS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+uniform float uBloomStrength;
+uniform float uTime;
+
+vec3 aces(vec3 x){
+  const float a=2.51, b=0.03, c=2.43, d=0.59, e=0.14;
+  return clamp((x*(a*x+b))/(x*(c*x+d)+e), 0.0, 1.0);
+}
+
+void main(){
+  vec3 scene = texture(uScene, vUv).rgb;
+  vec3 bloom = texture(uBloom, vUv).rgb;
+  vec3 col = scene + bloom * uBloomStrength;
+
+  // deep sculptural contrast
+  col = pow(col, vec3(1.05));
+  col = aces(col * 1.15);
+
+  // filmic grade: slight warm/cool split
+  col = mix(col, col*vec3(1.04,1.0,0.96), 0.5);
+
+  // gamma
+  col = pow(col, vec3(1.0/2.2));
+
+  // subtle grain
+  float g = fract(sin(dot(vUv*uTime*100.0, vec2(12.9898,78.233)))*43758.5453);
+  col += (g-0.5)*0.012;
+
+  fragColor = vec4(col, 1.0);
+}`;
+
+/* ---------- compile programs ---------- */
+const progMain   = program(quadVS, mainFS);
+const progBright = program(quadVS, brightFS);
+const progBlur   = program(quadVS, blurFS);
+const progComp   = program(quadVS, compFS);
+
+/* ---------- uniform locations ---------- */
+const uMain = {
+  res:   gl.getUniformLocation(progMain, 'uRes'),
+  time:  gl.getUniformLocation(progMain, 'uTime'),
+  camPos:gl.getUniformLocation(progMain, 'uCamPos'),
+  camMat:gl.getUniformLocation(progMain, 'uCamMat'),
+  focal: gl.getUniformLocation(progMain, 'uFocal'),
+};
+const uBright = {
+  tex: gl.getUniformLocation(progBright, 'uTex'),
+  thr: gl.getUniformLocation(progBright, 'uThreshold'),
+};
+const uBlur = {
+  tex: gl.getUniformLocation(progBlur, 'uTex'),
+  dir: gl.getUniformLocation(progBlur, 'uDir'),
+  res: gl.getUniformLocation(progBlur, 'uRes'),
+};
+const uComp = {
+  scene: gl.getUniformLocation(progComp, 'uScene'),
+  bloom: gl.getUniformLocation(progComp, 'uBloom'),
+  strength: gl.getUniformLocation(progComp, 'uBloomStrength'),
+  time: gl.getUniformLocation(progComp, 'uTime'),
+};
+
+/* ---------- render targets ---------- */
+let W = 0, H = 0;
+let sceneFBO = null, bloomA = null, bloomB = null;
+
+function resize(w,h){
+  w = Math.max(2, Math.floor(w));
+  h = Math.max(2, Math.floor(h));
+  if(w === W && h === H) return;
+  W = w; H = h;
+  canvas.width = w; canvas.height = h;
+  canvas.style.width = w+'px';
+  canvas.style.height = h+'px';
+
+  // destroy old
+  [sceneFBO, bloomA, bloomB].forEach(f=>{
+    if(f){ gl.deleteTexture(f.tex); gl.deleteFramebuffer(f.fbo); }
+  });
+
+  sceneFBO = makeFBO(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+  const bw = Math.max(2, w>>1), bh = Math.max(2, h>>1);
+  bloomA = makeFBO(bw, bh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+  bloomB = makeFBO(bw, bh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0,0,w,h);
+}
+
+/* ---------- camera path (32s loop) ---------- */
+const DURATION = 32.0;
+function cameraAt(t){
+  const u = (t / DURATION) * Math.PI * 2.0;
+  // curved nave path: figure-eight-ish glide through cathedral
+  const R = 9.0;
+  const px = Math.sin(u*1.0) * R + Math.sin(u*2.0) * 2.0;
+  const pz = Math.cos(u*1.0) * R * 1.2 + Math.cos(u*3.0) * 1.5;
+  const py = 1.2 + Math.sin(u*2.0) * 1.6 + Math.sin(u*0.5) * 0.8;
+
+  // look target: ahead along path with gentle banking
+  const lookAhead = 0.35;
+  const u2 = ((t+lookAhead) / DURATION) * Math.PI * 2.0;
+  const tx = Math.sin(u2*1.0) * R + Math.sin(u2*2.0) * 2.0;
+  const tz = Math.cos(u2*1.0) * R * 1.2 + Math.cos(u2*3.0) * 1.5;
+  const ty = 1.2 + Math.sin(u2*2.0) * 1.6 + Math.sin(u2*0.5) * 0.8;
+
+  // banking roll
+  const roll = Math.sin(u*1.0) * 0.18;
+
+  return {
+    pos: [px, py, pz],
+    target: [tx, ty, tz],
+    roll
+  };
+}
+
+function lookAtMatrix(pos, target, roll){
+  const f = normalize3(sub3(target, pos));
+  let r = normalize3(cross3(f, [0,1,0]));
+  let u = cross3(r, f);
+  // apply roll
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+  const r2 = [r[0]*cr + u[0]*sr, r[1]*cr + u[1]*sr, r[2]*cr + u[2]*sr];
+  const u2 = [-r[0]*sr + u[0]*cr, -r[1]*sr + u[1]*cr, -r[2]*sr + u[2]*cr];
+  return { right:r2, up:u2, forward:f };
+}
+function sub3(a,b){ return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+function cross3(a,b){ return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+function normalize3(v){
+  const l = Math.hypot(v[0],v[1],v[2]) || 1;
+  return [v[0]/l, v[1]/l, v[2]/l];
+}
+
+/* ---------- state ---------- */
+let time = 0.0;
+let paused = false;
+let orbitAngle = 0.0;
+let orbitOverride = false;
+let zoom = 1.0;
+let hudVisible = true;
+let lastFrame = performance.now();
+let frameCount = 0;
+let fpsAccum = 0, fpsTimer = 0, fps = 0;
+
+/* ---------- interaction ---------- */
+let dragging = false, lastX = 0, lastY = 0;
+canvas.addEventListener('pointerdown', e=>{
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e=>{
+  if(!dragging) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  orbitAngle += dx * 0.005;
+  orbitOverride = true;
+});
+canvas.addEventListener('pointerup', e=>{
+  dragging = false;
+  try{ canvas.releasePointerCapture(e.pointerId); }catch(_){}
+});
+canvas.addEventListener('wheel', e=>{
+  e.preventDefault();
+  zoom *= Math.exp(-e.deltaY * 0.0012);
+  zoom = Math.max(0.35, Math.min(2.5, zoom));
+}, {passive:false});
+
+window.addEventListener('keydown', e=>{
+  if(e.code === 'Space'){
+    e.preventDefault();
+    paused = !paused;
+    updateHud();
+  }
+});
+
+/* ---------- HUD ---------- */
+const hud = document.getElementById('hud');
+const hudTime = document.getElementById('hudTime');
+const hudState = document.getElementById('hudState');
+function updateHud(){
+  hudTime.textContent = time.toFixed(1).padStart(4,'0') + 's';
+  hudState.textContent = paused ? 'paused' : 'gliding';
+}
+function setHudVisible(v){
+  hudVisible = !!v;
+  hud.classList.toggle('hidden', !hudVisible);
+}
+
+/* ---------- render ---------- */
+function renderFrame(){
+  if(!sceneFBO) return;
+
+  // camera
+  const cam = cameraAt(time);
+  const basis = lookAtMatrix(cam.pos, cam.target, cam.roll);
+
+  // orbit override: rotate camera around target
+  let pos = cam.pos;
+  if(orbitOverride){
+    const dx = pos[0] - cam.target[0];
+    const dz = pos[2] - cam.target[2];
+    const c = Math.cos(orbitAngle), s = Math.sin(orbitAngle);
+    pos = [
+      cam.target[0] + dx*c - dz*s,
+      pos[1],
+      cam.target[2] + dx*s + dz*c
+    ];
+  }
+  // zoom: move camera along view direction
+  const fwd = normalize3(sub3(cam.target, pos));
+  const dist = Math.hypot(pos[0]-cam.target[0], pos[1]-cam.target[1], pos[2]-cam.target[2]);
+  const zDist = dist / zoom;
+  pos = [
+    cam.target[0] - fwd[0]*zDist,
+    cam.target[1] - fwd[1]*zDist,
+    cam.target[2] - fwd[2]*zDist
+  ];
+
+  const b2 = lookAtMatrix(pos, cam.target, cam.roll);
+  const camMat = new Float32Array([
+    b2.right[0], b2.right[1], b2.right[2],
+    b2.up[0],    b2.up[1],    b2.up[2],
+    b2.forward[0], b2.forward[1], b2.forward[2]
+  ]);
+
+  // ---- pass 1: main scene ----
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO.fbo);
+  gl.viewport(0,0,W,H);
+  gl.useProgram(progMain);
+  gl.uniform2f(uMain.res, W, H);
+  gl.uniform1f(uMain.time, time);
+  gl.uniform3f(uMain.camPos, pos[0], pos[1], pos[2]);
+  gl.uniformMatrix3fv(uMain.camMat, false, camMat);
+  gl.uniform1f(uMain.focal, 1.15);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // ---- pass 2: bright extract ----
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fbo);
+  gl.viewport(0,0,bloomA.w,bloomA.h);
+  gl.useProgram(progBright);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex);
+  gl.uniform1i(uBright.tex, 0);
+  gl.uniform1f(uBright.thr, 0.85);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // ---- pass 3: blur H (A->B) ----
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomB.fbo);
+  gl.viewport(0,0,bloomB.w,bloomB.h);
+  gl.useProgram(progBlur);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, bloomA.tex);
+  gl.uniform1i(uBlur.tex, 0);
+  gl.uniform2f(uBlur.dir, 1, 0);
+  gl.uniform2f(uBlur.res, bloomA.w, bloomA.h);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // ---- pass 4: blur V (B->A) ----
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fbo);
+  gl.viewport(0,0,bloomA.w,bloomA.h);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, bloomB.tex);
+  gl.uniform1i(uBlur.tex, 0);
+  gl.uniform2f(uBlur.dir, 0, 1);
+  gl.uniform2f(uBlur.res, bloomB.w, bloomB.h);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // second blur iteration for wider bloom
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomB.fbo);
+  gl.viewport(0,0,bloomB.w,bloomB.h);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, bloomA.tex);
+  gl.uniform1i(uBlur.tex, 0);
+  gl.uniform2f(uBlur.dir, 1, 0);
+  gl.uniform2f(uBlur.res, bloomA.w, bloomA.h);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fbo);
+  gl.viewport(0,0,bloomA.w,bloomA.h);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, bloomB.tex);
+  gl.uniform1i(uBlur.tex, 0);
+  gl.uniform2f(uBlur.dir, 0, 1);
+  gl.uniform2f(uBlur.res, bloomB.w, bloomB.h);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // ---- pass 5: composite ----
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0,0,W,H);
+  gl.useProgram(progComp);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex);
+  gl.uniform1i(uComp.scene, 0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, bloomA.tex);
+  gl.uniform1i(uComp.bloom, 1);
+  gl.uniform1f(uComp.strength, 0.85);
+  gl.uniform1f(uComp.time, time);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+/* ---------- main loop ---------- */
+function loop(now){
+  const dt = Math.min(0.1, (now - lastFrame) / 1000);
+  lastFrame = now;
+
+  if(!paused){
+    time += dt;
+    if(time >= DURATION) time -= DURATION;
+  }
+
+  // fps
+  frameCount++;
+  fpsAccum += dt;
+  fpsTimer += dt;
+  if(fpsTimer > 0.5){
+    fps = frameCount / fpsAccum;
+    frameCount = 0; fpsAccum = 0; fpsTimer = 0;
+  }
+
+  updateHud();
+  renderFrame();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- initial size ---------- */
+function initialSize(){
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  resize(w, h);
+}
+initialSize();
+window.addEventListener('resize', ()=>{
+  resize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------- harness API ---------- */
+window.__VOXEL_HARNESS = {
+  kind: 'demoscene',
+  engine: 'webgl2-fractal',
+  canvas,
+  gl,
+  duration: DURATION,
+  setTime(sec){
+    time = ((sec % DURATION) + DURATION) % DURATION;
+    updateHud();
+  },
+  setPaused(p){
+    paused = !!p;
+    updateHud();
+  },
+  setOrbitAngle(rad){
+    orbitAngle = rad;
+    orbitOverride = true;
+  },
+  setHudVisible(v){
+    setHudVisible(v);
+  },
+  setSize(w,h){
+    resize(w,h);
+  },
+  getMetrics(){
+    return {
+      width: W,
+      height: H,
+      time,
+      paused,
+      fps,
+      orbitAngle,
+      zoom,
+      hudVisible
+    };
+  }
+};
+
+/* ---------- go ---------- */
+requestAnimationFrame(loop);
+})();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking Off</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">DeepSeek-V4.1-Flash-1214 Keys EXL3 2.92bpw</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Aurelia: Infinite Fractal Cathedral &middot; 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over dual-rail RoCE (MTU 4096) &middot; <a href="/target/dsv41-1214-keys-gb10/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

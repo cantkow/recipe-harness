@@ -1,6 +1,82 @@
 # DeepSeek-V4.1-Flash-1214-DERISKED (EXL3 2.5bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra`: DeepSeek-V4.1-Flash-1214-DERISKED EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M context, Metal 4 NAX Wave 5+) on one 512 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX Wave 5+ + hybrid DSpark). Recipe: [github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/BobClawblaw/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra.json` (3 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra`: DeepSeek-V4.1-Flash-1214-DERISKED EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M context, Metal 4 NAX Wave 5+) on one 512 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX Wave 5+ + hybrid DSpark). Recipe: [github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-22 01:28: run `20261222-voxel-demo94`
+
+Plan voxel, failed; served as `DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-2.5bpw-mcg`.
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | 10.8 | 156.3 |
+
+![Second Voxelity '94 (90s Voxel Demoscene)](voxel/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/second-voxelity-94.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/second-voxelity-94.scene.html) · [local scene html](voxel/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/second-voxelity-94.scene.html) · [turntable / storyboard](voxel/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/second-voxelity-94.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-second-voxelity-94 | FAIL: 1/2 voxel 'second-voxelity-94' clean, 2/2 rendered (156.3 tok/s); failed: thinking: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile failed; at compileShader (voxel-second-voxelity-94.thinking.scene.html:902:13); at c) |
+
+## 2026-12-22 00:36: run `20261222-demo-suite`
+
+Plan demo-suite, failed; served as `DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-2.5bpw-mcg`.
+
+### gpu demos
+
+| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---:|
+| Event Horizon: Relativistic Black Hole | Relativistic Raytracing | both | PASS | 6/6 | 0 | 9.6 | 103.8 |
+| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | PASS | 6/6 | 0 | 29.9 | 105.4 |
+| Aether Drift: 100K GPU Curl-Noise Particles | GPGPU Particle Simulation | both | FAIL | 6/6 | 0 | 9.6 | 162.3 |
+| Mercuria '94: Liquid Chrome & Prismatic Glass | PBR Raytraced Reflections & Dispersion | both | FAIL | 6/6 | 0 | 51.2 | 131.8 |
+| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | FAIL | 6/6 | 0 | 10.5 | 146.1 |
+
+![Event Horizon: Relativistic Black Hole](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/black-hole-lensing.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/black-hole-lensing.scene.html) · [local demo html](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/black-hole-lensing.scene.html) · [8-frame storyboard](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/black-hole-lensing.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene black-hole-lensing --open`
+
+![Aurelia: Infinite Fractal Cathedral](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/fractal-golden-cathedral.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/fractal-golden-cathedral.scene.html) · [local demo html](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/fractal-golden-cathedral.scene.html) · [8-frame storyboard](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/fractal-golden-cathedral.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene fractal-golden-cathedral --open`
+
+![Aether Drift: 100K GPU Curl-Noise Particles](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/gpu-curl-particles.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/gpu-curl-particles.scene.html) · [local demo html](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/gpu-curl-particles.scene.html) · [8-frame storyboard](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/gpu-curl-particles.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene gpu-curl-particles --open`
+
+![Mercuria '94: Liquid Chrome & Prismatic Glass](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/chrome-glass-kinetics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/chrome-glass-kinetics.scene.html) · [local demo html](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/chrome-glass-kinetics.scene.html) · [8-frame storyboard](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/chrome-glass-kinetics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene chrome-glass-kinetics --open`
+
+![Chroma Fluid: GPU Navier-Stokes & Cymatics](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/navier-stokes-cymatics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/navier-stokes-cymatics.scene.html) · [local demo html](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/navier-stokes-cymatics.scene.html) · [8-frame storyboard](demos/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/navier-stokes-cymatics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
+
+### checks
+
+| check | result |
+|---|---|
+| demo-black-hole-lensing | pass: 2/2 gpu-demo 'black-hole-lensing' clean, 2/2 rendered (103.8 tok/s) |
+| demo-fractal-golden-cathedral | pass: 2/2 gpu-demo 'fractal-golden-cathedral' clean, 2/2 rendered (105.4 tok/s) |
+| demo-gpu-curl-particles | FAIL: 1/2 gpu-demo 'gpu-curl-particles' clean, 2/2 rendered (162.3 tok/s); failed: direct: repaired on attempt 3/3 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: shader compile failed; at compile (demo-gpu-curl-particles.direct.scene.html:53:11); at program (de) |
+| demo-chrome-glass-kinetics | FAIL: 1/2 gpu-demo 'chrome-glass-kinetics' clean, 2/2 rendered (131.8 tok/s); failed: thinking: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: Recursive function call in the following call chain: shadeRay2 <- refractTrace <- shadeRay1 <- ref) |
+| demo-navier-stokes-cymatics | FAIL: 1/2 gpu-demo 'navier-stokes-cymatics' clean, 2/2 rendered (146.1 tok/s); failed: thinking: demo timeline did not animate (min_orbit_delta=1.03), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile error: ERROR: 0:107: 'constructor' : too many arguments; at compileShader (demo-navier) |
 
 ## 2026-12-15 19:39: run `20261215-193948-structured`
 

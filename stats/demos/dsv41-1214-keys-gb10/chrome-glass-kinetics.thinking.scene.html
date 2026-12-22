@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mercuria '94: Liquid Chrome & Prismatic Glass</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+  #hud {
+    position: fixed;
+    left: 14px;
+    bottom: 14px;
+    z-index: 10;
+    color: rgba(220, 235, 255, 0.86);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.45;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: rgba(4, 8, 16, 0.45);
+    border: 1px solid rgba(120, 180, 255, 0.18);
+    padding: 8px 10px;
+    border-radius: 4px;
+    pointer-events: none;
+    backdrop-filter: blur(4px);
+  }
+  #hud .title {
+    color: #fff;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+  }
+  #hud .sub {
+    color: rgba(160, 200, 255, 0.65);
+    font-size: 10px;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="title">Mercuria '94</div>
+  <div class="sub">drag orbit · scroll zoom · space pause</div>
+</div>
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('c');
+  const hud = document.getElementById('hud');
+
+  const gl = canvas.getContext('webgl2', {
+    antialias: false,
+    alpha: false,
+    depth: false,
+    stencil: false,
+    preserveDrawingBuffer: true,
+    powerPreference: 'high-performance'
+  });
+
+  if (!gl) {
+    document.body.innerHTML = '<div style="color:#fff;font:14px monospace;padding:24px;">WebGL2 is required for Mercuria \'94.</div>';
+    return;
+  }
+
+  const floatExt = gl.getExtension('EXT_color_buffer_float');
+  const canFloat = !!floatExt;
+
+  const DURATION = 32.0;
+
+  let currentTime = 0.0;
+  let paused = false;
+  let orbitOffset = 0.0;
+  let zoom = 1.0;
+  let manualSize = false;
+  let lastTimestamp = performance.now();
+  let fps = 60.0;
+  let frameTimeMs = 16.6667;
+  let metrics = {
+    fps: 60,
+    frameTime: 16.6667,
+    width: 1,
+    height: 1,
+    time: 0,
+    paused: false,
+    orbitAngle: 0,
+    zoom: 1,
+    duration: DURATION
+  };
+
+  // ---------------------------------------------------------------------------
+  // Shaders
+  // ---------------------------------------------------------------------------
+
+  const fullscreenVS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+  const sceneFS = `#version 300 es
+precision highp float;
+
+uniform vec2 uRes;
+uniform float uTime;
+uniform vec3 uCamPos;
+uniform vec3 uCamTarget;
+uniform float uFov;
+
+out vec4 fragColor;
+
+vec3 rotY(vec3 p, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+
+vec3 rotX(vec3 p, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
+}
+
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float sdChrome(vec3 p) {
+  vec3 q = p - vec3(0.0, 1.7, 0.0);
+  float t = uTime;
+  float d = 1e5;
+
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float a = fi * 1.04719755 + t * 0.35;
+    float b = fi * 0.9 - t * 0.25;
+
+    vec3 c = vec3(
+      cos(a) * 0.62 + sin(b * 1.3) * 0.14,
+      sin(b) * 0.38 + cos(a * 0.7) * 0.12,
+      sin(a) * 0.62 + cos(b * 0.9) * 0.14
+    );
+
+    float r = 0.36 + 0.07 * sin(t * 0.7 + fi * 1.7);
+    float s = length(q - c) - r;
+    d = smin(d, s, 0.22);
+  }
+
+  d = smin(d, length(q) - 0.42, 0.25);
+  return d;
+}
+
+float sdGlass(vec3 p) {
+  vec3 q = p - vec3(0.0, 3.2, 0.0);
+  q = rotY(q, uTime * 0.45);
+  q = rotX(q, 0.25 + 0.10 * sin(uTime * 0.3));
+
+  vec2 w = vec2(length(q.xz) - 1.10, q.y);
+
+  // Faceted hexagonal torus cross-section.
+  float d = max(abs(w.x) * 0.8660254 + abs(w.y) * 0.5, abs(w.y)) - 0.22;
+  return d * 0.85;
+}
+
+vec2 map(vec3 p) {
+  float dFloor = p.y;
+  float dChrome = sdChrome(p);
+  float dGlass = sdGlass(p);
+
+  vec2 res = vec2(dFloor, 0.0);
+  if (dChrome < res.x) res = vec2(dChrome, 1.0);
+  if (dGlass < res.x) res = vec2(dGlass, 2.0);
+  return res;
+}
+
+vec2 march(vec3 ro, vec3 rd, float tmax) {
+  float t = 0.0;
+  for (int i = 0; i < 128; i++) {
+    vec3 p = ro + rd * t;
+    vec2 h = map(p);
+    if (h.x < 0.0015) return vec2(t, h.y);
+    t += max(h.x * 0.85, 0.001);
+    if (t > tmax) break;
+  }
+  return vec2(-1.0, -1.0);
+}
+
+vec3 calcNormalChrome(vec3 p) {
+  vec2 e = vec2(0.001, 0.0);
+  return normalize(vec3(
+    sdChrome(p + e.xyy) - sdChrome(p - e.xyy),
+    sdChrome(p + e.yxy) - sdChrome(p - e.yxy),
+    sdChrome(p + e.yyx) - sdChrome(p - e.yyx)
+  ));
+}
+
+vec3 calcNormalGlass(vec3 p) {
+  vec2 e = vec2(0.001, 0.0);
+  return normalize(vec3(
+    sdGlass(p + e.xyy) - sdGlass(p - e.xyy),
+    sdGlass(p + e.yxy) - sdGlass(p - e.yxy),
+    sdGlass(p + e.yyx) - sdGlass(p - e.yyx)
+  ));
+}
+
+float rippleHeight(vec2 p) {
+  float r = length(p);
+  float t = uTime;
+  float h = sin(r * 7.0 - t * 2.5) * exp(-r * 0.25) * 0.04;
+  h += sin(r * 13.0 + t * 1.7) * exp(-r * 0.5) * 0.018;
+  h += sin(p.x * 3.0 + t * 1.1) * sin(p.y * 3.0 - t * 0.9) * 0.01;
+  return h;
+}
+
+vec3 floorNormal(vec2 p) {
+  float eps = 0.02;
+  float hx = rippleHeight(p + vec2(eps, 0.0)) - rippleHeight(p - vec2(eps, 0.0));
+  float hz = rippleHeight(p + vec2(0.0, eps)) - rippleHeight(p - vec2(0.0, eps));
+  vec2 grad = vec2(hx, hz) / (2.0 * eps);
+  return normalize(vec3(-grad.x * 2.5, 1.0, -grad.y * 2.5));
+}
+
+vec3 studioBackground(vec3 rd) {
+  float y = rd.y;
+  vec3 top = vec3(0.012, 0.018, 0.038);
+  vec3 mid = vec3(0.035, 0.028, 0.075);
+  vec3 bot = vec3(0.006, 0.008, 0.016);
+
+  vec3 c = mix(bot, mid, smoothstep(-0.4, 0.1, y));
+  c = mix(c, top, smoothstep(0.1, 0.8, y));
+  c += vec3(0.08, 0.04, 0.12) * exp(-abs(y) * 8.0) * 0.5;
+  return c;
+}
+
+vec3 envColor(vec3 ro, vec3 rd) {
+  vec3 col = studioBackground(rd);
+
+  // Ceiling softbox.
+  if (rd.y > 0.001) {
+    float t = (8.5 - ro.y) / rd.y;
+    if (t > 0.0) {
+      vec3 p = ro + rd * t;
+      if (p.x > -3.5 && p.x < 3.5 && p.z > -2.5 && p.z < 2.5) {
+        float grid = 0.75 + 0.25 * step(0.5, fract(p.x * 0.8)) * step(0.5, fract(p.z * 0.8));
+        col = vec3(1.0, 0.82, 0.55) * 6.0 * grid;
+      }
+    }
+  }
+
+  // Left amber-gold softbox.
+  if (rd.x < -0.001) {
+    float t = (-8.0 - ro.x) / rd.x;
+    if (t > 0.0) {
+      vec3 p = ro + rd * t;
+      if (p.y > 2.2 && p.y < 6.8 && p.z > -4.5 && p.z < -0.5) {
+        col = vec3(1.0, 0.52, 0.10) * 7.0;
+      }
+    }
+  }
+
+  // Right electric-cyan softbox.
+  if (rd.x > 0.001) {
+    float t = (8.0 - ro.x) / rd.x;
+    if (t > 0.0) {
+      vec3 p = ro + rd * t;
+      if (p.y > 1.8 && p.y < 6.2 && p.z > -3.0 && p.z < 3.0) {
+        col = vec3(0.05, 0.72, 1.0) * 7.0;
+      }
+    }
+  }
+
+  // Back magenta rim strip.
+  if (rd.z < -0.001) {
+    float t = (-8.0 - ro.z) / rd.z;
+    if (t > 0.0) {
+      vec3 p = ro + rd * t;
+      if (p.x > -4.5 && p.x < 4.5 && p.y > 3.2 && p.y < 4.2) {
+        col = vec3(1.0, 0.08, 0.55) * 6.0;
+      }
+    }
+  }
+
+  // Front cool strip.
+  if (rd.z > 0.001) {
+    float t = (8.0 - ro.z) / rd.z;
+    if (t > 0.0) {
+      vec3 p = ro + rd * t;
+      if (p.x > -2.5 && p.x < 2.5 && p.y > 2.0 && p.y < 5.5) {
+        col = vec3(0.55, 0.75, 1.0) * 4.0;
+      }
+    }
+  }
+
+  return col;
+}
+
+vec3 directLight(vec3 p, vec3 n) {
+  vec3 l = vec3(0.0);
+
+  vec3 L1 = normalize(vec3(-0.6, 0.7, -0.4));
+  l += vec3(1.0, 0.55, 0.15) * max(dot(n, L1), 0.0) * 0.8;
+
+  vec3 L2 = normalize(vec3(0.7, 0.6, 0.2));
+  l += vec3(0.1, 0.7, 1.0) * max(dot(n, L2), 0.0) * 0.8;
+
+  vec3 L3 = normalize(vec3(0.0, 0.4, -0.9));
+  l += vec3(1.0, 0.1, 0.6) * max(dot(n, L3), 0.0) * 0.5;
+
+  return l;
+}
+
+vec3 floorBase(vec3 p, vec3 n, vec3 rd) {
+  vec2 uv = p.xz * 1.1;
+  vec2 cell = floor(uv);
+  float checker = mod(cell.x + cell.y, 2.0);
+
+  vec3 obsidian = vec3(0.012, 0.014, 0.022);
+  vec3 silver = vec3(0.10, 0.11, 0.13);
+  vec3 base = mix(obsidian, silver, checker);
+
+  vec2 f = fract(uv);
+  float groove = smoothstep(0.46, 0.5, max(abs(f.x - 0.5), abs(f.y - 0.5)));
+  base *= 1.0 - 0.7 * groove;
+
+  base += vec3(0.02) * sin(uv.x * 20.0 + uv.y * 13.0);
+
+  // Shimmering projected rainbow caustic patterns.
+  float r = length(p.xz);
+  float ang = atan(p.z, p.x);
+  float c1 = sin(r * 5.0 - uTime * 2.2 + sin(ang * 3.0) * 1.5);
+  float c2 = sin(r * 8.0 + uTime * 1.4 + ang * 4.0);
+  float caustic = pow(max(0.0, c1 * c2), 3.0) * exp(-r * 0.18);
+
+  vec3 rainbow = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + r * 0.18 + ang * 0.35 + uTime * 0.08));
+  vec3 causticCol = rainbow * caustic * 2.2;
+
+  vec3 lit = directLight(p, n) * base;
+  return base * 0.15 + lit + causticCol;
+}
+
+vec3 shadeChrome(vec3 p, vec3 n, vec3 rd) {
+  vec3 refl = reflect(rd, n);
+  vec3 col = envColor(p, refl);
+
+  vec2 h = march(p + n * 0.02, refl, 30.0);
+  if (h.x > 0.0) {
+    vec3 hp = p + n * 0.02 + refl * h.x;
+    if (h.y == 0.0) {
+      vec3 fn = floorNormal(hp.xz);
+      vec3 fr = reflect(refl, fn);
+      col = envColor(hp, fr) * 0.75;
+    } else if (h.y == 2.0) {
+      vec3 gn = calcNormalGlass(hp);
+      vec3 gr = reflect(refl, gn);
+      col = envColor(hp, gr) * 0.8;
+    } else {
+      col = envColor(hp, refl) * 0.9;
+    }
+  }
+
+  float cosI = clamp(dot(-rd, n), 0.0, 1.0);
+  float F = 0.85 + 0.15 * pow(1.0 - cosI, 5.0);
+  return col * F * 1.15 + vec3(0.008, 0.01, 0.014);
+}
+
+vec3 shadeFloor(vec3 p, vec3 rd) {
+  vec3 n = floorNormal(p.xz);
+  vec3 refl = reflect(rd, n);
+  vec3 env = envColor(p, refl);
+
+  vec2 h = march(p + n * 0.02, refl, 30.0);
+  if (h.x > 0.0) {
+    vec3 hp = p + n * 0.02 + refl * h.x;
+    if (h.y == 1.0) {
+      vec3 cn = calcNormalChrome(hp);
+      env = shadeChrome(hp, cn, refl);
+    } else if (h.y == 2.0) {
+      vec3 gn = calcNormalGlass(hp);
+      vec3 gr = reflect(refl, gn);
+      env = envColor(hp, gr) * 0.8;
+    } else {
+      env = envColor(hp, refl);
+    }
+  }
+
+  float cosI = clamp(dot(-rd, n), 0.0, 1.0);
+  float F = 0.04 + 0.96 * pow(1.0 - cosI, 5.0);
+  vec3 base = floorBase(p, n, rd);
+  return base * (1.0 - F) + env * F * 1.4;
+}
+
+float glassChannel(vec3 p, vec3 n, vec3 rd, float ior, int channel) {
+  vec3 dir = refract(rd, n, 1.0 / ior);
+  if (dot(dir, dir) < 0.5) dir = reflect(rd, n);
+
+  vec3 pos = p - n * 0.01;
+  vec3 outDir = vec3(0.0);
+  vec3 outPos = pos;
+
+  for (int bounce = 0; bounce < 2; bounce++) {
+    float t = 0.02;
+    for (int j = 0; j < 24; j++) {
+      vec3 q = pos + dir * t;
+      float d = sdGlass(q);
+      if (d > -0.002) break;
+      t += max(-d, 0.01);
+      if (t > 4.0) break;
+    }
+
+    vec3 q = pos + dir * t;
+    vec3 n2 = calcNormalGlass(q);
+    vec3 refrOut = refract(dir, -n2, ior);
+
+    if (dot(refrOut, refrOut) < 0.5) {
+      dir = reflect(dir, n2);
+      pos = q - n2 * 0.01;
+    } else {
+      outDir = refrOut;
+      outPos = q + n2 * 0.01;
+      break;
+    }
+  }
+
+  if (dot(outDir, outDir) < 0.5) {
+    outDir = dir;
+    outPos = pos;
+  }
+
+  vec2 h = march(outPos, outDir, 40.0);
+  vec3 c;
+
+  if (h.x > 0.0) {
+    vec3 hp = outPos + outDir * h.x;
+    if (h.y == 0.0) {
+      vec3 fn = floorNormal(hp.xz);
+      vec3 fr = reflect(outDir, fn);
+      c = envColor(hp, fr) * 0.8 + vec3(0.02, 0.025, 0.03);
+    } else if (h.y == 1.0) {
+      vec3 cn = calcNormalChrome(hp);
+      vec3 cr = reflect(outDir, cn);
+      c = envColor(hp, cr) * 0.9;
+    } else {
+      c = envColor(hp, outDir);
+    }
+  } else {
+    c = envColor(outPos, outDir);
+  }
+
+  if (channel == 0) return c.r;
+  if (channel == 1) return c.g;
+  return c.b;
+}
+
+vec3 shadeGlass(vec3 p, vec3 n, vec3 rd) {
+  vec3 reflDir = reflect(rd, n);
+  vec3 reflCol = envColor(p, reflDir);
+
+  float cosI = clamp(dot(-rd, n), 0.0, 1.0);
+  float F = 0.04 + 0.96 * pow(1.0 - cosI, 5.0);
+
+  // Genuine RGB dispersion: three separate Snell paths with distinct IORs.
+  float r = glassChannel(p, n, rd, 1.43, 0);
+  float g = glassChannel(p, n, rd, 1.50, 1);
+  float b = glassChannel(p, n, rd, 1.57, 2);
+
+  vec3 refr = vec3(r, g, b);
+  refr *= vec3(0.92, 0.96, 1.0);
+
+  return reflCol * F * 1.2 + refr * (1.0 - F) * 1.1;
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+
+  vec3 ro = uCamPos;
+  vec3 ww = normalize(uCamTarget - ro);
+  vec3 uu = normalize(cross(ww, vec3(0.0, 1.0, 0.0)));
+  vec3 vv = cross(uu, ww);
+
+  vec3 rd = normalize(uv.x * uu + uv.y * vv + uFov * ww);
+
+  vec3 col = vec3(0.0);
+  vec2 h = march(ro, rd, 60.0);
+
+  if (h.x > 0.0) {
+    vec3 p = ro + rd * h.x;
+    if (h.y == 0.0) {
+      col = shadeFloor(p, rd);
+    } else if (h.y == 1.0) {
+      vec3 n = calcNormalChrome(p);
+      col = shadeChrome(p, n, rd);
+    } else {
+      vec3 n = calcNormalGlass(p);
+      col = shadeGlass(p, n, rd);
+    }
+  } else {
+    col = envColor(ro, rd);
+  }
+
+  fragColor = vec4(col, 1.0);
+}
+`;
+
+  const brightFS = `#version 300 es
+precision highp float;
+
+uniform sampler2D uScene;
+uniform vec2 uTexel;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+void main() {
+  vec3 c = vec3(0.0);
+  c += texture(uScene, vUv + uTexel * vec2(-1.0, -1.0)).rgb;
+  c += texture(uScene, vUv + uTexel * vec2( 1.0, -1.0)).rgb;
+  c += texture(uScene, vUv + uTexel * vec2(-1.0,  1.0)).rgb;
+  c += texture(uScene, vUv + uTexel * vec2( 1.0,  1.0)).rgb;
+  c *= 0.25;
+
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float threshold = 1.0;
+  float knee = 0.5;
+
+  float soft = clamp(lum - threshold + knee, 0.0, 2.0 * knee);
+  soft = soft * soft / (4.0 * knee + 1e-4);
+
+  float contrib = max(soft, lum - threshold) / max(lum, 1e-4);
+  c *= contrib;
+
+  fragColor = vec4(c, 1.0);
+}
+`;
+
+  const blurFS = `#version 300 es
+precision highp float;
+
+uniform sampler2D uTex;
+uniform vec2 uDir;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+void main() {
+  vec3 c = texture(uTex, vUv).rgb * 0.227027;
+
+  c += texture(uTex, vUv + uDir * 1.0).rgb * 0.1945946;
+  c += texture(uTex, vUv - uDir * 1.0).rgb * 0.1945946;
+
+  c += texture(uTex, vUv + uDir * 2.0).rgb * 0.1216216;
+  c += texture(uTex, vUv - uDir * 2.0).rgb * 0.1216216;
+
+  c += texture(uTex, vUv + uDir * 3.0).rgb * 0.054054;
+  c += texture(uTex, vUv - uDir * 3.0).rgb * 0.054054;
+
+  c += texture(uTex, vUv + uDir * 4.0).rgb * 0.016216;
+  c += texture(uTex, vUv - uDir * 4.0).rgb * 0.016216;
+
+  fragColor = vec4(c, 1.0);
+}
+`;
+
+  const compositeFS = `#version 300 es
+precision highp float;
+
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+uniform vec2 uRes;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+vec3 ACESFilm(vec3 x) {
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+void main() {
+  vec3 scene = texture(uScene, vUv).rgb;
+  vec3 bloom = texture(uBloom, vUv).rgb;
+
+  vec3 col = scene + bloom * 1.2;
+
+  vec2 q = vUv - 0.5;
+  float vig = 1.0 - dot(q, q) * 0.8;
+  col *= vig;
+
+  col = ACESFilm(col);
+  col = pow(col, vec3(1.0 / 2.2));
+
+  float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  col += dither / 255.0;
+
+  fragColor = vec4(col, 1.0);
+}
+`;
+
+  // ---------------------------------------------------------------------------
+  // WebGL helpers
+  // ---------------------------------------------------------------------------
+
+  function compileShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(shader);
+      console.error('Shader compile error:', log);
+      throw new Error(log || 'Shader compile failed');
+    }
+    return shader;
+  }
+
+  function createProgram(vsSource, fsSource) {
+    const vs = compileShader(gl.VERTEX_SHADER, vsSource);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fsSource);
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const log = gl.getProgramInfoLog(program);
+      console.error('Program link error:', log);
+      throw new Error(log || 'Program link failed');
+    }
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    return program;
+  }
+
+  const sceneProgram = createProgram(fullscreenVS, sceneFS);
+  const brightProgram = createProgram(fullscreenVS, brightFS);
+  const blurProgram = createProgram(fullscreenVS, blurFS);
+  const compositeProgram = createProgram(fullscreenVS, compositeFS);
+
+  const sceneUniforms = {
+    uRes: gl.getUniformLocation(sceneProgram, 'uRes'),
+    uTime: gl.getUniformLocation(sceneProgram, 'uTime'),
+    uCamPos: gl.getUniformLocation(sceneProgram, 'uCamPos'),
+    uCamTarget: gl.getUniformLocation(sceneProgram, 'uCamTarget'),
+    uFov: gl.getUniformLocation(sceneProgram, 'uFov')
+  };
+
+  const brightUniforms = {
+    uScene: gl.getUniformLocation(brightProgram, 'uScene'),
+    uTexel: gl.getUniformLocation(brightProgram, 'uTexel')
+  };
+
+  const blurUniforms = {
+    uTex: gl.getUniformLocation(blurProgram, 'uTex'),
+    uDir: gl.getUniformLocation(blurProgram, 'uDir')
+  };
+
+  const compositeUniforms = {
+    uScene: gl.getUniformLocation(compositeProgram, 'uScene'),
+    uBloom: gl.getUniformLocation(compositeProgram, 'uBloom'),
+    uRes: gl.getUniformLocation(compositeProgram, 'uRes')
+  };
+
+  const quadVAO = gl.createVertexArray();
+  gl.bindVertexArray(quadVAO);
+
+  const quadBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1, -1,
+     1, -1,
+    -1,  1,
+     1,  1
+  ]), gl.STATIC_DRAW);
+
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.CULL_FACE);
+  gl.disable(gl.BLEND);
+
+  function drawQuad() {
+    gl.bindVertexArray(quadVAO);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+  }
+
+  function createTarget(w, h) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    if (canFloat) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
+
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+
+    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    if (status !== gl.FRAMEBUFFER_COMPLETE) {
+      console.warn('Framebuffer incomplete:', status);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+
+    return { tex, fbo, w, h };
+  }
+
+  function disposeTarget(target) {
+    if (!target) return;
+    if (target.fbo) gl.deleteFramebuffer(target.fbo);
+    if (target.tex) gl.deleteTexture(target.tex);
+  }
+
+  let sceneTarget = null;
+  let bloomA = null;
+  let bloomB = null;
+
+  function resizeTargets(w, h) {
+    disposeTarget(sceneTarget);
+    disposeTarget(bloomA);
+    disposeTarget(bloomB);
+
+    sceneTarget = createTarget(w, h);
+
+    const bw = Math.max(1, Math.floor(w / 2));
+    const bh = Math.max(1, Math.floor(h / 2));
+    bloomA = createTarget(bw, bh);
+    bloomB = createTarget(bw, bh);
+  }
+
+  function bindTexture(tex, unit) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Camera and rendering
+  // ---------------------------------------------------------------------------
+
+  function wrapTime(t) {
+    const x = t % DURATION;
+    return x < 0 ? x + DURATION : x;
+  }
+
+  function autoOrbit(t) {
+    return (t / DURATION) * Math.PI * 2.0;
+  }
+
+  function getCamera() {
+    const angle = autoOrbit(currentTime) + orbitOffset;
+    const radius = 6.5 / zoom;
+    const camY = 3.0 + Math.sin(currentTime * 0.35) * 0.25;
+
+    const camPos = [
+      Math.cos(angle) * radius,
+      camY,
+      Math.sin(angle) * radius
+    ];
+
+    const camTarget = [0.0, 2.0, 0.0];
+    return { camPos, camTarget, angle };
+  }
+
+  function render() {
+    const w = canvas.width;
+    const h = canvas.height;
+    if (w < 1 || h < 1) return;
+
+    const cam = getCamera();
+
+    // 1. Scene pass to HDR target.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget.fbo);
+    gl.viewport(0, 0, sceneTarget.w, sceneTarget.h);
+    gl.useProgram(sceneProgram);
+
+    gl.uniform2f(sceneUniforms.uRes, sceneTarget.w, sceneTarget.h);
+    gl.uniform1f(sceneUniforms.uTime, currentTime);
+    gl.uniform3f(sceneUniforms.uCamPos, cam.camPos[0], cam.camPos[1], cam.camPos[2]);
+    gl.uniform3f(sceneUniforms.uCamTarget, cam.camTarget[0], cam.camTarget[1], cam.camTarget[2]);
+    gl.uniform1f(sceneUniforms.uFov, 1.45);
+
+    drawQuad();
+
+    // 2. Bright extraction.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fbo);
+    gl.viewport(0, 0, bloomA.w, bloomA.h);
+    gl.useProgram(brightProgram);
+
+    bindTexture(sceneTarget.tex, 0);
+    gl.uniform1i(brightUniforms.uScene, 0);
+    gl.uniform2f(brightUniforms.uTexel, 1.0 / sceneTarget.w, 1.0 / sceneTarget.h);
+
+    drawQuad();
+
+    // 3. Bloom blur passes.
+    gl.useProgram(blurProgram);
+    gl.uniform1i(blurUniforms.uTex, 0);
+
+    // Horizontal blur A -> B.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomB.fbo);
+    gl.viewport(0, 0, bloomB.w, bloomB.h);
+    bindTexture(bloomA.tex, 0);
+    gl.uniform2f(blurUniforms.uDir, 1.0 / bloomA.w, 0.0);
+    drawQuad();
+
+    // Vertical blur B -> A.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fbo);
+    gl.viewport(0, 0, bloomA.w, bloomA.h);
+    bindTexture(bloomB.tex, 0);
+    gl.uniform2f(blurUniforms.uDir, 0.0, 1.0 / bloomB.h);
+    drawQuad();
+
+    // Second wider horizontal blur A -> B.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomB.fbo);
+    gl.viewport(0, 0, bloomB.w, bloomB.h);
+    bindTexture(bloomA.tex, 0);
+    gl.uniform2f(blurUniforms.uDir, 2.0 / bloomA.w, 0.0);
+    drawQuad();
+
+    // Second wider vertical blur B -> A.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fbo);
+    gl.viewport(0, 0, bloomA.w, bloomA.h);
+    bindTexture(bloomB.tex, 0);
+    gl.uniform2f(blurUniforms.uDir, 0.0, 2.0 / bloomB.h);
+    drawQuad();
+
+    // 4. Composite to canvas.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(compositeProgram);
+
+    bindTexture(sceneTarget.tex, 0);
+    bindTexture(bloomA.tex, 1);
+    gl.uniform1i(compositeUniforms.uScene, 0);
+    gl.uniform1i(compositeUniforms.uBloom, 1);
+    gl.uniform2f(compositeUniforms.uRes, w, h);
+
+    drawQuad();
+
+    metrics.width = w;
+    metrics.height = h;
+    metrics.time = currentTime;
+    metrics.paused = paused;
+    metrics.orbitAngle = cam.angle;
+    metrics.zoom = zoom;
+    metrics.fps = fps;
+    metrics.frameTime = frameTimeMs;
+    metrics.duration = DURATION;
+  }
+
+  function defaultSize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let w = Math.floor(window.innerWidth * dpr);
+    let h = Math.floor(window.innerHeight * dpr);
+    const maxDim = 1600;
+    if (Math.max(w, h) > maxDim) {
+      const s = maxDim / Math.max(w, h);
+      w = Math.floor(w * s);
+      h = Math.floor(h * s);
+    }
+    return [Math.max(1, w), Math.max(1, h)];
+  }
+
+  function setSizeInternal(w, h) {
+    w = Math.max(1, Math.floor(w));
+    h = Math.max(1, Math.floor(h));
+    canvas.width = w;
+    canvas.height = h;
+    resizeTargets(w, h);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Interaction
+  // ---------------------------------------------------------------------------
+
+  let dragging = false;
+  let dragStartX = 0;
+  let dragStartOrbit = 0;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    dragStartX = e.clientX;
+    dragStartOrbit = orbitOffset;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - dragStartX;
+    orbitOffset = dragStartOrbit + dx * 0.005;
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    dragging = false;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  canvas.addEventListener('pointercancel', () => {
+    dragging = false;
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    zoom = Math.max(0.5, Math.min(2.5, zoom * Math.exp(-e.deltaY * 0.001)));
+  }, { passive: false });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      paused = !paused;
+      metrics.paused = paused;
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (!manualSize) {
+      const [w, h] = defaultSize();
+      setSizeInternal(w, h);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Main loop
+  // ---------------------------------------------------------------------------
+
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0.0, (now - lastTimestamp) / 1000.0));
+    lastTimestamp = now;
+
+    if (dt > 0.0) {
+      frameTimeMs = frameTimeMs * 0.9 + (dt * 1000.0) * 0.1;
+      fps = fps * 0.9 + (1.0 / Math.max(dt, 1e-4)) * 0.1;
+    }
+
+    if (!paused) {
+      currentTime = wrapTime(currentTime + dt);
+    }
+
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Harness API
+  // ---------------------------------------------------------------------------
+
+  function setTime(sec) {
+    currentTime = wrapTime(Number(sec) || 0.0);
+    render();
+  }
+
+  function setPaused(value) {
+    paused = !!value;
+    metrics.paused = paused;
+  }
+
+  function setOrbitAngle(rad) {
+    orbitOffset = (Number(rad) || 0.0) - autoOrbit(currentTime);
+    render();
+  }
+
+  function setHudVisible(visible) {
+    hud.style.display = visible ? 'block' : 'none';
+  }
+
+  function setSize(w, h) {
+    manualSize = true;
+    setSizeInternal(w, h);
+  }
+
+  function getMetrics() {
+    return {
+      fps: metrics.fps,
+      frameTime: metrics.frameTime,
+      width: metrics.width,
+      height: metrics.height,
+      time: metrics.time,
+      paused: metrics.paused,
+      orbitAngle: metrics.orbitAngle,
+      zoom: metrics.zoom,
+      duration: metrics.duration,
+      canFloat: canFloat
+    };
+  }
+
+  window.__VOXEL_HARNESS = {
+    kind: 'demoscene',
+    engine: 'webgl2-chrome-glass',
+    canvas,
+    gl,
+    duration: DURATION,
+    setTime,
+    setPaused,
+    setOrbitAngle,
+    setHudVisible,
+    setSize,
+    getMetrics
+  };
+
+  // Initial setup.
+  const [initialW, initialH] = defaultSize();
+  setSizeInternal(initialW, initialH);
+  lastTimestamp = performance.now();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">DeepSeek-V4.1-Flash-1214 Keys EXL3 2.92bpw</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Mercuria &#x27;94: Liquid Chrome &amp; Prismatic Glass &middot; 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over dual-rail RoCE (MTU 4096) &middot; <a href="/target/dsv41-1214-keys-gb10/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

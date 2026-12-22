@@ -752,14 +752,22 @@ def diff_zfight_frames(
 
 
 def frame_richness(rgb: bytes | bytearray, width: int, height: int) -> dict:
-    """Measure color diversity and luminance spread to catch blank or flat renders."""
+    """Measure color diversity and luminance spread to catch blank or flat renders (excluding top-left badge)."""
     n_px = width * height
     if n_px <= 0:
         return {"unique_colors": 0, "luma_std": 0.0}
+    mask_badge = width >= 320 and height >= 200
+    badge_x = int(width * 0.46) if mask_badge else 0
+    badge_y = int(height * 0.19) if mask_badge else 0
     step = max(1, n_px // 20000)
     colors: set[int] = set()
     lumas: list[float] = []
     for i in range(0, n_px, step):
+        if mask_badge:
+            y = i // width
+            x = i - y * width
+            if y < badge_y and x < badge_x:
+                continue
         o = i * 3
         r, g, b = rgb[o], rgb[o + 1], rgb[o + 2]
         colors.add(((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3))
@@ -1449,6 +1457,36 @@ _JS_GEOM_AUDIT = r"""
 })()
 """
 
+_JS_PRELOAD_RAF_HOOK = r"""
+(() => {
+  if (window.__VH_RAF_HOOKED) return;
+  window.__VH_RAF_HOOKED = true;
+  const origRaf = window.requestAnimationFrame.bind(window);
+  window.__VH_ORIG_RAF = origRaf;
+  window.__VH_RAF_FROZEN = false;
+  window.__VH_RAF_QUEUE = [];
+  window.__VH_LAST_RAF_CB = null;
+  window.requestAnimationFrame = (cb) => {
+    if (typeof cb === "function") window.__VH_LAST_RAF_CB = cb;
+    if (window.__VH_RAF_FROZEN) {
+      if (typeof cb === "function" && window.__VH_RAF_QUEUE.indexOf(cb) === -1) {
+        window.__VH_RAF_QUEUE.push(cb);
+      }
+      return 0;
+    }
+    return origRaf(cb);
+  };
+  window.__VH_PUMP_RAF = (tsMs) => {
+    const q = window.__VH_RAF_QUEUE.splice(0, window.__VH_RAF_QUEUE.length);
+    const cbs = q.length ? q : (window.__VH_LAST_RAF_CB ? [window.__VH_LAST_RAF_CB] : []);
+    const t = Number.isFinite(tsMs) ? tsMs : performance.now();
+    for (const cb of cbs) {
+      try { cb(t); } catch (e) {}
+    }
+  };
+})();
+"""
+
 _JS_FREEZE_AND_INIT = r"""
 (() => {
   const h = window.__VOXEL_HARNESS;
@@ -1459,7 +1497,9 @@ _JS_FREEZE_AND_INIT = r"""
   if (typeof h.setPaused === "function") {
     try { h.setPaused(true); } catch (e) {}
   }
-  if (!window.__VH_RAF_FROZEN) {
+  if (window.__VH_RAF_HOOKED) {
+    window.__VH_RAF_FROZEN = true;
+  } else if (!window.__VH_RAF_FROZEN) {
     window.__VH_ORIG_RAF = window.requestAnimationFrame;
     window.requestAnimationFrame = () => 0;
     window.__VH_RAF_FROZEN = true;
@@ -1547,6 +1587,9 @@ def _js_step_time(sec: float) -> str:
     h.setTime({sec:.4f});
   }} else if (typeof h.setOrbitAngle === "function") {{
     h.setOrbitAngle({sec:.4f} * 0.2);
+  }}
+  if (typeof window.__VH_PUMP_RAF === "function" && !(h.scene && h.camera && h.renderer)) {{
+    window.__VH_PUMP_RAF(performance.now());
   }}
   const gl = h.gl || (h.renderer && h.renderer.getContext && h.renderer.getContext());
   if (gl && gl.finish) gl.finish();
@@ -1754,6 +1797,10 @@ def audit_html_in_chrome(
             except Exception:  # noqa: BLE001
                 pass
             cdp.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False})
+            try:
+                cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": _JS_PRELOAD_RAF_HOOK})
+            except Exception:  # noqa: BLE001
+                pass
 
             cdp.call("Page.navigate", {"url": file_url})
 
@@ -1761,6 +1808,9 @@ def audit_html_in_chrome(
             ready = False
             has_harness = False
             has_canvas = False
+            console_errors: list[str] = []
+            page_exceptions: list[str] = []
+            _strip_file_url = lambda s: re.sub(r"file://[^\s)]*/([^/\s)]+)", r"\1", s)
             wait_t0 = time.monotonic()
             while time.monotonic() - wait_t0 < load_timeout:
                 st = cdp.eval_json(
@@ -1797,9 +1847,6 @@ def audit_html_in_chrome(
                 except Exception:  # noqa: BLE001
                     pass
 
-            console_errors: list[str] = []
-            page_exceptions: list[str] = []
-            _strip_file_url = lambda s: re.sub(r"file://[^\s)]*/([^/\s)]+)", r"\1", s)
             for ev in cdp.events:
                 mname = ev.get("method")
                 params = ev.get("params") or {}
@@ -1879,6 +1926,9 @@ def audit_html_in_chrome(
                       if (typeof h.setSize === "function") {{
                         h.setSize({hw}, {hh});
                         {hero_time_js}
+                        if (typeof window.__VH_PUMP_RAF === "function" && !(h.scene && h.camera && h.renderer)) {{
+                          window.__VH_PUMP_RAF(performance.now());
+                        }}
                       }} else if (h.renderer && h.camera && h.scene) {{
                         h.camera.aspect = {hw} / {hh};
                         h.camera.updateProjectionMatrix();
@@ -1903,6 +1953,9 @@ def audit_html_in_chrome(
                       if (!h) return false;
                       if (typeof h.setSize === "function") {{
                         h.setSize({w}, {h});
+                        if (typeof window.__VH_PUMP_RAF === "function" && !(h.scene && h.camera && h.renderer)) {{
+                          window.__VH_PUMP_RAF(performance.now());
+                        }}
                       }} else if (h.renderer && h.camera && h.scene) {{
                         h.camera.aspect = {w} / {h};
                         h.camera.updateProjectionMatrix();
@@ -2067,6 +2120,21 @@ def audit_html_in_chrome(
                 "hero_png": hero_out.name if (hero_out and hero_out.is_file()) else None,
                 "turntable_png": turntable_out.name if (turntable_out and turntable_out.is_file()) else None,
                 "heatmap_png": heatmap_out.name if (heatmap_out and heatmap_out.is_file()) else None,
+            }
+        except Exception as exc:  # noqa: BLE001
+            clean_msg = re.sub(r"file://[^\s)]*/([^/\s)]+)", r"\1", str(exc))[:320]
+            pe = list(locals().get("page_exceptions") or [])
+            ce = list(locals().get("console_errors") or [])
+            if clean_msg and clean_msg not in pe:
+                pe.append(clean_msg)
+            return {
+                "skipped": False,
+                "ok": False,
+                "has_harness": bool(locals().get("has_harness")),
+                "console_errors": ce,
+                "page_exceptions": pe,
+                "hero_png": hero_out.name if (hero_out and hero_out.is_file()) else None,
+                "error": clean_msg,
             }
         finally:
             if cdp is not None:
@@ -2795,9 +2863,16 @@ def _needs_render_repair(attempt: dict, *, render: bool) -> bool:
         return False
     if not live.get("ok") or not live.get("has_harness"):
         return True
-    if live.get("page_exceptions"):
+    if live.get("page_exceptions") or live.get("shader_errors"):
+        return True
+    if any(
+        any(tok in str(e).lower() for tok in ("error: 0:", "shader", "compile", "link", "webgl", "fbo"))
+        for e in (live.get("console_errors") or [])
+    ):
         return True
     if live.get("min_unique_colors", 999) < 12 or live.get("min_luma_std", 999.0) < 6.0:
+        return True
+    if live.get("min_orbit_delta", 999.0) < 2.0 and live.get("console_errors"):
         return True
     return False
 
@@ -2819,9 +2894,14 @@ def _build_repair_messages(
     context_length: int | None,
 ) -> tuple[list[dict[str, str]], bool]:
     """Construct follow-up messages to rescue a non-rendering or truncated voxel scene."""
+    is_demoscene = scene.get("kind") == "demoscene"
     trunc = _is_truncation_failure(attempt)
     live = attempt.get("live") or {}
-    errs = list(live.get("page_exceptions") or [])[:3] + list(live.get("console_errors") or [])[:3]
+    errs = (
+        list(live.get("page_exceptions") or [])[:3]
+        + list(live.get("shader_errors") or [])[:3]
+        + list(live.get("console_errors") or [])[:3]
+    )
     reason_lines = [r for r in (attempt.get("reasons") or []) if r][:4]
     err_summary = "\n".join(f"- {e}" for e in (errs or reason_lines)) or "- scene failed to render"
 
@@ -2832,26 +2912,42 @@ def _build_repair_messages(
             if attempt.get("finish") != "stop"
             else "Your previous attempt did not produce a valid runnable HTML document."
         )
+        extra_hint = (
+            "check every GLSL 300 es shader compiles cleanly with zero undeclared identifiers, "
+            "and expose window.__VOXEL_HARNESS with kind: 'demoscene', setTime(sec), setSize(w, h), setHudVisible(visible), getMetrics(), "
+            if is_demoscene
+            else "never throw inside setVoxel or geometry checks (overwrite/skip duplicates and skip/shift overlaps), "
+        )
         prompt = (
             f"{scene['prompt']}\n\n"
             f"IMPORTANT RETRY NOTE: {why} "
             "Keep your internal reasoning very brief, write slightly more compact JavaScript, "
-            "never throw inside setVoxel or geometry checks (overwrite/skip duplicates and skip/shift overlaps), "
+            f"{extra_hint}"
             "and output the complete runnable single-file HTML inside one fenced ```html code block right now."
         )
         return [{"role": "user", "content": prompt}], True
 
     snippets = _extract_error_snippets(html, errs)
     snippet_block = f"\n\nRelevant source lines:\n{snippets}" if snippets else ""
-    fix_msg = (
-        "The HTML scene you just generated failed to load/render in headless Chrome:\n"
-        f"{err_summary}{snippet_block}\n\n"
-        "Fix ONLY what is needed so the page loads cleanly with zero JS exceptions, renders the 3D scene in Three.js, "
-        "and exposes window.__VOXEL_HARNESS = { scene, camera, renderer, controls, setOrbitAngle(rad), setPaused(paused) }. "
-        "In setVoxel, overwrite or skip duplicate 'x,y,z' keys and ignore out-of-bounds coordinates instead of throwing. "
-        "In any geometry self-check, skip (return early) or shift overlapping boxes instead of throwing. "
-        "Return the complete, updated single-file HTML inside one fenced ```html code block."
-    )
+    if is_demoscene:
+        fix_msg = (
+            "The WebGL2 HTML demo you just generated failed to load/render in headless Chrome:\n"
+            f"{err_summary}{snippet_block}\n\n"
+            "Fix ONLY what is needed so the page loads cleanly with zero JS exceptions and zero GLSL shader compile/link errors, "
+            "renders real animated WebGL2 graphics (never a flat black screen), and exposes "
+            "window.__VOXEL_HARNESS = { kind: 'demoscene', canvas, gl, duration, setTime(sec), setPaused(paused), setOrbitAngle(rad), setHudVisible(visible), setSize(w, h), getMetrics() }. "
+            "Return the complete, updated single-file HTML inside one fenced ```html code block."
+        )
+    else:
+        fix_msg = (
+            "The HTML scene you just generated failed to load/render in headless Chrome:\n"
+            f"{err_summary}{snippet_block}\n\n"
+            "Fix ONLY what is needed so the page loads cleanly with zero JS exceptions, renders the 3D scene in Three.js, "
+            "and exposes window.__VOXEL_HARNESS = { scene, camera, renderer, controls, setOrbitAngle(rad), setPaused(paused) }. "
+            "In setVoxel, overwrite or skip duplicate 'x,y,z' keys and ignore out-of-bounds coordinates instead of throwing. "
+            "In any geometry self-check, skip (return early) or shift overlapping boxes instead of throwing. "
+            "Return the complete, updated single-file HTML inside one fenced ```html code block."
+        )
     msgs = [
         {"role": "user", "content": scene["prompt"]},
         {"role": "assistant", "content": f"```html\n{html}\n```"},

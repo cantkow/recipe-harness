@@ -2626,30 +2626,38 @@
   function renderDemoQuickLaunchBar(items, opts = {}) {
     const isGpu = Boolean(opts.isGpuSuite);
     const seen = new Set();
-    const runnable = [];
+    const byTarget = new Map();
     (items || []).forEach(({ t, dm }) => {
       if (!dm || !dm.html_file) return;
       const key = `${t.target}:${dm.scene_id}`;
       if (seen.has(key)) return;
       seen.add(key);
-      runnable.push({ t, dm });
+      if (!byTarget.has(t.target)) {
+        byTarget.set(t.target, { t, demos: [] });
+      }
+      byTarget.get(t.target).demos.push(dm);
     });
-    if (!runnable.length) return "";
+    if (!byTarget.size) return "";
     const cliAll = isGpu
       ? "python3 -m harness demo http://127.0.0.1:8888 --scene all --open"
       : "python3 -m harness voxel http://127.0.0.1:8888 --scene second-voxelity-94 --open";
+    const multiTarget = byTarget.size > 1;
     return `<div class="demo-launch-bar">
-      <div class="demo-launch-group">
-        <span class="demo-launch-label">Run live in browser:</span>
-        <div class="demo-launch-links">
-          ${runnable.map(({ t, dm }) => {
-            const url = assetUrl(dm.html_file);
-            const label = dm.scene_title || dm.scene_id;
-            const model = t.model_name || t.target;
-            return `<a class="btn btn-sm demo-launch-pill" href="${esc(url)}" target="_blank" rel="noopener" title="Run ${esc(label)} by ${esc(model)} live in a new browser tab">&#9654; ${esc(label)}</a>`;
-          }).join("")}
-        </div>
-      </div>
+      ${Array.from(byTarget.values()).map(({ t, demos }) => {
+        const model = t.model_name || t.target;
+        const rowLabel = multiTarget ? `${model}:` : "Run live in browser:";
+        return `<div class="demo-launch-group">
+          <span class="demo-launch-label">${esc(rowLabel)}</span>
+          <div class="demo-launch-links">
+            ${demos.map((dm) => {
+              const url = assetUrl(dm.html_file);
+              const shortTitle = (dm.scene_title || dm.scene_id).split(":")[0];
+              const okMark = dm.ok ? "pill-pass" : (dm.rendered ? "" : "pill-fail");
+              return `<a class="btn btn-sm demo-launch-pill ${okMark}" href="${esc(url)}" target="_blank" rel="noopener" title="Run ${esc(dm.scene_title || dm.scene_id)} by ${esc(model)} live in a new browser tab">&#9654; ${esc(shortTitle)}</a>`;
+            }).join("")}
+          </div>
+        </div>`;
+      }).join("")}
       <div class="demo-cli-strip">
         <span class="demo-cli-label">Run benchmark yourself:</span>
         <code class="demo-cli-code">${esc(cliAll)}</code>

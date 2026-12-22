@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Aether Drift: 100K GPU Curl-Noise Particles</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:system-ui,-apple-system,sans-serif;}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block;background:#000;}
+  #hud{position:fixed;right:14px;bottom:12px;font-size:11px;line-height:1.5;color:rgba(190,220,255,.62);text-align:right;pointer-events:none;user-select:none;letter-spacing:.04em;text-shadow:0 0 8px rgba(0,0,0,.9);}
+  #hud b{color:rgba(230,245,255,.88);font-weight:600;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"></div>
+<script>
+(() => {
+'use strict';
+
+// ============================================================================
+// Aether Drift: 100K GPU Curl-Noise Particles
+// WebGL2 GPGPU ping-pong FBO simulation + HDR bloom + ACES filmic tonemap.
+// ============================================================================
+
+const canvas = document.getElementById('c');
+const hudEl  = document.getElementById('hud');
+const gl = canvas.getContext('webgl2', {
+  alpha: false, antialias: false, depth: false, stencil: false,
+  premultipliedAlpha: false, preserveDrawingBuffer: false,
+  powerPreference: 'high-performance'
+});
+if (!gl) { document.body.innerHTML = '<p style="padding:2em">WebGL2 unavailable.</p>'; return; }
+
+const EXT_FLOAT = gl.getExtension('EXT_color_buffer_float');
+const EXT_HALF  = gl.getExtension('EXT_color_buffer_half_float');
+const EXT_LIN   = gl.getExtension('OES_texture_float_linear');
+
+const DURATION = 32.0;
+const N = 131072; // 2^17 particles
+
+// ----------------------------------------------------------------------------
+// GL helpers
+// ----------------------------------------------------------------------------
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.error(gl.getShaderInfoLog(s), src);
+    throw new Error('shader compile failed');
+  }
+  return s;
+}
+function program(vsSrc, fsSrc) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    console.error(gl.getProgramInfoLog(p));
+    throw new Error('link failed');
+  }
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const info = gl.getActiveUniform(p, i);
+    u[info.name] = gl.getUniformLocation(p, info.name);
+  }
+  return { p, u };
+}
+function makeTex(w, h, internal, format, type, filter) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function makeFBO(tex) {
+  const f = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return f;
+}
+
+// ----------------------------------------------------------------------------
+// Common GLSL (no #version here; prepended by each shader)
+// ----------------------------------------------------------------------------
+const COMMON = `
+precision highp float;
+precision highp int;
+
+vec3 hash33(vec3 p){
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx);
+}
+float hash13(vec3 p){
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+float gnoise(vec3 p){
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  vec3 u = f*f*(3.0-2.0*f);
+  float a = hash13(i + vec3(0.0,0.0,0.0));
+  float b = hash13(i + vec3(1.0,0.0,0.0));
+  float c = hash13(i + vec3(0.0,1.0,0.0));
+  float d = hash13(i + vec3(1.0,1.0,0.0));
+  float e = hash13(i + vec3(0.0,0.0,1.0));
+  float g = hash13(i + vec3(1.0,0.0,1.0));
+  float h = hash13(i + vec3(0.0,1.0,1.0));
+  float k = hash13(i + vec3(1.0,1.0,1.0));
+  float x1 = mix(mix(a,b,u.x), mix(c,d,u.x), u.y);
+  float x2 = mix(mix(e,g,u.x), mix(h,k,u.x), u.y);
+  return mix(x1,x2,u.z)*2.0 - 1.0;
+}
+float fbm(vec3 p){
+  float v = 0.0, a = 0.5;
+  for (int i=0;i<3;i++){
+    v += a * gnoise(p);
+    p = p * 2.03 + vec3(11.7, 5.3, 9.1);
+    a *= 0.5;
+  }
+  return v;
+}
+vec3 curlNoise(vec3 p){
+  float e = 0.08;
+  vec3 dx = vec3(e,0.0,0.0), dy = vec3(0.0,e,0.0), dz = vec3(0.0,0.0,e);
+  vec3 p0 = vec3(fbm(p), fbm(p+vec3(31.4,17.2,5.9)), fbm(p+vec3(7.7,43.1,19.3)));
+  vec3 px = vec3(fbm(p+dx), fbm(p+dx+vec3(31.4,17.2,5.9)), fbm(p+dx+vec3(7.7,43.1,19.3)));
+  vec3 py = vec3(fbm(p+dy), fbm(p+dy+vec3(31.4,17.2,5.9)), fbm(p+dy+vec3(7.7,43.1,19.3)));
+  vec3 pz = vec3(fbm(p+dz), fbm(p+dz+vec3(31.4,17.2,5.9)), fbm(p+dz+vec3(7.7,43.1,19.3)));
+  vec3 cx = (py - p0)/e;
+  vec3 cy = (pz - p0)/e;
+  vec3 cz = (px - p0)/e;
+  return vec3(cx.z - cy.y, cy.x - cz.z, cz.y - cx.x);
+}
+
+vec3 targetGalaxy(float i, float t){
+  float u = fract(i * 0.6180339887);
+  float v = fract(i * 0.7548776662);
+  float r = pow(u, 0.62) * 9.5;
+  float arm = floor(v * 5.0);
+  float ang = r * 0.55 + arm * 1.256637 + t * 0.35 + (v - 0.5) * 0.9;
+  float thick = (1.0 - u) * 1.1 + 0.12;
+  float z = (fract(i*0.317) - 0.5) * thick;
+  return vec3(cos(ang)*r, z, sin(ang)*r);
+}
+vec3 targetTrefoil(float i, float t){
+  float u = fract(i * 0.6180339887);
+  float v = fract(i * 0.7548776662);
+  float a = u * 6.2831853 * 2.0 + t * 0.25;
+  float R = 5.2 + (v - 0.5) * 1.8;
+  float r = 1.6 + (fract(i*0.271) - 0.5) * 1.0;
+  float x = (R + r * cos(3.0 * a)) * cos(2.0 * a);
+  float y = r * sin(3.0 * a) * 1.4;
+  float z = (R + r * cos(3.0 * a)) * sin(2.0 * a);
+  return vec3(x, y, z);
+}
+vec3 targetJelly(float i, float t){
+  float u = fract(i * 0.6180339887);
+  float v = fract(i * 0.7548776662);
+  float pulse = 0.85 + 0.15 * sin(t * 1.7 + u * 3.0);
+  if (v < 0.62) {
+    float theta = u * 3.14159265;
+    float phi   = fract(i * 0.371) * 6.2831853;
+    float rad   = 4.6 * pulse;
+    float y = cos(theta) * rad * 0.85 + 1.8;
+    float rr = sin(theta) * rad;
+    return vec3(cos(phi)*rr, y, sin(phi)*rr);
+  } else {
+    float k = (v - 0.62) / 0.38;
+    float phi = u * 6.2831853 * 6.0;
+    float len = 8.5 * k;
+    float wob = sin(k * 9.0 - t * 2.2 + phi) * (0.35 + k * 1.4);
+    float rr = 0.5 + k * 2.2;
+    return vec3(cos(phi)*rr + wob, 1.8 - len, sin(phi)*rr + wob*0.6);
+  }
+}
+vec3 targetAttractor(float i, float t){
+  float u = fract(i * 0.6180339887);
+  float v = fract(i * 0.7548776662);
+  float a = u * 6.2831853 * 3.0 + t * 0.4;
+  float b = v * 6.2831853 * 2.0 + t * 0.2;
+  float s = 1.0 + 0.4 * sin(a * 1.7 + b);
+  float x = sin(a) * (4.5 + 1.8 * cos(b)) * s;
+  float y = sin(b) * (3.2 + 1.4 * cos(a * 2.0)) * s + 0.6 * sin(t * 0.9);
+  float z = cos(a + b) * (4.5 + 1.8 * sin(b * 1.3)) * s;
+  return vec3(x, y, z);
+}
+
+vec3 targetFor(int form, float i, float t){
+  if (form == 0) return targetGalaxy(i, t);
+  if (form == 1) return targetTrefoil(i, t);
+  if (form == 2) return targetJelly(i, t);
+  return targetAttractor(i, t);
+}
+
+void choreography(float t, out int fA, out int fB, out float w){
+  float cyc = mod(t, 32.0) / 8.0;
+  int seg = int(floor(cyc));
+  float local = fract(cyc);
+  float blend = smoothstep(0.72, 1.0, local);
+  fA = seg;
+  fB = (seg + 1) - ((seg + 1) / 4) * 4;
+  w = blend;
+}
+`;
+
+// ----------------------------------------------------------------------------
+// Simulation shaders (ping-pong FBO, MRT)
+// ----------------------------------------------------------------------------
+const SIM_VS = `#version 300 es
+${COMMON}
+in vec2 aPos;
+out vec2 vUv;
+void main(){
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+const SIM_FS_MRT = `#version 300 es
+${COMMON}
+uniform sampler2D uPos;
+uniform sampler2D uVel;
+uniform float uTime;
+uniform float uDt;
+uniform vec2  uMouse;
+uniform float uMouseActive;
+uniform float uOrbit;
+layout(location = 0) out vec4 outPos;
+layout(location = 1) out vec4 outVel;
+
+void main(){
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  int w = textureSize(uPos, 0).x;
+  int idx = ij.y * w + ij.x;
+  float fi = float(idx);
+
+  vec4 P = texelFetch(uPos, ij, 0);
+  vec4 V = texelFetch(uVel, ij, 0);
+  vec3 pos = P.xyz;
+  vec3 vel = V.xyz;
+  float life = P.w;
+
+  int fA, fB; float wgt;
+  choreography(uTime, fA, fB, wgt);
+  vec3 tA = targetFor(fA, fi, uTime);
+  vec3 tB = targetFor(fB, fi, uTime);
+  vec3 target = mix(tA, tB, wgt);
+
+  vec3 cn = curlNoise(pos * 0.28 + vec3(uTime * 0.12, uTime * 0.07, uTime * 0.05));
+  float cnAmp = 2.2 + 1.4 * sin(uTime * 0.4 + fi * 0.0003);
+
+  vec3 toT = target - pos;
+  float dist = length(toT) + 1e-4;
+  vec3 pull = normalize(toT) * (2.6 + 2.2 * smoothstep(0.0, 8.0, dist));
+  vec3 swirl = cross(toT, vec3(0.0, 1.0, 0.0)) * 0.9;
+
+  vec3 mouseAcc = vec3(0.0);
+  if (uMouseActive > 0.5) {
+    vec3 mp = vec3(uMouse.x, 0.0, uMouse.y) * 9.0;
+    vec3 d = mp - pos;
+    float md = length(d) + 0.6;
+    vec3 grav = normalize(d) * (6.0 / (md * md + 0.4));
+    vec3 vort = cross(d, vec3(0.0, 1.0, 0.0)) * (2.2 / (md + 0.8));
+    mouseAcc = grav + vort;
+  }
+
+  vec3 acc = cn * cnAmp + pull + swirl + mouseAcc;
+
+  vel += acc * uDt;
+  vel *= 0.965;
+  pos += vel * uDt;
+
+  float r = length(pos);
+  if (r > 22.0) { pos *= 22.0 / r; vel *= 0.6; }
+
+  float energy = clamp(length(vel) * 0.35, 0.0, 1.0);
+  life = fract(life + uDt * 0.11);
+
+  outPos = vec4(pos, life);
+  outVel = vec4(vel, energy);
+}
+`;
+
+// ----------------------------------------------------------------------------
+// Seed shader
+// ----------------------------------------------------------------------------
+const SEED_FS = `#version 300 es
+${COMMON}
+layout(location = 0) out vec4 outPos;
+layout(location = 1) out vec4 outVel;
+void main(){
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  float fi = float(ij.y * 512 + ij.x);
+  vec3 h = hash33(vec3(fi * 0.013, fi * 0.029, fi * 0.047));
+  vec3 pos = (h - 0.5) * vec3(6.0, 3.0, 6.0);
+  vec3 vel = (hash33(vec3(fi * 0.071, fi * 0.113, fi * 0.157)) - 0.5) * 0.4;
+  outPos = vec4(pos, h.x);
+  outVel = vec4(vel, 0.0);
+}
+`;
+
+// ----------------------------------------------------------------------------
+// Render shaders
+// ----------------------------------------------------------------------------
+const RENDER_VS = `#version 300 es
+${COMMON}
+in float aIndex;
+uniform sampler2D uPos;
+uniform sampler2D uVel;
+uniform float uTime;
+uniform float uOrbit;
+uniform float uZoom;
+out vec4 vColor;
+out float vEnergy;
+
+vec3 palette(float t){
+  vec3 a = vec3(0.05, 0.25, 0.85);
+  vec3 b = vec3(0.10, 0.85, 0.95);
+  vec3 c = vec3(0.85, 0.15, 0.75);
+  vec3 d = vec3(1.00, 0.72, 0.25);
+  if (t < 0.33) return mix(a, b, t / 0.33);
+  if (t < 0.66) return mix(b, c, (t - 0.33) / 0.33);
+  return mix(c, d, (t - 0.66) / 0.34);
+}
+
+void main(){
+  int w = textureSize(uPos, 0).x;
+  int idx = int(aIndex);
+  int px = idx - (idx / w) * w;
+  int py = idx / w;
+  vec4 P = texelFetch(uPos, ivec2(px, py), 0);
+  vec4 V = texelFetch(uVel, ivec2(px, py), 0);
+  vec3 pos = P.xyz;
+  vec3 vel = V.xyz;
+  float energy = V.w;
+
+  float ca = cos(uOrbit), sa = sin(uOrbit);
+  mat3 R = mat3(ca, 0.0, sa, 0.0, 1.0, 0.0, -sa, 0.0, ca);
+  vec3 p = R * pos;
+  p.z += 14.0;
+  float persp = 1.0 / max(0.5, p.z);
+  vec2 ndc = p.xy * persp * uZoom;
+  gl_Position = vec4(ndc, 0.0, 1.0);
+
+  float speed = length(vel);
+  float tcol = clamp(speed * 0.14 + energy * 0.35 + 0.12 * sin(uTime * 0.7 + float(idx) * 0.0001), 0.0, 1.0);
+  vec3 col = palette(tcol);
+
+  float glow = 0.55 + 0.9 * energy;
+  vColor = vec4(col * glow, 1.0);
+  vEnergy = energy;
+  gl_PointSize = clamp(1.4 + 3.2 * energy + 1.2 * persp * 4.0, 1.0, 6.0);
+}
+`;
+
+const RENDER_FS = `#version 300 es
+precision highp float;
+in vec4 vColor;
+in float vEnergy;
+out vec4 fragColor;
+void main(){
+  vec2 d = gl_PointCoord - 0.5;
+  float r = length(d);
+  float a = smoothstep(0.5, 0.0, r);
+  a = a * a;
+  fragColor = vec4(vColor.rgb * a, a);
+}
+`;
+
+// ----------------------------------------------------------------------------
+// Post-processing shaders
+// ----------------------------------------------------------------------------
+const QUAD_VS = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main(){
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+const BLOOM_EXTRACT_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform float uThreshold;
+out vec4 fragColor;
+void main(){
+  vec3 c = texture(uTex, vUv).rgb;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float k = smoothstep(uThreshold, uThreshold + 0.6, l);
+  fragColor = vec4(c * k, 1.0);
+}
+`;
+
+const BLUR_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uDir;
+out vec4 fragColor;
+void main(){
+  vec3 sum = vec3(0.0);
+  float wsum = 0.0;
+  for (int i = -4; i <= 4; i++) {
+    float fi = float(i);
+    float w = exp(-fi * fi * 0.18);
+    sum += texture(uTex, vUv + uDir * fi).rgb * w;
+    wsum += w;
+  }
+  fragColor = vec4(sum / wsum, 1.0);
+}
+`;
+
+const COMPOSITE_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+uniform float uTime;
+out vec4 fragColor;
+
+vec3 aces(vec3 x){
+  const float a=2.51, b=0.03, c=2.43, d=0.59, e=0.14;
+  return clamp((x*(a*x+b))/(x*(c*x+d)+e), 0.0, 1.0);
+}
+
+void main(){
+  vec3 scene = texture(uScene, vUv).rgb;
+  vec3 bloom = texture(uBloom, vUv).rgb;
+
+  // obsidian floor reflection: mirror lower half softly
+  vec3 refl = vec3(0.0);
+  if (vUv.y < 0.5) {
+    float ry = 1.0 - vUv.y * 1.4;
+    vec2 ruv = vec2(vUv.x, clamp(ry, 0.0, 1.0));
+    refl = texture(uScene, ruv).rgb * 0.22;
+    float fade = smoothstep(0.0, 0.5, vUv.y) * 0.6;
+    refl *= fade;
+  }
+
+  vec3 col = scene + bloom * 1.35 + refl;
+
+  // subtle floor grid shimmer
+  vec2 g = vUv * vec2(40.0, 24.0);
+  float gx = abs(fract(g.x) - 0.5);
+  float gy = abs(fract(g.y) - 0.5);
+  float grid = smoothstep(0.48, 0.5, max(gx, gy)) * 0.05 * smoothstep(0.5, 0.0, vUv.y);
+  col += vec3(0.02, 0.05, 0.12) * grid;
+
+  // vignette
+  vec2 q = vUv - 0.5;
+  col *= 1.0 - 0.35 * dot(q, q);
+
+  col = aces(col * 1.15);
+  col = pow(col, vec3(1.0/2.2));
+  fragColor = vec4(col, 1.0);
+}
+`;
+
+// ----------------------------------------------------------------------------
+// Build programs
+// ----------------------------------------------------------------------------
+const simProg     = program(SIM_VS, SIM_FS_MRT);
+const seedProg    = program(SIM_VS, SEED_FS);
+const renderProg  = program(RENDER_VS, RENDER_FS);
+const extractProg = program(QUAD_VS, BLOOM_EXTRACT_FS);
+const blurProg    = program(QUAD_VS, BLUR_FS);
+const compProg    = program(QUAD_VS, COMPOSITE_FS);
+
+// ----------------------------------------------------------------------------
+// Particle state textures (ping-pong)
+// ----------------------------------------------------------------------------
+const TEX_W = 512, TEX_H = 256; // 131072 particles
+const useFloat = !!EXT_FLOAT;
+const texInternal = useFloat ? gl.RGBA32F : gl.RGBA16F;
+const texType = useFloat ? gl.FLOAT : gl.HALF_FLOAT;
+
+let posTex = [makeTex(TEX_W, TEX_H, texInternal, gl.RGBA, texType, gl.NEAREST),
+              makeTex(TEX_W, TEX_H, texInternal, gl.RGBA, texType, gl.NEAREST)];
+let velTex = [makeTex(TEX_W, TEX_H, texInternal, gl.RGBA, texType, gl.NEAREST),
+              makeTex(TEX_W, TEX_H, texInternal, gl.RGBA, texType, gl.NEAREST)];
+let posFBO = [makeFBO(posTex[0]), makeFBO(posTex[1])];
+let velFBO = [makeFBO(velTex[0]), makeFBO(velTex[1])];
+let cur = 0;
+
+// ----------------------------------------------------------------------------
+// Fullscreen quad VAO
+// ----------------------------------------------------------------------------
+const quadBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const quadVAO = gl.createVertexArray();
+gl.bindVertexArray(quadVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+
+// ----------------------------------------------------------------------------
+// Seed both ping-pong buffers
+// ----------------------------------------------------------------------------
+function seedBuffer(idx) {
+  gl.useProgram(seedProg.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, posFBO[idx]);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, posTex[idx], 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, velTex[idx], 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.viewport(0, 0, TEX_W, TEX_H);
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.bindVertexArray(null);
+}
+seedBuffer(0);
+seedBuffer(1);
+
+// ----------------------------------------------------------------------------
+// Render target setup
+// ----------------------------------------------------------------------------
+let W = 0, H = 0;
+let sceneTex, sceneFBO;
+let bloomTexA, bloomTexB, bloomFBOA, bloomFBOB;
+let bloomW, bloomH;
+
+function setupTargets(w, h) {
+  W = w; H = h;
+  canvas.width = w; canvas.height = h;
+
+  if (sceneTex) gl.deleteTexture(sceneTex);
+  if (sceneFBO) gl.deleteFramebuffer(sceneFBO);
+  if (bloomTexA) gl.deleteTexture(bloomTexA);
+  if (bloomTexB) gl.deleteTexture(bloomTexB);
+  if (bloomFBOA) gl.deleteFramebuffer(bloomFBOA);
+  if (bloomFBOB) gl.deleteFramebuffer(bloomFBOB);
+
+  sceneTex = makeTex(w, h, texInternal, gl.RGBA, texType, gl.LINEAR);
+  sceneFBO = makeFBO(sceneTex);
+
+  bloomW = Math.max(1, w >> 1);
+  bloomH = Math.max(1, h >> 1);
+  bloomTexA = makeTex(bloomW, bloomH, texInternal, gl.RGBA, texType, gl.LINEAR);
+  bloomTexB = makeTex(bloomW, bloomH, texInternal, gl.RGBA, texType, gl.LINEAR);
+  bloomFBOA = makeFBO(bloomTexA);
+  bloomFBOB = makeFBO(bloomTexB);
+}
+
+// ----------------------------------------------------------------------------
+// Particle render VAO: one vertex per particle, aIndex = particle index
+// ----------------------------------------------------------------------------
+const pIdx = new Float32Array(N);
+for (let i = 0; i < N; i++) pIdx[i] = i;
+const pBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, pBuf);
+gl.bufferData(gl.ARRAY_BUFFER, pIdx, gl.STATIC_DRAW);
+const pVAO = gl.createVertexArray();
+gl.bindVertexArray(pVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, pBuf);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+
+// ----------------------------------------------------------------------------
+// State
+// ----------------------------------------------------------------------------
+let time = 0;
+let paused = false;
+let orbit = 0;
+let zoom = 1.0;
+let mouseX = 0, mouseY = 0, mouseActive = 0;
+let hudVisible = true;
+let lastT = performance.now();
+let frameCount = 0;
+let fpsAccum = 0, fps = 60;
+
+// ----------------------------------------------------------------------------
+// Simulation step
+// ----------------------------------------------------------------------------
+function simStep(dt) {
+  const src = cur, dst = 1 - cur;
+  gl.useProgram(simProg.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, posFBO[dst]);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, posTex[dst], 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, velTex[dst], 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.viewport(0, 0, TEX_W, TEX_H);
+
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, posTex[src]);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, velTex[src]);
+  gl.uniform1i(simProg.u.uPos, 0);
+  gl.uniform1i(simProg.u.uVel, 1);
+  gl.uniform1f(simProg.u.uTime, time);
+  gl.uniform1f(simProg.u.uDt, dt);
+  gl.uniform2f(simProg.u.uMouse, mouseX, mouseY);
+  gl.uniform1f(simProg.u.uMouseActive, mouseActive);
+  gl.uniform1f(simProg.u.uOrbit, orbit);
+
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.bindVertexArray(null);
+  cur = dst;
+}
+
+// ----------------------------------------------------------------------------
+// Render
+// ----------------------------------------------------------------------------
+function render() {
+  // 1. particles -> sceneFBO
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO);
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.useProgram(renderProg.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, posTex[cur]);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, velTex[cur]);
+  gl.uniform1i(renderProg.u.uPos, 0);
+  gl.uniform1i(renderProg.u.uVel, 1);
+  gl.uniform1f(renderProg.u.uTime, time);
+  gl.uniform1f(renderProg.u.uOrbit, orbit);
+  gl.uniform1f(renderProg.u.uZoom, zoom);
+  gl.bindVertexArray(pVAO);
+  gl.drawArrays(gl.POINTS, 0, N);
+  gl.bindVertexArray(null);
+  gl.disable(gl.BLEND);
+
+  // 2. bloom extract
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBOA);
+  gl.viewport(0, 0, bloomW, bloomH);
+  gl.useProgram(extractProg.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+  gl.uniform1i(extractProg.u.uTex, 0);
+  gl.uniform1f(extractProg.u.uThreshold, 0.55);
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  // 3. blur horizontal
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBOB);
+  gl.useProgram(blurProg.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bloomTexA);
+  gl.uniform1i(blurProg.u.uTex, 0);
+  gl.uniform2f(blurProg.u.uDir, 1.0 / bloomW, 0.0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  // 4. blur vertical
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBOA);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bloomTexB);
+  gl.uniform2f(blurProg.u.uDir, 0.0, 1.0 / bloomH);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  // 5. composite to screen
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, W, H);
+  gl.useProgram(compProg.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bloomTexA);
+  gl.uniform1i(compProg.u.uScene, 0);
+  gl.uniform1i(compProg.u.uBloom, 1);
+  gl.uniform1f(compProg.u.uTime, time);
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.bindVertexArray(null);
+}
+
+// ----------------------------------------------------------------------------
+// Main loop
+// ----------------------------------------------------------------------------
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dtReal = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+
+  if (!paused) {
+    time = (time + dtReal) % DURATION;
+    simStep(dtReal);
+  }
+  render();
+
+  frameCount++;
+  fpsAccum += dtReal;
+  if (fpsAccum > 0.5) {
+    fps = frameCount / fpsAccum;
+    frameCount = 0; fpsAccum = 0;
+    if (hudVisible) {
+      hudEl.innerHTML = `<b>${Math.round(fps)} FPS</b> · ${N.toLocaleString()} particles<br>` +
+        `t=${time.toFixed(2)}s / ${DURATION}s · zoom ${zoom.toFixed(2)}`;
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Warm-up / setTime
+// ----------------------------------------------------------------------------
+function setTime(sec) {
+  sec = ((sec % DURATION) + DURATION) % DURATION;
+  const steps = 120;
+  const dt = 1.0 / 60.0;
+  time = sec;
+  for (let i = 0; i < steps; i++) {
+    simStep(dt);
+  }
+  render();
+}
+
+// ----------------------------------------------------------------------------
+// Interaction
+// ----------------------------------------------------------------------------
+canvas.addEventListener('pointerdown', e => {
+  mouseActive = 1;
+  mouseX = (e.clientX / canvas.clientWidth) * 2 - 1;
+  mouseY = (e.clientY / canvas.clientHeight) * 2 - 1;
+});
+canvas.addEventListener('pointermove', e => {
+  if (mouseActive) {
+    mouseX = (e.clientX / canvas.clientWidth) * 2 - 1;
+    mouseY = (e.clientY / canvas.clientHeight) * 2 - 1;
+  }
+});
+window.addEventListener('pointerup', () => { mouseActive = 0; });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoom *= Math.exp(-e.deltaY * 0.001);
+  zoom = Math.max(0.3, Math.min(3.0, zoom));
+}, { passive: false });
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    paused = !paused;
+  } else if (e.key === '1') setTime(0);
+  else if (e.key === '2') setTime(8);
+  else if (e.key === '3') setTime(16);
+  else if (e.key === '4') setTime(24);
+});
+
+// ----------------------------------------------------------------------------
+// Resize
+// ----------------------------------------------------------------------------
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+  const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+  if (w !== W || h !== H) setupTargets(w, h);
+}
+window.addEventListener('resize', resize);
+
+// ----------------------------------------------------------------------------
+// Harness API
+// ----------------------------------------------------------------------------
+window.__VOXEL_HARNESS = {
+  kind: 'demoscene',
+  engine: 'webgl2-gpgpu-particles',
+  canvas,
+  gl,
+  duration: DURATION,
+  setTime(sec) { setTime(sec); },
+  setPaused(p) { paused = !!p; },
+  setOrbitAngle(rad) { orbit = rad; },
+  setHudVisible(v) { hudVisible = !!v; hudEl.style.display = hudVisible ? '' : 'none'; },
+  setSize(w, h) { setupTargets(Math.max(1, w|0), Math.max(1, h|0)); },
+  getMetrics() {
+    return {
+      fps,
+      particles: N,
+      time,
+      paused,
+      orbit,
+      zoom,
+      width: W,
+      height: H,
+      floatTargets: useFloat
+    };
+  }
+};
+
+// ----------------------------------------------------------------------------
+// Boot
+// ----------------------------------------------------------------------------
+resize();
+setTime(0);
+requestAnimationFrame(frame);
+
+})();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking Off</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">DeepSeek-V4.1-Flash-1214-DERISKED (EXL3 2.5bpw mcg + 6bpw dense + DSpark)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Aether Drift: 100K GPU Curl-Noise Particles &middot; 1x Apple M5 Ultra (512 GB unified), macOS &middot; <a href="/target/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

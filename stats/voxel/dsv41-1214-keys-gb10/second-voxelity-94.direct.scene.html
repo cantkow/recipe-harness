@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Second Voxelity '94</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden;font-family:'Courier New',Courier,monospace;color:#8ff;}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block;background:#000;}
+  #hud{position:fixed;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;
+       padding:8px 10px;background:rgba(4,10,18,.62);border:1px solid rgba(80,220,255,.35);
+       border-radius:6px;font-size:11px;line-height:1.35;letter-spacing:.5px;
+       backdrop-filter:blur(3px);user-select:none;z-index:10;max-width:250px;}
+  #hud.hidden{display:none;}
+  #hud .row{display:flex;justify-content:space-between;gap:10px;}
+  #hud .k{color:#4fa8c8;}
+  #hud .v{color:#d8ffff;text-shadow:0 0 6px rgba(80,220,255,.6);}
+  #hud .title{color:#ff5fd0;font-weight:bold;letter-spacing:1px;text-shadow:0 0 8px #ff2fa0;}
+  #hud .btns{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;}
+  #hud button{font-family:inherit;font-size:10px;padding:3px 6px;cursor:pointer;
+       background:rgba(20,40,60,.85);color:#9fe8ff;border:1px solid rgba(80,220,255,.45);
+       border-radius:3px;letter-spacing:.5px;}
+  #hud button:hover{background:rgba(40,90,130,.95);color:#fff;}
+  #hud button.on{background:rgba(255,60,180,.35);border-color:#ff5fd0;color:#fff;}
+  #spec{width:100%;height:34px;display:block;margin-top:2px;background:rgba(0,0,0,.35);
+        border:1px solid rgba(80,220,255,.25);border-radius:3px;}
+  #badge{position:fixed;left:10px;top:10px;font-size:10px;color:rgba(150,220,255,.55);
+         letter-spacing:1px;pointer-events:none;z-index:10;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="badge">SECOND VOXELITY '94</div>
+<div id="hud">
+  <div class="row"><span class="k">ACT</span><span class="v" id="hAct">I</span></div>
+  <div class="row"><span class="title" id="hTitle">VOXEL SPACE OVERDRIVE</span></div>
+  <div class="row"><span class="k">BPM</span><span class="v">128</span></div>
+  <div class="row"><span class="k">TIME</span><span class="v" id="hTime">0.00</span></div>
+  <div class="row"><span class="k">FPS</span><span class="v" id="hFps">--</span></div>
+  <canvas id="spec" width="230" height="34"></canvas>
+  <div class="btns">
+    <button data-act="0">ACT I</button>
+    <button data-act="1">ACT II</button>
+    <button data-act="2">ACT III</button>
+    <button data-act="3">ACT IV</button>
+    <button id="bAudio">AUDIO OFF</button>
+    <button id="bCrt">CRT OFF</button>
+    <button id="bPause">PAUSE</button>
+    <button id="bReset">RESET CAM</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* =========================================================================
+   SECOND VOXELITY '94 - pure WebGL2 voxel raytracing demoscene
+   ========================================================================= */
+
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', {antialias:false, alpha:false, powerPreference:'high-performance'});
+if(!gl){ document.body.innerHTML = '<h2 style="color:#f88">WebGL2 not available</h2>'; throw new Error('no webgl2'); }
+
+/* ---------- shader helpers ---------- */
+function compile(type, src){
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){
+    console.error(gl.getShaderInfoLog(s), '\n', src);
+    throw new Error('shader compile');
+  }
+  return s;
+}
+function program(vs, fs){
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)){
+    console.error(gl.getProgramInfoLog(p)); throw new Error('link');
+  }
+  return p;
+}
+
+/* ---------- fullscreen triangle ---------- */
+const FS_VS = `#version 300 es
+precision highp float;
+out vec2 vUv;
+void main(){
+  vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2);
+  vUv = p;
+  gl_Position = vec4(p*2.0-1.0, 0.0, 1.0);
+}`;
+
+/* ---------- main voxel raytracer ---------- */
+const MAIN_FS = `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime;
+uniform float uAct;
+uniform float uBeat;      // 0..1 pulse
+uniform float uKick;      // 0..1
+uniform float uBar;       // 0..1 within bar
+uniform float uCamYaw;
+uniform float uCamPitch;
+uniform float uCamZoom;
+
+#define PI 3.14159265
+#define MAXD 220.0
+
+/* ---------- hash / noise ---------- */
+float hash11(float p){ p=fract(p*0.1031); p*=p+33.33; p*=p+p; return fract(p); }
+float hash21(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float hash31(vec3 p){ p=fract(p*0.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
+vec3 hash33(vec3 p){ p=fract(p*vec3(0.1031,0.1030,0.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
+
+float noise3(vec3 p){
+  vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  float n000=hash31(i+vec3(0,0,0)), n100=hash31(i+vec3(1,0,0));
+  float n010=hash31(i+vec3(0,1,0)), n110=hash31(i+vec3(1,1,0));
+  float n001=hash31(i+vec3(0,0,1)), n101=hash31(i+vec3(1,0,1));
+  float n011=hash31(i+vec3(0,1,1)), n111=hash31(i+vec3(1,1,1));
+  return mix(mix(mix(n000,n100,f.x),mix(n010,n110,f.x),f.y),
+             mix(mix(n001,n101,f.x),mix(n011,n111,f.x),f.y),f.z);
+}
+float fbm(vec3 p){
+  float s=0.0, a=0.5;
+  for(int i=0;i<4;i++){ s+=a*noise3(p); p*=2.03; a*=0.5; }
+  return s;
+}
+
+/* ---------- scene definition ----------
+   Returns vec4(materialID, emission, aux, extra) if solid, else vec4(0).
+   Material IDs:
+     1 canyon rock (act1)
+     2 river plasma
+     3 magma vein
+     4 titanium viaduct
+     5 neon trim
+     6 monolith tower
+     7 tunnel wall
+     8 tunnel rib
+     9 cathedral column
+     10 cathedral floor mirror
+     11 glenz crystal
+     12 gyro ring
+     13 ocean
+     14 mountain
+     15 ziggurat
+     16 copperbar
+     17 sun
+     18 scrolltext
+     19 searchlight
+     20 obelisk
+*/
+vec4 scene(vec3 p){
+  float t = uTime;
+  int act = int(uAct + 0.5);
+
+  /* ---------- ACT I : cyber-canyon ---------- */
+  if(act==0){
+    // canyon walls: procedural heightfield carved
+    float cx = p.x, cz = p.z;
+    float wall = 26.0 + 8.0*sin(cz*0.03) + 5.0*sin(cz*0.11+1.0) + 3.0*fbm(vec3(cx*0.05, 0.0, cz*0.05));
+    float dist = abs(cx);
+    // river channel center
+    float riverW = 7.0 + 2.0*sin(cz*0.07);
+    if(dist < riverW){
+      // plasma river surface
+      float surf = 1.2 + 0.35*sin(cz*0.4 - t*4.0) + 0.25*sin(cx*0.9 + t*3.0);
+      if(p.y < surf) return vec4(2.0, 0.0, 0.0, 0.0);
+      return vec4(0.0);
+    }
+    // canyon walls
+    if(p.y < wall && dist < 60.0){
+      // magma veins
+      float vein = fbm(vec3(p.x*0.15, p.y*0.15, p.z*0.15));
+      if(vein > 0.62 && p.y < wall*0.7) return vec4(3.0, 0.0, 0.0, 0.0);
+      return vec4(1.0, 0.0, 0.0, 0.0);
+    }
+    // viaducts: arches spanning canyon every 40 units in z
+    float zmod = mod(p.z, 40.0) - 20.0;
+    if(abs(zmod) < 2.5 && p.y > 14.0 && p.y < 20.0 && dist < 30.0){
+      // arch cutout
+      float arch = length(vec2(p.x, p.y-14.0)) - 8.0;
+      if(arch > 0.0) return vec4(4.0, 0.0, 0.0, 0.0);
+    }
+    if(abs(zmod) < 2.5 && p.y > 20.0 && p.y < 21.2 && dist < 30.0)
+      return vec4(5.0, 0.0, 0.0, 0.0);
+    // monolith towers on cliff rims
+    float rim = 30.0;
+    if(dist > rim && dist < rim+8.0 && p.y < 55.0){
+      float zcell = floor(p.z/14.0);
+      float h = 40.0 + 15.0*hash11(zcell*1.7);
+      if(p.y < h) return vec4(6.0, 0.0, 0.0, 0.0);
+    }
+    // floating signal obelisks
+    float oz = mod(p.z, 60.0) - 30.0;
+    if(abs(oz) < 1.5 && abs(p.x) < 1.5 && p.y > 24.0 && p.y < 30.0)
+      return vec4(20.0, 0.0, 0.0, 0.0);
+    return vec4(0.0);
+  }
+
+  /* ---------- ACT II : plasma wormhole ---------- */
+  if(act==1){
+    // tunnel along z, radius ~ 12, twisting
+    float z = p.z;
+    float twist = z*0.08 + t*1.2;
+    float r = length(p.xy);
+    // octagonal-ish radius
+    float ang = atan(p.y, p.x);
+    float oct = 12.0 + 1.5*cos(ang*8.0 + twist*2.0);
+    // sinusoidal plasma protrusion
+    float plasma = 1.6*sin(z*0.5 - t*6.0 + ang*3.0) + 0.8*sin(z*0.9 + t*4.0);
+    float R = oct + plasma;
+    if(r > R && r < R+3.0){
+      // ribbed bulkhead rings
+      float rib = mod(z, 12.0) - 6.0;
+      if(abs(rib) < 1.2) return vec4(8.0, 0.0, 0.0, 0.0);
+      return vec4(7.0, 0.0, 0.0, 0.0);
+    }
+    // vector bobs: 12+ glowing spheres spiraling
+    for(int i=0;i<14;i++){
+      float fi = float(i);
+      float a = fi*0.4488 + t*2.0;
+      float zz = mod(fi*8.0 + t*30.0, 80.0) - 40.0;
+      vec3 c = vec3(cos(a)*7.5, sin(a)*7.5, zz);
+      if(length(p-c) < 1.1) return vec4(11.0, fi, 0.0, 0.0);
+    }
+    return vec4(0.0);
+  }
+
+  /* ---------- ACT III : glenz monolith & mirror hall ---------- */
+  if(act==2){
+    // cathedral: floor at y=0, columns, vaulted ceiling
+    if(p.y < 0.0) return vec4(10.0, 0.0, 0.0, 0.0); // mirror floor
+    // columns: grid every 12 units
+    vec2 cell = mod(p.xz + 6.0, 12.0) - 6.0;
+    float cd = length(cell);
+    if(cd < 1.4 && p.y < 30.0) return vec4(9.0, 0.0, 0.0, 0.0);
+    // vaulted ceiling
+    float vault = 34.0 + 4.0*cos(p.x*0.15)*cos(p.z*0.15);
+    if(p.y > vault) return vec4(0.0);
+    // glenz crystal at center: morphing torus knot / crystal / metaballs
+    vec3 q = p - vec3(0.0, 12.0, 0.0);
+    float morph = 0.5 + 0.5*sin(t*1.5);
+    // torus knot
+    float tk = 100.0;
+    for(int i=0;i<3;i++){
+      float fi = float(i);
+      float a = fi*2.094 + t*0.8;
+      vec3 c = vec3(cos(a)*5.0, sin(a*2.0)*3.0, sin(a)*5.0);
+      tk = min(tk, length(q-c));
+    }
+    float crystal = max(abs(q.x), max(abs(q.y), abs(q.z))) - (4.0 + 1.0*sin(t*3.0));
+    float metaball = 100.0;
+    for(int i=0;i<6;i++){
+      float fi = float(i);
+      vec3 c = vec3(sin(t*1.3+fi)*4.0, cos(t*1.7+fi*1.3)*4.0, sin(t*0.9+fi*2.1)*4.0);
+      metaball = min(metaball, length(q-c)-1.5);
+    }
+    float d = mix(mix(tk, crystal, smoothstep(0.3,0.7,morph)), metaball, smoothstep(0.5,0.9,sin(t*0.7)*0.5+0.5));
+    if(d < 0.0) return vec4(11.0, 0.0, 0.0, 0.0);
+    // gyro rings
+    float ring1 = abs(length(q.xz) - 9.0) - 0.6;
+    float ring2 = abs(length(q.xy) - 10.0) - 0.6;
+    float ring3 = abs(length(q.yz) - 11.0) - 0.6;
+    if(ring1 < 0.0 || ring2 < 0.0 || ring3 < 0.0) return vec4(12.0, 0.0, 0.0, 0.0);
+    return vec4(0.0);
+  }
+
+  /* ---------- ACT IV : copperbar finale & sine-scroller ---------- */
+  if(act==3){
+    // ocean
+    if(p.y < 0.0){
+      float wave = 0.4*sin(p.x*0.3 + t*2.0) + 0.3*sin(p.z*0.4 - t*1.5);
+      if(p.y < wave) return vec4(13.0, 0.0, 0.0, 0.0);
+      return vec4(0.0);
+    }
+    // distant mountains
+    float mh = 8.0 + 6.0*fbm(vec3(p.x*0.05, 0.0, p.z*0.05));
+    if(p.z < -40.0 && p.y < mh) return vec4(14.0, 0.0, 0.0, 0.0);
+    // ziggurat citadel
+    vec3 zq = p - vec3(0.0, 0.0, -30.0);
+    float zr = max(abs(zq.x), abs(zq.z));
+    float zh = 12.0 - zr*0.4;
+    if(zr < 12.0 && zq.y < zh && zq.y > 0.0) return vec4(15.0, 0.0, 0.0, 0.0);
+    // sky beams
+    if(abs(zq.x) < 0.8 && abs(zq.z) < 0.8 && zq.y > 12.0 && zq.y < 60.0) return vec4(19.0, 0.0, 0.0, 0.0);
+    // copperbars in sky
+    float cb = floor(p.y/3.0);
+    if(p.y > 20.0 && p.y < 60.0 && p.z < -60.0){
+      float hue = fract(cb*0.13 + t*0.3);
+      return vec4(16.0, hue, 0.0, 0.0);
+    }
+    // sun
+    vec3 sd = normalize(p - vec3(0.0, 25.0, -80.0));
+    if(p.z < -70.0 && length(p.xy - vec2(0.0, 25.0)) < 8.0) return vec4(17.0, 0.0, 0.0, 0.0);
+    // scrolltext: extruded voxel bitmap sine-wave
+    // text plane at z = 15, y = 4..8
+    if(p.z > 14.0 && p.z < 16.0 && p.y > 3.0 && p.y < 9.0){
+      float sx = p.x + t*8.0;
+      float wave = 6.0 + 1.2*sin(sx*0.5 + t*3.0);
+      if(abs(p.y - wave) < 1.5){
+        // bitmap pattern
+        float col = floor(sx);
+        float row = floor(p.y - wave + 1.5);
+        float bit = step(0.5, hash21(vec2(col, row)));
+        if(bit > 0.5) return vec4(18.0, 0.0, 0.0, 0.0);
+      }
+    }
+    return vec4(0.0);
+  }
+  return vec4(0.0);
+}
+
+/* ---------- DDA raymarch ---------- */
+vec4 trace(vec3 ro, vec3 rd, out float tHit, out vec3 nrm){
+  tHit = MAXD;
+  nrm = vec3(0.0);
+  vec3 p = floor(ro);
+  vec3 s = sign(rd);
+  vec3 inv = 1.0 / (rd + 1e-9);
+  vec3 tMax = (p + 0.5 - ro) * inv;
+  vec3 tDelta = abs(inv);
+  vec3 mask = vec3(0.0);
+  for(int i=0;i<160;i++){
+    vec4 h = scene(p + 0.5);
+    if(h.x > 0.5){
+      tHit = length(p + 0.5 - ro);
+      nrm = -mask;
+      return h;
+    }
+    // step
+    if(tMax.x < tMax.y && tMax.x < tMax.z){ p.x += s.x; tMax.x += tDelta.x; mask = vec3(1,0,0)*s.x; }
+    else if(tMax.y < tMax.z){ p.y += s.y; tMax.y += tDelta.y; mask = vec3(0,1,0)*s.y; }
+    else { p.z += s.z; tMax.z += tDelta.z; mask = vec3(0,0,1)*s.z; }
+    if(tMax.x > MAXD && tMax.y > MAXD && tMax.z > MAXD) break;
+  }
+  return vec4(0.0);
+}
+
+/* ---------- AO (4-neighbor corner) ---------- */
+float voxelAO(vec3 p, vec3 n){
+  float ao = 0.0;
+  vec3 base = floor(p + 0.5) + n;
+  for(int i=0;i<4;i++){
+    vec3 o = vec3(0.0);
+    if(i==0) o = vec3(1,0,0);
+    else if(i==1) o = vec3(-1,0,0);
+    else if(i==2) o = vec3(0,1,0);
+    else o = vec3(0,-1,0);
+    vec4 h = scene(base + o);
+    if(h.x > 0.5) ao += 0.25;
+  }
+  return 1.0 - ao*0.7;
+}
+
+/* ---------- shading ---------- */
+vec3 shade(vec4 hit, vec3 p, vec3 n, vec3 rd, float t){
+  int mat = int(hit.x + 0.5);
+  vec3 col = vec3(0.0);
+  vec3 lightDir = normalize(vec3(0.4, 0.8, -0.5));
+  float ndl = max(dot(n, lightDir), 0.0);
+  float ao = voxelAO(p, n);
+  float beat = uBeat;
+  float kick = uKick;
+
+  // base colors per material
+  if(mat==1){ // canyon rock
+    col = vec3(0.18,0.14,0.22) * (0.5 + 0.5*ndl) * ao;
+    col += vec3(0.3,0.1,0.4) * 0.15 * beat;
+  } else if(mat==2){ // plasma river
+    float f = fbm(vec3(p.x*0.3, p.z*0.3, t*2.0));
+    col = mix(vec3(0.0,0.6,0.9), vec3(0.3,1.0,1.0), f);
+    col *= 1.2 + 0.4*beat;
+  } else if(mat==3){ // magma vein
+    col = vec3(1.0,0.35,0.05) * (1.2 + 0.6*beat);
+  } else if(mat==4){ // titanium viaduct
+    col = vec3(0.35,0.4,0.5) * (0.4 + 0.6*ndl) * ao;
+  } else if(mat==5){ // neon trim
+    col = vec3(1.0,0.2,0.9) * (1.5 + 0.8*kick);
+  } else if(mat==6){ // monolith tower
+    col = vec3(0.12,0.12,0.16) * (0.4 + 0.6*ndl) * ao;
+    col += vec3(0.2,0.5,0.9) * 0.1 * beat;
+  } else if(mat==7){ // tunnel wall
+    float f = fbm(vec3(p.x*0.2, p.y*0.2, p.z*0.2 + t*2.0));
+    col = mix(vec3(0.1,0.05,0.2), vec3(0.4,0.1,0.6), f);
+    col *= 0.8 + 0.5*beat;
+  } else if(mat==8){ // tunnel rib
+    col = vec3(0.3,0.35,0.45) * (0.5 + 0.5*ndl) * ao;
+    col += vec3(0.8,0.3,1.0) * 0.2 * kick;
+  } else if(mat==9){ // cathedral column
+    col = vec3(0.15,0.15,0.2) * (0.4 + 0.6*ndl) * ao;
+    col += vec3(0.4,0.2,0.8) * 0.15 * beat;
+  } else if(mat==10){ // mirror floor
+    col = vec3(0.05,0.05,0.08);
+    // fake reflection: sample sky
+    col += vec3(0.1,0.15,0.3) * (0.5 + 0.5*ndl);
+    col *= 1.0 + 0.3*beat;
+  } else if(mat==11){ // glenz crystal
+    float f = fbm(vec3(p.x*0.5, p.y*0.5, t*3.0));
+    col = mix(vec3(0.2,0.8,1.0), vec3(1.0,0.3,0.8), f);
+    col *= 1.5 + 0.8*kick;
+  } else if(mat==12){ // gyro ring
+    col = vec3(0.8,0.9,1.0) * (1.2 + 0.6*beat);
+  } else if(mat==13){ // ocean
+    float f = fbm(vec3(p.x*0.2, p.z*0.2, t*2.0));
+    col = mix(vec3(0.0,0.1,0.3), vec3(0.1,0.4,0.7), f);
+    col *= 1.0 + 0.3*beat;
+  } else if(mat==14){ // mountain
+    col = vec3(0.1,0.08,0.15) * (0.4 + 0.6*ndl) * ao;
+  } else if(mat==15){ // ziggurat
+    col = vec3(0.2,0.15,0.25) * (0.4 + 0.6*ndl) * ao;
+    col += vec3(1.0,0.6,0.2) * 0.15 * beat;
+  } else if(mat==16){ // copperbar
+    float hue = hit.y;
+    vec3 c = 0.5 + 0.5*cos(6.2831*(hue + vec3(0.0,0.33,0.67)));
+    col = c * (1.2 + 0.6*beat);
+  } else if(mat==17){ // sun
+    col = vec3(1.0,0.6,0.2) * (1.5 + 0.5*kick);
+  } else if(mat==18){ // scrolltext
+    col = vec3(1.0,0.9,0.3) * (1.5 + 0.5*beat);
+  } else if(mat==19){ // sky beam
+    col = vec3(0.6,0.9,1.0) * (1.2 + 0.4*beat);
+  } else if(mat==20){ // obelisk
+    col = vec3(0.8,0.3,1.0) * (1.3 + 0.7*kick);
+  }
+  return col;
+}
+
+/* ---------- sky ---------- */
+vec3 sky(vec3 rd, float t){
+  int act = int(uAct + 0.5);
+  vec3 col = vec3(0.0);
+  if(act==0){
+    // twilight
+    col = mix(vec3(0.02,0.02,0.08), vec3(0.15,0.05,0.25), rd.y*0.5+0.5);
+    // copperbars
+    float cb = floor(rd.y*8.0 + t*0.5);
+    float hue = fract(cb*0.13 + t*0.3);
+    vec3 c = 0.5 + 0.5*cos(6.2831*(hue + vec3(0.0,0.33,0.67)));
+    col += c * 0.15 * smoothstep(0.0, 0.3, rd.y);
+  } else if(act==1){
+    col = vec3(0.02,0.0,0.05);
+  } else if(act==2){
+    col = vec3(0.01,0.01,0.03);
+  } else {
+    // sunset
+    col = mix(vec3(0.3,0.1,0.4), vec3(1.0,0.4,0.2), smoothstep(-0.2, 0.3, rd.y));
+    // sun
+    vec3 sd = normalize(vec3(0.0, 0.15, -1.0));
+    float s = max(dot(rd, sd), 0.0);
+    col += vec3(1.0,0.5,0.2) * pow(s, 32.0) * 2.0;
+  }
+  return col;
+}
+
+/* ---------- main ---------- */
+void main(){
+  vec2 uv = (vUv - 0.5) * 2.0;
+  uv.x *= uRes.x / uRes.y;
+
+  // camera
+  vec3 ro, rd;
+  int act = int(uAct + 0.5);
+  float t = uTime;
+
+  if(act==0){
+    // flight through canyon
+    ro = vec3(sin(t*0.3)*3.0, 8.0 + sin(t*0.5)*2.0, t*30.0);
+    vec3 target = ro + vec3(sin(t*0.4)*2.0, -1.0, 10.0);
+    vec3 fwd = normalize(target - ro);
+    vec3 right = normalize(cross(fwd, vec3(0,1,0)));
+    vec3 up = cross(right, fwd);
+    rd = normalize(fwd + right*uv.x*0.7 + up*uv.y*0.7);
+  } else if(act==1){
+    // corkscrew tunnel
+    float a = t*1.5;
+    ro = vec3(cos(a)*4.0, sin(a)*4.0, t*40.0);
+    vec3 target = ro + vec3(cos(a+1.5)*3.0, sin(a+1.5)*3.0, 10.0);
+    vec3 fwd = normalize(target - ro);
+    vec3 right = normalize(cross(fwd, vec3(0,1,0)));
+    vec3 up = cross(right, fwd);
+    rd = normalize(fwd + right*uv.x*0.8 + up*uv.y*0.8);
+  } else if(act==2){
+    // orbit cathedral
+    float a = t*0.4;
+    ro = vec3(cos(a)*22.0, 8.0 + sin(a*0.7)*4.0, sin(a)*22.0);
+    vec3 target = vec3(0.0, 12.0, 0.0);
+    vec3 fwd = normalize(target - ro);
+    vec3 right = normalize(cross(fwd, vec3(0,1,0)));
+    vec3 up = cross(right, fwd);
+    rd = normalize(fwd + right*uv.x*0.8 + up*uv.y*0.8);
+  } else {
+    // panoramic ocean
+    float a = t*0.15;
+    ro = vec3(sin(a)*8.0, 6.0 + sin(t*0.5)*1.5, 20.0 + cos(a)*4.0);
+    vec3 target = vec3(0.0, 8.0, -30.0);
+    vec3 fwd = normalize(target - ro);
+    vec3 right = normalize(cross(fwd, vec3(0,1,0)));
+    vec3 up = cross(right, fwd);
+    rd = normalize(fwd + right*uv.x*0.9 + up*uv.y*0.9);
+  }
+
+  // apply orbit offset
+  float cy = cos(uCamYaw), sy = sin(uCamYaw);
+  rd.xz = mat2(cy, -sy, sy, cy) * rd.xz;
+  rd.y += uCamPitch * 0.5;
+  rd = normalize(rd);
+  ro += rd * uCamZoom * 2.0;
+
+  // trace
+  float tHit; vec3 nrm;
+  vec4 hit = trace(ro, rd, tHit, nrm);
+  vec3 col;
+  if(hit.x > 0.5){
+    vec3 p = ro + rd * tHit;
+    col = shade(hit, p, nrm, rd, t);
+    // fog
+    float fog = 1.0 - exp(-tHit*0.015);
+    col = mix(col, sky(rd, t), fog*0.5);
+  } else {
+    col = sky(rd, t);
+  }
+
+  // beat flash
+  col += vec3(0.15,0.1,0.25) * uBeat * 0.3;
+
+  // tone map ACES
+  col = col / (col + vec3(1.0));
+  col = pow(col, vec3(1.0/2.2));
+
+  fragColor = vec4(col, 1.0);
+}`;
+
+/* ---------- CRT post ---------- */
+const CRT_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uTime;
+void main(){
+  vec2 uv = vUv;
+  // scanlines
+  float sl = 0.85 + 0.15*sin(uv.y * uRes.y * 1.5);
+  // vignette
+  vec2 c = uv - 0.5;
+  float vig = 1.0 - dot(c,c)*0.8;
+  // chromatic aberration
+  vec3 col;
+  col.r = texture(uTex, uv + c*0.003).r;
+  col.g = texture(uTex, uv).g;
+  col.b = texture(uTex, uv - c*0.003).b;
+  col *= sl * vig;
+  // flicker
+  col *= 0.97 + 0.03*sin(uTime*60.0);
+  fragColor = vec4(col, 1.0);
+}`;
+
+/* ---------- build programs ---------- */
+const mainProg = program(FS_VS, MAIN_FS);
+const crtProg = program(FS_VS, CRT_FS);
+
+const mainU = {
+  res: gl.getUniformLocation(mainProg, 'uRes'),
+  time: gl.getUniformLocation(mainProg, 'uTime'),
+  act: gl.getUniformLocation(mainProg, 'uAct'),
+  beat: gl.getUniformLocation(mainProg, 'uBeat'),
+  kick: gl.getUniformLocation(mainProg, 'uKick'),
+  bar: gl.getUniformLocation(mainProg, 'uBar'),
+  camYaw: gl.getUniformLocation(mainProg, 'uCamYaw'),
+  camPitch: gl.getUniformLocation(mainProg, 'uCamPitch'),
+  camZoom: gl.getUniformLocation(mainProg, 'uCamZoom'),
+};
+const crtU = {
+  tex: gl.getUniformLocation(crtProg, 'uTex'),
+  res: gl.getUniformLocation(crtProg, 'uRes'),
+  time: gl.getUniformLocation(crtProg, 'uTime'),
+};
+
+/* ---------- FBO for main pass ---------- */
+let fbo, fboTex, fboDepth;
+function resizeFBO(w, h){
+  if(fbo){ gl.deleteFramebuffer(fbo); gl.deleteTexture(fboTex); gl.deleteRenderbuffer(fboDepth); }
+  fbo = gl.createFramebuffer();
+  fboTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, fboTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  fboDepth = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, fboDepth);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, fboDepth);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+/* ---------- state ---------- */
+const state = {
+  time: 0,
+  paused: false,
+  act: 0,
+  hudVisible: true,
+  crt: false,
+  audio: false,
+  camYaw: 0, camPitch: 0, camZoom: 0,
+  dragging: false, lastX: 0, lastY: 0,
+  fps: 0, frames: 0, lastFpsT: 0,
+  duration: 60.0,
+};
+
+/* ---------- audio ---------- */
+let audioCtx = null, masterGain = null, analyser = null;
+let audioStarted = false;
+
+function initAudio(){
+  if(audioStarted) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.25;
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  masterGain.connect(analyser);
+  analyser.connect(audioCtx.destination);
+  audioStarted = true;
+}
+
+const BPM = 128;
+const SPB = 60 / BPM;
+
+function scheduleAudio(t){
+  if(!audioCtx || !state.audio) return;
+  // schedule ahead
+  const now = audioCtx.currentTime;
+  const lookahead = 0.15;
+  if(!scheduleAudio._next) scheduleAudio._next = now;
+  while(scheduleAudio._next < now + lookahead){
+    const nt = scheduleAudio._next;
+    const beat = Math.floor(nt / SPB);
+    const inBeat = (nt % SPB) / SPB;
+    // kick on every beat
+    if(inBeat < 0.05){
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.frequency.setValueAtTime(150, nt);
+      o.frequency.exponentialRampToValueAtTime(40, nt + 0.15);
+      g.gain.setValueAtTime(0.8, nt);
+      g.gain.exponentialRampToValueAtTime(0.001, nt + 0.2);
+      o.connect(g); g.connect(masterGain);
+      o.start(nt); o.stop(nt + 0.25);
+    }
+    // snare on beat 2 and 4
+    if(beat % 2 === 1 && inBeat < 0.05){
+      const buf = audioCtx.createBuffer(1, 4096, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      for(let i=0;i<4096;i++) d[i] = (Math.random()*2-1) * (1 - i/4096);
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.4, nt);
+      g.gain.exponentialRampToValueAtTime(0.001, nt + 0.15);
+      src.connect(g); g.connect(masterGain);
+      src.start(nt);
+    }
+    // hi-hat on 8th
+    if(inBeat > 0.4 && inBeat < 0.45){
+      const buf = audioCtx.createBuffer(1, 1024, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      for(let i=0;i<1024;i++) d[i] = (Math.random()*2-1) * (1 - i/1024);
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.15, nt);
+      g.gain.exponentialRampToValueAtTime(0.001, nt + 0.05);
+      src.connect(g); g.connect(masterGain);
+      src.start(nt);
+    }
+    // bassline
+    const bassNotes = [55, 55, 82.4, 55, 65.4, 55, 73.4, 55];
+    const bn = bassNotes[beat % bassNotes.length];
+    {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      const f = audioCtx.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = 800; f.Q.value = 8;
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(bn, nt);
+      g.gain.setValueAtTime(0.25, nt);
+      g.gain.exponentialRampToValueAtTime(0.001, nt + SPB*0.9);
+      o.connect(f); f.connect(g); g.connect(masterGain);
+      o.start(nt); o.stop(nt + SPB);
+    }
+    // arpeggio 16th
+    const arpNotes = [220, 261.6, 329.6, 392, 329.6, 261.6];
+    for(let i=0;i<4;i++){
+      const at = nt + i * SPB/4;
+      const an = arpNotes[(beat*4 + i) % arpNotes.length];
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(an, at);
+      g.gain.setValueAtTime(0.08, at);
+      g.gain.exponentialRampToValueAtTime(0.001, at + SPB/4);
+      o.connect(g); g.connect(masterGain);
+      o.start(at); o.stop(at + SPB/4);
+    }
+    // lead melody
+    const leadNotes = [440, 523.2, 587.3, 523.2, 440, 392, 440, 523.2];
+    if(beat % 2 === 0){
+      const ln = leadNotes[(beat/2) % leadNotes.length];
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(ln, nt);
+      o.detune.value = 8;
+      g.gain.setValueAtTime(0.12, nt);
+      g.gain.exponentialRampToValueAtTime(0.001, nt + SPB*1.5);
+      o.connect(g); g.connect(masterGain);
+      o.start(nt); o.stop(nt + SPB*1.5);
+    }
+    scheduleAudio._next += SPB;
+  }
+}
+
+/* ---------- render ---------- */
+function render(){
+  const w = canvas.width, h = canvas.height;
+  if(!fbo || fboTex === undefined) resizeFBO(w, h);
+
+  // compute beat
+  const beat = (state.time / SPB) % 1;
+  const kick = Math.max(0, 1 - beat*4);
+  const bar = (state.time / (SPB*4)) % 1;
+  const act = Math.floor(state.time / 15) % 4;
+
+  // main pass to FBO
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.viewport(0, 0, w, h);
+  gl.useProgram(mainProg);
+  gl.uniform2f(mainU.res, w, h);
+  gl.uniform1f(mainU.time, state.time);
+  gl.uniform1f(mainU.act, act);
+  gl.uniform1f(mainU.beat, kick);
+  gl.uniform1f(mainU.kick, kick);
+  gl.uniform1f(mainU.bar, bar);
+  gl.uniform1f(mainU.camYaw, state.camYaw);
+  gl.uniform1f(mainU.camPitch, state.camPitch);
+  gl.uniform1f(mainU.camZoom, state.camZoom);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // post pass to screen
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, w, h);
+  if(state.crt){
+    gl.useProgram(crtProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, fboTex);
+    gl.uniform1i(crtU.tex, 0);
+    gl.uniform2f(crtU.res, w, h);
+    gl.uniform1f(crtU.time, state.time);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  } else {
+    // just blit
+    gl.useProgram(crtProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, fboTex);
+    gl.uniform1i(crtU.tex, 0);
+    gl.uniform2f(crtU.res, w, h);
+    gl.uniform1f(crtU.time, state.time);
+    // disable scanlines by using a simpler blit? We'll just use CRT with high sl
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+}
+
+/* ---------- loop ---------- */
+let lastT = performance.now();
+function loop(now){
+  const dt = Math.min((now - lastT) / 1000, 0.1);
+  lastT = now;
+  if(!state.paused){
+    state.time += dt;
+    if(state.time >= state.duration) state.time -= state.duration;
+  }
+  render();
+  // fps
+  state.frames++;
+  if(now - state.lastFpsT > 500){
+    state.fps = state.frames / ((now - state.lastFpsT) / 1000);
+    state.frames = 0;
+    state.lastFpsT = now;
+  }
+  // audio
+  if(state.audio && audioCtx){
+    scheduleAudio(state.time);
+  }
+  updateHUD();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- HUD ---------- */
+const hAct = document.getElementById('hAct');
+const hTitle = document.getElementById('hTitle');
+const hTime = document.getElementById('hTime');
+const hFps = document.getElementById('hFps');
+const specCanvas = document.getElementById('spec');
+const specCtx = specCanvas.getContext('2d');
+
+const ACT_TITLES = ['VOXEL SPACE OVERDRIVE', 'THE PLASMA WORMHOLE', 'GLENZ MONOLITH & MIRROR HALL', 'COPPERBAR FINALE & 3D VOXEL SINE-SCROLLER'];
+const ACT_ROMAN = ['I', 'II', 'III', 'IV'];
+
+function updateHUD(){
+  const act = Math.floor(state.time / 15) % 4;
+  hAct.textContent = ACT_ROMAN[act];
+  hTitle.textContent = ACT_TITLES[act];
+  hTime.textContent = state.time.toFixed(2);
+  hFps.textContent = state.fps.toFixed(0);
+  // spectrum
+  specCtx.clearRect(0, 0, 230, 34);
+  if(analyser && state.audio){
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(data);
+    const bars = 32;
+    for(let i=0;i<bars;i++){
+      const v = data[i*2] / 255;
+      const h = v * 34;
+      specCtx.fillStyle = `hsl(${180 + i*4}, 100%, 60%)`;
+      specCtx.fillRect(i*7, 34-h, 6, h);
+    }
+  } else {
+    // fake spectrum
+    for(let i=0;i<32;i++){
+      const v = 0.3 + 0.3*Math.sin(state.time*4 + i*0.5);
+      specCtx.fillStyle = `hsl(${180 + i*4}, 100%, 50%)`;
+      specCtx.fillRect(i*7, 34 - v*34, 6, v*34);
+    }
+  }
+}
+
+/* ---------- controls ---------- */
+document.querySelectorAll('#hud button[data-act]').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    const idx = parseInt(b.dataset.act);
+    state.time = idx * 15;
+  });
+});
+document.getElementById('bAudio').addEventListener('click', ()=>{
+  state.audio = !state.audio;
+  if(state.audio){ initAudio(); if(audioCtx.state === 'suspended') audioCtx.resume(); }
+  document.getElementById('bAudio').textContent = state.audio ? 'AUDIO ON' : 'AUDIO OFF';
+  document.getElementById('bAudio').classList.toggle('on', state.audio);
+});
+document.getElementById('bCrt').addEventListener('click', ()=>{
+  state.crt = !state.crt;
+  document.getElementById('bCrt').textContent = state.crt ? 'CRT ON' : 'CRT OFF';
+  document.getElementById('bCrt').classList.toggle('on', state.crt);
+});
+document.getElementById('bPause').addEventListener('click', ()=>{
+  state.paused = !state.paused;
+  document.getElementById('bPause').textContent = state.paused ? 'RESUME' : 'PAUSE';
+  document.getElementById('bPause').classList.toggle('on', state.paused);
+});
+document.getElementById('bReset').addEventListener('click', ()=>{
+  state.camYaw = 0; state.camPitch = 0; state.camZoom = 0;
+});
+
+/* mouse drag */
+canvas.addEventListener('mousedown', e=>{ state.dragging = true; state.lastX = e.clientX; state.lastY = e.clientY; });
+window.addEventListener('mouseup', ()=>{ state.dragging = false; });
+window.addEventListener('mousemove', e=>{
+  if(!state.dragging) return;
+  const dx = e.clientX - state.lastX;
+  const dy = e.clientY - state.lastY;
+  state.camYaw += dx * 0.005;
+  state.camPitch += dy * 0.005;
+  state.lastX = e.clientX; state.lastY = e.clientY;
+});
+canvas.addEventListener('wheel', e=>{
+  e.preventDefault();
+  state.camZoom += e.deltaY * 0.001;
+  state.camZoom = Math.max(-0.5, Math.min(2.0, state.camZoom));
+}, {passive:false});
+
+/* keyboard */
+window.addEventListener('keydown', e=>{
+  if(e.key === 'm' || e.key === 'M'){
+    document.getElementById('bAudio').click();
+  }
+});
+
+/* ---------- resize ---------- */
+function resize(){
+  const w = window.innerWidth, h = window.innerHeight;
+  canvas.width = w; canvas.height = h;
+  resizeFBO(w, h);
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ---------- harness ---------- */
+window.__VOXEL_HARNESS = {
+  kind: 'demoscene',
+  canvas,
+  gl,
+  duration: 60.0,
+  acts: ACT_TITLES,
+  setTime(sec){ state.time = ((sec % 60) + 60) % 60; },
+  setAct(idx){ state.time = idx * 15; },
+  setPaused(p){ state.paused = !!p; },
+  setOrbitAngle(rad){ state.camYaw = rad; },
+  setHudVisible(v){ state.hudVisible = !!v; document.getElementById('hud').classList.toggle('hidden', !v); },
+  setSize(w, h){ canvas.width = w; canvas.height = h; resizeFBO(w, h); },
+  getMetrics(){ return { fps: state.fps, time: state.time, act: Math.floor(state.time/15)%4 }; }
+};
+
+/* ---------- go ---------- */
+requestAnimationFrame(loop);
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking Off</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">DeepSeek-V4.1-Flash-1214 Keys EXL3 2.92bpw</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Second Voxelity &#x27;94 (90s Voxel Demoscene) &middot; 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over dual-rail RoCE (MTU 4096) &middot; <a href="/target/dsv41-1214-keys-gb10/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

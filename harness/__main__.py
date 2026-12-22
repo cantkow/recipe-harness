@@ -484,23 +484,23 @@ def cmd_voxel(a) -> int:
         if a.open_browser:
             opened, url = voxel_check.open_html_in_browser(hp)
             print(f"  browser window: {'opened' if opened else 'failed'} ({url})")
+    (run_dir / f"{cname}.summary.json").write_text(
+        json.dumps({"name": cname, "type": "voxel", "ok": res.get("ok"), "summary": res.get("summary"), "metrics": res.get("metrics")}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    meta = {
+        "target": target.name,
+        "model": target.model,
+        "plan": "voxel",
+        "started": stamp,
+        "started_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "finished": stamp,
+        "status": "done" if res.get("ok") else "failed",
+        "identity": {},
+        "checks": [{"name": cname, "type": "voxel", "ok": res.get("ok"), "summary": res.get("summary")}],
+    }
+    (run_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     if a.record:
-        (run_dir / f"{cname}.summary.json").write_text(
-            json.dumps({"name": cname, "type": "voxel", "ok": res.get("ok"), "summary": res.get("summary"), "metrics": res.get("metrics")}, indent=2) + "\n",
-            encoding="utf-8",
-        )
-        meta = {
-            "target": target.name,
-            "model": target.model,
-            "plan": "voxel",
-            "started": stamp,
-            "started_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "finished": stamp,
-            "status": "done" if res.get("ok") else "failed",
-            "identity": {},
-            "checks": [{"name": cname, "type": "voxel", "ok": res.get("ok"), "summary": res.get("summary")}],
-        }
-        (run_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
         stats.record(run_dir)
         print(f"Recorded into stats/{target.name}.json + stats/voxel/{target.name}/ and re-rendered STATS.*")
     return 0 if res.get("ok") else 1
@@ -645,19 +645,19 @@ def cmd_demo(a) -> int:
         )
         checks_meta.append({"name": cname, "type": "gpu-demo", "ok": res.get("ok"), "summary": res.get("summary")})
     print(f"Saved GPU demo HTML, hero screenshots, storyboards, and transcripts in: {run_dir}")
+    meta = {
+        "target": target.name,
+        "model": target.model,
+        "plan": "demo-suite" if len(scene_ids) > 1 else f"demo-{scene_ids[0]}",
+        "started": stamp,
+        "started_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "finished": stamp,
+        "status": "done" if all_ok else "failed",
+        "identity": {},
+        "checks": checks_meta,
+    }
+    (run_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     if a.record:
-        meta = {
-            "target": target.name,
-            "model": target.model,
-            "plan": "demo-suite" if len(scene_ids) > 1 else f"demo-{scene_ids[0]}",
-            "started": stamp,
-            "started_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "finished": stamp,
-            "status": "done" if all_ok else "failed",
-            "identity": {},
-            "checks": checks_meta,
-        }
-        (run_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
         stats.record(run_dir)
         print(f"Recorded into stats/{target.name}.json + stats/demos/{target.name}/ and re-rendered STATS.*")
     return 0 if all_ok else 1

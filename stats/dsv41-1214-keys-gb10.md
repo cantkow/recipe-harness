@@ -1,6 +1,82 @@
 # DeepSeek-V4.1-Flash-1214 Keys EXL3 2.92bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over dual-rail RoCE (MTU 4096)
 
-Target `dsv41-1214-keys-gb10`: DeepSeek-V4.1-Flash-1214 EXL3 2.92 bpw (mul1) + drowzeys Keys L10-35 wo_b overlay on MiaAI-Lab v1.4.5 (TensorFold 83b5b7f1 + patches 0001-0110) + npushkarev patches 0111-0114 (FP8 MoE prefill, BF16 down2, TC router, persistent 4K ws, FP8 Engram W_K/W_V, CUDA fuse_dec), TP=2 dual-rail RoCE, 4 slots, 1M context, 1.5M replicated FP8 MLA KV pool. Engine: TensorFold native (Zig 0.17.0, CUDA 13.3 compat): 83b5b7f1 + MiaAI-Lab v1.4.5 (0001-0110) + npushkarev 0111-0114, DSpark drafts, vision sidecar, libtfgrammar, 4 slots. Recipe: [github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks). Rendered from `stats/dsv41-1214-keys-gb10.json` (3 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1214-keys-gb10`: DeepSeek-V4.1-Flash-1214 EXL3 2.92 bpw (mul1) + drowzeys Keys L10-35 wo_b overlay on MiaAI-Lab v1.4.5 (TensorFold 83b5b7f1 + patches 0001-0110) + npushkarev patches 0111-0114 (FP8 MoE prefill, BF16 down2, TC router, persistent 4K ws, FP8 Engram W_K/W_V, CUDA fuse_dec), TP=2 dual-rail RoCE, 4 slots, 1M context, 1.5M replicated FP8 MLA KV pool. Engine: TensorFold native (Zig 0.17.0, CUDA 13.3 compat): 83b5b7f1 + MiaAI-Lab v1.4.5 (0001-0110) + npushkarev 0111-0114, DSpark drafts, vision sidecar, libtfgrammar, 4 slots. Recipe: [github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks). Rendered from `stats/dsv41-1214-keys-gb10.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-22 01:30: run `20261222-voxel-demo94`
+
+Plan voxel, failed; served as `DeepSeek-V4.1-Flash-1214`.
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | 18.1 | 94.9 |
+
+![Second Voxelity '94 (90s Voxel Demoscene)](voxel/dsv41-1214-keys-gb10/second-voxelity-94.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/dsv41-1214-keys-gb10/second-voxelity-94.scene.html) · [local scene html](voxel/dsv41-1214-keys-gb10/second-voxelity-94.scene.html) · [turntable / storyboard](voxel/dsv41-1214-keys-gb10/second-voxelity-94.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-second-voxelity-94 | FAIL: 1/2 voxel 'second-voxelity-94' clean, 2/2 rendered (94.9 tok/s); failed: direct: demo timeline did not animate (min_orbit_delta=0.0) |
+
+## 2026-12-22 00:36: run `20261222-demo-suite`
+
+Plan demo-suite, failed; served as `DeepSeek-V4.1-Flash-1214`.
+
+### gpu demos
+
+| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---:|
+| Event Horizon: Relativistic Black Hole | Relativistic Raytracing | both | PASS | 6/6 | 0 | 18.5 | 96.8 |
+| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | FAIL | 6/6 | 0 | 52.2 | 85.7 |
+| Aether Drift: 100K GPU Curl-Noise Particles | GPGPU Particle Simulation | both | FAIL | 6/6 | 0 | 0.0 | 144.4 |
+| Mercuria '94: Liquid Chrome & Prismatic Glass | PBR Raytraced Reflections & Dispersion | both | PASS | 6/6 | 0 | 18.3 | 95.2 |
+| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | FAIL | 6/6 | 0 | 33.8 | 98.4 |
+
+![Event Horizon: Relativistic Black Hole](demos/dsv41-1214-keys-gb10/black-hole-lensing.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/dsv41-1214-keys-gb10/black-hole-lensing.scene.html) · [local demo html](demos/dsv41-1214-keys-gb10/black-hole-lensing.scene.html) · [8-frame storyboard](demos/dsv41-1214-keys-gb10/black-hole-lensing.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene black-hole-lensing --open`
+
+![Aurelia: Infinite Fractal Cathedral](demos/dsv41-1214-keys-gb10/fractal-golden-cathedral.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/dsv41-1214-keys-gb10/fractal-golden-cathedral.scene.html) · [local demo html](demos/dsv41-1214-keys-gb10/fractal-golden-cathedral.scene.html) · [8-frame storyboard](demos/dsv41-1214-keys-gb10/fractal-golden-cathedral.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene fractal-golden-cathedral --open`
+
+![Aether Drift: 100K GPU Curl-Noise Particles](demos/dsv41-1214-keys-gb10/gpu-curl-particles.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/dsv41-1214-keys-gb10/gpu-curl-particles.scene.html) · [local demo html](demos/dsv41-1214-keys-gb10/gpu-curl-particles.scene.html) · [8-frame storyboard](demos/dsv41-1214-keys-gb10/gpu-curl-particles.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene gpu-curl-particles --open`
+
+![Mercuria '94: Liquid Chrome & Prismatic Glass](demos/dsv41-1214-keys-gb10/chrome-glass-kinetics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/dsv41-1214-keys-gb10/chrome-glass-kinetics.scene.html) · [local demo html](demos/dsv41-1214-keys-gb10/chrome-glass-kinetics.scene.html) · [8-frame storyboard](demos/dsv41-1214-keys-gb10/chrome-glass-kinetics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene chrome-glass-kinetics --open`
+
+![Chroma Fluid: GPU Navier-Stokes & Cymatics](demos/dsv41-1214-keys-gb10/navier-stokes-cymatics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/dsv41-1214-keys-gb10/navier-stokes-cymatics.scene.html) · [local demo html](demos/dsv41-1214-keys-gb10/navier-stokes-cymatics.scene.html) · [8-frame storyboard](demos/dsv41-1214-keys-gb10/navier-stokes-cymatics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
+
+### checks
+
+| check | result |
+|---|---|
+| demo-black-hole-lensing | pass: 2/2 gpu-demo 'black-hole-lensing' clean, 2/2 rendered (96.8 tok/s) |
+| demo-fractal-golden-cathedral | FAIL: 1/2 gpu-demo 'fractal-golden-cathedral' clean, 2/2 rendered (85.7 tok/s); failed: direct: demo timeline did not animate (min_orbit_delta=0.4) |
+| demo-gpu-curl-particles | FAIL: 0/2 gpu-demo 'gpu-curl-particles' clean, 2/2 rendered (144.4 tok/s); failed: direct: demo timeline did not animate (min_orbit_delta=0.0), repaired on attempt 3/3 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: shader compile; at compile (demo-gpu-curl-particles.direct.scene.html:72:11); at program (demo-gpu-); thinking: console error: Shader compile error: ERROR: 0:4: 'outPos' : when EXT_blend_func_extended extension is not enabled, must explicitly specify all locations when using multiple fragment outputs; ERROR: 0:5: 'outVel' : when EXT_blend_func_extended extension is , demo timeline did not animate (min_orbit_delta=0.71) |
+| demo-chrome-glass-kinetics | pass: 2/2 gpu-demo 'chrome-glass-kinetics' clean, 2/2 rendered (95.2 tok/s) |
+| demo-navier-stokes-cymatics | FAIL: 1/2 gpu-demo 'navier-stokes-cymatics' clean, 2/2 rendered (98.4 tok/s); failed: direct: demo timeline did not animate (min_orbit_delta=0.0) |
 
 ## 2026-12-19 00:34: run `20261219-003408-dsv41-speed`
 
