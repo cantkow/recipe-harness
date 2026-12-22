@@ -1,6 +1,30 @@
 # Gemini Neon on Cloud Reference (Frontier)
 
-Target `gemini-4-neon`: Gemini Neon frontier reference benchmark for the 3D voxel diorama & 90s voxel demoscene suite and the 5-demo Real-Time WebGL2 GPU Shaders & Simulation suite. Engine: Google DeepMind Gemini Neon. Rendered from `stats/gemini-4-neon.json` (8 runs); aggregate tok/s, total (a stream).
+Target `gemini-4-neon`: Gemini Neon frontier reference benchmark for the 3D voxel diorama & 90s voxel demoscene suite, the 5-demo Real-Time WebGL2 GPU Shaders & Simulation suite, and the Torchlight Depths 3D isometric game benchmark. Engine: Google DeepMind Gemini Neon. Rendered from `stats/gemini-4-neon.json` (9 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-22 14:18: run `20261222-141805-demo-torchlight-depths`
+
+Plan gpu-demo, done; served as `Gemini Neon`.
+
+### 3d game benchmarks
+
+| game | category | mode | status | themes | live fps | hero dist | handover | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---|---:|---:|
+| Torchlight Depths: Self-Playing 3D Isometric Dungeon | 3D Isometric Action Game (Three.js) | reference | PASS | 8/8 | 60.2 | 30.4 | OK | 19.3 | - |
+
+![Torchlight Depths: Self-Playing 3D Isometric Dungeon](demos/gemini-4-neon/torchlight-depths.hero.png)
+
+Artifacts: [play live game](https://recipes.c21r.com/demos/gemini-4-neon/torchlight-depths.scene.html) · [local game html](demos/gemini-4-neon/torchlight-depths.scene.html) · [8-frame gameplay storyboard](demos/gemini-4-neon/torchlight-depths.turntable.png).
+
+Prompt credit: [@loktar00](https://x.com/loktar00/status/2135188103421657434)
+
+Run yourself: `python3 -m harness run <target> --plan torchlight-depths --no-restart`
+
+### checks
+
+| check | result |
+|---|---|
+| demo-torchlight-depths | pass: 1/1 gpu-demo 'torchlight-depths' clean; fps=60.2, hero_dist=30.362, motion=19.34 |
 
 ## 2026-12-22 00:02: run `20261222-000221-demo-navier-stokes-cymatics`
 

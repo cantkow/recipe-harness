@@ -168,7 +168,7 @@ class SiteBuildTest(unittest.TestCase):
             self.assertTrue((out / "modalities" / "demos" / "index.html").is_file())
             self.assertIn('window.__INITIAL_ROUTE__="modalities/demos"', (out / "modalities" / "demos" / "index.html").read_text())
 
-            # Verify Gemini Neon voxel demoscene + separate 5-demo GPU graphics suite are published with model badges
+            # Verify Gemini Neon voxel demoscene + 5-demo GPU graphics suite + Torchlight Depths game are published with model badges
             self.assertIn("gemini-4-neon", by_id)
             gn = by_id["gemini-4-neon"]
             self.assertEqual(gn["model_name"], "Gemini Neon")
@@ -183,6 +183,7 @@ class SiteBuildTest(unittest.TestCase):
                     "gpu-curl-particles",
                     "chrome-glass-kinetics",
                     "navier-stokes-cymatics",
+                    "torchlight-depths",
                 ],
             )
             demo_scenes = summary.get("gpu_demo_scenes") or {}
@@ -335,6 +336,7 @@ class SiteBuildTest(unittest.TestCase):
                     "gpu-curl-particles",
                     "chrome-glass-kinetics",
                     "navier-stokes-cymatics",
+                    "torchlight-depths",
                 ],
             )
             self.assertIn("second-voxelity-94", {v["scene_id"] for v in gn.get("voxels") or []})
@@ -357,6 +359,7 @@ class SiteBuildTest(unittest.TestCase):
                 "gpu-curl-particles",
                 "chrome-glass-kinetics",
                 "navier-stokes-cymatics",
+                "torchlight-depths",
             ):
                 p = out / "demos" / "gemini-4-neon" / f"{sid}.scene.html"
                 self.assertTrue(p.is_file())
