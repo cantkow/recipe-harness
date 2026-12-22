@@ -255,6 +255,62 @@
 
   const LINK_SVG = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6.5 9.5l3-3M5 7L3.5 8.5a2.5 2.5 0 0 0 3.5 3.5L8.5 10.5M11 9l1.5-1.5a2.5 2.5 0 0 0-3.5-3.5L7.5 5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const GH_SVG = `<svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>`;
+  const X_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>`;
+
+  function parseCreditSource(meta) {
+    const url = String((meta && meta.credit) || "").trim();
+    if (!url) return null;
+    const rawLabel = String((meta && meta.credit_label) || "").trim();
+    const xMatch = url.match(/^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/([^/?#]+)(?:\/status\/(\d+))?/i);
+    if (xMatch) {
+      const handle = xMatch[1].replace(/^@/, "");
+      return {
+        url,
+        isX: true,
+        handle: `@${handle}`,
+        profileUrl: `https://x.com/${handle}`,
+        label: rawLabel || `@${handle}`,
+        postId: xMatch[2] || "",
+      };
+    }
+    return {
+      url,
+      isX: false,
+      handle: rawLabel || url,
+      profileUrl: url,
+      label: rawLabel || url,
+      postId: "",
+    };
+  }
+
+  function renderPromptCreditPill(meta) {
+    const c = parseCreditSource(meta);
+    if (!c) return "";
+    const text = c.isX ? `Prompt by ${c.handle} on X` : `Prompt credit: ${c.label}`;
+    return `<a class="prompt-credit-pill" href="${esc(c.url)}" target="_blank" rel="noopener" title="View original prompt post (${esc(c.url)})">${c.isX ? X_SVG : LINK_SVG}<span>${esc(text)}</span><span aria-hidden="true">&#8599;</span></a>`;
+  }
+
+  function renderPromptCreditBanner(meta) {
+    const c = parseCreditSource(meta);
+    if (!c) return "";
+    const benchName = (meta && (meta.short || meta.title)) ? (meta.short || meta.title) : "This benchmark";
+    const bodyHtml = c.isX
+      ? `The <strong>${esc(benchName)}</strong> benchmark prompt was created by <a class="prompt-credit-author" href="${esc(c.profileUrl)}" target="_blank" rel="noopener">${esc(c.handle)}</a> on <strong>X (x.com)</strong>. Original post: <a class="prompt-credit-author mono" href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.url.replace(/^https?:\/\//, ""))}</a>`
+      : `The <strong>${esc(benchName)}</strong> benchmark prompt is credited to <a class="prompt-credit-author" href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.label)}</a>.`;
+    return `<div class="prompt-credit-banner" role="note" aria-label="Prompt author attribution">
+      <div class="prompt-credit-main">
+        <span class="prompt-credit-icon">${c.isX ? X_SVG : LINK_SVG}</span>
+        <div>
+          <div class="prompt-credit-kicker">Prompt Attribution</div>
+          <div class="prompt-credit-text">${bodyHtml}</div>
+        </div>
+      </div>
+      <div class="prompt-credit-actions">
+        ${c.isX ? `<a class="btn btn-subtle btn-sm" href="${esc(c.profileUrl)}" target="_blank" rel="noopener">${X_SVG} ${esc(c.handle)}</a>` : ""}
+        <a class="btn btn-primary btn-sm" href="${esc(c.url)}" target="_blank" rel="noopener">View Original X Post &#8599;</a>
+      </div>
+    </div>`;
+  }
 
   function recipePill(url, repo, label) {
     if (!url) return "";
@@ -2167,20 +2223,22 @@
       if (activeTab === "games") {
         const tlMeta = demoSceneMeta("torchlight-depths", "Torchlight Depths: Self-Playing 3D Isometric Dungeon Action Game", "3D Isometric Action Game (Three.js)");
         const tlCli = "python3 -m harness run <target> --plan torchlight-depths --no-restart";
+        const tlCredit = parseCreditSource(tlMeta);
         panel.innerHTML = `<section class="card" id="mod-games">
           <div class="card-header">
             <div>
-              <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+              <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap;align-items:center">
                 <span class="pill pill-pass">Self-Playing 3D Action Game</span>
                 <span class="pill">Three.js + Web Audio</span>
-                ${tlMeta.credit ? `<a class="pill pill-info" href="${esc(tlMeta.credit)}" target="_blank" rel="noopener">Prompt credit: ${esc(tlMeta.credit_label || tlMeta.credit)}</a>` : ""}
+                ${renderPromptCreditPill(tlMeta)}
                 <span class="pill">${gameTargets.length} ${gameTargets.length === 1 ? "model" : "models"}</span>
               </div>
               <h3 class="card-title">Torchlight Depths: Self-Playing 3D Isometric Dungeon Action Game</h3>
-              <p class="card-sub">Optional single-file Three.js 3D game benchmark audited live in headless Chrome for real-time FPS, attract-mode hero exploration and combat, <code>window.__game</code> API, first-input player handover, and zero console errors. Whenever a model runs this suite, its playable build publishes automatically here and on its model page.</p>
+              <p class="card-sub">Optional single-file Three.js 3D game benchmark (original prompt created by ${tlCredit ? `<a href="${esc(tlCredit.url)}" target="_blank" rel="noopener"><strong>${esc(tlCredit.handle)}</strong> on X</a>` : "@loktar00"}), audited live in headless Chrome for real-time FPS, attract-mode hero exploration and combat, <code>window.__game</code> API, first-input player handover, and zero console errors. Whenever a model runs this suite, its playable build publishes automatically here and on its model page.</p>
             </div>
             <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/games/">${LINK_SVG} Copy link</button>
           </div>
+          ${renderPromptCreditBanner(tlMeta)}
           ${gameCards.length
             ? `<div id="game-demo-explorer-root"></div>`
             : `<div class="demo-matrix-card" style="margin-top:12px">
@@ -2202,7 +2260,10 @@
                       <div class="voxel-prompt-body">
                         <div class="voxel-prompt-head">
                           <span class="mono" style="font-size:11.5px;color:var(--ink-muted)">torchlight-depths (kind=game, observe_s=14.0)</span>
-                          <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(tlMeta.prompt)}">Copy Prompt</button>
+                          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                            ${renderPromptCreditPill(tlMeta)}
+                            <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(tlMeta.prompt)}">Copy Prompt</button>
+                          </div>
                         </div>
                         <pre class="voxel-prompt-pre">${esc(tlMeta.prompt)}</pre>
                       </div>
@@ -3356,11 +3417,13 @@
               { k: "Z-Fighting", v: `${m.max_angle_zfight_px ?? 0} px`, cls: (m.max_angle_zfight_px ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-warn)" },
               { k: "Orbit Delta", v: m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? fmt(m.min_orbit_delta, 1) : "-", cls: "" },
             ]);
+      const creditInfo = parseCreditSource(meta);
       bodyHtml = `<div class="demo-single-layout">
         <div>${renderDemoHeroBox(t, meta.title, m, { isDemo, isGame, sceneId: dm.scene_id })}</div>
         <div class="demo-single-meta">
           <div style="font-size:13px;color:var(--ink-2);line-height:1.55">
             Generated by <strong>${esc(modelLabel)}</strong>${dm.date ? ` &middot; <span class="mono" style="color:var(--ink-muted)">${esc(dm.date)}</span>` : ""}
+            ${creditInfo ? `<div class="prompt-credit-inline">${creditInfo.isX ? X_SVG : LINK_SVG}<span>Prompt created by <a href="${esc(creditInfo.profileUrl)}" target="_blank" rel="noopener">${esc(creditInfo.handle)}</a>${creditInfo.isX ? ` on X (<a href="${esc(creditInfo.url)}" target="_blank" rel="noopener">original post &#8599;</a>)` : ""}</span></div>` : ""}
           </div>
           <div class="demo-stat-grid">
             ${statBoxes.map((b) => `<div class="demo-stat-box"><div class="demo-stat-k">${esc(b.k)}</div><div class="demo-stat-v" ${b.cls ? `style="${b.cls}"` : ""}>${esc(b.v)}</div></div>`).join("")}
@@ -3385,9 +3448,7 @@
     }
 
     const prompt = showPromptDrawer ? getVoxelPrompt(dm) : "";
-    const creditHtml = meta.credit
-      ? `<a class="pill pill-info" href="${esc(meta.credit)}" target="_blank" rel="noopener">Prompt credit: ${esc(meta.credit_label || meta.credit)}</a>`
-      : "";
+    const creditHtml = renderPromptCreditPill(meta);
     const promptBlock = prompt
       ? `<div style="padding:0 18px 14px">
           <details class="voxel-details voxel-prompt-details">
@@ -3654,7 +3715,7 @@
                 <div class="demo-chapter-title-row">
                   <h4 class="demo-chapter-title">${esc(sc.title)}</h4>
                   ${sc.category ? `<span class="pill pill-info">${esc(sc.category)}</span>` : ""}
-                  ${sc.credit ? `<a class="pill" href="${esc(sc.credit)}" target="_blank" rel="noopener">Credit: ${esc(sc.credit_label || sc.credit)}</a>` : ""}
+                  ${renderPromptCreditPill(sc)}
                   ${localTotal > 0 ? `<span class="pill ${localPass > 0 ? "pill-pass" : "pill-warn"}">${localPass}/${localTotal} local passed &middot; ${localRendered}/${localTotal} rendered</span>` : ""}
                 </div>
                 ${sc.summary ? `<p class="demo-chapter-desc">${esc(sc.summary)}</p>` : ""}
@@ -3669,7 +3730,10 @@
             <div class="voxel-details voxel-prompt-details" id="${esc(promptDrawerId)}" hidden>
               <div class="voxel-prompt-head">
                 <span class="mono" style="font-size:11.5px;color:var(--ink-muted)">Prompt used for "${esc(sc.title)}" (${esc(sc.id)})</span>
-                <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(sc.prompt)}">Copy Prompt</button>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                  ${renderPromptCreditPill(sc)}
+                  <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(sc.prompt)}">Copy Prompt</button>
+                </div>
               </div>
               <pre class="voxel-prompt-pre" style="margin-top:8px">${esc(sc.prompt)}</pre>
             </div>
@@ -3812,20 +3876,22 @@
       ? `${gms.length}/${gms.length} Reference`
       : `${sc.totalPassModes}/${sc.totalModes} first-shot pass · ${sc.totalRenderedModes}/${sc.totalModes} rendered`;
     const firstMeta = demoSceneMeta(gms[0].scene_id, gms[0].scene_title, gms[0].category);
+    const firstCredit = parseCreditSource(firstMeta);
     return `<section class="card">
       <div class="card-header">
         <div>
-          <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+          <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap;align-items:center">
             <span class="pill pill-pass">Self-Playing 3D Game</span>
             <span class="pill">Three.js + Web Audio</span>
             <span class="pill ${sc.isRef ? "pill-ref" : (sc.totalPassModes > 0 ? "pill-pass" : "pill-warn")}">${esc(tally)}</span>
-            ${firstMeta.credit ? `<a class="pill pill-info" href="${esc(firstMeta.credit)}" target="_blank" rel="noopener">Prompt credit: ${esc(firstMeta.credit_label || firstMeta.credit)}</a>` : ""}
+            ${renderPromptCreditPill(firstMeta)}
           </div>
           <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}Torchlight Depths (3D Isometric Game Benchmark)</h3>
-          <p class="card-sub">Generated by <strong>${esc(t.model_name || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}) and audited live in headless Chrome for real-time FPS, attract-mode hero AI, <code>window.__game</code> API, first-input player handover, and zero console errors.</p>
+          <p class="card-sub">Generated by <strong>${esc(t.model_name || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}) using the Torchlight Depths prompt by ${firstCredit ? `<a href="${esc(firstCredit.url)}" target="_blank" rel="noopener"><strong>${esc(firstCredit.handle)}</strong> on X</a>` : "@loktar00"}, audited live in headless Chrome for real-time FPS, attract-mode hero AI, <code>window.__game</code> API, first-input player handover, and zero console errors.</p>
         </div>
         <a class="btn btn-subtle btn-sm" href="#/modalities/games">Compare All Models &rarr;</a>
       </div>
+      ${renderPromptCreditBanner(firstMeta)}
       ${gms.length > 1 ? renderDossierDemoStrip(t, gms) : ""}
       <div class="demo-compare-list">
         ${gms.map((dm, i) => renderDemoComparisonRow(t, { ...dm, kind: "game" }, {

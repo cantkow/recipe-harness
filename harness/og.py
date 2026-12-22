@@ -2550,13 +2550,13 @@ def _render_modality_section(
         img, draw = _new_canvas(C_SPARK, C_DRAFT)
         _draw_header(
             draw,
-            right_pills=[("Three.js Game", C_SPARK, True), (f"{len(game_targets)} Models", C_PASS if passed_games else C_INFO, False)],
+            right_pills=[("Prompt: @loktar00 (X)", C_INFO, True), (f"{len(game_targets)} {'Model' if len(game_targets) == 1 else 'Models'}", C_PASS if passed_games else C_SPARK, False)],
             kicker="MODALITY  /  3D GAMES",
         )
         _draw_title_block(
             draw,
             "Torchlight Depths: 3D Isometric Game Benchmark",
-            "Self-playing Three.js dungeon action game audited live in headless Chrome (prompt credit: @loktar00).",
+            "Self-playing Three.js dungeon game benchmark (prompt by @loktar00 on X) audited live in headless Chrome.",
             y=108,
             max_lines=2,
         )
