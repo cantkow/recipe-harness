@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-22 12:09 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-22 13:04 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -12,7 +12,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Amazon Ergo (1.1T / 55B active), EXL3 4.0 bpw mcg + Q4_64 dense + Ergo-dspark](https://github.com/cantkow/ergo-exl3-2x-m5-ultra) | 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS | 34/37/40/33 | 2: 40/43/41/43 | 0.15 / 0.23-0.41 | logic 9/10 -> 10/10 | 2026-12-08 |
 | [Bimo-7B-CyberAgent, bf16](https://github.com/cantkow/bimo-7b-cyberagent-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 56/55/56/55 | 2: 111/103/111/114 | 0.07 / 0.11-0.11 |  | 2026-11-24 |
 | [Bimo-7B-CyberAgent, bf16](https://github.com/cantkow/bimo-7b-cyberagent-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 53/54/56/56 |  | 0.07 |  | 2026-11-24 |
-| Blackfrost NemoChonk-Nano-95B-A7B-Preview-Derisked (MXFP4/LBF11) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 153.7 (1.43x) |  |  | logic 9/10 -> 10/10, gsm8k 49/50, mmlu 44/57, vis 6/6 | 2026-12-22 |
+| Blackfrost NemoChonk-Nano-95B-A7B-Preview-Derisked (MXFP4/LBF11) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 153.7 (1.43x) |  |  | logic 9/10 -> 10/10, gsm8k 49/50, mmlu 44/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/5 | 2026-12-22 |
 | [Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + DFlash2](https://github.com/cantkow/cyber-frost-35b-nvfp4-5090-dflash2) | 1x NVIDIA RTX 5090 (32 GB) | spec 300.6 (1.90x) |  |  | logic 9/10 -> 10/10, vis 6/6 | 2026-12-09 |
 | [Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + MTP](https://github.com/cantkow/cyber-frost-35b-nvfp4-5090) | 1x NVIDIA RTX 5090 (32 GB) | 273/331/308/304 |  | 0.02 | logic 9/10 -> 10/10, tools 53/60, json 28/30, gsm8k 246/250, mmlu 299/342, humaneval 153/164, ifeval 117/150 | 2026-12-04 |
 | [DeepSeek-V4.1-Flash-1017 (1M context)](https://github.com/cantkow/deepseek-v41-flash-1017-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | logic 44.2 |  |  | logic 10/10 -> 10/10 | 2026-12-05 |
@@ -3820,55 +3820,36 @@ Serving: engine_commit `8241989f0`; binary_sha256 `7cd51b5e7ca26fc51d6c1a2cbc14c
 
 ## Blackfrost NemoChonk-Nano-95B-A7B-Preview-Derisked (MXFP4/LBF11) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nemochonk-nano-95b-derisked-mxfp4-m5`: Blackfrost NemoChonk-Nano-95B-A7B-Preview-Derisked (MXFP4 + lossless LBF11 BF16, MTP-3 + copies speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, --thinking default, 1M native context, 2 streams) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk MXFP4 + lossless LBF11 BF16, MTP-3 + copies, Pixtral vision, Tekken v15, origin/main 6e6305b384); served as `NemoChonk-Nano-95B-A7B-Preview-Derisked`. Latest: run `20261222-115920-logic` (2026-12-22 11:59, plan logic, done).
+Target `nemochonk-nano-95b-derisked-mxfp4-m5`: Blackfrost NemoChonk-Nano-95B-A7B-Preview-Derisked (MXFP4 + lossless LBF11 BF16, MTP-3 + copies speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, --thinking default, 1M native context, 2 streams) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk MXFP4 + lossless LBF11 BF16, MTP-3 + copies, Pixtral vision, Tekken v15, origin/main 6e6305b384); served as `NemoChonk-Nano-95B-A7B-Preview-Derisked`. Latest: run `20261222-125135-voxel-demo94` (2026-12-22 12:51, plan voxel-demo94, done).
 
 Serving: engine_commit `6e6305b384`; binary_sha256 `c1fb3b3b151e23138612c9bb102b99b7b7da11a83216a7bb7f410f0517233824`; served_model `{"object": "list", "data": [{"id": "NemoChonk-Nano-95B-A7B-Preview-Derisked", "object": "m`; chip `Apple M5 Ultra; 274877906944`
 
-### suite
+### voxel
 
-| check | passed |
-|---|---:|
-| mmlu | 44/57 |
-| gsm8k | 49/50 |
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 5/6 | 0 | 0 | 0 | - | 169.4 |
 
-### logic
+![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/nemochonk-nano-95b-derisked-mxfp4-m5/second-voxelity-94.hero.png)
 
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 9/10 (90.0%) | 123.8 | 16384 | 455.0 | 0.0 | 3.67 | scheduling-csp |
-| thinking on | 10/10 (100.0%) | 109.5 | 50176 | 738.6 | 2370.7 | 6.74 | - |
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-nano-95b-derisked-mxfp4-m5/second-voxelity-94.scene.html) · [local scene html](stats/voxel/nemochonk-nano-95b-derisked-mxfp4-m5/second-voxelity-94.scene.html).
 
-### vision
-
-| score | tok/s | avg tok | avg s | missed |
-|---:|---:|---:|---:|---|
-| 6/6 (100.0%) | 47.4 | 10.3 | 0.22 | - |
-
-### speculative
-
-| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
-|---:|---:|---:|---|---|
-| 153.7 | 107.2 | 1.43x | 4/4 | 2.56 tok/rnd (25%) |
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
 
 ### checks
 
 | check | result |
 |---|---|
-| logic-off | FAIL: logic (thinking off): 9/10 right (missed: scheduling-csp); 0 errors, 0 cut at 16384 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2370 chars), 0 leaks |
-| mmlu | measured: mmlu (thinking off): 44/57 (77.2%, 57 subj x 1); 0 errors, 0 cut, 102.6 tok/s (21s) |
-| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 126.7 tok/s (51s) |
-| prefill | pass: 4408 tokens 5235.2 tok/s (0.842 s), 17472 tokens 6447.2 tok/s (2.71 s), 34982 tokens 6622.9 tok/s (5.282 s) |
-| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21159 tokens; turn1 11723 tok @ 4973.7 tok/s (2.357s), warm cache 88.3% (avg ttft 0.51s), 6.2 s |
-| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | pass: 5/5 tool cases right |
-| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 47.4 tok/s |
-| speculative | pass: drafted 153.7 vs plain 107.2 tok/s (1.43x); greedy parity 4/4 exact; engine 2.56 tok/rnd, 25% accept, 16.7 ms/rnd |
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 0/2 rendered (169.4 tok/s); failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: 0:52: 'constructor' : too many arguments; ERROR: 0:73: '=' : cannot convert from 'bool' to 'highp float'; ERROR: 0:74: '' : boolean expression expected; ERROR: 0:74: '' : boolean expression expected; ERROR: 0:75: '' : boolean expr); thinking: scene did not expose window.__VOXEL_HARNESS within 30s, repaired on attempt 2/3 (attempt 1: missing 3D orbital rotation or timeline choreography logic) |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-22 12:51 | voxel-demo94 | done |  |  |  |  |
+| 2026-12-22 12:42 | voxel-coral | done |  |  |  |  |
+| 2026-12-22 12:36 | voxel | done |  |  |  |  |
+| 2026-12-22 12:08 | demo-suite | done |  |  |  |  |
 | 2026-12-22 11:59 | logic | done |  |  |  | 93/107 |
 
 ## Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4) on 1x Apple M5 Ultra (256 GB unified), macOS
