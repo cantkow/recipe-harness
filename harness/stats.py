@@ -208,6 +208,9 @@ def entry(run: Path) -> dict | None:
                 "coplanar_zfight_pairs": m.get("coplanar_zfight_pairs", 0),
                 "duplicate_voxels": m.get("duplicate_voxels", 0),
                 "shader_errors": m.get("shader_errors", 0),
+                "game": m.get("game"),
+                "credit": m.get("credit"),
+                "credit_label": m.get("credit_label"),
                 "min_orbit_delta": _r(m.get("min_orbit_delta"), 2),
                 "min_unique_colors": m.get("min_unique_colors"),
                 "badge_in_hero": bool(m.get("badge_in_hero")),
@@ -240,6 +243,9 @@ def entry(run: Path) -> dict | None:
                 "attempts": m.get("attempts"),
                 "config": m.get("config"),
                 "shader_errors": m.get("shader_errors", 0),
+                "game": m.get("game"),
+                "credit": m.get("credit"),
+                "credit_label": m.get("credit_label"),
                 "min_orbit_delta": _r(m.get("min_orbit_delta"), 2),
                 "min_unique_colors": m.get("min_unique_colors"),
                 "badge_in_hero": bool(m.get("badge_in_hero")),
@@ -655,10 +661,17 @@ def record_gpu_demo_audit(
     ok = bool(audit_res.get("ok"))
     sh_err = len(live.get("shader_errors") or [])
     mot = _r(live.get("min_orbit_delta"), 2)
-    summary_str = (
-        f"{'1/1' if ok else '0/1'} gpu-demo '{scene_id}' {'clean' if ok else 'failed'}; "
-        f"shader_errors={sh_err}, motion={mot}"
-    )
+    ginfo = live.get("game") if isinstance(live.get("game"), dict) else None
+    if scene_meta.get("kind") == "game" and ginfo:
+        summary_str = (
+            f"{'1/1' if ok else '0/1'} gpu-demo '{scene_id}' {'clean' if ok else 'failed'}; "
+            f"fps={ginfo.get('approx_fps', 0)}, hero_dist={ginfo.get('hero_distance', 0)}, motion={mot}"
+        )
+    else:
+        summary_str = (
+            f"{'1/1' if ok else '0/1'} gpu-demo '{scene_id}' {'clean' if ok else 'failed'}; "
+            f"shader_errors={sh_err}, motion={mot}"
+        )
 
     demo_rec = {
         "check": f"demo-{scene_id}",
@@ -666,6 +679,8 @@ def record_gpu_demo_audit(
         "scene_title": scene_title,
         "kind": scene_meta.get("kind", "demoscene"),
         "category": category,
+        "credit": scene_meta.get("credit"),
+        "credit_label": scene_meta.get("credit_label"),
         "mode": mode,
         "ok": ok,
         "passed": 1 if ok else 0,
@@ -676,6 +691,7 @@ def record_gpu_demo_audit(
         "theme_score": static.get("theme_score"),
         "theme_total": static.get("theme_total"),
         "shader_errors": sh_err,
+        "game": ginfo,
         "min_orbit_delta": mot,
         "min_unique_colors": live.get("min_unique_colors"),
         "badge_in_hero": bool(static.get("has_model_badge")),
@@ -1017,6 +1033,8 @@ def _run_lines(r: dict, h: str, img_prefix: str = "stats/") -> list[str]:
                 links.append(f"[8-frame storyboard]({img_prefix}{dm['turntable_png']})")
             if links:
                 out += ["Artifacts: " + " · ".join(links) + ".", ""]
+            if dm.get("credit"):
+                out += [f"Prompt credit: [{dm.get('credit_label') or dm['credit']}]({dm['credit']})", ""]
             if dm.get("scene_id"):
                 out += [f"Run yourself: `python3 -m harness demo <target-or-url> --scene {dm['scene_id']} --open`", ""]
     other = {k: v for k, v in r.get("checks", {}).items() if not k.startswith(("ruler", "suite"))}

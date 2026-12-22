@@ -185,7 +185,15 @@ class SiteBuildTest(unittest.TestCase):
                     "navier-stokes-cymatics",
                 ],
             )
-            self.assertEqual(len(summary.get("gpu_demo_scenes") or {}), 5)
+            demo_scenes = summary.get("gpu_demo_scenes") or {}
+            self.assertEqual(len(demo_scenes), 6)
+            self.assertIn("torchlight-depths", demo_scenes)
+            self.assertEqual(demo_scenes["torchlight-depths"].get("kind"), "game")
+            self.assertEqual(
+                demo_scenes["torchlight-depths"].get("credit"),
+                "https://x.com/loktar00/status/2135188103421657434",
+            )
+            self.assertEqual(demo_scenes["torchlight-depths"].get("credit_label"), "@loktar00")
             for sid in demo_ids:
                 dh = out / "demos" / "gemini-4-neon" / f"{sid}.scene.html"
                 self.assertTrue(dh.is_file(), f"missing published GPU demo HTML: {dh}")
@@ -330,6 +338,15 @@ class SiteBuildTest(unittest.TestCase):
                 ],
             )
             self.assertIn("second-voxelity-94", {v["scene_id"] for v in gn.get("voxels") or []})
+            demo_scenes = summary.get("gpu_demo_scenes") or {}
+            self.assertEqual(len(demo_scenes), 6)
+            self.assertIn("torchlight-depths", demo_scenes)
+            self.assertEqual(demo_scenes["torchlight-depths"].get("kind"), "game")
+            self.assertEqual(
+                demo_scenes["torchlight-depths"].get("credit"),
+                "https://x.com/loktar00/status/2135188103421657434",
+            )
+            self.assertEqual(demo_scenes["torchlight-depths"].get("credit_label"), "@loktar00")
             self.assertTrue((out / "modalities" / "demos" / "index.html").is_file())
             self.assertTrue((out / "modalities" / "voxel" / "index.html").is_file())
             for sid in (

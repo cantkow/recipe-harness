@@ -457,13 +457,15 @@ def extract_html(text: str) -> str:
 
 
 def validate_html(html: str, scene_id: str = DEFAULT_SCENE, *, scene_spec: dict | None = None) -> dict:
-    """Static verification of a single-file 3D voxel diorama or WebGL2 demoscene/GPU demo HTML."""
+    """Static verification of a single-file 3D voxel diorama, WebGL2 demoscene, or 3D HTML5 game."""
     low = html.lower()
     lines = [ln for ln in html.splitlines() if ln.strip()]
     errors: list[str] = []
     warnings: list[str] = []
     spec = scene_spec if scene_spec is not None else (SCENES.get(scene_id) or {})
-    is_demoscene = spec.get("kind") == "demoscene"
+    kind = str(spec.get("kind") or "diorama")
+    is_demoscene = kind == "demoscene"
+    is_game = kind == "game"
 
     if len(lines) < 35:
         errors.append(f"HTML scene too short ({len(lines)} non-empty lines)")
@@ -475,30 +477,62 @@ def validate_html(html: str, scene_id: str = DEFAULT_SCENE, *, scene_spec: dict 
     if not has_3d:
         errors.append("missing Three.js or WebGL renderer setup")
     has_shaders = any(tok in low for tok in ("createshader", "gl_fragcoord", "shadermaterial", "#version 300 es"))
-    has_geometry = any(tok in low for tok in ("boxgeometry", "instancedmesh", "buffergeometry", "mesh")) or (
-        is_demoscene and has_shaders
-    )
+    has_geometry = any(
+        tok in low
+        for tok in (
+            "boxgeometry",
+            "instancedmesh",
+            "buffergeometry",
+            "mesh",
+            "planegeometry",
+            "cylindergeometry",
+            "spheregeometry",
+            "conegeometry",
+        )
+    ) or ((is_demoscene or is_game) and has_shaders)
     if not has_geometry:
         errors.append("missing 3D voxel/mesh geometry or WebGL shader renderer")
 
     has_textures = any(
         tok in low
-        for tok in ("canvastexture", "datatexture", "createelement('canvas')", 'createelement("canvas")', "nearestfilter")
-    ) or (is_demoscene and has_shaders)
+        for tok in (
+            "canvastexture",
+            "datatexture",
+            "createelement('canvas')",
+            'createelement("canvas")',
+            "nearestfilter",
+            "webglrendertarget",
+        )
+    ) or ((is_demoscene or is_game) and has_shaders)
     if not has_textures:
-        errors.append("missing procedural pixel/canvas textures")
+        if is_game:
+            warnings.append("missing procedural textures or render target post-process")
+        else:
+            errors.append("missing procedural pixel/canvas textures")
 
-    has_orbit = any(
-        tok in low
-        for tok in ("orbitcontrols", "setorbitangle", "settime", "math.cos", "math.sin", "rotation.y")
-    )
-    if not has_orbit:
-        errors.append("missing 3D orbital rotation or timeline choreography logic")
+    if is_game:
+        has_orbit = any(tok in low for tok in ("requestanimationframe", "setanimationloop"))
+        if not has_orbit:
+            errors.append("missing real-time game loop (requestAnimationFrame / setAnimationLoop)")
+    else:
+        has_orbit = any(
+            tok in low
+            for tok in ("orbitcontrols", "setorbitangle", "settime", "math.cos", "math.sin", "rotation.y")
+        )
+        if not has_orbit:
+            errors.append("missing 3D orbital rotation or timeline choreography logic")
 
     has_audio = any(tok in low for tok in ("audiocontext", "webkitaudiocontext", "createoscillator"))
-    has_harness_hook = "__voxel_harness" in low
+    if is_game and not has_audio:
+        warnings.append("missing Web Audio sound synthesizer")
+    has_game_api = "__game" in low
+    has_harness_hook = has_game_api if is_game else ("__voxel_harness" in low)
     if not has_harness_hook:
-        warnings.append("missing window.__VOXEL_HARNESS inspection hook")
+        warnings.append(
+            "missing window.__game test API hook"
+            if is_game
+            else "missing window.__VOXEL_HARNESS inspection hook"
+        )
 
     frustum_info: dict | None = None
     m_cam = _PERSP_CAM_RE.search(html)
@@ -508,10 +542,16 @@ def validate_html(html: str, scene_id: str = DEFAULT_SCENE, *, scene_spec: dict 
             far_v = float(m_cam.group(4))
             ratio = (far_v / near_v) if near_v > 0 else float("inf")
             frustum_info = {"near": near_v, "far": far_v, "ratio": round(ratio, 2) if math.isfinite(ratio) else None}
-            if near_v <= 0 or near_v < 0.05:
-                errors.append(f"depth-crushing camera near plane ({near_v} < 0.05)")
-            elif ratio > 5000:
-                errors.append(f"depth-crushing camera far/near ratio ({ratio:.0f} > 5000)")
+            if is_game:
+                if near_v <= 0 or near_v < 0.01:
+                    warnings.append(f"camera near plane very small ({near_v} < 0.01)")
+                elif ratio > 20000:
+                    warnings.append(f"camera far/near ratio very large ({ratio:.0f} > 20000)")
+            else:
+                if near_v <= 0 or near_v < 0.05:
+                    errors.append(f"depth-crushing camera near plane ({near_v} < 0.05)")
+                elif ratio > 5000:
+                    errors.append(f"depth-crushing camera far/near ratio ({ratio:.0f} > 5000)")
         except ValueError:
             pass
 
@@ -523,7 +563,7 @@ def validate_html(html: str, scene_id: str = DEFAULT_SCENE, *, scene_spec: dict 
 
     return {
         "ok": not errors,
-        "kind": "demoscene" if is_demoscene else "diorama",
+        "kind": kind if kind in ("demoscene", "game") else "diorama",
         "errors": errors,
         "warnings": warnings,
         "lines": len(lines),
@@ -532,6 +572,7 @@ def validate_html(html: str, scene_id: str = DEFAULT_SCENE, *, scene_spec: dict 
         "has_shaders": has_shaders,
         "has_audio": has_audio,
         "has_orbit": has_orbit,
+        "has_game_api": has_game_api,
         "has_harness_hook": has_harness_hook,
         "has_model_badge": ('id="rh-voxel-model-badge"' in low),
         "static_frustum": frustum_info,
@@ -1464,6 +1505,7 @@ _JS_PRELOAD_RAF_HOOK = r"""
   const origRaf = window.requestAnimationFrame.bind(window);
   window.__VH_ORIG_RAF = origRaf;
   window.__VH_RAF_FROZEN = false;
+  window.__VH_RAF_COUNT = 0;
   window.__VH_RAF_QUEUE = [];
   window.__VH_LAST_RAF_CB = null;
   window.requestAnimationFrame = (cb) => {
@@ -1474,6 +1516,7 @@ _JS_PRELOAD_RAF_HOOK = r"""
       }
       return 0;
     }
+    window.__VH_RAF_COUNT = (window.__VH_RAF_COUNT || 0) + 1;
     return origRaf(cb);
   };
   window.__VH_PUMP_RAF = (tsMs) => {
@@ -1486,6 +1529,176 @@ _JS_PRELOAD_RAF_HOOK = r"""
   };
 })();
 """
+
+_JS_GAME_POLL = r"""
+(() => {
+  const c = document.querySelector("canvas");
+  const g = window.__game;
+  const hasGame = Boolean(g && typeof g === "object");
+  const hasState = Boolean(hasGame && typeof g.state === "function");
+  const hasAct = Boolean(hasGame && typeof g.act === "function");
+  let stateObj = null;
+  let stateErr = null;
+  if (hasState) {
+    try {
+      const raw = g.state();
+      if (raw && typeof raw === "object") {
+        stateObj = JSON.parse(JSON.stringify(raw));
+      }
+    } catch (e) {
+      stateErr = String(e).slice(0, 200);
+    }
+  }
+  const cw = c ? (c.width || c.clientWidth || 0) : 0;
+  const ch = c ? (c.height || c.clientHeight || 0) : 0;
+  return {
+    ready: document.readyState,
+    hasCanvas: Boolean(c && cw >= 64 && ch >= 64),
+    canvasW: cw,
+    canvasH: ch,
+    hasGame,
+    hasState,
+    hasAct,
+    state: stateObj,
+    stateErr,
+    rafCount: Number(window.__VH_RAF_COUNT || 0),
+  };
+})()
+"""
+
+_JS_GAME_HANDOVER_KEY = r"""
+(() => {
+  const evDown = new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", keyCode: 39, which: 39, bubbles: true, cancelable: true });
+  const evUp = new KeyboardEvent("keyup", { key: "ArrowRight", code: "ArrowRight", keyCode: 39, which: 39, bubbles: true, cancelable: true });
+  window.dispatchEvent(evDown);
+  document.dispatchEvent(evDown);
+  setTimeout(() => {
+    window.dispatchEvent(evUp);
+    document.dispatchEvent(evUp);
+  }, 80);
+  return true;
+})()
+"""
+
+
+def _extract_game_snapshot(st: dict | None) -> dict:
+    """Normalize common field layouts returned by ``window.__game.state()``."""
+    if not isinstance(st, dict):
+        return {"pos": None, "health": None, "depth": None, "gold": None, "slain": None, "goal": None, "mode": None}
+
+    def _num(v) -> float | None:
+        if isinstance(v, bool):
+            return None
+        if isinstance(v, (int, float)) and math.isfinite(float(v)):
+            return float(v)
+        return None
+
+    def _pos_from(obj) -> tuple[float, float, float] | None:
+        if isinstance(obj, (list, tuple)) and len(obj) >= 2:
+            a, b = _num(obj[0]), _num(obj[1])
+            c = _num(obj[2]) if len(obj) >= 3 else 0.0
+            if a is not None and b is not None and c is not None:
+                return (a, b, c)
+        if isinstance(obj, dict):
+            x = _num(obj.get("x"))
+            z = _num(obj.get("z"))
+            y = _num(obj.get("y"))
+            if x is not None and z is not None:
+                return (x, y if y is not None else 0.0, z)
+            if x is not None and y is not None:
+                return (x, y, 0.0)
+        return None
+
+    hero = st.get("hero") if isinstance(st.get("hero"), dict) else None
+    player = st.get("player") if isinstance(st.get("player"), dict) else None
+    ai_obj = st.get("ai") if isinstance(st.get("ai"), dict) else None
+
+    pos = None
+    for cand in (
+        hero.get("position") if hero else None,
+        hero.get("pos") if hero else None,
+        hero,
+        player.get("position") if player else None,
+        player.get("pos") if player else None,
+        player,
+        st.get("heroPosition"),
+        st.get("hero_position"),
+        st.get("heroPos"),
+        st.get("hero_pos"),
+        st.get("position"),
+        st.get("pos"),
+        st,
+    ):
+        pos = _pos_from(cand)
+        if pos is not None:
+            break
+
+    def _first_num(*vals) -> float | None:
+        for v in vals:
+            n = _num(v)
+            if n is not None:
+                return n
+        return None
+
+    health = _first_num(
+        st.get("health"),
+        st.get("hp"),
+        st.get("hearts"),
+        st.get("heroHealth"),
+        st.get("hero_health"),
+        hero.get("health") if hero else None,
+        hero.get("hp") if hero else None,
+        hero.get("hearts") if hero else None,
+        player.get("health") if player else None,
+        player.get("hp") if player else None,
+    )
+    depth = _first_num(st.get("depth"), st.get("floor"), st.get("level"), st.get("dungeonDepth"))
+    gold = _first_num(
+        st.get("gold"),
+        st.get("coins"),
+        hero.get("gold") if hero else None,
+        player.get("gold") if player else None,
+    )
+    slain = _first_num(
+        st.get("slain"),
+        st.get("kills"),
+        st.get("monstersSlain"),
+        st.get("monsters_slain"),
+        st.get("enemiesSlain"),
+        st.get("enemies_slain"),
+    )
+
+    goal = None
+    for cand in (
+        st.get("goal"),
+        st.get("aiGoal"),
+        st.get("ai_goal"),
+        st.get("currentGoal"),
+        st.get("current_goal"),
+        st.get("currentAiGoal"),
+        st.get("current_ai_goal"),
+        ai_obj.get("goal") if ai_obj else None,
+        hero.get("goal") if hero else None,
+    ):
+        if isinstance(cand, str) and cand.strip():
+            goal = cand.strip()[:80]
+            break
+
+    mode = None
+    for cand in (st.get("mode"), st.get("controlMode"), st.get("control_mode"), ai_obj.get("mode") if ai_obj else None):
+        if isinstance(cand, str) and cand.strip():
+            mode = cand.strip().lower()[:40]
+            break
+
+    return {
+        "pos": pos,
+        "health": health,
+        "depth": depth,
+        "gold": gold,
+        "slain": slain,
+        "goal": goal,
+        "mode": mode,
+    }
 
 _JS_FREEZE_AND_INIT = r"""
 (() => {
@@ -1737,6 +1950,7 @@ def audit_html_in_chrome(
     viewport: tuple[int, int] = DEFAULT_VIEWPORT,
     hero_viewport: tuple[int, int] = DEFAULT_HERO_VIEWPORT,
     load_timeout: float = DEFAULT_LOAD_TIMEOUT,
+    observe_s: float | None = None,
     delta_threshold: int = DEFAULT_DELTA_THRESHOLD,
     min_patch_px: int = DEFAULT_MIN_PATCH_PX,
     hero_out: Path | None = None,
@@ -1744,13 +1958,15 @@ def audit_html_in_chrome(
     heatmap_out: Path | None = None,
     chrome_bin: str | None = None,
 ) -> dict:
-    """Render a voxel or WebGL2 demo HTML file via file:// in headless Chrome and audit geometry/motion/z-fighting."""
+    """Render a voxel, WebGL2 demo, or self-playing 3D game HTML file via file:// in headless Chrome."""
     chrome = chrome_bin or find_chrome()
     if not chrome:
         return {"skipped": True, "reason": "Chrome/Chromium binary not found (set CHROME_BIN to enable live WebGL z-fighting audit)"}
 
     spec = scene_spec if scene_spec is not None else (SCENES.get(scene_id) or {})
-    is_demoscene_spec = spec.get("kind") == "demoscene"
+    spec_kind = str(spec.get("kind") or "diorama")
+    is_demoscene_spec = spec_kind == "demoscene"
+    is_game_spec = spec_kind == "game"
     w, h = viewport
     file_url = html_path.resolve().as_uri()
 
@@ -1804,13 +2020,290 @@ def audit_html_in_chrome(
 
             cdp.call("Page.navigate", {"url": file_url})
 
+            console_errors: list[str] = []
+            page_exceptions: list[str] = []
+            _strip_file_url = lambda s: re.sub(r"file://[^\s)]*/([^/\s)]+)", r"\1", s)
+
+            def _drain_cdp_errors() -> None:
+                for ev in cdp.events:
+                    mname = ev.get("method")
+                    params = ev.get("params") or {}
+                    if mname == "Runtime.exceptionThrown":
+                        ex = params.get("exceptionDetails") or {}
+                        msg = _strip_file_url(str((ex.get("exception") or {}).get("description") or ex.get("text") or "JS exception"))[:240]
+                        if msg and msg not in page_exceptions:
+                            page_exceptions.append(msg)
+                    elif mname == "Runtime.consoleAPICalled" and params.get("type") == "error":
+                        args = params.get("args") or []
+                        txt = " ".join(str(a.get("value") or a.get("description") or "") for a in args).strip()
+                        if txt:
+                            clean = _strip_file_url(txt)[:240]
+                            if clean not in console_errors:
+                                console_errors.append(clean)
+                    elif mname == "Network.loadingFailed":
+                        if params.get("canceled"):
+                            continue
+                        err_txt = str(params.get("errorText") or "loadingFailed")
+                        rtype = str(params.get("type") or "")
+                        if rtype in ("Script", "Document", "Fetch", "XHR", "") and err_txt:
+                            msg = f"network {rtype or 'resource'} failed: {err_txt}"[:240]
+                            if msg not in console_errors:
+                                console_errors.append(msg)
+                cdp.events.clear()
+
+            if is_game_spec:
+                has_canvas = False
+                has_game_api = False
+                has_game_state = False
+                has_game_act = False
+                last_poll: dict = {}
+                wait_t0 = time.monotonic()
+                while time.monotonic() - wait_t0 < load_timeout:
+                    st = cdp.eval_json(_JS_GAME_POLL)
+                    if isinstance(st, dict):
+                        last_poll = st
+                        has_canvas = bool(st.get("hasCanvas"))
+                        has_game_api = bool(st.get("hasGame"))
+                        has_game_state = bool(st.get("hasState"))
+                        has_game_act = bool(st.get("hasAct"))
+                        if has_canvas and has_game_state:
+                            break
+                        if (
+                            st.get("ready") == "complete"
+                            and (time.monotonic() - wait_t0) >= 3.0
+                            and any(ev.get("method") == "Runtime.exceptionThrown" for ev in cdp.events)
+                        ):
+                            break
+                    time.sleep(0.25)
+
+                _drain_cdp_errors()
+                if not has_canvas:
+                    shot_b64 = (cdp.call("Page.captureScreenshot", {"format": "png"})).get("data", "")
+                    rich = {"unique_colors": 0, "luma_std": 0.0}
+                    saved_hero = None
+                    if shot_b64:
+                        raw_shot = base64.b64decode(shot_b64)
+                        if hero_out is not None:
+                            hero_out.write_bytes(raw_shot)
+                            saved_hero = hero_out.name
+                        rw, rh, rgb = decode_png_rgb(raw_shot)
+                        rich = frame_richness(rgb, rw, rh)
+                    detail = (
+                        f" (exceptions: {page_exceptions[0]})"
+                        if page_exceptions
+                        else (f" (console: {console_errors[0]})" if console_errors else "")
+                    )
+                    return {
+                        "skipped": False,
+                        "ok": False,
+                        "has_harness": False,
+                        "has_canvas": False,
+                        "console_errors": console_errors,
+                        "page_exceptions": page_exceptions,
+                        "richness": rich,
+                        "hero_png": saved_hero,
+                        "error": f"game did not render a WebGL canvas within {load_timeout:.0f}s{detail}",
+                    }
+
+                # Let attract mode play live and sample frames + window.__game.state() across observe_s
+                total_obs = max(1.2, float(observe_s if observe_s is not None else (spec.get("observe_s") or 12.0)))
+                warmup_s = min(1.5, total_obs * 0.15)
+                if warmup_s > 0:
+                    time.sleep(warmup_s)
+                n_frames = max(2, int(angles))
+                step_s = max(0.15, (total_obs - warmup_s) / max(n_frames - 1, 1))
+                hero_idx = min(n_frames - 1, max(1, n_frames // 2))
+
+                obs_t0 = time.monotonic()
+                poll0 = cdp.eval_json(_JS_GAME_POLL) or last_poll
+                raf_start = int(poll0.get("rafCount") or 0) if isinstance(poll0, dict) else 0
+
+                per_angle: list[dict] = []
+                sheet_frames: list[tuple[int | str, int, int, bytearray]] = []
+                snapshots: list[dict] = []
+                state_errors: list[str] = []
+
+                for idx in range(n_frames):
+                    if idx > 0:
+                        time.sleep(step_s)
+                    elapsed_s = time.monotonic() - obs_t0 + warmup_s
+                    poll = cdp.eval_json(_JS_GAME_POLL) or {}
+                    if isinstance(poll, dict):
+                        has_game_api = has_game_api or bool(poll.get("hasGame"))
+                        has_game_state = has_game_state or bool(poll.get("hasState"))
+                        has_game_act = has_game_act or bool(poll.get("hasAct"))
+                        if poll.get("stateErr"):
+                            state_errors.append(str(poll["stateErr"]))
+                        snap = _extract_game_snapshot(poll.get("state"))
+                        snap["t"] = round(elapsed_s, 2)
+                        snapshots.append(snap)
+
+                    png_a = base64.b64decode(cdp.call("Page.captureScreenshot", {"format": "png"})["data"])
+                    fw, fh, rgb_a = decode_png_rgb(png_a)
+                    rich = frame_richness(rgb_a, fw, fh)
+                    lbl = f"T {int(round(elapsed_s)):02d}S"
+                    per_angle.append(
+                        {
+                            "deg": int(round(elapsed_s)),
+                            "time_s": round(elapsed_s, 2),
+                            "label": lbl,
+                            "raw_diff_px": 0,
+                            "zfight_px": 0,
+                            "zfight_patches": 0,
+                            "max_patch_px": 0,
+                            "zfight_pct": 0.0,
+                            "unique_colors": rich["unique_colors"],
+                            "luma_std": rich["luma_std"],
+                        }
+                    )
+                    sheet_frames.append((lbl, fw, fh, rgb_a))
+
+                    if idx == hero_idx and hero_out is not None:
+                        hw, hh = hero_viewport
+                        cdp.call("Emulation.setDeviceMetricsOverride", {"width": hw, "height": hh, "deviceScaleFactor": 1, "mobile": False})
+                        try:
+                            cdp.eval_json(
+                                "new Promise(r => { window.dispatchEvent(new Event('resize')); "
+                                "requestAnimationFrame(() => requestAnimationFrame(() => r(true))); })",
+                                await_promise=True,
+                            )
+                        except Exception:  # noqa: BLE001
+                            time.sleep(0.15)
+                        hero_png = base64.b64decode(cdp.call("Page.captureScreenshot", {"format": "png"})["data"])
+                        hero_out.write_bytes(hero_png)
+                        cdp.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False})
+                        try:
+                            cdp.eval_json(
+                                "new Promise(r => { window.dispatchEvent(new Event('resize')); "
+                                "requestAnimationFrame(() => r(true)); })",
+                                await_promise=True,
+                            )
+                        except Exception:  # noqa: BLE001
+                            pass
+
+                obs_elapsed = max(0.1, time.monotonic() - obs_t0)
+                poll_end = cdp.eval_json(_JS_GAME_POLL) or {}
+                raf_end = int(poll_end.get("rafCount") or 0) if isinstance(poll_end, dict) else raf_start
+                raf_frames = max(0, raf_end - raf_start)
+                approx_fps = round(raf_frames / obs_elapsed, 1)
+
+                # Non-destructive first-input handover probe after all attract screenshots are captured
+                handover_mode = None
+                try:
+                    cdp.eval_json(_JS_GAME_HANDOVER_KEY)
+                    time.sleep(0.25)
+                    poll_after = cdp.eval_json(_JS_GAME_POLL) or {}
+                    if isinstance(poll_after, dict):
+                        handover_mode = _extract_game_snapshot(poll_after.get("state")).get("mode")
+                except Exception:  # noqa: BLE001
+                    pass
+
+                _drain_cdp_errors()
+
+                if turntable_out and sheet_frames:
+                    turntable_out.write_bytes(render_turntable_sheet(sheet_frames))
+
+                motion_deltas = [
+                    mean_abs_diff(sheet_frames[i][3], sheet_frames[i + 1][3])
+                    for i in range(len(sheet_frames) - 1)
+                ]
+                avg_motion = round(sum(motion_deltas) / len(motion_deltas), 2) if motion_deltas else 0.0
+                max_motion = max(motion_deltas) if motion_deltas else 0.0
+                min_motion = min(motion_deltas) if motion_deltas else 0.0
+
+                positions = [s["pos"] for s in snapshots if s.get("pos") is not None]
+                hero_distance = 0.0
+                hero_displacement = 0.0
+                if len(positions) >= 2:
+                    p0 = positions[0]
+                    for i in range(1, len(positions)):
+                        a, b = positions[i - 1], positions[i]
+                        hero_distance += math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2)
+                        disp = math.sqrt((b[0] - p0[0]) ** 2 + (b[1] - p0[1]) ** 2 + (b[2] - p0[2]) ** 2)
+                        if disp > hero_displacement:
+                            hero_displacement = disp
+                hero_distance = round(hero_distance, 3)
+                hero_displacement = round(hero_displacement, 3)
+
+                modes_seen = [s["mode"] for s in snapshots if s.get("mode")]
+                initial_mode = modes_seen[0] if modes_seen else None
+                goals_seen: list[str] = []
+                for s in snapshots:
+                    g_lbl = s.get("goal")
+                    if g_lbl and g_lbl not in goals_seen:
+                        goals_seen.append(g_lbl)
+                slain_vals = [s["slain"] for s in snapshots if s.get("slain") is not None]
+                gold_vals = [s["gold"] for s in snapshots if s.get("gold") is not None]
+                depth_vals = [s["depth"] for s in snapshots if s.get("depth") is not None]
+                handover_ok = bool(
+                    handover_mode
+                    and handover_mode != initial_mode
+                    and handover_mode in ("player", "manual", "human", "user")
+                )
+
+                min_colors = min((a["unique_colors"] for a in per_angle), default=0)
+                min_luma_std = min((a["luma_std"] for a in per_angle), default=0.0)
+                game_info = {
+                    "has_game_api": has_game_api,
+                    "has_game_state": has_game_state,
+                    "has_game_act": has_game_act,
+                    "state_errors": state_errors[:4],
+                    "raf_frames": raf_frames,
+                    "approx_fps": approx_fps,
+                    "observe_s": round(obs_elapsed, 2),
+                    "initial_mode": initial_mode,
+                    "handover_mode": handover_mode,
+                    "handover_ok": handover_ok,
+                    "positions_sampled": len(positions),
+                    "hero_distance": hero_distance,
+                    "hero_displacement": hero_displacement,
+                    "goals_seen": goals_seen[:8],
+                    "max_slain": int(max(slain_vals)) if slain_vals else None,
+                    "max_gold": int(max(gold_vals)) if gold_vals else None,
+                    "max_depth": int(max(depth_vals)) if depth_vals else None,
+                    "min_motion_delta": min_motion,
+                    "max_motion_delta": max_motion,
+                    "avg_motion_delta": avg_motion,
+                }
+                return {
+                    "skipped": False,
+                    "ok": True,
+                    "has_harness": bool(has_canvas and has_game_state),
+                    "has_canvas": has_canvas,
+                    "engine": "threejs-game",
+                    "console_errors": console_errors,
+                    "page_exceptions": page_exceptions,
+                    "geometry": {
+                        "ok": True,
+                        "engine": "threejs-game",
+                        "camera": {"type": "IsometricGame", "is_perspective": False, "near": 0.5, "far": 220, "far_near_ratio": 440},
+                        "counts": {
+                            "meshes": 0, "instanced_meshes": 0, "instances": 0, "triangles": 0,
+                            "faces_audited": 0, "textured_materials": 0, "canvas_textures": 0, "transparent_materials": 0,
+                        },
+                        "duplicate_voxels": 0,
+                        "same_normal_coplanar_pairs": 0,
+                        "doubleside_opposing_pairs": 0,
+                        "coplanar_zfight_pairs": 0,
+                        "game": game_info,
+                    },
+                    "game": game_info,
+                    "angles": per_angle,
+                    "max_angle_zfight_px": 0,
+                    "total_zfight_px": 0,
+                    "total_zfight_patches": 0,
+                    "min_unique_colors": min_colors,
+                    "min_luma_std": min_luma_std,
+                    "min_orbit_delta": avg_motion,
+                    "hero_png": hero_out.name if (hero_out and hero_out.is_file()) else None,
+                    "turntable_png": turntable_out.name if (turntable_out and turntable_out.is_file()) else None,
+                    "heatmap_png": None,
+                }
+
             # Wait for window.__VOXEL_HARNESS (or fail fast once a fatal page exception lands)
             ready = False
             has_harness = False
             has_canvas = False
-            console_errors: list[str] = []
-            page_exceptions: list[str] = []
-            _strip_file_url = lambda s: re.sub(r"file://[^\s)]*/([^/\s)]+)", r"\1", s)
             wait_t0 = time.monotonic()
             while time.monotonic() - wait_t0 < load_timeout:
                 st = cdp.eval_json(
@@ -1847,27 +2340,7 @@ def audit_html_in_chrome(
                 except Exception:  # noqa: BLE001
                     pass
 
-            for ev in cdp.events:
-                mname = ev.get("method")
-                params = ev.get("params") or {}
-                if mname == "Runtime.exceptionThrown":
-                    ex = params.get("exceptionDetails") or {}
-                    msg = (ex.get("exception") or {}).get("description") or ex.get("text") or "JS exception"
-                    page_exceptions.append(_strip_file_url(str(msg))[:240])
-                elif mname == "Runtime.consoleAPICalled" and params.get("type") == "error":
-                    args = params.get("args") or []
-                    txt = " ".join(str(a.get("value") or a.get("description") or "") for a in args).strip()
-                    if txt:
-                        console_errors.append(_strip_file_url(txt)[:240])
-                elif mname == "Network.loadingFailed":
-                    if params.get("canceled"):
-                        continue
-                    err_txt = str(params.get("errorText") or "loadingFailed")
-                    rtype = str(params.get("type") or "")
-                    if rtype in ("Script", "Document", "Fetch", "XHR", "") and err_txt:
-                        msg = f"network {rtype or 'resource'} failed: {err_txt}"[:240]
-                        if msg not in console_errors:
-                            console_errors.append(msg)
+            _drain_cdp_errors()
 
             if not has_harness:
                 # Capture and persist a diagnostic screenshot even when the scene crashed or missed the hook
@@ -2166,6 +2639,7 @@ def evaluate_html_file(
     angles: int = DEFAULT_ANGLES,
     viewport: tuple[int, int] = DEFAULT_VIEWPORT,
     load_timeout: float = DEFAULT_LOAD_TIMEOUT,
+    observe_s: float | None = None,
     delta_threshold: int = DEFAULT_DELTA_THRESHOLD,
     min_patch_px: int = DEFAULT_MIN_PATCH_PX,
     max_zfight_px: int = DEFAULT_MAX_ZFIGHT_PX,
@@ -2175,7 +2649,7 @@ def evaluate_html_file(
     stem: str | None = None,
     chrome_bin: str | None = None,
 ) -> dict:
-    """Run static + live WebGL geometry/demoscene and z-fighting evaluation on an HTML scene file."""
+    """Run static + live WebGL geometry/demoscene/game evaluation on an HTML scene file."""
     html = html_path.read_text(encoding="utf-8", errors="replace")
     static = validate_html(html, scene_id=scene_id, scene_spec=scene_spec)
     reasons = list(static["errors"])
@@ -2204,6 +2678,7 @@ def evaluate_html_file(
             angles=angles,
             viewport=viewport,
             load_timeout=load_timeout,
+            observe_s=observe_s,
             delta_threshold=delta_threshold,
             min_patch_px=min_patch_px,
             hero_out=hero_out,
@@ -2226,35 +2701,56 @@ def evaluate_html_file(
                     live["engine"] = geom.get("engine")
                 if shader_errs:
                     reasons.append(f"WebGL shader error: {shader_errs[0]}")
-                cam = geom.get("camera") or {}
-                if cam.get("is_perspective"):
-                    if cam.get("near", 1.0) < 0.05:
-                        reasons.append(f"live camera near too small ({cam.get('near')} < 0.05)")
-                    elif cam.get("far_near_ratio", 0.0) > 5000:
-                        reasons.append(f"live camera far/near ratio too large ({cam.get('far_near_ratio')} > 5000)")
-                if live.get("min_unique_colors", 0) < 12 or live.get("min_luma_std", 0.0) < 6.0:
-                    reasons.append(
-                        f"blank or flat render (colors={live.get('min_unique_colors')}, luma_std={live.get('min_luma_std')})"
-                    )
-                if live.get("min_orbit_delta", 0.0) < 2.0:
-                    lbl_motion = "demo timeline did not animate" if static.get("kind") == "demoscene" else "camera did not orbit in 3D"
-                    reasons.append(f"{lbl_motion} (min_orbit_delta={live.get('min_orbit_delta')})")
-                dups = int(geom.get("duplicate_voxels") or 0)
-                if dups > max_duplicate_voxels:
-                    reasons.append(f"duplicate/overlapping voxels ({dups} > {max_duplicate_voxels})")
-                cop = int(geom.get("coplanar_zfight_pairs") or 0)
-                if cop > max_coplanar_pairs:
-                    reasons.append(
-                        f"coplanar z-fighting face pairs ({cop} = "
-                        f"{geom.get('same_normal_coplanar_pairs', 0)} same-normal + "
-                        f"{geom.get('doubleside_opposing_pairs', 0)} doubleside-opposing > {max_coplanar_pairs})"
-                    )
-                max_zf = int(live.get("max_angle_zfight_px") or 0)
-                if max_zf >= max_zfight_px:
-                    reasons.append(
-                        f"visual z-fighting detected during 3D rotation (worst angle {max_zf} px across "
-                        f"{live.get('total_zfight_patches', 0)} patches, threshold {max_zfight_px} px)"
-                    )
+                if static.get("kind") == "game":
+                    ginfo = live.get("game") or geom.get("game") or {}
+                    if not ginfo.get("has_game_state") or not ginfo.get("has_game_act"):
+                        reasons.append("missing window.__game with state() and act(name, args)")
+                    if ginfo.get("state_errors"):
+                        reasons.append(f"window.__game.state() error: {ginfo['state_errors'][0]}")
+                    if live.get("min_unique_colors", 0) < 12 or live.get("min_luma_std", 0.0) < 6.0:
+                        reasons.append(
+                            f"blank or flat render (colors={live.get('min_unique_colors')}, luma_std={live.get('min_luma_std')})"
+                        )
+                    if int(ginfo.get("raf_frames") or 0) < 4:
+                        reasons.append(f"game loop stalled (raf_frames={ginfo.get('raf_frames', 0)})")
+                    if float(ginfo.get("max_motion_delta") or 0.0) < 1.5:
+                        reasons.append(
+                            f"game frames did not animate (max_motion_delta={ginfo.get('max_motion_delta', 0.0)})"
+                        )
+                    if ginfo.get("initial_mode") in ("player", "manual", "human"):
+                        reasons.append(f"game did not start in attract mode (initial_mode={ginfo.get('initial_mode')})")
+                    if int(ginfo.get("positions_sampled") or 0) >= 2 and float(ginfo.get("hero_distance") or 0.0) < 0.01:
+                        reasons.append("attract AI hero did not move during observation")
+                else:
+                    cam = geom.get("camera") or {}
+                    if cam.get("is_perspective"):
+                        if cam.get("near", 1.0) < 0.05:
+                            reasons.append(f"live camera near too small ({cam.get('near')} < 0.05)")
+                        elif cam.get("far_near_ratio", 0.0) > 5000:
+                            reasons.append(f"live camera far/near ratio too large ({cam.get('far_near_ratio')} > 5000)")
+                    if live.get("min_unique_colors", 0) < 12 or live.get("min_luma_std", 0.0) < 6.0:
+                        reasons.append(
+                            f"blank or flat render (colors={live.get('min_unique_colors')}, luma_std={live.get('min_luma_std')})"
+                        )
+                    if live.get("min_orbit_delta", 0.0) < 2.0:
+                        lbl_motion = "demo timeline did not animate" if static.get("kind") == "demoscene" else "camera did not orbit in 3D"
+                        reasons.append(f"{lbl_motion} (min_orbit_delta={live.get('min_orbit_delta')})")
+                    dups = int(geom.get("duplicate_voxels") or 0)
+                    if dups > max_duplicate_voxels:
+                        reasons.append(f"duplicate/overlapping voxels ({dups} > {max_duplicate_voxels})")
+                    cop = int(geom.get("coplanar_zfight_pairs") or 0)
+                    if cop > max_coplanar_pairs:
+                        reasons.append(
+                            f"coplanar z-fighting face pairs ({cop} = "
+                            f"{geom.get('same_normal_coplanar_pairs', 0)} same-normal + "
+                            f"{geom.get('doubleside_opposing_pairs', 0)} doubleside-opposing > {max_coplanar_pairs})"
+                        )
+                    max_zf = int(live.get("max_angle_zfight_px") or 0)
+                    if max_zf >= max_zfight_px:
+                        reasons.append(
+                            f"visual z-fighting detected during 3D rotation (worst angle {max_zf} px across "
+                            f"{live.get('total_zfight_patches', 0)} patches, threshold {max_zfight_px} px)"
+                        )
 
     return {
         "ok": not reasons,
@@ -2286,6 +2782,7 @@ def _run_one_mode(
     angles: int,
     viewport: tuple[int, int],
     load_timeout: float,
+    observe_s: float | None = None,
     delta_threshold: int,
     min_patch_px: int,
     max_zfight_px: int,
@@ -2407,6 +2904,7 @@ def _run_one_mode(
                 angles=angles,
                 viewport=viewport,
                 load_timeout=load_timeout,
+                observe_s=observe_s,
                 delta_threshold=delta_threshold,
                 min_patch_px=min_patch_px,
                 max_zfight_px=max_zfight_px,
@@ -2583,10 +3081,16 @@ def _run_one_mode(
 
 
 def render_transcript(name: str, target_name: str, model: str, scene: dict, cases: list[dict], summary: str) -> str:
+    credit_line = (
+        [f"- Prompt credit: [{scene.get('credit_label') or scene['credit']}]({scene['credit']})"]
+        if scene.get("credit")
+        else []
+    )
     lines = [
         f"# Voxel Scene & Z-Fighting Qualifier: {target_name} ({name})",
         "",
         f"- Scene: **{scene['title']}** (`{scene['id']}`)",
+        *credit_line,
         f"- Model: `{model}`",
         f"- Summary: {summary}",
         "",
@@ -2865,6 +3369,8 @@ def _needs_render_repair(attempt: dict, *, render: bool) -> bool:
         return True
     if live.get("page_exceptions") or live.get("shader_errors"):
         return True
+    if live.get("game") and live.get("console_errors"):
+        return True
     if any(
         any(tok in str(e).lower() for tok in ("error: 0:", "shader", "compile", "link", "webgl", "fbo"))
         for e in (live.get("console_errors") or [])
@@ -2895,6 +3401,7 @@ def _build_repair_messages(
 ) -> tuple[list[dict[str, str]], bool]:
     """Construct follow-up messages to rescue a non-rendering or truncated voxel scene."""
     is_demoscene = scene.get("kind") == "demoscene"
+    is_game = scene.get("kind") == "game"
     trunc = _is_truncation_failure(attempt)
     live = attempt.get("live") or {}
     errs = (
@@ -2912,12 +3419,18 @@ def _build_repair_messages(
             if attempt.get("finish") != "stop"
             else "Your previous attempt did not produce a valid runnable HTML document."
         )
-        extra_hint = (
-            "check every GLSL 300 es shader compiles cleanly with zero undeclared identifiers, "
-            "and expose window.__VOXEL_HARNESS with kind: 'demoscene', setTime(sec), setSize(w, h), setHudVisible(visible), getMetrics(), "
-            if is_demoscene
-            else "never throw inside setVoxel or geometry checks (overwrite/skip duplicates and skip/shift overlaps), "
-        )
+        if is_demoscene:
+            extra_hint = (
+                "check every GLSL 300 es shader compiles cleanly with zero undeclared identifiers, "
+                "and expose window.__VOXEL_HARNESS with kind: 'demoscene', setTime(sec), setSize(w, h), setHudVisible(visible), getMetrics(), "
+            )
+        elif is_game:
+            extra_hint = (
+                "ensure the game boots straight into active attract mode with zero console errors, "
+                "exposes window.__game = { state(), act(name, args) }, and runs a smooth Three.js WebGL loop, "
+            )
+        else:
+            extra_hint = "never throw inside setVoxel or geometry checks (overwrite/skip duplicates and skip/shift overlaps), "
         prompt = (
             f"{scene['prompt']}\n\n"
             f"IMPORTANT RETRY NOTE: {why} "
@@ -2936,6 +3449,15 @@ def _build_repair_messages(
             "Fix ONLY what is needed so the page loads cleanly with zero JS exceptions and zero GLSL shader compile/link errors, "
             "renders real animated WebGL2 graphics (never a flat black screen), and exposes "
             "window.__VOXEL_HARNESS = { kind: 'demoscene', canvas, gl, duration, setTime(sec), setPaused(paused), setOrbitAngle(rad), setHudVisible(visible), setSize(w, h), getMetrics() }. "
+            "Return the complete, updated single-file HTML inside one fenced ```html code block."
+        )
+    elif is_game:
+        fix_msg = (
+            "The single-file Three.js game HTML you just generated failed its headless Chrome verification:\n"
+            f"{err_summary}{snippet_block}\n\n"
+            "Fix ONLY what is needed so the page starts cleanly with zero console errors and zero JS exceptions, "
+            "renders the lit 3D isometric dungeon in Three.js, runs attract mode immediately so the hero moves and fights on its own, "
+            "and exposes window.__game with state() and act(name, args). "
             "Return the complete, updated single-file HTML inside one fenced ```html code block."
         )
     else:
@@ -3022,6 +3544,7 @@ def run(
     vp = spec.get("viewport")
     viewport = (int(vp[0]), int(vp[1])) if isinstance(vp, (list, tuple)) and len(vp) == 2 else DEFAULT_VIEWPORT
     load_timeout = float(spec.get("load_timeout", DEFAULT_LOAD_TIMEOUT))
+    observe_s = float(spec["observe_s"]) if spec.get("observe_s") is not None else None
     delta_threshold = int(spec.get("delta_threshold", DEFAULT_DELTA_THRESHOLD))
     min_patch_px = int(spec.get("min_patch_px", DEFAULT_MIN_PATCH_PX))
     max_zfight_px = int(spec.get("max_zfight_px", DEFAULT_MAX_ZFIGHT_PX))
@@ -3063,6 +3586,7 @@ def run(
             angles=angles,
             viewport=viewport,
             load_timeout=load_timeout,
+            observe_s=observe_s,
             delta_threshold=delta_threshold,
             min_patch_px=min_patch_px,
             max_zfight_px=max_zfight_px,
@@ -3082,11 +3606,18 @@ def run(
         cases.append(res)
         tag = "PASS" if res["ok"] else f"FAIL ({'; '.join(res['reasons'])})"
         live = res.get("live") or {}
-        zf_note = (
-            f"zfight={live.get('max_angle_zfight_px', 0)}px, cop={(live.get('geometry') or {}).get('coplanar_zfight_pairs', 0)}"
-            if (live and not live.get("skipped") and live.get("ok"))
-            else ("render=skipped" if live.get("skipped") else "render=err")
-        )
+        if scene.get("kind") == "game" and live and not live.get("skipped") and live.get("ok"):
+            ginfo = live.get("game") or {}
+            zf_note = (
+                f"fps={ginfo.get('approx_fps', 0)}, dist={ginfo.get('hero_distance', 0)}, "
+                f"motion={live.get('min_orbit_delta', 0)}, mode={ginfo.get('initial_mode') or '?'}"
+            )
+        else:
+            zf_note = (
+                f"zfight={live.get('max_angle_zfight_px', 0)}px, cop={(live.get('geometry') or {}).get('coplanar_zfight_pairs', 0)}"
+                if (live and not live.get("skipped") and live.get("ok"))
+                else ("render=skipped" if live.get("skipped") else "render=err")
+            )
         att_note = f", attempts={res.get('attempts', 1)}" if res.get("attempts", 1) > 1 else ""
         log(f"[{name}] {scene['id']} ({m}): {tag} | {res['completion_tokens']} tok, {res['decode_tps']} tok/s, {zf_note}{att_note}")
 
@@ -3105,10 +3636,16 @@ def run(
         summary += f" ({avg_tps} tok/s)"
     live_cases = [c["live"] for c in cases if isinstance(c.get("live"), dict) and not c["live"].get("skipped") and c["live"].get("ok")]
     if live_cases:
-        worst_px = max(int(l.get("max_angle_zfight_px") or 0) for l in live_cases)
-        worst_cop = max(int((l.get("geometry") or {}).get("coplanar_zfight_pairs") or 0) for l in live_cases)
-        worst_dup = max(int((l.get("geometry") or {}).get("duplicate_voxels") or 0) for l in live_cases)
-        summary += f"; z-fighting worst={worst_px}px, coplanar={worst_cop}, dup_voxels={worst_dup}"
+        if scene.get("kind") == "game":
+            best_fps = max(float((l.get("game") or {}).get("approx_fps") or 0.0) for l in live_cases)
+            best_dist = max(float((l.get("game") or {}).get("hero_distance") or 0.0) for l in live_cases)
+            best_mot = max(float(l.get("min_orbit_delta") or 0.0) for l in live_cases)
+            summary += f"; game live fps={best_fps:.1f}, hero_dist={best_dist:.2f}, motion={best_mot:.1f}"
+        else:
+            worst_px = max(int(l.get("max_angle_zfight_px") or 0) for l in live_cases)
+            worst_cop = max(int((l.get("geometry") or {}).get("coplanar_zfight_pairs") or 0) for l in live_cases)
+            worst_dup = max(int((l.get("geometry") or {}).get("duplicate_voxels") or 0) for l in live_cases)
+            summary += f"; z-fighting worst={worst_px}px, coplanar={worst_cop}, dup_voxels={worst_dup}"
     elif any(isinstance(c.get("live"), dict) and c["live"].get("skipped") for c in cases):
         summary += "; live WebGL render skipped"
     if failed_bits:
@@ -3176,6 +3713,7 @@ def run(
             "min_orbit_delta": clive.get("min_orbit_delta"),
             "min_unique_colors": clive.get("min_unique_colors"),
             "shader_errors": len(clive.get("shader_errors") or []),
+            "game": clive.get("game"),
             "badge_in_hero": bool(cstatic.get("has_model_badge")),
             "html_file": c.get("html_file"),
             "hero_png": clive.get("hero_png"),
@@ -3216,6 +3754,9 @@ def run(
             "min_orbit_delta": primary_live.get("min_orbit_delta"),
             "min_unique_colors": primary_live.get("min_unique_colors"),
             "shader_errors": len(primary_live.get("shader_errors") or []),
+            "game": primary_live.get("game"),
+            "credit": scene.get("credit"),
+            "credit_label": scene.get("credit_label"),
             "badge_in_hero": bool(primary_static.get("has_model_badge")),
             "html_file": primary_case.get("html_file") if isinstance(primary_case, dict) else None,
             "hero_png": primary_live.get("hero_png"),

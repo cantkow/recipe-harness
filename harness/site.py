@@ -1614,6 +1614,8 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
             "title": s["title"],
             "kind": s.get("kind", "demoscene"),
             "category": s.get("category"),
+            "credit": s.get("credit"),
+            "credit_label": s.get("credit_label"),
             "prompt": s["prompt"],
             "themes": list((s.get("themes") or {}).keys()),
         }

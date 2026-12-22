@@ -2403,7 +2403,7 @@ def _render_modality_section(
         _draw_title_block(
             draw,
             "Real-Time GPU Shaders & Graphics Benchmarks",
-            "Five single-file WebGL2 GPU benchmarks audited live in headless Chrome for shader correctness and motion.",
+            "Single-file WebGL2 GPU shaders and 3D game benchmarks audited live in headless Chrome for correctness and motion.",
             y=108,
             max_lines=2,
         )
@@ -2949,8 +2949,16 @@ def _render_scene(
         pills.append((mode_label, C_INFO, False))
     pills.append((st_lbl, st_col, False))
 
+    is_game = bool(
+        isinstance(scene_rec, dict)
+        and (scene_rec.get("kind") == "game" or isinstance(scene_rec.get("game"), dict) or raw_stem.startswith("torchlight-depths"))
+    )
     img, draw = _new_canvas(accent, C_DRAFT if collection == "demos" else C_5090)
-    kicker = "WEBGL2 GPU SHADER DEMO" if collection == "demos" else "3D VOXEL BENCHMARK"
+    kicker = (
+        "3D ISOMETRIC GAME BENCHMARK"
+        if is_game
+        else ("WEBGL2 GPU SHADER DEMO" if collection == "demos" else "3D VOXEL BENCHMARK")
+    )
     _draw_header(draw, right_pills=pills[:3], kicker=f"{kicker}  /  {tid}")
 
     # Left column: x=54..606 (width 552)
@@ -2983,7 +2991,24 @@ def _render_scene(
         ("GENERATION", mode_label or "Default", model, C_INFO),
     ]
     if isinstance(scene_rec, dict):
-        if collection == "demos":
+        if collection == "demos" and is_game:
+            g = scene_rec.get("game") if isinstance(scene_rec.get("game"), dict) else {}
+            raf_fps = g.get("raf_fps")
+            dist = g.get("hero_distance")
+            handover = g.get("handover_to_player")
+            mini_kpis.append((
+                "ATTRACT AI",
+                f"{raf_fps:.0f} FPS" if isinstance(raf_fps, (int, float)) else "Live 3D",
+                f"moved {dist:.1f}u" if isinstance(dist, (int, float)) else "self-playing Three.js",
+                C_PASS if g.get("has_game_api") else C_WARN,
+            ))
+            mini_kpis.append((
+                "HANDOVER",
+                "Player OK" if handover else "Attract",
+                f"slain {g.get('max_slain') or 0} | gold {g.get('max_gold') or 0}",
+                C_SPARK,
+            ))
+        elif collection == "demos":
             s_err = scene_rec.get("shader_errors")
             s_err_n = len(s_err) if isinstance(s_err, list) else int(s_err or 0)
             mini_kpis.append(("SHADER ERRORS", f"{s_err_n}", "GLSL compile + link", C_PASS if s_err_n == 0 else C_FAIL))

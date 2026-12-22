@@ -2112,7 +2112,7 @@
                 <span class="pill">${demoScenesCount} benchmarks &middot; ${demoTargets.length} models</span>
               </div>
               <h3 class="card-title">Real-Time WebGL2 GPU Shaders &amp; Simulation Benchmarks</h3>
-              <p class="card-sub">Five standalone single-file WebGL2 graphics tests (separate from the voxel suite), ranked by first-shot pass rate and grouped cleanly by demo so you can compare every model side by side. Click any play button to run live in your browser.</p>
+              <p class="card-sub">Standalone single-file WebGL2 shader demos and interactive 3D game benchmarks (separate from the voxel suite), ranked by first-shot pass rate and grouped cleanly by scene so you can compare every model side by side. Click any play button to run live in your browser.</p>
             </div>
             <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/demos/">${LINK_SVG} Copy link</button>
           </div>
@@ -2685,6 +2685,13 @@
       short: "Chroma Fluid",
       summary: "Multi-pass WebGL2 2D Navier-Stokes fluid solver (advection, vorticity, Jacobi pressure projection) coupled with glowing Chladni cymatic nodal rings.",
     },
+    "torchlight-depths": {
+      order: 6,
+      short: "Torchlight Depths",
+      summary: "Self-playing 3D isometric dungeon action game in Three.js with dynamic torchlight shadows, half-res Bayer dither + tilt-shift post-process, AI combat/progression, Web Audio, and instant player handover.",
+      credit: "https://x.com/loktar00/status/2135188103421657434",
+      credit_label: "@loktar00",
+    },
     "second-voxelity-94": {
       order: 1,
       short: "Second Voxelity '94",
@@ -2737,11 +2744,18 @@
     return Boolean(vx.scene_id && dScenes[vx.scene_id]);
   }
 
+  function isGameEntry(vx) {
+    if (!vx) return false;
+    if (vx.kind === "game") return true;
+    const spec = getSceneSpec(vx.scene_id);
+    return Boolean(spec && spec.kind === "game");
+  }
+
   function isDemosceneEntry(vx) {
     if (!vx) return false;
-    if (vx.kind === "demoscene") return true;
+    if (vx.kind === "demoscene" || vx.kind === "game") return true;
     const spec = getSceneSpec(vx.scene_id);
-    return Boolean(spec && spec.kind === "demoscene");
+    return Boolean(spec && (spec.kind === "demoscene" || spec.kind === "game"));
   }
 
   function isReferenceTarget(t) {
@@ -2769,6 +2783,8 @@
       category: spec.category || fallbackCat || "",
       summary: meta.summary || "",
       prompt: spec.prompt || "",
+      credit: spec.credit || meta.credit || "",
+      credit_label: spec.credit_label || meta.credit_label || "",
     };
   }
 
@@ -2798,6 +2814,7 @@
         html_file: dm.html_file,
         badge_in_hero: dm.badge_in_hero,
         shader_errors: dm.shader_errors,
+        game: dm.game,
         duplicate_voxels: dm.duplicate_voxels,
         coplanar_zfight_pairs: dm.coplanar_zfight_pairs,
         max_angle_zfight_px: dm.max_angle_zfight_px,
@@ -3008,10 +3025,21 @@
     return `${v.toLocaleString()} tok`;
   }
 
-  function renderDemoTelemetryLine(m, isDemo) {
+  function renderDemoTelemetryLine(m, isDemo, isGame = false) {
     const bits = [];
     const shErr = m.shader_errors;
-    if (isDemo) {
+    if (isGame) {
+      const g = m.game || {};
+      if (g.approx_fps) {
+        bits.push(`<span class="t-ok">${fmt(g.approx_fps, 0)} fps</span>`);
+      }
+      if (g.hero_distance !== undefined && g.hero_distance !== null) {
+        bits.push(`hero dist <span class="t-hi">${fmt(g.hero_distance, 1)}</span>`);
+      }
+      if (g.initial_mode) {
+        bits.push(`mode <span class="t-hi">${esc(g.initial_mode)}</span>`);
+      }
+    } else if (isDemo) {
       if (shErr !== null && shErr !== undefined) {
         bits.push(shErr === 0 ? `<span class="t-ok">0 shader err</span>` : `<span class="t-fail">${shErr} shader err</span>`);
       }
@@ -3046,7 +3074,10 @@
     const heroUrl = m.hero_png ? assetUrl(m.hero_png) : "";
     const liveUrl = m.html_file ? assetUrl(m.html_file) : "";
     const isDemo = Boolean(opts.isDemo);
-    const launchText = isDemo && opts.sceneId === "second-voxelity-94" ? "Run Live (Audio)" : "Launch Live Demo";
+    const isGame = Boolean(opts.isGame);
+    const launchText = isGame
+      ? "Play Live Game"
+      : (isDemo && opts.sceneId === "second-voxelity-94" ? "Run Live (Audio)" : "Launch Live Demo");
     const modeRendered = m.rendered === true || ((m.rendered === undefined || m.rendered === null) && Boolean(heroUrl));
 
     if (!heroUrl || !modeRendered) {
@@ -3073,6 +3104,7 @@
 
   function renderDemoModeTile(t, dm, m, opts = {}) {
     const isDemo = isDemosceneEntry(dm);
+    const isGame = isGameEntry(dm);
     const title = dm.scene_title || dm.scene_id;
     const liveUrl = m.html_file ? assetUrl(m.html_file) : "";
     const absLiveUrl = m.html_file ? absAssetUrl(m.html_file) : "";
@@ -3091,7 +3123,9 @@
       badgeHtml = `<span class="pill pill-info">Rendered</span>`;
     }
 
-    const sheetLabel = isDemo ? "8-Frame Storyboard" : `8-Angle Turntable${heatUrl ? " + Heatmap" : ""}`;
+    const sheetLabel = isGame
+      ? "8-Frame Live Gameplay Storyboard"
+      : (isDemo ? "8-Frame Storyboard" : `8-Angle Turntable${heatUrl ? " + Heatmap" : ""}`);
     const dlName = (m.html_file || `${dm.scene_id}.scene.html`).split("/").pop();
 
     return `<div class="demo-mode-tile">
@@ -3102,8 +3136,8 @@
         </span>
         ${tps ? `<span class="demo-mode-speed">${fmt(tps, 1)} tok/s</span>` : ""}
       </div>
-      ${renderDemoHeroBox(t, title, m, { isDemo, sceneId: dm.scene_id })}
-      <div class="demo-telemetry-line">${renderDemoTelemetryLine(m, isDemo)}</div>
+      ${renderDemoHeroBox(t, title, m, { isDemo, isGame, sceneId: dm.scene_id })}
+      <div class="demo-telemetry-line">${renderDemoTelemetryLine(m, isDemo, isGame)}</div>
       <div class="demo-action-row">
         ${liveUrl ? `<a class="btn btn-primary btn-xs" href="${esc(liveUrl)}" target="_blank" rel="noopener">&#9654; Run Live</a>` : ""}
         ${liveUrl ? `<a class="btn btn-subtle btn-xs" href="${esc(liveUrl)}" download="${esc(dlName)}" title="Download standalone single-file HTML">HTML</a>` : ""}
@@ -3187,24 +3221,35 @@
       const turnUrl = m.turntable_png ? assetUrl(m.turntable_png) : "";
       const heatUrl = m.heatmap_png ? assetUrl(m.heatmap_png) : "";
       const dlName = (m.html_file || `${dm.scene_id}.scene.html`).split("/").pop();
-      const sheetLabel = isDemo
-        ? (dm.scene_id === "second-voxelity-94" ? "4-Act Demoscene Storyboard (8 Frames)" : "8-Frame Timeline Storyboard")
-        : `8-Angle 360-Degree Turntable${heatUrl ? " + Z-Fighting Heatmap" : ""}`;
-      const statBoxes = isDemo
+      const isGame = isGameEntry(dm);
+      const sheetLabel = isGame
+        ? "8-Frame Live Gameplay Storyboard"
+        : (isDemo
+          ? (dm.scene_id === "second-voxelity-94" ? "4-Act Demoscene Storyboard (8 Frames)" : "8-Frame Timeline Storyboard")
+          : `8-Angle 360-Degree Turntable${heatUrl ? " + Z-Fighting Heatmap" : ""}`);
+      const gInfo = m.game || dm.game || {};
+      const statBoxes = isGame
         ? [
-            { k: "Shader Errors", v: `${m.shader_errors ?? 0}`, cls: (m.shader_errors ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-fail)" },
+            { k: "Live FPS", v: gInfo.approx_fps ? `${fmt(gInfo.approx_fps, 0)} fps` : "-", cls: gInfo.approx_fps >= 15 ? "color:var(--c-pass)" : "" },
             { k: "Themes Matched", v: m.theme_total ? `${m.theme_score ?? 0}/${m.theme_total}` : "-", cls: "" },
-            { k: "Motion Delta", v: m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? fmt(m.min_orbit_delta, 1) : "-", cls: "" },
+            { k: "Motion / Dist", v: gInfo.hero_distance !== undefined && gInfo.hero_distance !== null ? `${fmt(gInfo.hero_distance, 1)}u` : (m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? fmt(m.min_orbit_delta, 1) : "-"), cls: "" },
             { k: "Attribution", v: ev.isRef ? "Reference" : (m.decode_tps ? `${fmt(m.decode_tps, 1)} tok/s` : "Measured"), cls: "" },
           ]
-        : [
-            { k: "Duplicate Voxels", v: `${m.duplicate_voxels ?? 0}`, cls: (m.duplicate_voxels ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-fail)" },
-            { k: "Coplanar Faces", v: `${m.coplanar_zfight_pairs ?? 0}`, cls: (m.coplanar_zfight_pairs ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-fail)" },
-            { k: "Z-Fighting", v: `${m.max_angle_zfight_px ?? 0} px`, cls: (m.max_angle_zfight_px ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-warn)" },
-            { k: "Orbit Delta", v: m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? fmt(m.min_orbit_delta, 1) : "-", cls: "" },
-          ];
+        : (isDemo
+          ? [
+              { k: "Shader Errors", v: `${m.shader_errors ?? 0}`, cls: (m.shader_errors ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-fail)" },
+              { k: "Themes Matched", v: m.theme_total ? `${m.theme_score ?? 0}/${m.theme_total}` : "-", cls: "" },
+              { k: "Motion Delta", v: m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? fmt(m.min_orbit_delta, 1) : "-", cls: "" },
+              { k: "Attribution", v: ev.isRef ? "Reference" : (m.decode_tps ? `${fmt(m.decode_tps, 1)} tok/s` : "Measured"), cls: "" },
+            ]
+          : [
+              { k: "Duplicate Voxels", v: `${m.duplicate_voxels ?? 0}`, cls: (m.duplicate_voxels ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-fail)" },
+              { k: "Coplanar Faces", v: `${m.coplanar_zfight_pairs ?? 0}`, cls: (m.coplanar_zfight_pairs ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-fail)" },
+              { k: "Z-Fighting", v: `${m.max_angle_zfight_px ?? 0} px`, cls: (m.max_angle_zfight_px ?? 0) === 0 ? "color:var(--c-pass)" : "color:var(--c-warn)" },
+              { k: "Orbit Delta", v: m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? fmt(m.min_orbit_delta, 1) : "-", cls: "" },
+            ]);
       bodyHtml = `<div class="demo-single-layout">
-        <div>${renderDemoHeroBox(t, meta.title, m, { isDemo, sceneId: dm.scene_id })}</div>
+        <div>${renderDemoHeroBox(t, meta.title, m, { isDemo, isGame, sceneId: dm.scene_id })}</div>
         <div class="demo-single-meta">
           <div style="font-size:13px;color:var(--ink-2);line-height:1.55">
             Generated by <strong>${esc(modelLabel)}</strong>${dm.date ? ` &middot; <span class="mono" style="color:var(--ink-muted)">${esc(dm.date)}</span>` : ""}
@@ -3213,7 +3258,7 @@
             ${statBoxes.map((b) => `<div class="demo-stat-box"><div class="demo-stat-k">${esc(b.k)}</div><div class="demo-stat-v" ${b.cls ? `style="${b.cls}"` : ""}>${esc(b.v)}</div></div>`).join("")}
           </div>
           <div class="demo-action-row">
-            ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">&#9654; ${isDemo && dm.scene_id === "second-voxelity-94" ? "Run Live Demo (Audio)" : "Run Live Demo"}</a>` : ""}
+            ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">&#9654; ${isGame ? "Play Live Game" : (isDemo && dm.scene_id === "second-voxelity-94" ? "Run Live Demo (Audio)" : "Run Live Demo")}</a>` : ""}
             ${liveUrl ? `<a class="btn btn-subtle btn-sm" href="${esc(liveUrl)}" download="${esc(dlName)}">Download HTML</a>` : ""}
             ${absLiveUrl ? `<button type="button" class="btn btn-subtle btn-sm" data-copy-raw="${esc(absLiveUrl)}">${LINK_SVG} Copy Link</button>` : ""}
             ${heroUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heroUrl)}" target="_blank" rel="noopener">Full PNG</a>` : ""}
@@ -3232,6 +3277,9 @@
     }
 
     const prompt = showPromptDrawer ? getVoxelPrompt(dm) : "";
+    const creditHtml = meta.credit
+      ? `<a class="pill pill-info" href="${esc(meta.credit)}" target="_blank" rel="noopener">Prompt credit: ${esc(meta.credit_label || meta.credit)}</a>`
+      : "";
     const promptBlock = prompt
       ? `<div style="padding:0 18px 14px">
           <details class="voxel-details voxel-prompt-details">
@@ -3239,7 +3287,8 @@
             <div class="voxel-prompt-body">
               <div class="voxel-prompt-head">
                 <code class="demo-cli-code">${esc(demoCliCommand(dm))}</code>
-                <div style="display:flex;gap:6px">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                  ${creditHtml}
                   <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(demoCliCommand(dm))}">Copy CLI</button>
                   <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(prompt)}">Copy Prompt</button>
                 </div>
@@ -3492,6 +3541,7 @@
                 <div class="demo-chapter-title-row">
                   <h4 class="demo-chapter-title">${esc(sc.title)}</h4>
                   ${sc.category ? `<span class="pill pill-info">${esc(sc.category)}</span>` : ""}
+                  ${sc.credit ? `<a class="pill" href="${esc(sc.credit)}" target="_blank" rel="noopener">Credit: ${esc(sc.credit_label || sc.credit)}</a>` : ""}
                   ${localTotal > 0 ? `<span class="pill ${localPass > 0 ? "pill-pass" : "pill-warn"}">${localPass}/${localTotal} local passed &middot; ${localRendered}/${localTotal} rendered</span>` : ""}
                 </div>
                 ${sc.summary ? `<p class="demo-chapter-desc">${esc(sc.summary)}</p>` : ""}

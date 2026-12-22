@@ -94,9 +94,9 @@ def main(argv=None) -> int:
     vx.add_argument("--hardware", help="hardware label override when recording a local HTML benchmark result")
     vx.add_argument("--engine", help="engine label override when recording a local HTML benchmark result")
     vx.add_argument("--description", help="description override when recording a local HTML benchmark result")
-    dm = sub.add_parser("demo", help="run the 5-demo real-time WebGL2 GPU shader & simulation suite (separate from voxel checks) on a target, OpenAI URL, or local HTML file")
+    dm = sub.add_parser("demo", help="run real-time WebGL2 GPU shader & interactive 3D game benchmarks (separate from voxel checks) on a target, OpenAI URL, or local HTML file")
     dm.add_argument("source", help="configured target name, base URL (http://...), or local .html demo file to audit directly")
-    dm.add_argument("--scene", default="black-hole-lensing", help="GPU demo scene ID (black-hole-lensing, fractal-golden-cathedral, gpu-curl-particles, chrome-glass-kinetics, navier-stokes-cymatics, or all)")
+    dm.add_argument("--scene", default="black-hole-lensing", help="GPU demo or game scene ID (black-hole-lensing, fractal-golden-cathedral, gpu-curl-particles, chrome-glass-kinetics, navier-stokes-cymatics, torchlight-depths, or all for the 5 core shader demos)")
     dm.add_argument("--model", help="model ID override when source is a URL or target")
     dm.add_argument("--mode", choices=("both", "auto", "direct", "thinking"), default="both", help="generation mode for endpoints (default: both, running Thinking Off + Thinking On)")
     dm.add_argument("--reasoning-effort", help="optional reasoning_effort override for thinking mode (e.g. low, medium, xhigh)")
@@ -104,6 +104,7 @@ def main(argv=None) -> int:
     dm.add_argument("--seed", type=int, default=42, help="sampling seed for generation (default: 42)")
     dm.add_argument("--open", dest="open_browser", action="store_true", help="open generated/audited HTML demo(s) directly via file:// in a new browser window (no local HTTP server)")
     dm.add_argument("--angles", type=int, default=8, help="number of timeline storyboard frames to audit (default: 8)")
+    dm.add_argument("--observe-s", type=float, help="live observation window in seconds for self-playing game benchmarks (default: scene observe_s)")
     dm.add_argument("--no-render", action="store_true", help="skip headless Chrome WebGL2 render audit (static HTML audit only)")
     dm.add_argument("--out", type=Path, help="output directory for HTML demo, hero screenshot, storyboard sheet, and report")
     dm.add_argument("--record", action="store_true", help="record results and screenshots into stats/<target>.json + stats/demos/<target>/ and re-render STATS.*")
@@ -545,18 +546,30 @@ def cmd_demo(a) -> int:
             scene_id=scene_id,
             render=not a.no_render,
             angles=a.angles,
+            observe_s=a.observe_s,
             out_dir=out_dir,
             stem=src_path.stem,
         )
         live = res.get("live") or {}
         print(f"gpu-demo audit ({src_path.name} / {scene_id}): {'PASS' if res['ok'] else 'FAIL'}")
         if live and not live.get("skipped") and live.get("ok"):
-            print(
-                f"  engine={live.get('engine') or 'webgl2'}, "
-                f"shader_errors={len(live.get('shader_errors') or [])}, "
-                f"motion_delta={live.get('min_orbit_delta', 0)}, "
-                f"unique_colors={live.get('min_unique_colors', 0)}"
-            )
+            if scene_meta.get("kind") == "game":
+                ginfo = live.get("game") or {}
+                print(
+                    f"  engine={live.get('engine') or 'threejs-game'}, "
+                    f"fps={ginfo.get('approx_fps', 0)}, "
+                    f"mode={ginfo.get('initial_mode') or '?'}->{ginfo.get('handover_mode') or '?'}, "
+                    f"hero_dist={ginfo.get('hero_distance', 0)}, "
+                    f"motion_delta={live.get('min_orbit_delta', 0)}, "
+                    f"unique_colors={live.get('min_unique_colors', 0)}"
+                )
+            else:
+                print(
+                    f"  engine={live.get('engine') or 'webgl2'}, "
+                    f"shader_errors={len(live.get('shader_errors') or [])}, "
+                    f"motion_delta={live.get('min_orbit_delta', 0)}, "
+                    f"unique_colors={live.get('min_unique_colors', 0)}"
+                )
             if live.get("hero_png"):
                 print(f"  hero screenshot: {out_dir / live['hero_png']}")
             if live.get("turntable_png"):
@@ -602,7 +615,7 @@ def cmd_demo(a) -> int:
         if a.model:
             target = Target(target.name, {**target.raw, "model": a.model}, target.vars)
 
-    scene_ids = list(demo_check.SCENES.keys()) if a.scene == "all" else [a.scene]
+    scene_ids = list(demo_check.CORE_SCENES) if a.scene == "all" else [a.scene]
     for sid in scene_ids:
         demo_check.get_scene(sid)
 
@@ -620,6 +633,8 @@ def cmd_demo(a) -> int:
             "render": not a.no_render,
             "seed": a.seed,
         }
+        if a.observe_s is not None:
+            spec["observe_s"] = a.observe_s
         if a.reasoning_effort:
             spec["reasoning_effort"] = a.reasoning_effort
         if a.thinking_budget:
