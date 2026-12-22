@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-22 05:37 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-22 07:42 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -62,8 +62,8 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [MiniMax-M3.1-Flash, MLX mixed 4/3-bit (mix34)](https://github.com/cantkow/minimax-m31-flash-mlx-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 41/63/48/54 |  | 0.32 |  | 2026-10-27 |
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, 32k context](https://github.com/cantkow/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 23/41/25/32 |  | 0.47 |  | 2026-10-26 |
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context](https://github.com/cantkow/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/45/33/37 |  | 0.47 | gsm8k 242/250 | 2026-10-26 |
-| [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned)](https://github.com/cantkow/NemoChonk-Flash-422B-A24B-EXL3-3bpw-Pruned) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 96.5 (1.85x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, gpu-demos 2/5 | 2026-12-22 |
-| [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned)](https://github.com/cantkow/NemoChonk-Flash-422B-A24B-EXL3-3bpw-Pruned) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 41.2 (1.84x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, gpu-demos 1/5 | 2026-12-22 |
+| [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 96.5 (1.85x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/5 | 2026-12-22 |
+| [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 41.2 (1.84x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/5 | 2026-12-22 |
 | [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 4bpw Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 120.5 (2.36x) |  |  | logic 9/10 -> 10/10, gsm8k 49/50, mmlu 45/57, vis 6/6 | 2026-12-21 |
 | [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 4bpw Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 37.7 (1.68x) |  |  | logic 9/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-22 |
 | Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 66.3 (2.10x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6, voxel FAIL (139px) | 2026-12-21 |
@@ -3542,123 +3542,65 @@ Engine rounds (ruler-fresh):
 
 ## Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `nemochonk-flash-422b-exl3-3bpw-pruned-2xspark`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, TP=2+EP=2 over 200 GbE RoCE RDMA, upstream-native MXFP8 KV cache, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (2x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 3bpw + dead-neuron-pruned EP=2 MoE + TP=2 RoCE RDMA + MXFP8 KV + lossless LBF11 BF16, MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`. Recipe: [github.com/cantkow/NemoChonk-Flash-422B-A24B-EXL3-3bpw-Pruned](https://github.com/cantkow/NemoChonk-Flash-422B-A24B-EXL3-3bpw-Pruned). Latest: run `20261222-025857-demo` (2026-12-22 02:58, plan demo-suite, failed).
+Target `nemochonk-flash-422b-exl3-3bpw-pruned-2xspark`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, TP=2+EP=2 over 200 GbE RoCE RDMA, upstream-native MXFP8 KV cache, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (2x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 3bpw + dead-neuron-pruned EP=2 MoE + TP=2 RoCE RDMA + MXFP8 KV + lossless LBF11 BF16, MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`. Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks). Latest: run `20261222-070150-voxel` (2026-12-22 07:01, plan voxel, failed).
 
-### gpu demos
+### voxel
 
-| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
-|---|---|---|---|---:|---:|---:|---:|
-| Event Horizon: Relativistic Black Hole | Relativistic Raytracing | both | PASS | 6/6 | 0 | 13.7 | 36.4 |
-| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | FAIL | 6/6 | 0 | 13.4 | 34.1 |
-| Aether Drift: 100K GPU Curl-Noise Particles | GPGPU Particle Simulation | both | FAIL | 6/6 | 0 | 13.3 | 33.2 |
-| Mercuria '94: Liquid Chrome & Prismatic Glass | PBR Raytraced Reflections & Dispersion | both | FAIL | 6/6 | 0 | 37.2 | 32.6 |
-| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | FAIL | 6/6 | 0 | 3.2 | 34.4 |
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | 3.4 | 31.6 |
 
-![Event Horizon: Relativistic Black Hole](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/black-hole-lensing.hero.png)
+![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.hero.png)
 
-Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/black-hole-lensing.scene.html) · [local demo html](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/black-hole-lensing.scene.html) · [8-frame storyboard](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/black-hole-lensing.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.scene.html) · [local scene html](stats/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.scene.html) · [turntable / storyboard](stats/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.turntable.png).
 
-Run yourself: `python3 -m harness demo <target-or-url> --scene black-hole-lensing --open`
-
-![Aurelia: Infinite Fractal Cathedral](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/fractal-golden-cathedral.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/fractal-golden-cathedral.scene.html) · [local demo html](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/fractal-golden-cathedral.scene.html) · [8-frame storyboard](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/fractal-golden-cathedral.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene fractal-golden-cathedral --open`
-
-![Aether Drift: 100K GPU Curl-Noise Particles](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/gpu-curl-particles.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/gpu-curl-particles.scene.html) · [local demo html](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/gpu-curl-particles.scene.html) · [8-frame storyboard](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/gpu-curl-particles.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene gpu-curl-particles --open`
-
-![Mercuria '94: Liquid Chrome & Prismatic Glass](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/chrome-glass-kinetics.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/chrome-glass-kinetics.scene.html) · [local demo html](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/chrome-glass-kinetics.scene.html) · [8-frame storyboard](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/chrome-glass-kinetics.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene chrome-glass-kinetics --open`
-
-![Chroma Fluid: GPU Navier-Stokes & Cymatics](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/navier-stokes-cymatics.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/navier-stokes-cymatics.scene.html) · [local demo html](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/navier-stokes-cymatics.scene.html) · [8-frame storyboard](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/navier-stokes-cymatics.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
 
 ### checks
 
 | check | result |
 |---|---|
-| demo-black-hole-lensing | pass: 2/2 gpu-demo 'black-hole-lensing' clean, 2/2 rendered (36.4 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0 |
-| demo-fractal-golden-cathedral | FAIL: 1/2 gpu-demo 'fractal-golden-cathedral' clean, 1/2 rendered (34.1 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile failed: ERROR: 0:162: 'noise3' : no matching overloaded function found; at compileShader (demo-fractal-golden-cathedral.direct.scene.html:56:11); at makeProgram (demo-fractal-golden-cathedral.direct.scene.html:6) |
-| demo-gpu-curl-particles | FAIL: 1/2 gpu-demo 'gpu-curl-particles' clean, 2/2 rendered (33.2 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.5) |
-| demo-chrome-glass-kinetics | FAIL: 1/2 gpu-demo 'chrome-glass-kinetics' clean, 2/2 rendered (32.6 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 2/2 (attempt 1: repetition loop in content) |
-| demo-navier-stokes-cymatics | FAIL: 1/2 gpu-demo 'navier-stokes-cymatics' clean, 2/2 rendered (34.4 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.4) |
+| voxel-second-voxelity-94 | FAIL: 1/2 voxel 'second-voxelity-94' clean, 2/2 rendered (31.6 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.02) |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-22 07:01 | voxel | failed |  |  |  |  |
+| 2026-12-22 06:27 | voxel | failed |  |  |  |  |
+| 2026-12-22 05:52 | voxel | failed |  |  |  |  |
 | 2026-12-22 02:58 | demo-suite | failed |  |  |  |  |
 | 2026-12-22 02:31 | quick | done |  |  |  | 97/107 |
 
 ## Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `nemochonk-flash-422b-exl3-3bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 3bpw + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`. Recipe: [github.com/cantkow/NemoChonk-Flash-422B-A24B-EXL3-3bpw-Pruned](https://github.com/cantkow/NemoChonk-Flash-422B-A24B-EXL3-3bpw-Pruned). Latest: run `20261222-024254-demo` (2026-12-22 02:42, plan demo-suite, failed).
+Target `nemochonk-flash-422b-exl3-3bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 3bpw + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`. Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-m5-ultra](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-m5-ultra). Latest: run `20261222-062350-voxel` (2026-12-22 06:23, plan voxel, failed).
 
-### gpu demos
+### voxel
 
-| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
-|---|---|---|---|---:|---:|---:|---:|
-| Event Horizon: Relativistic Black Hole | Relativistic Raytracing | both | PASS | 6/6 | 0 | 16.0 | 76.3 |
-| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | FAIL | 6/6 | 0 | 24.8 | 76.4 |
-| Aether Drift: 100K GPU Curl-Noise Particles | GPGPU Particle Simulation | both | FAIL | 6/6 | 0 | 9.8 | 71.6 |
-| Mercuria '94: Liquid Chrome & Prismatic Glass | PBR Raytraced Reflections & Dispersion | both | FAIL | 6/6 | 0 | 0.0 | 114.3 |
-| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | PASS | 6/6 | 0 | 26.6 | 70.2 |
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | 6.9 | 109.0 |
 
-![Event Horizon: Relativistic Black Hole](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/black-hole-lensing.hero.png)
+![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/second-voxelity-94.hero.png)
 
-Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/black-hole-lensing.scene.html) · [local demo html](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/black-hole-lensing.scene.html) · [8-frame storyboard](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/black-hole-lensing.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/second-voxelity-94.scene.html) · [local scene html](stats/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/second-voxelity-94.scene.html) · [turntable / storyboard](stats/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/second-voxelity-94.turntable.png).
 
-Run yourself: `python3 -m harness demo <target-or-url> --scene black-hole-lensing --open`
-
-![Aurelia: Infinite Fractal Cathedral](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/fractal-golden-cathedral.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/fractal-golden-cathedral.scene.html) · [local demo html](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/fractal-golden-cathedral.scene.html) · [8-frame storyboard](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/fractal-golden-cathedral.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene fractal-golden-cathedral --open`
-
-![Aether Drift: 100K GPU Curl-Noise Particles](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/gpu-curl-particles.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/gpu-curl-particles.scene.html) · [local demo html](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/gpu-curl-particles.scene.html) · [8-frame storyboard](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/gpu-curl-particles.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene gpu-curl-particles --open`
-
-![Mercuria '94: Liquid Chrome & Prismatic Glass](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/chrome-glass-kinetics.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/chrome-glass-kinetics.scene.html) · [local demo html](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/chrome-glass-kinetics.scene.html) · [8-frame storyboard](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/chrome-glass-kinetics.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene chrome-glass-kinetics --open`
-
-![Chroma Fluid: GPU Navier-Stokes & Cymatics](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/navier-stokes-cymatics.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/navier-stokes-cymatics.scene.html) · [local demo html](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/navier-stokes-cymatics.scene.html) · [8-frame storyboard](stats/demos/nemochonk-flash-422b-exl3-3bpw-pruned-m5/navier-stokes-cymatics.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
 
 ### checks
 
 | check | result |
 |---|---|
-| demo-black-hole-lensing | pass: 2/2 gpu-demo 'black-hole-lensing' clean, 2/2 rendered (76.3 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0 |
-| demo-fractal-golden-cathedral | FAIL: 1/2 gpu-demo 'fractal-golden-cathedral' clean, 2/2 rendered (76.4 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.0) |
-| demo-gpu-curl-particles | FAIL: 1/2 gpu-demo 'gpu-curl-particles' clean, 1/2 rendered (71.6 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile failed; at compileShader (demo-gpu-curl-particles.direct.scene.html:104:11); at createProgram (demo-gpu-curl-particles.direct.scene.html:111:22); at demo-gpu-curl-particles.direct.scene.html:350:18; at demo) |
-| demo-chrome-glass-kinetics | FAIL: 0/2 gpu-demo 'chrome-glass-kinetics' clean, 2/2 rendered (114.3 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (console: Shader compile error: ERROR: 0:606: 'r' : redefinition; ERROR: 0:607: 'envCo); thinking: demo timeline did not animate (min_orbit_delta=0.0) |
-| demo-navier-stokes-cymatics | pass: 2/2 gpu-demo 'navier-stokes-cymatics' clean, 2/2 rendered (70.2 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0 |
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 2/2 rendered (109.0 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: 0:437: 'constructor' : array constructor needs one argumen); thinking: repaired on attempt 3/3 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: SyntaxError: Invalid or unexpected token)) |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-22 06:23 | voxel | failed |  |  |  |  |
+| 2026-12-22 06:05 | voxel | failed |  |  |  |  |
+| 2026-12-22 05:52 | voxel | failed |  |  |  |  |
 | 2026-12-22 02:42 | demo-suite | failed |  |  |  |  |
 | 2026-12-22 02:31 | quick | done |  |  |  | 97/107 |
 

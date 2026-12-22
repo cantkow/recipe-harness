@@ -1,6 +1,72 @@
 # Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `nemochonk-flash-422b-exl3-3bpw-pruned-2xspark`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, TP=2+EP=2 over 200 GbE RoCE RDMA, upstream-native MXFP8 KV cache, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (2x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 3bpw + dead-neuron-pruned EP=2 MoE + TP=2 RoCE RDMA + MXFP8 KV + lossless LBF11 BF16, MTP, Pixtral vision, Tekken v15). Recipe: [github.com/cantkow/NemoChonk-Flash-422B-A24B-EXL3-3bpw-Pruned](https://github.com/cantkow/NemoChonk-Flash-422B-A24B-EXL3-3bpw-Pruned). Rendered from `stats/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark.json` (2 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-flash-422b-exl3-3bpw-pruned-2xspark`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, TP=2+EP=2 over 200 GbE RoCE RDMA, upstream-native MXFP8 KV cache, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (2x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 3bpw + dead-neuron-pruned EP=2 MoE + TP=2 RoCE RDMA + MXFP8 KV + lossless LBF11 BF16, MTP, Pixtral vision, Tekken v15). Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks). Rendered from `stats/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-22 07:01: run `20261222-070150-voxel`
+
+Plan voxel, failed; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`.
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | 3.4 | 31.6 |
+
+![Second Voxelity '94 (90s Voxel Demoscene)](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.scene.html) · [local scene html](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-second-voxelity-94 | FAIL: 1/2 voxel 'second-voxelity-94' clean, 2/2 rendered (31.6 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.02) |
+
+## 2026-12-22 06:27: run `20261222-062740-voxel`
+
+Plan voxel, failed; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`.
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 6 | 12 | 30 | 41.1 | 31.5 |
+
+![The Sunken Coral Metro Station](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/sunken-coral-metro.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/sunken-coral-metro.scene.html) · [local scene html](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/sunken-coral-metro.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 1/2 voxel 'sunken-coral-metro' clean, 2/2 rendered (31.5 tok/s); z-fighting worst=30px, coplanar=12, dup_voxels=6; failed: direct: duplicate/overlapping voxels (6 > 0), coplanar z-fighting face pairs (12 = 12 same-normal + 0 doubleside-opposing > 0) |
+
+## 2026-12-22 05:52: run `20261222-055226-voxel`
+
+Plan voxel, failed; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`.
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 73 | 109 | 264 | 48.0 | 54.0 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct-glasshouse | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean, 2/2 rendered (54.0 tok/s); z-fighting worst=264px, coplanar=109, dup_voxels=73; failed: direct: duplicate/overlapping voxels (73 > 0), coplanar z-fighting face pairs (109 = 109 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 36 px across 5 patches, threshold 32 px), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: ReferenceError: Cannot access 'waterMeshes' before initialization; at); thinking: duplicate/overlapping voxels (1 > 0), coplanar z-fighting face pairs (105 = 105 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 264 px across 23 patches, threshold 32 px) |
 
 ## 2026-12-22 02:58: run `20261222-025857-demo`
 

@@ -1,6 +1,72 @@
 # Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `nemochonk-flash-422b-exl3-3bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 3bpw + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Recipe: [github.com/cantkow/NemoChonk-Flash-422B-A24B-EXL3-3bpw-Pruned](https://github.com/cantkow/NemoChonk-Flash-422B-A24B-EXL3-3bpw-Pruned). Rendered from `stats/nemochonk-flash-422b-exl3-3bpw-pruned-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-flash-422b-exl3-3bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 3bpw + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-m5-ultra](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-m5-ultra). Rendered from `stats/nemochonk-flash-422b-exl3-3bpw-pruned-m5.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-22 06:23: run `20261222-062350-voxel`
+
+Plan voxel, failed; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`.
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | 6.9 | 109.0 |
+
+![Second Voxelity '94 (90s Voxel Demoscene)](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/second-voxelity-94.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/second-voxelity-94.scene.html) · [local scene html](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/second-voxelity-94.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/second-voxelity-94.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 2/2 rendered (109.0 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: 0:437: 'constructor' : array constructor needs one argumen); thinking: repaired on attempt 3/3 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: SyntaxError: Invalid or unexpected token)) |
+
+## 2026-12-22 06:05: run `20261222-060516-voxel`
+
+Plan voxel, failed; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`.
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 3 | 8 | 20 | 46.2 | 66.5 |
+
+![The Sunken Coral Metro Station](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/sunken-coral-metro.scene.html) · [local scene html](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/sunken-coral-metro.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 1/2 voxel 'sunken-coral-metro' clean, 2/2 rendered (66.5 tok/s); z-fighting worst=20px, coplanar=8, dup_voxels=3; failed: direct: duplicate/overlapping voxels (3 > 0), coplanar z-fighting face pairs (8 = 8 same-normal + 0 doubleside-opposing > 0), repaired on attempt 2/2 (attempt 1: repetition loop in content) |
+
+## 2026-12-22 05:52: run `20261222-055216-voxel`
+
+Plan voxel, failed; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`.
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 1 | 56 | 2300 | 24.2 | 78.4 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-exl3-3bpw-pruned-m5/terraced-aqueduct-glasshouse.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct-glasshouse | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean, 2/2 rendered (78.4 tok/s); z-fighting worst=2300px, coplanar=56, dup_voxels=1; failed: direct: coplanar z-fighting face pairs (56 = 56 same-normal + 0 doubleside-opposing > 0); thinking: duplicate/overlapping voxels (1 > 0), coplanar z-fighting face pairs (1 = 1 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 2300 px across 71 patches, threshold 32 px) |
 
 ## 2026-12-22 02:42: run `20261222-024254-demo`
 
