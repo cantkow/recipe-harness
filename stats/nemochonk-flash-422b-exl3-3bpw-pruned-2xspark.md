@@ -1,6 +1,24 @@
 # Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `nemochonk-flash-422b-exl3-3bpw-pruned-2xspark`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, TP=2+EP=2 over 200 GbE RoCE RDMA, upstream-native MXFP8 KV cache, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (2x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 3bpw + dead-neuron-pruned EP=2 MoE + TP=2 RoCE RDMA + MXFP8 KV + lossless LBF11 BF16, MTP, Pixtral vision, Tekken v15). Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks). Rendered from `stats/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark.json` (5 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-flash-422b-exl3-3bpw-pruned-2xspark`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, TP=2+EP=2 over 200 GbE RoCE RDMA, upstream-native MXFP8 KV cache, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (2x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 3bpw + dead-neuron-pruned EP=2 MoE + TP=2 RoCE RDMA + MXFP8 KV + lossless LBF11 BF16, MTP, Pixtral vision, Tekken v15). Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks). Rendered from `stats/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark.json` (6 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-22 11:34: run `20261222-113436-speculative`
+
+Plan speculative, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`.
+
+Serving: engine_commit `b3d747e9ee`; binary_sha256 `7c4344ff9e17d6f42c6333747452c7a9671c9cd8145ac9c6b938c9e1a3dd3657`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned", "obje`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 48.9 | 26.3 | 1.86x | 4/4 | 2.59 tok/rnd (70%) |
+
+### checks
+
+| check | result |
+|---|---|
+| speculative | pass: drafted 48.9 vs plain 26.3 tok/s (1.86x); greedy parity 4/4 exact; engine 2.59 tok/rnd, 70% accept, 53.0 ms/rnd |
 
 ## 2026-12-22 07:01: run `20261222-070150-voxel`
 

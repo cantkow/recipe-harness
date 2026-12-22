@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-22 12:02 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-22 12:09 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -64,7 +64,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, 32k context](https://github.com/cantkow/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 23/41/25/32 |  | 0.47 |  | 2026-10-26 |
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context](https://github.com/cantkow/minimax-m31-flash-nvfp4-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/45/33/37 |  | 0.47 | gsm8k 242/250 | 2026-10-26 |
 | [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 96.5 (1.85x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/5 | 2026-12-22 |
-| [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 41.2 (1.84x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/5 | 2026-12-22 |
+| [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 48.9 (1.86x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/5 | 2026-12-22 |
 | [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 4bpw Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 120.5 (2.36x) |  |  | logic 9/10 -> 10/10, gsm8k 49/50, mmlu 45/57, vis 6/6 | 2026-12-21 |
 | [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 4bpw Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 37.7 (1.68x) |  |  | logic 9/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-22 |
 | Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 66.3 (2.10x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6, voxel FAIL (139px) | 2026-12-21 |
@@ -3543,30 +3543,27 @@ Engine rounds (ruler-fresh):
 
 ## Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3bpw Pruned) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `nemochonk-flash-422b-exl3-3bpw-pruned-2xspark`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, TP=2+EP=2 over 200 GbE RoCE RDMA, upstream-native MXFP8 KV cache, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (2x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 3bpw + dead-neuron-pruned EP=2 MoE + TP=2 RoCE RDMA + MXFP8 KV + lossless LBF11 BF16, MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`. Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks). Latest: run `20261222-070150-voxel` (2026-12-22 07:01, plan voxel, failed).
+Target `nemochonk-flash-422b-exl3-3bpw-pruned-2xspark`: Mistral 5 Flash (NemoChonk-422B-A24B 3.0 bpw EXL3 dead-neuron-pruned 138.2 GiB, TP=2+EP=2 over 200 GbE RoCE RDMA, upstream-native MXFP8 KV cache, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (2x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 3bpw + dead-neuron-pruned EP=2 MoE + TP=2 RoCE RDMA + MXFP8 KV + lossless LBF11 BF16, MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned`. Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks](https://github.com/cantkow/nemochonk-flash-422b-exl3-3bpw-2x-dgx-sparks). Latest: run `20261222-113436-speculative` (2026-12-22 11:34, plan speculative, done).
 
-### voxel
+Serving: engine_commit `b3d747e9ee`; binary_sha256 `7c4344ff9e17d6f42c6333747452c7a9671c9cd8145ac9c6b938c9e1a3dd3657`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-3bpw-Pruned", "obje`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
 
-| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | 3.4 | 31.6 |
+### speculative
 
-![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.scene.html) · [local scene html](stats/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.scene.html) · [turntable / storyboard](stats/voxel/nemochonk-flash-422b-exl3-3bpw-pruned-2xspark/second-voxelity-94.turntable.png).
-
-Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 48.9 | 26.3 | 1.86x | 4/4 | 2.59 tok/rnd (70%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| voxel-second-voxelity-94 | FAIL: 1/2 voxel 'second-voxelity-94' clean, 2/2 rendered (31.6 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.02) |
+| speculative | pass: drafted 48.9 vs plain 26.3 tok/s (1.86x); greedy parity 4/4 exact; engine 2.59 tok/rnd, 70% accept, 53.0 ms/rnd |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-22 11:34 | speculative | done |  |  |  |  |
 | 2026-12-22 07:01 | voxel | failed |  |  |  |  |
 | 2026-12-22 06:27 | voxel | failed |  |  |  |  |
 | 2026-12-22 05:52 | voxel | failed |  |  |  |  |
