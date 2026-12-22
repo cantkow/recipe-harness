@@ -134,6 +134,17 @@
     return SITE_ROOT + s.replace(/^\/+/, "");
   }
 
+  function absAssetUrl(rel) {
+    const u = assetUrl(rel);
+    if (!u) return "";
+    try {
+      const base = (state.data && state.data.site_url) ? state.data.site_url.replace(/\/+$/, "") + "/" : window.location.href;
+      return new URL(u, base).href;
+    } catch (_) {
+      return u;
+    }
+  }
+
   function routeUrl(target) {
     const raw = String(target || "").replace(/^#\/?/, "");
     const qIdx = raw.indexOf("?");
@@ -873,7 +884,8 @@
           <a href="#/leaderboard" class="btn">Master Leaderboard</a>
           <a href="#/quant" class="btn">Quantization Showdowns</a>
           <a href="#/charts" class="btn">Scaling &amp; Prefill Charts</a>
-          <a href="#/modalities" class="btn">Speech, OCR &amp; Agentic</a>
+          <a href="#/modalities/demos" class="btn">Live WebGL2 GPU Demos</a>
+          <a href="#/modalities" class="btn">Modalities Hub</a>
         </div>
       </section>
 
@@ -1396,6 +1408,10 @@
             }
             if (t.voxel) {
               pills.push(`<span class="pill ${t.voxel.ok ? "pill-pass" : "pill-fail"}" title="${esc(t.voxel.scene_title || t.voxel.scene_id || "3D voxel")}: ${t.voxel.max_angle_zfight_px || 0}px z-fight">voxel ${t.voxel.ok ? "PASS" : "FAIL"}</span>`);
+            }
+            if (Array.isArray(t.gpu_demos) && t.gpu_demos.length) {
+              const dOk = t.gpu_demos.filter((dm) => dm && dm.ok).length;
+              pills.push(`<span class="pill ${dOk === t.gpu_demos.length ? "pill-pass" : "pill-warn"}" title="Real-Time WebGL2 GPU Shaders & Graphics Benchmarks">${dOk}/${t.gpu_demos.length} gpu demos</span>`);
             }
             if (t.composite_quality !== null) {
               pills.push(`<span class="pill pill-pass" title="Average across ${t.composite_n} core benchmarks">avg ${fmt(t.composite_quality, 1)}%</span>`);
@@ -2008,6 +2024,11 @@
 
   function renderModalities(app, sectionId) {
     const d = state.data;
+    const demoCards = [];
+    d.targets.forEach((t) => {
+      getTargetGpuDemos(t).forEach((dm) => demoCards.push({ t, dm }));
+    });
+    const demoTargets = d.targets.filter((t) => getTargetGpuDemos(t).length > 0);
     const voxelCards = [];
     d.targets.forEach((t) => {
       getTargetVoxels(t).forEach((vx) => voxelCards.push({ t, vx }));
@@ -2035,9 +2056,30 @@
       <div class="section-head" style="margin-top:0">
         <div>
           <h2>Specialized Modalities Hub</h2>
-          <p>Beyond standard text decoding: 3D voxel diorama WebGL qualification, real-time speech synthesis &amp; audio editing (ZONOS3 Mini), multi-GPU document OCR (Unlimited-OCR-2), and 262k-token agentic tool sessions.</p>
+          <p>Beyond standard text decoding: real-time WebGL2 GPU shader &amp; simulation demos, 3D voxel diorama &amp; demoscene qualification, real-time speech synthesis &amp; audio editing (ZONOS3 Mini), multi-GPU document OCR (Unlimited-OCR-2), and 262k-token agentic tool sessions.</p>
         </div>
       </div>
+
+      ${demoTargets.length ? `
+      <!-- REAL-TIME GPU SHADERS & GRAPHICS BENCHMARKS SECTION (SEPARATE FROM VOXEL) -->
+      <section class="card ${sectionId === "demos" ? "card-targeted" : ""}" id="mod-demos">
+        <div class="card-header">
+          <div>
+            <div style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
+              <span class="pill pill-pass">Real-Time GPU Shaders &amp; Graphics</span>
+              <span class="pill">Zero-CDN WebGL2</span>
+              <span class="pill">${demoCards.length} ${demoCards.length === 1 ? "demo" : "demos"} across ${demoTargets.length} ${demoTargets.length === 1 ? "model" : "models"}</span>
+            </div>
+            <h3 class="card-title">Real-Time WebGL2 GPU Shaders &amp; Simulation Benchmarks</h3>
+            <p class="card-sub">Five standalone single-file WebGL2 graphics tests (separate from the voxel suite): relativistic black hole ray-bending, infinite SDF fractal cathedral, 100K GPGPU curl-noise particles, liquid chrome &amp; RGB Snell dispersion glass, and GPU Navier-Stokes fluid cymatics. Click any demo below to run it live in your browser, download the standalone HTML, or run the suite against your own model.</p>
+          </div>
+          <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/demos/">${LINK_SVG} Copy link</button>
+        </div>
+        ${renderDemoQuickLaunchBar(demoCards, { isGpuSuite: true })}
+        <div class="voxel-showcase-grid">
+          ${demoCards.map(({ t, dm }) => renderGpuDemoCardInner(t, { compact: true, dm })).join("")}
+        </div>
+      </section>` : ""}
 
       ${voxelTargets.length ? `
       <!-- 3D VOXEL QUALIFICATION SECTION -->
@@ -2046,14 +2088,15 @@
           <div>
             <div style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
               <span class="pill pill-pass">3D Voxel Qualification</span>
-              <span class="pill">Thinking Off + Thinking On</span>
+              <span class="pill">Dioramas + 90s Voxel Demoscene</span>
               <span class="pill">${voxelCards.length} ${voxelCards.length === 1 ? "demo" : "demos"} across ${voxelTargets.length} ${voxelTargets.length === 1 ? "model" : "models"}</span>
             </div>
-            <h3 class="card-title">Creative 3D Voxel Diorama &amp; Automated Z-Fighting Audit</h3>
-            <p class="card-sub">Single-file Three.js 32x24x32 voxel dioramas audited in headless Chrome WebGL for procedural 16x16 pixel-art textures, 0 duplicate voxels, 0 coplanar face pairs, and 0 px rotational z-fighting across 8 turntable angles. Every demo lists its generating model and full prompt below.</p>
+            <h3 class="card-title">Creative 3D Voxel Dioramas &amp; 90s Voxel Demoscene Audit</h3>
+            <p class="card-sub">Single-file Three.js 32x24x32 voxel dioramas audited in headless Chrome WebGL for procedural 16x16 pixel-art textures, 0 duplicate voxels, 0 coplanar face pairs, and 0 px rotational z-fighting, plus the WebGL2 4-act 90s voxel demoscene (Second Voxelity '94). Launch any demo live in your browser or copy the CLI command to run it yourself.</p>
           </div>
           <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/voxel/">${LINK_SVG} Copy link</button>
         </div>
+        ${renderDemoQuickLaunchBar(voxelCards.map(({ t, vx }) => ({ t, dm: vx })), { isGpuSuite: false })}
         <div class="voxel-showcase-grid">
           ${voxelCards.map(({ t, vx }) => renderVoxelCardInner(t, { compact: true, vx })).join("")}
         </div>
@@ -2549,12 +2592,79 @@
     return t.voxel && t.voxel.scene_id ? [t.voxel] : [];
   }
 
+  function getTargetGpuDemos(t) {
+    if (!t) return [];
+    if (Array.isArray(t.gpu_demos) && t.gpu_demos.length) {
+      return t.gpu_demos.filter((v) => v && v.scene_id);
+    }
+    return [];
+  }
+
   function getVoxelPrompt(vx) {
     if (!vx) return "";
     if (vx.prompt) return vx.prompt;
-    const scenes = (state.data && state.data.voxel_scenes) || {};
-    const spec = vx.scene_id ? scenes[vx.scene_id] : null;
+    const vScenes = (state.data && state.data.voxel_scenes) || {};
+    const dScenes = (state.data && state.data.gpu_demo_scenes) || {};
+    const spec = vx.scene_id ? (vScenes[vx.scene_id] || dScenes[vx.scene_id]) : null;
     return (spec && spec.prompt) || "";
+  }
+
+  function isGpuDemoEntry(vx) {
+    if (!vx) return false;
+    const dScenes = (state.data && state.data.gpu_demo_scenes) || {};
+    return Boolean(vx.scene_id && dScenes[vx.scene_id]);
+  }
+
+  function demoCliCommand(vx) {
+    const sid = (vx && vx.scene_id) || "black-hole-lensing";
+    if (isGpuDemoEntry(vx)) {
+      return `python3 -m harness demo http://127.0.0.1:8888 --scene ${sid} --open`;
+    }
+    return `python3 -m harness voxel http://127.0.0.1:8888 --scene ${sid} --open`;
+  }
+
+  function renderDemoQuickLaunchBar(items, opts = {}) {
+    const isGpu = Boolean(opts.isGpuSuite);
+    const seen = new Set();
+    const runnable = [];
+    (items || []).forEach(({ t, dm }) => {
+      if (!dm || !dm.html_file) return;
+      const key = `${t.target}:${dm.scene_id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      runnable.push({ t, dm });
+    });
+    if (!runnable.length) return "";
+    const cliAll = isGpu
+      ? "python3 -m harness demo http://127.0.0.1:8888 --scene all --open"
+      : "python3 -m harness voxel http://127.0.0.1:8888 --scene second-voxelity-94 --open";
+    return `<div class="demo-launch-bar">
+      <div class="demo-launch-group">
+        <span class="demo-launch-label">Run live in browser:</span>
+        <div class="demo-launch-links">
+          ${runnable.map(({ t, dm }) => {
+            const url = assetUrl(dm.html_file);
+            const label = dm.scene_title || dm.scene_id;
+            const model = t.model_name || t.target;
+            return `<a class="btn btn-sm demo-launch-pill" href="${esc(url)}" target="_blank" rel="noopener" title="Run ${esc(label)} by ${esc(model)} live in a new browser tab">&#9654; ${esc(label)}</a>`;
+          }).join("")}
+        </div>
+      </div>
+      <div class="demo-cli-strip">
+        <span class="demo-cli-label">Run benchmark yourself:</span>
+        <code class="demo-cli-code">${esc(cliAll)}</code>
+        <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(cliAll)}">Copy CLI</button>
+      </div>
+    </div>`;
+  }
+
+  function isDemosceneEntry(vx) {
+    if (!vx) return false;
+    if (vx.kind === "demoscene") return true;
+    const vScenes = (state.data && state.data.voxel_scenes) || {};
+    const dScenes = (state.data && state.data.gpu_demo_scenes) || {};
+    const spec = vx.scene_id ? (vScenes[vx.scene_id] || dScenes[vx.scene_id]) : null;
+    return Boolean(spec && spec.kind === "demoscene");
   }
 
   function renderVoxelAttribution(t, vx, opts = {}) {
@@ -2563,19 +2673,21 @@
     const servedId = vx.model || t.served_model || "";
     const eng = t.engine_short || t.engine || "";
     const hw = t.hw_short || t.hardware || "";
+    const cat = vx.category || "";
     const runHref = vx.run ? `#/target/${encodeURIComponent(t.target)}/${encodeURIComponent(vx.run)}` : `#/target/${encodeURIComponent(t.target)}`;
     return `<div class="voxel-attrib">
       <div class="voxel-attrib-main">
         <div class="voxel-attrib-row">
           <span class="voxel-attrib-k">Generated by</span>
           <a class="voxel-item-title" href="#/target/${encodeURIComponent(t.target)}">${esc(modelLabel)}</a>
-          ${servedId && servedId !== modelLabel ? `<span class="pill mono" style="font-size:11px">${esc(servedId)}</span>` : ""}
+          ${servedId && servedId !== modelLabel && servedId !== "Gemini 4 Neon" ? `<span class="pill mono" style="font-size:11px">${esc(servedId)}</span>` : ""}
           <span class="pill pill-info">${esc(title)}</span>
+          ${cat ? `<span class="pill pill-draft">${esc(cat)}</span>` : ""}
         </div>
         <div class="mono voxel-attrib-sub">
           <span>${esc(t.target)}</span>
           ${hw ? ` &middot; <span>${esc(hw)}</span>` : ""}
-          ${eng ? ` &middot; <span>${esc(eng)}</span>` : ""}
+          ${eng && eng !== modelLabel ? ` &middot; <span>${esc(eng)}</span>` : ""}
           ${vx.engine_commit ? ` &middot; <span>commit ${esc(vx.engine_commit)}</span>` : ""}
           ${vx.date ? ` &middot; <span>${esc(vx.date)}</span>` : ""}
         </div>
@@ -2607,6 +2719,7 @@
 
   function renderVoxelModePanel(t, title, m, opts = {}) {
     const compact = Boolean(opts.compact);
+    const isDemo = Boolean(opts.isDemo);
     const label = m.label || (m.mode === "thinking" ? "Thinking On" : m.mode === "direct" ? "Thinking Off" : (m.mode || "Result"));
     const modelLabel = t.model_name || t.served_model || t.target;
     const heroUrl = m.hero_png ? assetUrl(m.hero_png) : "";
@@ -2617,6 +2730,7 @@
     const zfPx = m.max_angle_zfight_px ?? 0;
     const dups = m.duplicate_voxels ?? 0;
     const cop = m.coplanar_zfight_pairs ?? 0;
+    const shErr = m.shader_errors ?? 0;
     const tps = m.decode_tps ?? m.avg_tps;
     const tokNote = m.completion_tokens ? `${Number(m.completion_tokens).toLocaleString()} tok` : "";
     const finishNote = m.finish && m.finish !== "stop" ? `finish=${m.finish}` : "";
@@ -2624,11 +2738,13 @@
       `<span class="pill ${m.ok ? "pill-pass" : "pill-fail"}">${esc(label)}: ${m.ok ? "PASS" : "FAIL"}</span>`,
       m.repaired ? `<span class="pill pill-warn">repaired (${Number(m.attempts || 2)} tries)</span>` : "",
       !m.ok && m.rendered ? `<span class="pill pill-info">rendered</span>` : "",
-      m.duplicate_voxels !== null && m.duplicate_voxels !== undefined ? `<span class="pill ${dups === 0 ? "pill-pass" : "pill-fail"}">${dups} dup</span>` : "",
-      m.coplanar_zfight_pairs !== null && m.coplanar_zfight_pairs !== undefined ? `<span class="pill ${cop === 0 ? "pill-pass" : "pill-fail"}">${cop} coplanar</span>` : "",
-      m.max_angle_zfight_px !== null && m.max_angle_zfight_px !== undefined ? `<span class="pill ${zfPx === 0 ? "pill-pass" : "pill-warn"}">${zfPx} px z-fight</span>` : "",
+      isDemo
+        ? `<span class="pill ${shErr === 0 ? "pill-pass" : "pill-fail"}">${shErr} shader errors</span>`
+        : (m.duplicate_voxels !== null && m.duplicate_voxels !== undefined ? `<span class="pill ${dups === 0 ? "pill-pass" : "pill-fail"}">${dups} dup</span>` : ""),
+      !isDemo && m.coplanar_zfight_pairs !== null && m.coplanar_zfight_pairs !== undefined ? `<span class="pill ${cop === 0 ? "pill-pass" : "pill-fail"}">${cop} coplanar</span>` : "",
+      !isDemo && m.max_angle_zfight_px !== null && m.max_angle_zfight_px !== undefined ? `<span class="pill ${zfPx === 0 ? "pill-pass" : "pill-warn"}">${zfPx} px z-fight</span>` : "",
       themes ? `<span class="pill pill-info">${esc(themes)}</span>` : "",
-      m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? `<span class="pill">orbit ${fmt(m.min_orbit_delta, 1)}</span>` : "",
+      m.min_orbit_delta !== null && m.min_orbit_delta !== undefined ? `<span class="pill">${isDemo ? "motion" : "orbit"} ${fmt(m.min_orbit_delta, 1)}</span>` : "",
       tps ? `<span class="pill pill-draft">${fmt(tps, 1)} tok/s</span>` : "",
       tokNote ? `<span class="pill mono">${esc(tokNote)}</span>` : "",
       m.reasoning_effort ? `<span class="pill mono">effort=${esc(m.reasoning_effort)}</span>` : "",
@@ -2643,12 +2759,13 @@
       </div>
       ${heroUrl ? `
         <div class="voxel-hero-frame">
+          ${m.badge_in_hero ? "" : `
           <div class="voxel-hero-badge" title="Generated by ${esc(modelLabel)} (${esc(label)})">
             <span class="voxel-hero-badge-k">Generated by</span>
             <strong>${esc(modelLabel)}</strong>
             <span class="voxel-hero-badge-mode">${esc(label)}</span>
-          </div>
-          <a href="${esc(liveUrl || heroUrl)}" target="_blank" rel="noopener" title="Open interactive 3D Three.js diorama (${esc(label)}) by ${esc(modelLabel)}">
+          </div>`}
+          <a href="${esc(liveUrl || heroUrl)}" target="_blank" rel="noopener" title="Open interactive WebGL demo (${esc(label)}) by ${esc(modelLabel)}">
             <img class="voxel-hero-img" src="${esc(heroUrl)}" alt="${esc(title)} (${esc(label)}) rendered by ${esc(modelLabel)}" loading="lazy" />
           </a>
         </div>
@@ -2656,19 +2773,21 @@
       <div class="voxel-meta-bar">
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${statsPills}</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-          ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">Launch 3D</a>` : ""}
+          ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">&#9654; ${isDemo ? "Run Live Demo" : "Run Live 3D"}</a>` : ""}
+          ${liveUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(liveUrl)}" download="${esc((m.html_file || "demo.html").split("/").pop())}" title="Download standalone single-file HTML to run locally offline">Download HTML</a>` : ""}
+          ${liveUrl ? `<button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(absAssetUrl(m.html_file))}" title="Copy direct link to run this demo">${LINK_SVG} Copy Demo Link</button>` : ""}
           ${heroUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heroUrl)}" target="_blank" rel="noopener">Hero PNG</a>` : ""}
-          ${turnUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(turnUrl)}" target="_blank" rel="noopener">8-Angle Sheet</a>` : ""}
+          ${turnUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(turnUrl)}" target="_blank" rel="noopener">${isDemo ? "8-Frame Storyboard" : "8-Angle Sheet"}</a>` : ""}
           ${heatUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heatUrl)}" target="_blank" rel="noopener">Heatmap</a>` : ""}
         </div>
       </div>
       ${(turnUrl || heatUrl) ? `
         <details class="voxel-details" ${compact ? "" : "open"}>
-          <summary>${esc(label)}: 8-Angle 360-Degree Turntable${heatUrl ? " + Z-Fighting Heatmap" : ""}</summary>
+          <summary>${esc(label)}: ${isDemo ? "8-Frame Timeline Storyboard" : "8-Angle 360-Degree Turntable"}${heatUrl ? " + Z-Fighting Heatmap" : ""}</summary>
           <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
             ${turnUrl ? `
               <a href="${esc(turnUrl)}" target="_blank" rel="noopener">
-                <img class="voxel-turntable-img" src="${esc(turnUrl)}" alt="8-angle turntable (${esc(label)}) for ${esc(modelLabel)}" loading="lazy" />
+                <img class="voxel-turntable-img" src="${esc(turnUrl)}" alt="${isDemo ? "8-frame timeline storyboard" : "8-angle turntable"} (${esc(label)}) for ${esc(modelLabel)}" loading="lazy" />
               </a>` : ""}
             ${heatUrl ? `
               <a href="${esc(heatUrl)}" target="_blank" rel="noopener">
@@ -2684,6 +2803,7 @@
     const vx = opts.vx || (t && t.voxel);
     if (!vx || !vx.scene_id) return "";
     const compact = Boolean(opts.compact);
+    const isDemo = isDemosceneEntry(vx);
     const title = vx.scene_title || vx.scene_id;
     const modeEntries = [];
     if (vx.modes && typeof vx.modes === "object") {
@@ -2701,7 +2821,7 @@
       return `<div class="voxel-item ${compact ? "voxel-item-compact" : ""}">
         ${attribHtml}
         <div class="voxel-mode-grid">
-          ${modeEntries.map((m) => renderVoxelModePanel(t, title, m, { compact })).join("")}
+          ${modeEntries.map((m) => renderVoxelModePanel(t, title, m, { compact, isDemo })).join("")}
         </div>
         ${promptHtml}
       </div>`;
@@ -2712,25 +2832,38 @@
     const heatUrl = vx.heatmap_png ? assetUrl(vx.heatmap_png) : "";
     const liveUrl = vx.html_file ? assetUrl(vx.html_file) : "";
     const themes = vx.theme_total ? `${vx.theme_score ?? 0}/${vx.theme_total} themes` : "";
+    const shErr = vx.shader_errors ?? 0;
     const statsPills = [
       `<span class="pill ${vx.ok ? "pill-pass" : "pill-fail"}">${vx.ok ? "PASS" : "FAIL"}</span>`,
-      `<span class="pill ${vx.duplicate_voxels === 0 ? "pill-pass" : "pill-fail"}">${vx.duplicate_voxels ?? 0} dup voxels</span>`,
-      `<span class="pill ${vx.coplanar_zfight_pairs === 0 ? "pill-pass" : "pill-fail"}">${vx.coplanar_zfight_pairs ?? 0} coplanar</span>`,
-      `<span class="pill ${(vx.max_angle_zfight_px || 0) === 0 ? "pill-pass" : "pill-warn"}">${vx.max_angle_zfight_px ?? 0} px z-fight</span>`,
+      isDemo
+        ? `<span class="pill ${shErr === 0 ? "pill-pass" : "pill-fail"}">${shErr} shader errors</span>`
+        : `<span class="pill ${vx.duplicate_voxels === 0 ? "pill-pass" : "pill-fail"}">${vx.duplicate_voxels ?? 0} dup voxels</span>`,
+      !isDemo ? `<span class="pill ${vx.coplanar_zfight_pairs === 0 ? "pill-pass" : "pill-fail"}">${vx.coplanar_zfight_pairs ?? 0} coplanar</span>` : "",
+      !isDemo ? `<span class="pill ${(vx.max_angle_zfight_px || 0) === 0 ? "pill-pass" : "pill-warn"}">${vx.max_angle_zfight_px ?? 0} px z-fight</span>` : "",
       themes ? `<span class="pill pill-info">${esc(themes)}</span>` : "",
-      vx.min_orbit_delta !== null && vx.min_orbit_delta !== undefined ? `<span class="pill">orbit ${fmt(vx.min_orbit_delta, 1)}</span>` : "",
+      vx.min_orbit_delta !== null && vx.min_orbit_delta !== undefined ? `<span class="pill">${isDemo ? "motion" : "orbit"} ${fmt(vx.min_orbit_delta, 1)}</span>` : "",
       vx.avg_tps ? `<span class="pill pill-draft">${fmt(vx.avg_tps, 1)} tok/s</span>` : "",
     ].filter(Boolean).join("");
+    const launchLabel = isDemo
+      ? (vx.scene_id === "second-voxelity-94" ? "Run Live Demo (Audio)" : "Run Live Demo")
+      : "Run Live 3D Scene";
+    const sheetBtnLabel = isDemo ? "8-Frame Storyboard" : "8-Angle Sheet";
+    const sheetSummary = isDemo
+      ? (vx.scene_id === "second-voxelity-94" ? "4-Act Demoscene Storyboard (8 Frames)" : "8-Frame Timeline Storyboard")
+      : `8-Angle 360-Degree Turntable Contact Sheet${heatUrl ? " + Z-Fighting Heatmap" : ""}`;
+    const absLiveUrl = vx.html_file ? absAssetUrl(vx.html_file) : "";
+    const cliCmd = demoCliCommand(vx);
 
     return `<div class="voxel-item ${compact ? "voxel-item-compact" : ""}">
       ${attribHtml}
       ${heroUrl ? `
         <div class="voxel-hero-frame">
+          ${vx.badge_in_hero ? "" : `
           <div class="voxel-hero-badge" title="Generated by ${esc(t.model_name || t.target)}">
             <span class="voxel-hero-badge-k">Generated by</span>
             <strong>${esc(t.model_name || t.target)}</strong>
-          </div>
-          <a href="${esc(liveUrl || heroUrl)}" target="_blank" rel="noopener" title="Open interactive 3D Three.js diorama by ${esc(t.model_name || t.target)}">
+          </div>`}
+          <a href="${esc(liveUrl || heroUrl)}" target="_blank" rel="noopener" title="Run interactive WebGL demo by ${esc(t.model_name || t.target)} in a new tab">
             <img class="voxel-hero-img" src="${esc(heroUrl)}" alt="${esc(title)} rendered by ${esc(t.model_name || t.target)}" loading="lazy" />
           </a>
         </div>
@@ -2738,18 +2871,25 @@
       <div class="voxel-meta-bar">
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${statsPills}</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-          ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">Launch Live 3D Scene</a>` : ""}
+          ${liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">&#9654; ${launchLabel}</a>` : ""}
+          ${liveUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(liveUrl)}" download="${esc(`${vx.scene_id}.scene.html`)}" title="Download standalone single-file HTML to run locally offline">Download HTML</a>` : ""}
+          ${absLiveUrl ? `<button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(absLiveUrl)}" title="Copy direct link so anyone can run this demo in their browser">${LINK_SVG} Copy Demo Link</button>` : ""}
           ${heroUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(heroUrl)}" target="_blank" rel="noopener">Full PNG</a>` : ""}
-          ${turnUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(turnUrl)}" target="_blank" rel="noopener">8-Angle Sheet</a>` : ""}
+          ${turnUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(turnUrl)}" target="_blank" rel="noopener">${sheetBtnLabel}</a>` : ""}
           ${compact ? `<a class="btn btn-ghost btn-sm" href="#/target/${encodeURIComponent(t.target)}">Dossier</a>` : ""}
         </div>
       </div>
+      <div class="demo-cli-strip demo-cli-strip-compact">
+        <span class="demo-cli-label">Run yourself:</span>
+        <code class="demo-cli-code">${esc(cliCmd)}</code>
+        <button type="button" class="btn btn-ghost btn-sm" data-copy-raw="${esc(cliCmd)}">Copy CLI</button>
+      </div>
       ${turnUrl ? `
         <details class="voxel-details" ${compact ? "" : "open"}>
-          <summary>8-Angle 360-Degree Turntable Contact Sheet${heatUrl ? " + Z-Fighting Heatmap" : ""}</summary>
+          <summary>${sheetSummary}</summary>
           <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
             <a href="${esc(turnUrl)}" target="_blank" rel="noopener">
-              <img class="voxel-turntable-img" src="${esc(turnUrl)}" alt="8-angle 360-degree turntable contact sheet for ${esc(t.model_name || t.target)}" loading="lazy" />
+              <img class="voxel-turntable-img" src="${esc(turnUrl)}" alt="${esc(sheetSummary)} for ${esc(t.model_name || t.target)}" loading="lazy" />
             </a>
             ${heatUrl ? `
               <a href="${esc(heatUrl)}" target="_blank" rel="noopener">
@@ -2763,16 +2903,48 @@
     </div>`;
   }
 
+  function renderGpuDemoCardInner(t, opts = {}) {
+    const dm = opts.dm;
+    if (!dm || !dm.scene_id) return "";
+    return renderVoxelCardInner(t, { compact: Boolean(opts.compact), vx: { ...dm, kind: "demoscene" } });
+  }
+
+  function renderGpuDemoCard(t, headingPrefix = "") {
+    const dms = getTargetGpuDemos(t);
+    if (!dms.length) return "";
+    return `<section class="card">
+      <div class="card-header">
+        <div>
+          <div style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
+            <span class="pill pill-pass">Real-Time GPU Shaders &amp; Graphics</span>
+            <span class="pill">${dms.length} ${dms.length === 1 ? "demo" : "demos"}</span>
+          </div>
+          <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}Real-Time WebGL2 GPU Shaders &amp; Simulation Suite</h3>
+          <p class="card-sub">Generated by <strong>${esc(t.model_name || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}) and audited in headless Chrome WebGL2 across 8 timeline storyboard frames with zero external dependencies.</p>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="#/modalities/demos">Open GPU Demos Hub</a>
+      </div>
+      ${renderDemoQuickLaunchBar(dms.map((dm) => ({ t, dm })), { isGpuSuite: true })}
+      <div class="voxel-showcase-grid">
+        ${dms.map((dm) => renderGpuDemoCardInner(t, { compact: dms.length > 1, dm })).join("")}
+      </div>
+    </section>`;
+  }
+
   function renderVoxelCard(t, headingPrefix = "") {
     const vxs = getTargetVoxels(t);
     if (!vxs.length) return "";
     return vxs.map((vx) => {
       const title = vx.scene_title || vx.scene_id;
+      const isDemo = isDemosceneEntry(vx);
+      const subText = isDemo
+        ? `Generated by <strong>${esc(t.model_name || vx.model || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}) and audited in headless Chrome WebGL2 across 8 choreography timeline frames for shader compilation, motion delta, and zero runtime errors${vx.mode ? ` (${esc(vx.mode)} mode)` : ""}.`
+        : `Generated by <strong>${esc(t.model_name || vx.model || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}${t.engine_short && t.engine_short !== t.model_name ? `, ${esc(t.engine_short)}` : ""}) and audited in headless Chrome WebGL across 8 orbital angles for geometry overlap, coplanar faces, and rotational z-fighting${vx.mode ? ` (${esc(vx.mode)} mode)` : ""}.`;
       return `<section class="card">
         <div class="card-header">
           <div>
             <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}3D Voxel Qualification: ${esc(title)}</h3>
-            <p class="card-sub">Generated by <strong>${esc(t.model_name || vx.model || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}${t.engine_short ? `, ${esc(t.engine_short)}` : ""}) and audited in headless Chrome WebGL across 8 orbital angles for geometry overlap, coplanar faces, and rotational z-fighting${vx.mode ? ` (${esc(vx.mode)} mode)` : ""}.</p>
+            <p class="card-sub">${subText}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <span class="pill ${vx.ok ? "pill-pass" : "pill-fail"}">${vx.ok ? "PASS" : "FAIL"}</span>
@@ -3221,6 +3393,7 @@
         </section>`;
       })() : ""}
 
+      ${renderGpuDemoCard(t)}
       ${renderVoxelCard(t)}
 
       ${checkEntries.length ? `
@@ -4764,8 +4937,12 @@
       })() : ""}
 
       ${(() => {
+        const dmTargets = members.filter((m) => getTargetGpuDemos(m).length > 0);
         const vxTargets = members.filter((m) => getTargetVoxels(m).length > 0);
-        return vxTargets.map((vt) => renderVoxelCard(vt, vt.model_name || vt.target)).join("");
+        return (
+          dmTargets.map((dt) => renderGpuDemoCard(dt, dt.model_name || dt.target)).join("") +
+          vxTargets.map((vt) => renderVoxelCard(vt, vt.model_name || vt.target)).join("")
+        );
       })()}
 
       ${singleTarget && singleRuns.length ? `
@@ -4863,7 +5040,7 @@
     if (siteM) {
       const rest = (siteM[1] || "").replace(/^\/+/, "");
       if (!rest) return routeUrl("overview");
-      if (/^(raw|archives|git|voxel|images|audio|data|og)\//i.test(rest)) {
+      if (/^(raw|archives|git|voxel|demos|images|audio|data|og)\//i.test(rest)) {
         return assetUrl(rest);
       }
       return routeUrl(rest);
@@ -5563,6 +5740,14 @@
         </div>`
       : "";
 
+    const linkedDemoCards = [];
+    linkedTargets.forEach((t) => {
+      getTargetGpuDemos(t).forEach((dm) => {
+        if (dm.hero_png || (dm.modes && Object.values(dm.modes).some((m) => m && m.hero_png))) {
+          linkedDemoCards.push({ t, dm });
+        }
+      });
+    });
     const linkedVoxelCards = [];
     linkedTargets.forEach((t) => {
       getTargetVoxels(t).forEach((vx) => {
@@ -5571,7 +5756,21 @@
         }
       });
     });
-    const recipeVoxelHtml = linkedVoxelCards.length
+    const recipeDemoHtml = linkedDemoCards.length
+      ? `<div class="card" style="margin-bottom:20px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+            <div>
+              <h2 style="margin:0;font-size:16px">Real-Time GPU Shaders &amp; Graphics Benchmarks (${linkedDemoCards.length} ${linkedDemoCards.length === 1 ? "demo" : "demos"})</h2>
+              <p class="card-sub" style="margin:3px 0 0">Live headless Chrome WebGL2 GPU shader and simulation benchmarks with model attribution and exact prompts below.</p>
+            </div>
+            <a class="btn btn-ghost btn-sm" href="#/modalities/demos">Compare vs Frontier Reference</a>
+          </div>
+          <div class="voxel-showcase-grid">
+            ${linkedDemoCards.map(({ t, dm }) => renderGpuDemoCardInner(t, { compact: linkedDemoCards.length > 1, dm })).join("")}
+          </div>
+        </div>`
+      : "";
+    const recipeVoxelHtml = recipeDemoHtml + (linkedVoxelCards.length
       ? `<div class="card" style="margin-bottom:20px">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
             <div>
@@ -5584,7 +5783,7 @@
             ${linkedVoxelCards.map(({ t, vx }) => renderVoxelCardInner(t, { compact: linkedVoxelCards.length > 1, vx })).join("")}
           </div>
         </div>`
-      : "";
+      : "");
 
     const targetsHtml = linkedTargets.length
       ? `<div class="card" style="margin-bottom:20px">

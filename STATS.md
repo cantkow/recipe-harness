@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-21 06:04 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-22 00:07 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -42,7 +42,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [GLM-5.3-Flash EXL3 4bpw](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 28/39/34/31 | 16: 86/101/100/102 | 0.18 / 3.23-3.72 |  | 2026-10-17 |
 | [GLM-5.3-Flash, EXL3 4 bpw](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 46/69/57/59 |  | 0.18 | tools 59/60, json 30/30, gsm8k 246/250, mmlu 292/342, humaneval 159/164, ifeval 118/150 | 2026-10-14 |
 | [GLM-5.3-Flash, MLX 4-bit](https://github.com/cantkow/glm53-flash-mlx4bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 91/103/97/94 | 3: 118/133/134/153 | 0.11 / 0.26-0.34 |  | 2026-11-09 |
-| Gemini 4 Neon | Cloud Reference (Frontier) | reference |  |  | voxel PASS (0px) | 2026-12-13 |
+| Gemini Neon | Cloud Reference (Frontier) | reference |  |  | voxel PASS (0px), gpu-demos 5/5 | 2026-12-22 |
 | Gemma 4 12B, MLX 4-bit + MTP assistant | 1x Apple M5 Ultra (256 GB unified), macOS | 140/223/205/248 |  | 0.04 | tools 58/60, json 30/30, gsm8k 239/250, mmlu 264/342 | 2026-10-16 |
 | Gemma 4 12B, oQ8e (8-bit) + MTP assistant | 1x Apple M5 Ultra (256 GB unified), macOS | 93/142/146/158 | 4: 262/324/328/340 | 0.05 / 0.12-0.12 |  | 2026-10-16 |
 | Gemma 4 31B, MLX 4-bit + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 87/158/157/130 |  | 0.08 |  | 2026-10-16 |
@@ -974,7 +974,9 @@ Serving: engine_commit `8cf1d914ad`; binary_sha256 `369262b87771df2ad89be9c0d87d
 
 ![The Sunken Coral Metro Station](stats/voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](stats/voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](stats/voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.scene.html) · [local scene html](stats/voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](stats/voxel/dsv41-1214-exl3-3bpw-mcg-m5/sunken-coral-metro.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -1157,7 +1159,9 @@ Target `dsv41-abyss1-exl3-m5`: DeepSeek-V4.1-Flash-Abyss1 EXL3 3.0 bpw abliterat
 
 ![The Sunken Coral Metro Station](stats/voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](stats/voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](stats/voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.scene.html) · [local scene html](stats/voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](stats/voxel/dsv41-abyss1-exl3-m5/sunken-coral-metro.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -1289,30 +1293,38 @@ Serving: engine_commit `06c04ccc6`; binary_sha256 `034c77766e023bb128a2292769071
 | 2026-10-21 17:08 | structured | done |  |  |  |  |
 | 2026-10-21 17:06 | mlx-speed | done | 131.3 |  |  |  |
 
-## Gemini 4 Neon on Cloud Reference (Frontier)
+## Gemini Neon on Cloud Reference (Frontier)
 
-Target `gemini-4-neon`: Gemini 4 Neon frontier reference benchmark for the 3D voxel diorama & WebGL z-fighting qualification passes ('The Terraced Aqueduct & Botanical Glasshouse' and 'The Sunken Coral Metro Station'). Engine: Google DeepMind Gemini 4 Neon; served as `Gemini 4 Neon`. Latest: run `20261213-173830-voxel` (2026-12-13 17:38, plan voxel, done).
+Target `gemini-4-neon`: Gemini Neon frontier reference benchmark for the 3D voxel diorama & 90s voxel demoscene suite and the 5-demo Real-Time WebGL2 GPU Shaders & Simulation suite. Engine: Google DeepMind Gemini Neon; served as `Gemini Neon`. Latest: run `20261222-000221-demo-navier-stokes-cymatics` (2026-12-22 00:02, plan gpu-demo, done).
 
-### voxel
+### gpu demos
 
-| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| The Sunken Coral Metro Station | reference | PASS | 6/6 | 0 | 0 | 0 | 36.3 | - |
+| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---:|
+| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | reference | PASS | 6/6 | 0 | 45.3 | - |
 
-![The Sunken Coral Metro Station](stats/voxel/gemini-4-neon/sunken-coral-metro.hero.png)
+![Chroma Fluid: GPU Navier-Stokes & Cymatics](stats/demos/gemini-4-neon/navier-stokes-cymatics.hero.png)
 
-Artifacts: [interactive scene](stats/voxel/gemini-4-neon/sunken-coral-metro.scene.html) · [turntable contact sheet](stats/voxel/gemini-4-neon/sunken-coral-metro.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/demos/gemini-4-neon/navier-stokes-cymatics.scene.html) · [local demo html](stats/demos/gemini-4-neon/navier-stokes-cymatics.scene.html) · [8-frame storyboard](stats/demos/gemini-4-neon/navier-stokes-cymatics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
 
 ### checks
 
 | check | result |
 |---|---|
-| voxel-sunken-coral-metro | pass: 1/1 voxel 'sunken-coral-metro' clean; z-fighting worst=0px, coplanar=0, dup_voxels=0 |
+| demo-navier-stokes-cymatics | pass: 1/1 gpu-demo 'navier-stokes-cymatics' clean; shader_errors=0, motion=45.28 |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-22 00:02 | gpu-demo | done |  |  |  |  |
+| 2026-12-22 00:02 | gpu-demo | done |  |  |  |  |
+| 2026-12-22 00:02 | gpu-demo | done |  |  |  |  |
+| 2026-12-22 00:02 | gpu-demo | done |  |  |  |  |
+| 2026-12-22 00:02 | gpu-demo | done |  |  |  |  |
+| 2026-12-22 00:02 | voxel | done |  |  |  |  |
 | 2026-12-13 17:38 | voxel | done |  |  |  |  |
 | 2026-12-13 16:56 | voxel | done |  |  |  |  |
 
@@ -1980,7 +1992,9 @@ Serving: engine_commit `5fd0d0213e`; binary_sha256 `c360b66db8b527829a943c98dfb1
 
 ![The Sunken Coral Metro Station](stats/voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](stats/voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](stats/voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.scene.html) · [local scene html](stats/voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](stats/voxel/hy4-flash-exl3-3p5bpw-dense4bpw-m5/sunken-coral-metro.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -3070,7 +3084,9 @@ Serving: engine_commit `09e726937`; binary_sha256 `a356f6a09cdfa025cd17cf0eed5cb
 
 ![The Terraced Aqueduct & Botanical Glasshouse](stats/voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.hero.png)
 
-Artifacts: [interactive scene](stats/voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable contact sheet](stats/voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](stats/voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](stats/voxel/nemochonk-flash-422b-mxfp4-m5/terraced-aqueduct-glasshouse.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
 
 ### checks
 
@@ -3278,7 +3294,9 @@ Serving: engine_commit `e3569f2440`; binary_sha256 `96f9288c2181ce5c4b1fd7779b93
 
 ![The Sunken Coral Metro Station](stats/voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.hero.png)
 
-Artifacts: [interactive scene](stats/voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.scene.html) · [turntable contact sheet](stats/voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](stats/voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.zfight-heatmap.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.scene.html) · [local scene html](stats/voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](stats/voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](stats/voxel/nemotron-cascade-3-30b-a3b-mlx-8bit-m5/sunken-coral-metro.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
@@ -4283,7 +4301,9 @@ Serving: engine_commit `0c19d7c5`; binary_sha256 `6602ea7214484b7d104530e857699b
 |---|---|---|---:|---:|---:|---:|---:|---:|
 | The Sunken Coral Metro Station | both | FAIL | 2/6 | 0 | 0 | 0 | - | 191.4 |
 
-Artifacts: [interactive scene](stats/voxel/qwen38-flashnext-uncensored-exl3-m5/sunken-coral-metro.scene.html).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/qwen38-flashnext-uncensored-exl3-m5/sunken-coral-metro.scene.html) · [local scene html](stats/voxel/qwen38-flashnext-uncensored-exl3-m5/sunken-coral-metro.scene.html).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 

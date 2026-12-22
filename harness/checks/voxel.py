@@ -28,6 +28,7 @@ acceleration when installed and local headless Chrome/Chromium CDP when availabl
 from __future__ import annotations
 
 import base64
+import html as html_lib
 import json
 import math
 import os
@@ -71,6 +72,70 @@ DEFAULT_MAX_DUPLICATE_VOXELS = 0
 DEFAULT_MAX_COPLANAR_PAIRS = 0
 
 SCENES: dict[str, dict] = {
+    "second-voxelity-94": {
+        "id": "second-voxelity-94",
+        "title": "Second Voxelity '94 (90s Voxel Demoscene)",
+        "kind": "demoscene",
+        "category": "90s 3D DDA Voxel Demoscene",
+        "duration": 60.0,
+        "hero_time": 49.8,
+        "storyboard_times": [3.2, 10.8, 18.8, 25.8, 33.6, 41.2, 49.8, 56.2],
+        "storyboard_labels": ["ACT 1 03S", "ACT 1 11S", "ACT 2 19S", "ACT 2 26S", "ACT 3 34S", "ACT 3 41S", "ACT 4 50S", "ACT 4 56S"],
+        "prompt": (
+            'Build a complete, self-contained, single-file HTML/JavaScript real-time 3D voxel demoscene production titled '
+            '"Second Voxelity \'94" - a tribute to 1990s PC/Amiga coder demos (Future Crew\'s Second Reality, '
+            "Comanche's Voxel Space, Triton's Crystal Dream II, and Farbrausch 64KB intros) rendered live in WebGL2 with "
+            "beat-synced procedural Web Audio tracker music.\n\n"
+            "Architecture, visual density, and zero-dependency rules:\n"
+            "- Prefer ZERO external CDN dependencies (pure WebGL2 GLSL 300 es + Web Audio API in one self-contained HTML "
+            "file so it loads instantly offline like a true 64KB intro), OR optionally Three.js r170 via CDN importmap with "
+            "custom GLSL shaders and EffectComposer bloom.\n"
+            "- Deliver high-density micro-voxel fidelity using EITHER: "
+            "(A) a pure GPU WebGL2 Amanatides & Woo 3D DDA voxel raytracing shader with analytical 4-neighbor MagicaVoxel-style "
+            "voxel corner ambient occlusion, raytraced voxel shadows, raytraced secondary reflections on glossy mirror/water "
+            "surfaces, procedural 8x8 pixel-art surface detail, and multi-pass separable HDR bloom + ACES filmic tone mapping; OR "
+            "(B) face-culled/greedy-meshed micro-voxel chunks (>= 64x48x64) with baked vertex corner AO, planar reflections, "
+            "and UnrealBloomPass.\n"
+            "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
+            "- Include a toggleable 1994 CRT display pass plus a sleek non-intrusive retro demoscene HUD (current Act title, "
+            "128 BPM, timer, FPS, 8-bar spectrum visualizer, Act 1-4 buttons, Audio toggle, CRT toggle, Pause, Reset Cam) "
+            "that hides immediately when setHudVisible(false) is called.\n\n"
+            "Required 4-Act synchronized 60-second demo choreography (15 seconds per act, seamless looping with beat-synced "
+            "transition flashes, plus interactive mouse drag/zoom free-cam offset):\n"
+            "- ACT I (0..15s) 'VOXEL SPACE OVERDRIVE' (Comanche '92 Cyber-Canyon): Supersonic low-altitude banking flight through "
+            "an infinite procedural stratified voxel canyon with a reflective turquoise-cyan plasma river, glowing magma veins, "
+            "colossal arched neon-trimmed titanium viaducts, cliff-rim brutalist voxel monolith towers, floating signal obelisks, "
+            "sweeping volumetric searchlight beams, and classic Amiga raster copperbars pulsing in the twilight sky.\n"
+            "- ACT II (15..30s) 'THE PLASMA WORMHOLE' (Infinite Voxel Tunnel + Vector Bobs): High-speed corkscrew plunge down an "
+            "infinite twisting octagonal/cylindrical 3D voxel tunnel whose wall tiles dynamically protrude and retract in 3D via "
+            "sinusoidal plasma interference, framed by ribbed titanium bulkhead rings and a spiraling ribbon of 12+ luminous 3D "
+            "vector-bobs casting dynamic RGB point lights onto the tunnel walls.\n"
+            "- ACT III (30..45s) 'GLENZ MONOLITH & MIRROR HALL' (Second Reality Tribute): Sweeping low-angle orbit inside a dark "
+            "cyber-gothic voxel cathedral with fluted neon-lit columns, vaulted skylight shafts, and a wet obsidian-and-silver "
+            "checkerboard mirror floor with real-time reflections. Suspended at center stage is a morphing 3D voxel sculpture "
+            "dissolving and re-crystallizing on the beat between a twisted 3D voxel torus knot, a faceted hollow iridescent "
+            "'Glenz' crystal with reactor core, and a pulsing 3D voxel metaball plasma swarm inside counter-rotating gyro-rings.\n"
+            "- ACT IV (45..60s) 'COPPERBAR FINALE & 3D VOXEL SINE-SCROLLER': Panoramic twilight ocean vista with a reflective "
+            "mirror sea, blazing Amiga rainbow copperbars + retro striped synthwave horizon sun, distant jagged voxel mountain "
+            "islands and a stepped cyber-ziggurat citadel with twin sky beams, and a prominent foreground 3D extruded voxel "
+            "bitmap sine-wave scrolltext spelling a 90s greetz message starting with \"VOXELITY '94\".\n\n"
+            "Procedural 128 BPM 90s Web Audio tracker synth & deterministic harness contract:\n"
+            "- Synthesize a live 128 BPM Amiga/ScreamTracker-style chiptune soundtrack in pure Web Audio API (kick, noise snare/"
+            "hi-hats, resonant acid saw bassline, fast 16th-note chiptune chord arpeggios, and detuned lead melody) toggled via "
+            "button or 'M', with beat/kick envelopes computed analytically from t so visual pulses remain 100% deterministic.\n"
+            "- Expose window.__VOXEL_HARNESS = { kind: 'demoscene', canvas, gl, duration: 60.0, acts, setTime(sec), setAct(idx), "
+            "setPaused(paused), setOrbitAngle(rad), setHudVisible(visible), setSize(w, h), getMetrics() }.\n"
+            "- Output only one complete, runnable HTML document inside a single fenced ```html code block."
+        ),
+        "themes": {
+            "voxel_dda_or_ao": ("dda", "raymarch", "voxelao", "ambient occlusion", "instancedmesh", "greedy"),
+            "voxel_space_canyon": ("canyon", "viaduct", "copperbar", "copper", "horizon"),
+            "plasma_wormhole": ("tunnel", "wormhole", "plasma", "vectorbob", "vector-bob", "bob"),
+            "glenz_mirror_hall": ("glenz", "checker", "torus", "metaball", "mirror", "reflect"),
+            "sine_scroller": ("scroller", "scroll", "glyph", "bitmap", "greetz", "sine"),
+            "bloom_and_synth": ("bloom", "audiocontext", "oscillator", "synth", "crt", "aces"),
+        },
+    },
     "terraced-aqueduct-glasshouse": {
         "id": "terraced-aqueduct-glasshouse",
         "title": "The Terraced Aqueduct & Botanical Glasshouse",
@@ -253,23 +318,33 @@ _FONT_5X7: dict[str, tuple[str, ...]] = {
     "7": ("11111", "00001", "00010", "00100", "01000", "01000", "01000"),
     "8": ("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
     "9": ("01110", "10001", "10001", "01111", "00001", "00010", "01100"),
+    "A": ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
+    "B": ("11110", "10001", "10001", "11110", "10001", "10001", "11110"),
+    "C": ("01110", "10001", "10000", "10000", "10000", "10001", "01110"),
     "D": ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
     "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
     "F": ("11111", "10000", "10000", "11110", "10000", "10000", "10000"),
     "G": ("01110", "10000", "10000", "10111", "10001", "10001", "01110"),
     "H": ("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
     "I": ("01110", "00100", "00100", "00100", "00100", "00100", "01110"),
+    "J": ("00111", "00010", "00010", "00010", "10010", "10010", "01100"),
+    "K": ("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
     "L": ("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
     "M": ("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
     "N": ("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
     "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
     "P": ("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
+    "Q": ("01110", "10001", "10001", "10001", "10101", "10010", "01101"),
     "R": ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
     "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
     "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
+    "U": ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "V": ("10001", "10001", "10001", "10001", "10001", "01010", "00100"),
+    "W": ("10001", "10001", "10001", "10101", "10101", "11011", "10001"),
     "X": ("10001", "10001", "01010", "00100", "01010", "10001", "10001"),
+    "Y": ("10001", "10001", "01010", "00100", "00100", "00100", "00100"),
     "Z": ("11111", "00001", "00010", "00100", "01000", "10000", "11111"),
-    "A": ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
+    ".": ("00000", "00000", "00000", "00000", "00000", "01100", "01100"),
     "-": ("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
     ":": ("00000", "00100", "00100", "00000", "00100", "00100", "00000"),
     " ": ("00000", "00000", "00000", "00000", "00000", "00000", "00000"),
@@ -279,6 +354,81 @@ _FONT_5X7: dict[str, tuple[str, ...]] = {
 # ---------------------------------------------------------------------------
 # Layer 1: HTML extraction and static audit (100% pure Python stdlib)
 # ---------------------------------------------------------------------------
+
+_BADGE_RE = re.compile(
+    r"\s*<!--\s*rh-model-badge:start\s*-->.*?<!--\s*rh-model-badge:end\s*-->\s*",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def stamp_model_badge(
+    html_src: str,
+    *,
+    model_label: str,
+    mode_label: str | None = None,
+    scene_title: str | None = None,
+    hardware: str | None = None,
+    target_href: str | None = None,
+) -> str:
+    """Inject (or update idempotently) an always-visible generating-model badge in a live HTML demo."""
+    if not html_src or not model_label:
+        return html_src
+    cleaned = _BADGE_RE.sub("\n", html_src)
+    # Also strip any legacy un-delimited site badge before re-stamping cleanly
+    cleaned = re.sub(
+        r'\s*<div id="(?:rh-voxel-model-badge|__rh-model-badge)"[^>]*>.*?</div>\s*</div>\s*',
+        "\n",
+        cleaned,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    m_esc = html_lib.escape(str(model_label).strip())
+    mode_pill = (
+        f'<span style="display:inline-block;padding:1px 7px;border-radius:999px;'
+        f'background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);'
+        f'color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">'
+        f'{html_lib.escape(str(mode_label).strip())}</span>'
+        if mode_label and str(mode_label).strip()
+        else ""
+    )
+    sub_parts = [html_lib.escape(str(p).strip()) for p in (scene_title, hardware) if p and str(p).strip()]
+    if target_href:
+        sub_parts.append(
+            f'<a href="{html_lib.escape(target_href, quote=True)}" '
+            f'style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a>'
+        )
+    sub_html = (
+        f'<div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">{" &middot; ".join(sub_parts)}</div>'
+        if sub_parts
+        else ""
+    )
+    snippet = (
+        "\n<!-- rh-model-badge:start -->\n"
+        '<div id="rh-voxel-model-badge" aria-label="Generating model" style="'
+        "position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;"
+        "max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;"
+        "background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);"
+        "border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);"
+        "color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;"
+        'pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;">'
+        '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;">'
+        '<span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span>'
+        '<span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span>'
+        f"{mode_pill}"
+        "</div>"
+        f'<div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">{m_esc}</div>'
+        f"{sub_html}"
+        "</div>\n"
+        "<!-- rh-model-badge:end -->\n"
+    )
+    low = cleaned.lower()
+    idx = low.rfind("</body>")
+    if idx >= 0:
+        return cleaned[:idx] + snippet + cleaned[idx:]
+    idx_h = low.rfind("</html>")
+    if idx_h >= 0:
+        return cleaned[:idx_h] + snippet + cleaned[idx_h:]
+    return cleaned + snippet
+
 
 def extract_html(text: str) -> str:
     """Extract the largest runnable HTML document from fenced markdown or raw HTML."""
@@ -306,12 +456,14 @@ def extract_html(text: str) -> str:
     return ""
 
 
-def validate_html(html: str, scene_id: str = DEFAULT_SCENE) -> dict:
-    """Static verification of a single-file 3D voxel HTML scene."""
+def validate_html(html: str, scene_id: str = DEFAULT_SCENE, *, scene_spec: dict | None = None) -> dict:
+    """Static verification of a single-file 3D voxel diorama or WebGL2 demoscene/GPU demo HTML."""
     low = html.lower()
     lines = [ln for ln in html.splitlines() if ln.strip()]
     errors: list[str] = []
     warnings: list[str] = []
+    spec = scene_spec if scene_spec is not None else (SCENES.get(scene_id) or {})
+    is_demoscene = spec.get("kind") == "demoscene"
 
     if len(lines) < 35:
         errors.append(f"HTML scene too short ({len(lines)} non-empty lines)")
@@ -322,24 +474,28 @@ def validate_html(html: str, scene_id: str = DEFAULT_SCENE) -> dict:
     has_3d = any(tok in low for tok in ("webglrenderer", "three", "webgl2", "getcontext('webgl", 'getcontext("webgl'))
     if not has_3d:
         errors.append("missing Three.js or WebGL renderer setup")
-    has_geometry = any(tok in low for tok in ("boxgeometry", "instancedmesh", "buffergeometry", "mesh"))
+    has_shaders = any(tok in low for tok in ("createshader", "gl_fragcoord", "shadermaterial", "#version 300 es"))
+    has_geometry = any(tok in low for tok in ("boxgeometry", "instancedmesh", "buffergeometry", "mesh")) or (
+        is_demoscene and has_shaders
+    )
     if not has_geometry:
-        errors.append("missing 3D voxel/mesh geometry")
+        errors.append("missing 3D voxel/mesh geometry or WebGL shader renderer")
 
     has_textures = any(
         tok in low
         for tok in ("canvastexture", "datatexture", "createelement('canvas')", 'createelement("canvas")', "nearestfilter")
-    )
+    ) or (is_demoscene and has_shaders)
     if not has_textures:
         errors.append("missing procedural pixel/canvas textures")
 
     has_orbit = any(
         tok in low
-        for tok in ("orbitcontrols", "setorbitangle", "math.cos", "math.sin", "rotation.y")
+        for tok in ("orbitcontrols", "setorbitangle", "settime", "math.cos", "math.sin", "rotation.y")
     )
     if not has_orbit:
-        errors.append("missing 3D orbital rotation logic")
+        errors.append("missing 3D orbital rotation or timeline choreography logic")
 
+    has_audio = any(tok in low for tok in ("audiocontext", "webkitaudiocontext", "createoscillator"))
     has_harness_hook = "__voxel_harness" in low
     if not has_harness_hook:
         warnings.append("missing window.__VOXEL_HARNESS inspection hook")
@@ -360,21 +516,24 @@ def validate_html(html: str, scene_id: str = DEFAULT_SCENE) -> dict:
             pass
 
     theme_hits: dict[str, bool] = {}
-    scene_spec = SCENES.get(scene_id) or {}
-    for tname, kws in (scene_spec.get("themes") or {}).items():
+    for tname, kws in (spec.get("themes") or {}).items():
         theme_hits[tname] = any(kw in low for kw in kws)
     theme_score = sum(1 for v in theme_hits.values() if v)
     theme_total = len(theme_hits)
 
     return {
         "ok": not errors,
+        "kind": "demoscene" if is_demoscene else "diorama",
         "errors": errors,
         "warnings": warnings,
         "lines": len(lines),
         "bytes": len(html.encode("utf-8", errors="ignore")),
         "has_textures": has_textures,
+        "has_shaders": has_shaders,
+        "has_audio": has_audio,
         "has_orbit": has_orbit,
         "has_harness_hook": has_harness_hook,
+        "has_model_badge": ('id="rh-voxel-model-badge"' in low),
         "static_frustum": frustum_info,
         "themes": theme_hits,
         "theme_score": theme_score,
@@ -663,8 +822,8 @@ def _draw_label(canvas: bytearray, cw: int, ch: int, x0: int, y0: int, text: str
         cx += 6 * scale
 
 
-def render_turntable_sheet(frames: list[tuple[int, int, int, bytearray]]) -> bytes:
-    """Build a 4x2 (or Nx1) turntable contact sheet PNG from captured ``(deg, w, h, rgb)`` frames."""
+def render_turntable_sheet(frames: list[tuple[int | str, int, int, bytearray]]) -> bytes:
+    """Build a 4x2 (or Nx1) contact sheet PNG from captured ``(deg_or_label, w, h, rgb)`` frames."""
     if not frames:
         return b""
     cols = 4 if len(frames) >= 4 else len(frames)
@@ -675,7 +834,7 @@ def render_turntable_sheet(frames: list[tuple[int, int, int, bytearray]]) -> byt
     ch = rows * th + (rows + 1) * gap
     canvas = bytearray([18, 22, 30] * (cw * ch))
 
-    for idx, (deg, fw, fh, rgb) in enumerate(frames):
+    for idx, (tag, fw, fh, rgb) in enumerate(frames):
         r = idx // cols
         c = idx % cols
         ox = gap + c * (tw + gap)
@@ -691,9 +850,9 @@ def render_turntable_sheet(frames: list[tuple[int, int, int, bytearray]]) -> byt
                 canvas[do] = rgb[so]
                 canvas[do + 1] = rgb[so + 1]
                 canvas[do + 2] = rgb[so + 2]
-        lbl = f"{deg} DEG"
+        lbl = tag if isinstance(tag, str) else f"{tag} DEG"
         lw = len(lbl) * 12 + 8
-        _draw_label(canvas, cw, ch, ox + tw - lw - 6, oy + 6, lbl, scale=2)
+        _draw_label(canvas, cw, ch, max(ox + 6, ox + tw - lw - 6), oy + 6, lbl, scale=2)
     return encode_png_rgb(cw, ch, canvas)
 
 
@@ -1293,7 +1452,10 @@ _JS_GEOM_AUDIT = r"""
 _JS_FREEZE_AND_INIT = r"""
 (() => {
   const h = window.__VOXEL_HARNESS;
-  if (!h || !h.scene || !h.camera || !h.renderer) return { ok: false };
+  if (!h) return { ok: false };
+  const hasThree = Boolean(h.scene && h.camera && h.renderer);
+  const hasDemo = Boolean(h.canvas && typeof h.setTime === "function");
+  if (!hasThree && !hasDemo) return { ok: false };
   if (typeof h.setPaused === "function") {
     try { h.setPaused(true); } catch (e) {}
   }
@@ -1302,24 +1464,94 @@ _JS_FREEZE_AND_INIT = r"""
     window.requestAnimationFrame = () => 0;
     window.__VH_RAF_FROZEN = true;
   }
-  if (h.controls && "enableDamping" in h.controls) {
-    h.controls.enableDamping = false;
+  if (hasThree) {
+    if (h.controls && "enableDamping" in h.controls) {
+      h.controls.enableDamping = false;
+    }
+    if (h.renderer.shadowMap && h.renderer.shadowMap.enabled) {
+      h.renderer.render(h.scene, h.camera);
+      h.renderer.shadowMap.autoUpdate = false;
+    }
+    const p = h.camera.position;
+    const target = (h.controls && h.controls.target) ? h.controls.target : { x: 0, y: 0, z: 0 };
+    const dx = p.x - target.x, dz = p.z - target.z;
+    window.__VH_ORBIT = {
+      tx: target.x, ty: target.y, tz: target.z,
+      radius: Math.max(10, Math.hypot(dx, dz)),
+      y: p.y,
+    };
   }
-  if (h.renderer.shadowMap && h.renderer.shadowMap.enabled) {
-    h.renderer.render(h.scene, h.camera);
-    h.renderer.shadowMap.autoUpdate = false;
-  }
-  // Cache initial orbit radius/elevation in case setOrbitAngle is absent
-  const p = h.camera.position;
-  const target = (h.controls && h.controls.target) ? h.controls.target : { x: 0, y: 0, z: 0 };
-  const dx = p.x - target.x, dz = p.z - target.z;
-  window.__VH_ORBIT = {
-    tx: target.x, ty: target.y, tz: target.z,
-    radius: Math.max(10, Math.hypot(dx, dz)),
-    y: p.y,
+  return {
+    ok: true,
+    hasThree,
+    hasDemo,
+    kind: h.kind || (hasDemo && !hasThree ? "demoscene" : "diorama"),
+    hasSetOrbit: typeof h.setOrbitAngle === "function",
+    hasSetTime: typeof h.setTime === "function",
+    hasSetSize: typeof h.setSize === "function",
   };
-  return { ok: true, hasSetOrbit: typeof h.setOrbitAngle === "function" };
 })()
+"""
+
+
+_JS_DEMO_AUDIT = r"""
+(() => {
+  const h = window.__VOXEL_HARNESS;
+  if (!h) return { ok: false, error: "window.__VOXEL_HARNESS missing" };
+  let metrics = {};
+  if (typeof h.getMetrics === "function") {
+    try { metrics = h.getMetrics() || {}; } catch (e) { metrics = { error: String(e) }; }
+  }
+  const c = h.canvas || (h.renderer && h.renderer.domElement) || document.querySelector("canvas");
+  const w = c ? (c.width || 0) : 0;
+  const hPx = c ? (c.height || 0) : 0;
+  const shaderErrors = Array.isArray(metrics.shader_errors) ? metrics.shader_errors : [];
+  return {
+    ok: true,
+    engine: h.engine || "webgl2-demoscene",
+    camera: { type: "ShaderRaymarch", is_perspective: false, near: 0.5, far: 220, far_near_ratio: 440 },
+    counts: {
+      meshes: 0, instanced_meshes: 0, instances: 0, triangles: 2,
+      faces_audited: 0, textured_materials: 0, canvas_textures: 0, transparent_materials: 0,
+    },
+    bounds: { center: [0, 0, 0], size: [0, 0, 0] },
+    duplicate_voxels: 0,
+    same_normal_coplanar_pairs: 0,
+    doubleside_opposing_pairs: 0,
+    coplanar_zfight_pairs: 0,
+    duplicate_samples: [],
+    coplanar_samples: [],
+    demoscene: {
+      width: w,
+      height: hPx,
+      duration: Number(h.duration || metrics.duration || 32.0),
+      acts: Array.isArray(h.acts) ? h.acts.length : 1,
+      float_fbo: Boolean(metrics.float_fbo),
+      audio_supported: Boolean(metrics.audio_supported),
+      shader_errors: shaderErrors,
+    },
+  };
+})()
+"""
+
+
+def _js_step_time(sec: float) -> str:
+    return f"""
+(() => {{
+  const h = window.__VOXEL_HARNESS;
+  if (!h) return false;
+  if (typeof h.setHudVisible === "function") {{
+    try {{ h.setHudVisible(false); }} catch (e) {{}}
+  }}
+  if (typeof h.setTime === "function") {{
+    h.setTime({sec:.4f});
+  }} else if (typeof h.setOrbitAngle === "function") {{
+    h.setOrbitAngle({sec:.4f} * 0.2);
+  }}
+  const gl = h.gl || (h.renderer && h.renderer.getContext && h.renderer.getContext());
+  if (gl && gl.finish) gl.finish();
+  return true;
+}})()
 """
 
 
@@ -1456,6 +1688,8 @@ def open_html_in_browser(html_path: Path, *, chrome_bin: str | None = None) -> t
 def audit_html_in_chrome(
     html_path: Path,
     *,
+    scene_id: str = DEFAULT_SCENE,
+    scene_spec: dict | None = None,
     angles: int = DEFAULT_ANGLES,
     viewport: tuple[int, int] = DEFAULT_VIEWPORT,
     hero_viewport: tuple[int, int] = DEFAULT_HERO_VIEWPORT,
@@ -1467,11 +1701,13 @@ def audit_html_in_chrome(
     heatmap_out: Path | None = None,
     chrome_bin: str | None = None,
 ) -> dict:
-    """Render a voxel HTML file directly via file:// in headless Chrome and audit geometry + z-fighting across 360 deg."""
+    """Render a voxel or WebGL2 demo HTML file via file:// in headless Chrome and audit geometry/motion/z-fighting."""
     chrome = chrome_bin or find_chrome()
     if not chrome:
         return {"skipped": True, "reason": "Chrome/Chromium binary not found (set CHROME_BIN to enable live WebGL z-fighting audit)"}
 
+    spec = scene_spec if scene_spec is not None else (SCENES.get(scene_id) or {})
+    is_demoscene_spec = spec.get("kind") == "demoscene"
     w, h = viewport
     file_url = html_path.resolve().as_uri()
 
@@ -1530,7 +1766,10 @@ def audit_html_in_chrome(
                 st = cdp.eval_json(
                     "(() => ({"
                     "  ready: document.readyState,"
-                    "  harness: Boolean(window.__VOXEL_HARNESS && window.__VOXEL_HARNESS.scene && window.__VOXEL_HARNESS.renderer && window.__VOXEL_HARNESS.camera),"
+                    "  harness: Boolean(window.__VOXEL_HARNESS && ("
+                    "    (window.__VOXEL_HARNESS.scene && window.__VOXEL_HARNESS.renderer && window.__VOXEL_HARNESS.camera) ||"
+                    "    (window.__VOXEL_HARNESS.canvas && typeof window.__VOXEL_HARNESS.setTime === 'function')"
+                    "  )),"
                     "  canvas: Boolean(document.querySelector('canvas'))"
                     "}))()"
                 )
@@ -1612,13 +1851,24 @@ def audit_html_in_chrome(
                     "error": f"scene did not expose window.__VOXEL_HARNESS within {load_timeout:.0f}s{detail}",
                 }
 
-            # Freeze animations and initialize deterministic orbit stepping
-            cdp.eval_json(_JS_FREEZE_AND_INIT)
+            # Freeze animations and initialize deterministic stepping
+            init_info = cdp.eval_json(_JS_FREEZE_AND_INIT) or {}
+            has_three = bool(isinstance(init_info, dict) and init_info.get("hasThree"))
+            is_demoscene = bool(
+                is_demoscene_spec
+                or (isinstance(init_info, dict) and (init_info.get("kind") == "demoscene" or (init_info.get("hasDemo") and not has_three)))
+            )
 
             # Capture high-resolution establishing hero screenshot for recipe/target pages
             if hero_out is not None:
                 hw, hh = hero_viewport
+                hero_t = spec.get("hero_time")
                 cdp.call("Emulation.setDeviceMetricsOverride", {"width": hw, "height": hh, "deviceScaleFactor": 1, "mobile": False})
+                hero_time_js = (
+                    f'if (typeof h.setTime === "function") {{ h.setTime({float(hero_t):.4f}); }}'
+                    if (is_demoscene and hero_t is not None)
+                    else ""
+                )
                 cdp.eval_json(
                     f"""(() => {{
                       const h = window.__VOXEL_HARNESS;
@@ -1626,14 +1876,20 @@ def audit_html_in_chrome(
                       if (typeof h.setHudVisible === "function") {{
                         try {{ h.setHudVisible(false); }} catch (e) {{}}
                       }}
-                      h.camera.aspect = {hw} / {hh};
-                      h.camera.updateProjectionMatrix();
-                      h.renderer.setSize({hw}, {hh}, false);
-                      h.renderer.domElement.style.width = "{hw}px";
-                      h.renderer.domElement.style.height = "{hh}px";
-                      h.camera.updateMatrixWorld(true);
-                      h.renderer.render(h.scene, h.camera);
-                      const gl = h.renderer.getContext && h.renderer.getContext();
+                      if (typeof h.setSize === "function") {{
+                        h.setSize({hw}, {hh});
+                        {hero_time_js}
+                      }} else if (h.renderer && h.camera && h.scene) {{
+                        h.camera.aspect = {hw} / {hh};
+                        h.camera.updateProjectionMatrix();
+                        h.renderer.setSize({hw}, {hh}, false);
+                        h.renderer.domElement.style.width = "{hw}px";
+                        h.renderer.domElement.style.height = "{hh}px";
+                        {hero_time_js}
+                        h.camera.updateMatrixWorld(true);
+                        h.renderer.render(h.scene, h.camera);
+                      }}
+                      const gl = h.gl || (h.renderer && h.renderer.getContext && h.renderer.getContext());
                       if (gl && gl.finish) gl.finish();
                       return true;
                     }})()"""
@@ -1645,21 +1901,25 @@ def audit_html_in_chrome(
                     f"""(() => {{
                       const h = window.__VOXEL_HARNESS;
                       if (!h) return false;
-                      h.camera.aspect = {w} / {h};
-                      h.camera.updateProjectionMatrix();
-                      h.renderer.setSize({w}, {h}, false);
-                      h.renderer.domElement.style.width = "{w}px";
-                      h.renderer.domElement.style.height = "{h}px";
-                      h.camera.updateMatrixWorld(true);
-                      h.renderer.render(h.scene, h.camera);
-                      const gl = h.renderer.getContext && h.renderer.getContext();
+                      if (typeof h.setSize === "function") {{
+                        h.setSize({w}, {h});
+                      }} else if (h.renderer && h.camera && h.scene) {{
+                        h.camera.aspect = {w} / {h};
+                        h.camera.updateProjectionMatrix();
+                        h.renderer.setSize({w}, {h}, false);
+                        h.renderer.domElement.style.width = "{w}px";
+                        h.renderer.domElement.style.height = "{h}px";
+                        h.camera.updateMatrixWorld(true);
+                        h.renderer.render(h.scene, h.camera);
+                      }}
+                      const gl = h.gl || (h.renderer && h.renderer.getContext && h.renderer.getContext());
                       if (gl && gl.finish) gl.finish();
                       return true;
                     }})()"""
                 )
 
-            # Layer 2: Scene-graph geometry & coplanar face audit
-            geom = cdp.eval_json(_JS_GEOM_AUDIT)
+            # Layer 2: Scene-graph geometry audit (Three.js) or WebGL2 shader/demoscene metrics audit
+            geom = cdp.eval_json(_JS_GEOM_AUDIT if has_three else _JS_DEMO_AUDIT)
             if not isinstance(geom, dict) or not geom.get("ok"):
                 return {
                     "skipped": False,
@@ -1669,47 +1929,99 @@ def audit_html_in_chrome(
                     "page_exceptions": page_exceptions,
                     "error": f"geometry audit failed: {geom}",
                 }
+            if has_three and is_demoscene:
+                demo_meta = cdp.eval_json(_JS_DEMO_AUDIT)
+                if isinstance(demo_meta, dict) and demo_meta.get("demoscene"):
+                    geom["demoscene"] = demo_meta["demoscene"]
 
-            # Layer 3: Slow 360-degree orbital turntable sweep + frozen-frame z-fighting perturbation
+            # Layer 3: Storyboard sweep (demoscene) OR 360-degree orbital z-fighting perturbation (diorama)
             n_angles = max(2, int(angles))
             per_angle: list[dict] = []
-            sheet_frames: list[tuple[int, int, int, bytearray]] = []
+            sheet_frames: list[tuple[int | str, int, int, bytearray]] = []
             worst_zfight: tuple[int, int, int, int, bytearray, bytearray] | None = None
 
-            for idx in range(n_angles):
-                deg = round(idx * 360.0 / n_angles)
-                rad = idx * (2.0 * math.pi / n_angles)
-                cdp.eval_json(_js_step_angle(rad))
-                png_a = base64.b64decode(cdp.call("Page.captureScreenshot", {"format": "png"})["data"])
-                cdp.eval_json(_JS_PERTURB_ON)
-                png_b = base64.b64decode(cdp.call("Page.captureScreenshot", {"format": "png"})["data"])
-                cdp.eval_json(_JS_PERTURB_OFF)
+            if is_demoscene:
+                dur = float(spec.get("duration") or ((geom.get("demoscene") or {}).get("duration")) or 32.0)
+                raw_times = list(spec.get("storyboard_times") or [])
+                raw_labels = list(spec.get("storyboard_labels") or [])
+                if len(raw_times) != n_angles:
+                    raw_times = [round((idx + 0.5) * dur / n_angles, 2) for idx in range(n_angles)]
+                for idx, sec in enumerate(raw_times):
+                    act_num = min(4, int(float(sec) // max(dur / 4.0, 1.0)) + 1)
+                    lbl = str(raw_labels[idx]) if idx < len(raw_labels) else f"T {int(round(float(sec))):02d}S"
+                    cdp.eval_json(_js_step_time(float(sec)))
+                    png_a = base64.b64decode(cdp.call("Page.captureScreenshot", {"format": "png"})["data"])
+                    fw, fh, rgb_a = decode_png_rgb(png_a)
+                    if has_three:
+                        cdp.eval_json(_JS_PERTURB_ON)
+                        png_b = base64.b64decode(cdp.call("Page.captureScreenshot", {"format": "png"})["data"])
+                        cdp.eval_json(_JS_PERTURB_OFF)
+                        _, _, rgb_b = decode_png_rgb(png_b)
+                        diff = diff_zfight_frames(
+                            rgb_a, rgb_b, fw, fh, delta_threshold=delta_threshold, min_patch_px=min_patch_px
+                        )
+                    else:
+                        diff = {
+                            "raw_diff_px": 0, "zfight_px": 0, "zfight_patches": 0,
+                            "max_patch_px": 0, "zfight_pct": 0.0, "mask": bytearray(fw * fh),
+                        }
+                    rich = frame_richness(rgb_a, fw, fh)
+                    per_angle.append(
+                        {
+                            "deg": int(round(float(sec))),
+                            "time_s": round(float(sec), 2),
+                            "act": act_num,
+                            "label": lbl,
+                            "raw_diff_px": diff["raw_diff_px"],
+                            "zfight_px": diff["zfight_px"],
+                            "zfight_patches": diff["zfight_patches"],
+                            "max_patch_px": diff["max_patch_px"],
+                            "zfight_pct": diff["zfight_pct"],
+                            "unique_colors": rich["unique_colors"],
+                            "luma_std": rich["luma_std"],
+                        }
+                    )
+                    sheet_frames.append((lbl, fw, fh, rgb_a))
+                    if diff["zfight_px"] > 0 and (worst_zfight is None or diff["zfight_px"] > worst_zfight[0]):
+                        worst_zfight = (diff["zfight_px"], int(round(float(sec))), fw, fh, rgb_a, diff["mask"])
+            else:
+                for idx in range(n_angles):
+                    deg = round(idx * 360.0 / n_angles)
+                    rad = idx * (2.0 * math.pi / n_angles)
+                    cdp.eval_json(_js_step_angle(rad))
+                    png_a = base64.b64decode(cdp.call("Page.captureScreenshot", {"format": "png"})["data"])
+                    cdp.eval_json(_JS_PERTURB_ON)
+                    png_b = base64.b64decode(cdp.call("Page.captureScreenshot", {"format": "png"})["data"])
+                    cdp.eval_json(_JS_PERTURB_OFF)
 
-                fw, fh, rgb_a = decode_png_rgb(png_a)
-                _, _, rgb_b = decode_png_rgb(png_b)
-                diff = diff_zfight_frames(
-                    rgb_a, rgb_b, fw, fh, delta_threshold=delta_threshold, min_patch_px=min_patch_px
-                )
-                rich = frame_richness(rgb_a, fw, fh)
-                per_angle.append(
-                    {
-                        "deg": deg,
-                        "raw_diff_px": diff["raw_diff_px"],
-                        "zfight_px": diff["zfight_px"],
-                        "zfight_patches": diff["zfight_patches"],
-                        "max_patch_px": diff["max_patch_px"],
-                        "zfight_pct": diff["zfight_pct"],
-                        "unique_colors": rich["unique_colors"],
-                        "luma_std": rich["luma_std"],
-                    }
-                )
-                sheet_frames.append((deg, fw, fh, rgb_a))
-                if diff["zfight_px"] > 0 and (worst_zfight is None or diff["zfight_px"] > worst_zfight[0]):
-                    worst_zfight = (diff["zfight_px"], deg, fw, fh, rgb_a, diff["mask"])
+                    fw, fh, rgb_a = decode_png_rgb(png_a)
+                    _, _, rgb_b = decode_png_rgb(png_b)
+                    diff = diff_zfight_frames(
+                        rgb_a, rgb_b, fw, fh, delta_threshold=delta_threshold, min_patch_px=min_patch_px
+                    )
+                    rich = frame_richness(rgb_a, fw, fh)
+                    per_angle.append(
+                        {
+                            "deg": deg,
+                            "raw_diff_px": diff["raw_diff_px"],
+                            "zfight_px": diff["zfight_px"],
+                            "zfight_patches": diff["zfight_patches"],
+                            "max_patch_px": diff["max_patch_px"],
+                            "zfight_pct": diff["zfight_pct"],
+                            "unique_colors": rich["unique_colors"],
+                            "luma_std": rich["luma_std"],
+                        }
+                    )
+                    sheet_frames.append((deg, fw, fh, rgb_a))
+                    if diff["zfight_px"] > 0 and (worst_zfight is None or diff["zfight_px"] > worst_zfight[0]):
+                        worst_zfight = (diff["zfight_px"], deg, fw, fh, rgb_a, diff["mask"])
 
-            # Check 3D orbital continuity across opposite/orthogonal views
+            # Check 3D orbital continuity (diorama) or temporal dynamism (demoscene)
             orbit_deltas: list[float] = []
-            if len(sheet_frames) >= 4:
+            if is_demoscene and len(sheet_frames) >= 4:
+                for i in range(0, len(sheet_frames) - 1):
+                    orbit_deltas.append(mean_abs_diff(sheet_frames[i][3], sheet_frames[i + 1][3]))
+            elif len(sheet_frames) >= 4:
                 q_idx = len(sheet_frames) // 4
                 h_idx = len(sheet_frames) // 2
                 orbit_deltas.append(mean_abs_diff(sheet_frames[0][3], sheet_frames[q_idx][3]))
@@ -1781,6 +2093,7 @@ def evaluate_html_file(
     html_path: Path,
     *,
     scene_id: str = DEFAULT_SCENE,
+    scene_spec: dict | None = None,
     render: bool = True,
     angles: int = DEFAULT_ANGLES,
     viewport: tuple[int, int] = DEFAULT_VIEWPORT,
@@ -1794,9 +2107,9 @@ def evaluate_html_file(
     stem: str | None = None,
     chrome_bin: str | None = None,
 ) -> dict:
-    """Run static + live WebGL geometry and z-fighting evaluation on an HTML scene file."""
+    """Run static + live WebGL geometry/demoscene and z-fighting evaluation on an HTML scene file."""
     html = html_path.read_text(encoding="utf-8", errors="replace")
-    static = validate_html(html, scene_id=scene_id)
+    static = validate_html(html, scene_id=scene_id, scene_spec=scene_spec)
     reasons = list(static["errors"])
 
     artifact_dir = out_dir or html_path.parent
@@ -1818,6 +2131,8 @@ def evaluate_html_file(
     if render and can_render:
         live = audit_html_in_chrome(
             html_path,
+            scene_id=scene_id,
+            scene_spec=scene_spec,
             angles=angles,
             viewport=viewport,
             load_timeout=load_timeout,
@@ -1837,6 +2152,12 @@ def evaluate_html_file(
                 if live.get("console_errors"):
                     reasons.append(f"console error: {live['console_errors'][0]}")
                 geom = live.get("geometry") or {}
+                shader_errs = list((geom.get("demoscene") or {}).get("shader_errors") or [])
+                live["shader_errors"] = shader_errs
+                if geom.get("engine"):
+                    live["engine"] = geom.get("engine")
+                if shader_errs:
+                    reasons.append(f"WebGL shader error: {shader_errs[0]}")
                 cam = geom.get("camera") or {}
                 if cam.get("is_perspective"):
                     if cam.get("near", 1.0) < 0.05:
@@ -1848,7 +2169,8 @@ def evaluate_html_file(
                         f"blank or flat render (colors={live.get('min_unique_colors')}, luma_std={live.get('min_luma_std')})"
                     )
                 if live.get("min_orbit_delta", 0.0) < 2.0:
-                    reasons.append(f"camera did not orbit in 3D (min_orbit_delta={live.get('min_orbit_delta')})")
+                    lbl_motion = "demo timeline did not animate" if static.get("kind") == "demoscene" else "camera did not orbit in 3D"
+                    reasons.append(f"{lbl_motion} (min_orbit_delta={live.get('min_orbit_delta')})")
                 dups = int(geom.get("duplicate_voxels") or 0)
                 if dups > max_duplicate_voxels:
                     reasons.append(f"duplicate/overlapping voxels ({dups} > {max_duplicate_voxels})")
@@ -1995,12 +2317,24 @@ def _run_one_mode(
         if not html:
             reasons.append("missing runnable HTML scene")
         else:
+            model_label = str(target.raw.get("model_name") or target.model or target.name)
+            mode_lbl = "Thinking On" if thinking else "Thinking Off"
+            hw_lbl = str(target.raw.get("hardware") or "").strip() or None
+            stamped = stamp_model_badge(
+                html,
+                model_label=model_label,
+                mode_label=mode_lbl,
+                scene_title=scene.get("title"),
+                hardware=hw_lbl,
+                target_href=f"/target/{target.name}/",
+            )
             scene_path = run_dir / f"{stem}.scene.html"
-            scene_path.write_text(html + "\n", encoding="utf-8")
+            scene_path.write_text(stamped + "\n", encoding="utf-8")
             html_file = scene_path.name
             eval_res = evaluate_html_file(
                 scene_path,
                 scene_id=scene["id"],
+                scene_spec=scene,
                 render=render,
                 angles=angles,
                 viewport=viewport,
@@ -2556,11 +2890,19 @@ def _attempt_rank(attempt: dict) -> tuple:
     )
 
 
-def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
+def run(
+    target: Target,
+    spec: dict,
+    run_dir: Path,
+    name: str,
+    *,
+    scene_catalog: dict[str, dict] | None = None,
+) -> dict:
+    catalog = scene_catalog if scene_catalog is not None else SCENES
     scene_id = str(spec.get("scene", DEFAULT_SCENE))
-    if scene_id not in SCENES:
-        raise KeyError(f"unknown voxel scene {scene_id!r}; known: {', '.join(SCENES)}")
-    scene = SCENES[scene_id]
+    if scene_id not in catalog:
+        raise KeyError(f"unknown voxel scene {scene_id!r}; known: {', '.join(catalog)}")
+    scene = catalog[scene_id]
 
     timeout = float(spec.get("timeout", 1800))
     info = logic_check.probe_endpoint(target.url, target.model)
@@ -2737,6 +3079,8 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             "max_angle_zfight_px": int(clive.get("max_angle_zfight_px") or 0) if (clive and not clive.get("skipped") and clive.get("ok")) else None,
             "min_orbit_delta": clive.get("min_orbit_delta"),
             "min_unique_colors": clive.get("min_unique_colors"),
+            "shader_errors": len(clive.get("shader_errors") or []),
+            "badge_in_hero": bool(cstatic.get("has_model_badge")),
             "html_file": c.get("html_file"),
             "hero_png": clive.get("hero_png"),
             "turntable_png": clive.get("turntable_png"),
@@ -2749,6 +3093,8 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
         "metrics": {
             "scene_id": scene["id"],
             "scene_title": scene["title"],
+            "kind": scene.get("kind", "diorama"),
+            "category": scene.get("category"),
             "mode": "both" if len(modes_metrics) > 1 else (primary_case.get("mode") if isinstance(primary_case, dict) else None),
             "passed": passed,
             "rendered": rendered_cnt,
@@ -2773,6 +3119,8 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             "theme_total": primary_static.get("theme_total"),
             "min_orbit_delta": primary_live.get("min_orbit_delta"),
             "min_unique_colors": primary_live.get("min_unique_colors"),
+            "shader_errors": len(primary_live.get("shader_errors") or []),
+            "badge_in_hero": bool(primary_static.get("has_model_badge")),
             "html_file": primary_case.get("html_file") if isinstance(primary_case, dict) else None,
             "hero_png": primary_live.get("hero_png"),
             "turntable_png": primary_live.get("turntable_png"),
