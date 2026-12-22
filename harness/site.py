@@ -25,6 +25,7 @@ from . import og as og_cards
 from . import recipe_catalog
 from . import recipes
 from . import stats as ledger
+from .checks import gpu_demo as gpu_demo_check
 from .checks import logic as logic_check
 from .checks import vision as vision_check
 from .checks import voxel as voxel_check
@@ -269,7 +270,7 @@ def _infer_hardware(target: str, hw: str, runs: list[dict]) -> tuple[str, str, s
 def _engine_short(eng: str, hw_key: str) -> str:
     low = (eng or "").lower()
     if "gemini" in low:
-        return "Gemini 4 Neon"
+        return "Gemini Neon"
     if "vllm-mlx" in low:
         return "vllm-mlx"
     if "python" in low or "0.6." in low:
@@ -293,8 +294,9 @@ def _slugify(text: str) -> str:
 def _infer_family(target: str, model_name: str) -> str:
     s = f"{target} {model_name}".lower()
     rules = [
-        ("gemini-4-neon", "Gemini 4 Neon"),
-        ("gemini 4 neon", "Gemini 4 Neon"),
+        ("gemini-4-neon", "Gemini Neon"),
+        ("gemini 4 neon", "Gemini Neon"),
+        ("gemini neon", "Gemini Neon"),
         ("zonos3", "ZONOS3 Mini"),
         ("moss-image", "MOSS-Image-SFT"),
         ("unlimited-ocr", "Unlimited-OCR-2"),
@@ -959,7 +961,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         if r.get("speculative"):
             speculative_latest = {**r["speculative"], "run": r["run"], "date": _day(_run_stamp(r))}
 
-    # Creative 3D voxel diorama & z-fighting qualifications (latest overall + latest per scene)
+    # Creative 3D voxel diorama & voxel demoscene qualifications (latest overall + latest per scene)
     voxel_latest = None
     voxel_by_scene: dict[str, dict] = {}
     for r in runs:
@@ -975,6 +977,29 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             voxel_latest = vrec
             voxel_by_scene[str(vrec["scene_id"])] = vrec
     voxels_list = list(reversed(list(voxel_by_scene.values())))
+
+    # Separate 5-demo Real-Time WebGL2 GPU shader & simulation benchmarks (latest per scene in canonical order)
+    gpu_demo_by_scene: dict[str, dict] = {}
+    for r in runs:
+        raw_demos = r.get("gpu_demos")
+        if isinstance(raw_demos, list):
+            ident = r.get("identity") or {}
+            for dm in raw_demos:
+                if not isinstance(dm, dict) or not dm.get("scene_id"):
+                    continue
+                drec = {
+                    **dm,
+                    "run": r["run"],
+                    "date": _day(_run_stamp(r)),
+                    "model": r.get("model") or last.get("model") or "",
+                    "engine_commit": ident.get("engine_commit") or None,
+                }
+                gpu_demo_by_scene[str(drec["scene_id"])] = drec
+    scene_order = list(gpu_demo_check.SCENES.keys())
+    gpu_demos_list = [gpu_demo_by_scene[sid] for sid in scene_order if sid in gpu_demo_by_scene]
+    for sid, drec in gpu_demo_by_scene.items():
+        if sid not in scene_order:
+            gpu_demos_list.append(drec)
 
     # Check pass/fail tally across latest checks
     checks_pass = sum(1 for v in latest_checks.values() if v.get("ok") is True)
@@ -1046,6 +1071,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "speculative": speculative_latest,
         "voxel": voxel_latest,
         "voxels": voxels_list,
+        "gpu_demos": gpu_demos_list,
         "latest_checks": latest_checks,
         "checks_pass": checks_pass,
         "checks_fail": checks_fail,
@@ -1080,6 +1106,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             "vision": r.get("vision") or None,
             "speculative": r.get("speculative") or None,
             "voxel": r.get("voxel") or None,
+            "gpu_demos": r.get("gpu_demos") or None,
             "checks": r.get("checks") or {},
         })
 
@@ -1544,16 +1571,29 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         sid: {
             "id": s["id"],
             "title": s["title"],
+            "kind": s.get("kind", "diorama"),
+            "category": s.get("category"),
             "prompt": s["prompt"],
             "themes": list((s.get("themes") or {}).keys()),
         }
         for sid, s in voxel_check.SCENES.items()
     }
+    gpu_demo_scenes = {
+        sid: {
+            "id": s["id"],
+            "title": s["title"],
+            "kind": s.get("kind", "demoscene"),
+            "category": s.get("category"),
+            "prompt": s["prompt"],
+            "themes": list((s.get("themes") or {}).keys()),
+        }
+        for sid, s in gpu_demo_check.SCENES.items()
+    }
 
     summary_payload = {
         "generated_utc": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
-        "repo": "BobClawblaw/recipe-harness",
-        "repo_url": "https://github.com/BobClawblaw/recipe-harness",
+        "repo": "cantkow/recipe-harness",
+        "repo_url": "https://github.com/cantkow",
         "meta": {
             "total_targets": len(targets),
             "total_runs": total_runs,
@@ -1613,6 +1653,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         "logic_questions": logic_questions,
         "vision_cases": vision_cases,
         "voxel_scenes": voxel_scenes,
+        "gpu_demo_scenes": gpu_demo_scenes,
         "notes_sections": notes_sections,
         "targets": targets,
     }
@@ -1663,6 +1704,8 @@ def build(
         "/og/*\n"
         "  Cache-Control: public, max-age=86400\n"
         "/voxel/*\n"
+        "  Cache-Control: public, max-age=3600\n"
+        "/demos/*\n"
         "  Cache-Control: public, max-age=3600\n"
         "/data/*\n"
         "  Cache-Control: public, max-age=120, must-revalidate\n"
@@ -1786,12 +1829,19 @@ def build(
             if isinstance(obj, dict):
                 (logic_out_dir / p.name).write_text(json.dumps(obj, separators=(",", ":")))
 
-    # Copy committed 3D voxel diorama screenshots, turntable sheets, and live interactive HTML scenes
+    # Copy committed 3D voxel diorama/demoscene screenshots, sheets, and live interactive HTML scenes
     voxel_src_dir = root / "stats" / "voxel"
     if voxel_src_dir.is_dir():
         voxel_out_dir = out_dir / "voxel"
         shutil.copytree(voxel_src_dir, voxel_out_dir, dirs_exist_ok=True)
         _stamp_voxel_html_badges(voxel_out_dir, summary_payload)
+
+    # Copy committed non-voxel GPU shader/simulation demo screenshots, storyboards, and live HTML demos
+    demos_src_dir = root / "stats" / "demos"
+    if demos_src_dir.is_dir():
+        demos_out_dir = out_dir / "demos"
+        shutil.copytree(demos_src_dir, demos_out_dir, dirs_exist_ok=True)
+        _stamp_voxel_html_badges(demos_out_dir, summary_payload, collection="gpu_demos")
 
     # Generate 1200x630 Open Graph / Twitter Card social graphics before stamping HTML
     og_manifest = og_cards.generate_all(
@@ -1949,13 +1999,17 @@ def _write_permalink_stub(
     return True
 
 
-def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict) -> None:
-    """Inject a visible on-screen model attribution badge into every published 3D voxel .scene.html."""
+def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict, *, collection: str = "voxels") -> None:
+    """Inject (or refresh idempotently) a visible on-screen generating-model badge into every published HTML demo."""
     targets = summary_payload.get("targets") or []
     by_target: dict[str, dict] = {
         str(t.get("target") or ""): t for t in targets if isinstance(t, dict) and t.get("target")
     }
-    scenes = summary_payload.get("voxel_scenes") or {}
+    scenes = (
+        summary_payload.get("gpu_demo_scenes")
+        if collection == "gpu_demos"
+        else summary_payload.get("voxel_scenes")
+    ) or {}
     for target_dir in sorted(voxel_out_dir.iterdir()):
         if not target_dir.is_dir():
             continue
@@ -1964,13 +2018,14 @@ def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict) -> None
         model_label = str(t.get("model_name") or t.get("served_model") or target_name)
         hw_label = str(t.get("hw_short") or t.get("hardware") or "")
         eng_label = str(t.get("engine_short") or "")
-        target_href = f"/target/{html_lib.escape(target_name, quote=True)}/"
+        hw_sub = " · ".join(p for p in (hw_label, eng_label) if p and p != model_label)
+        target_href = f"/target/{target_name}/"
 
         file_meta: dict[str, tuple[str, str]] = {}
-        vxs = list(t.get("voxels") or [])
-        if isinstance(t.get("voxel"), dict):
-            vxs.append(t["voxel"])
-        for vx in vxs:
+        items = list(t.get(collection) or [])
+        if collection == "voxels" and isinstance(t.get("voxel"), dict):
+            items.append(t["voxel"])
+        for vx in items:
             if not isinstance(vx, dict):
                 continue
             stitle = str(vx.get("scene_title") or vx.get("scene_id") or "")
@@ -1987,14 +2042,12 @@ def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict) -> None
                 mlabel = (
                     "Thinking On" if raw_mode == "thinking"
                     else "Thinking Off" if raw_mode == "direct"
-                    else ("" if raw_mode in ("", "both") else raw_mode)
+                    else ("Reference" if raw_mode == "reference" else ("" if raw_mode in ("", "both") else raw_mode))
                 )
                 file_meta.setdefault(Path(str(vx["html_file"])).name, (stitle, mlabel))
 
         for html_file in sorted(target_dir.glob("*.scene.html")):
             raw = html_file.read_text(encoding="utf-8", errors="replace")
-            if 'id="rh-voxel-model-badge"' in raw:
-                continue
             fname = html_file.name
             scene_title, mode_label = file_meta.get(fname, ("", ""))
             if not scene_title:
@@ -2013,44 +2066,20 @@ def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict) -> None
                 elif ".direct." in fname:
                     mode_label = "Thinking Off"
 
-            sub_parts = [p for p in (scene_title, hw_label, eng_label) if p]
-            sub_html = " &middot; ".join(html_lib.escape(p) for p in sub_parts)
-            mode_pill = (
-                f'<span style="display:inline-block;padding:1px 7px;border-radius:999px;'
-                f'background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);'
-                f'color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">'
-                f'{html_lib.escape(mode_label)}</span>'
-                if mode_label
-                else ""
-            )
-            badge = (
-                '\n<div id="rh-voxel-model-badge" style="position:fixed;top:14px;left:14px;z-index:2147483647;'
-                'max-width:min(460px,calc(100vw - 28px));padding:9px 13px;border-radius:10px;'
-                'background:rgba(10,14,26,0.78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);'
-                'border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.42);'
-                'color:#f1f5f9;font:12px/1.35 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;'
-                'pointer-events:auto;user-select:text;">'
-                '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;">'
-                '<span style="font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;">Generated by</span>'
-                f'{mode_pill}'
-                '</div>'
-                f'<div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">{html_lib.escape(model_label)}</div>'
-                f'<div style="margin-top:2px;font-size:11px;color:#cbd5e1;">{sub_html}'
-                f' &middot; <a href="{target_href}" style="color:#7dd3fc;text-decoration:none;font-weight:600;">recipes.c21r.com</a></div>'
-                '</div>\n'
+            stamped = voxel_check.stamp_model_badge(
+                raw,
+                model_label=model_label,
+                mode_label=mode_label or None,
+                scene_title=scene_title,
+                hardware=hw_sub or None,
+                target_href=target_href,
             )
 
-            title_match = re.search(r"<title>(.*?)</title>", raw, flags=re.IGNORECASE | re.DOTALL)
+            title_match = re.search(r"<title>(.*?)</title>", stamped, flags=re.IGNORECASE | re.DOTALL)
             if title_match and model_label.lower() not in title_match.group(1).lower():
-                new_title = f"{scene_title} — {model_label}" + (f" ({mode_label})" if mode_label else "")
-                raw = raw[: title_match.start()] + f"<title>{html_lib.escape(new_title)}</title>" + raw[title_match.end() :]
-
-            body_close = re.search(r"</body>", raw, flags=re.IGNORECASE)
-            if body_close:
-                raw = raw[: body_close.start()] + badge + raw[body_close.start() :]
-            else:
-                raw = raw + badge
-            html_file.write_text(raw, encoding="utf-8")
+                new_title = f"{scene_title} - {model_label}" + (f" ({mode_label})" if mode_label else "")
+                stamped = stamped[: title_match.start()] + f"<title>{html_lib.escape(new_title)}</title>" + stamped[title_match.end() :]
+            html_file.write_text(stamped, encoding="utf-8")
 
 
 def _build_permalinks(
@@ -2086,13 +2115,13 @@ def _build_permalinks(
     reserved_top = {
         "overview", "recipes", "recipe", "models", "logic", "leaderboard", "charts",
         "quant", "modalities", "compare", "notes", "target", "data", "og", "git",
-        "raw", "archives", "bobclawblaw", "tensorfold", "recipe-harness",
+        "raw", "archives", "voxel", "demos", "bobclawblaw", "cantkow", "tensorfold", "recipe-harness",
     }
     if _write_permalink_stub(
         out_dir,
-        ("BobClawblaw",),
+        ("cantkow",),
         "recipes",
-        "BobClawblaw Recipes Mirror",
+        "cantkow Recipes Mirror",
         "Mirrored GitHub recipe repositories, full source trees, downloadable archives, and working git clones on recipes.c21r.com.",
         _img("og/recipes.png"),
         site_name="recipes.c21r.com",
@@ -2100,10 +2129,10 @@ def _build_permalinks(
         count += 1
     if _write_permalink_stub(
         out_dir,
-        ("BobClawblaw", "TensorFold"),
+        ("cantkow", "TensorFold"),
         "recipes?mirror=tensorfold",
         "TensorFold Git Mirror",
-        "Cloudflare static git mirror for BobClawblaw/TensorFold (all branches and commits).",
+        "Cloudflare static git mirror for cantkow/TensorFold (all branches and commits).",
         _img("og/home.png"),
     ):
         count += 1
@@ -2112,16 +2141,16 @@ def _build_permalinks(
         ("TensorFold",),
         "recipes?mirror=tensorfold",
         "TensorFold Git Mirror",
-        "Cloudflare static git mirror for BobClawblaw/TensorFold (all branches and commits).",
+        "Cloudflare static git mirror for cantkow/TensorFold (all branches and commits).",
         _img("og/home.png"),
     ):
         count += 1
     if _write_permalink_stub(
         out_dir,
-        ("BobClawblaw", "recipe-harness"),
+        ("cantkow", "recipe-harness"),
         "overview",
-        "recipe-harness Mirror",
-        "Served model telemetry dashboard, 10-question logic ledger, and recipe-harness git mirror.",
+        "recipe-harness Telemetry",
+        "Served model telemetry dashboard and 10-question logic ledger on recipes.c21r.com.",
         _img("og/home.png"),
     ):
         count += 1
@@ -2142,7 +2171,7 @@ def _build_permalinks(
         r_img = _img(f"og/recipe/{rslug}.png") if f"og/recipe/{rslug}.png" in (og_manifest or {}) else (_img(f"og/target/{pt}.png") if pt else _img("og/recipes.png"))
         if _write_permalink_stub(out_dir, ("recipe", rslug), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
             count += 1
-        if _write_permalink_stub(out_dir, ("BobClawblaw", rslug), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
+        if _write_permalink_stub(out_dir, ("cantkow", rslug), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
             count += 1
         if rslug.lower() not in reserved_top:
             if _write_permalink_stub(out_dir, (rslug,), f"recipe/{rslug}", f"{rtitle}", rdesc, r_img, site_name="recipes.c21r.com"):
@@ -2160,14 +2189,15 @@ def _build_permalinks(
                 ddesc = dsum[:280]
             if _write_permalink_stub(out_dir, ("recipe", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
                 count += 1
-            if _write_permalink_stub(out_dir, ("BobClawblaw", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
+            if _write_permalink_stub(out_dir, ("cantkow", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
                 count += 1
             if rslug.lower() not in reserved_top:
                 if _write_permalink_stub(out_dir, (rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
                     count += 1
 
     for sec, title, desc in (
-        ("voxel", "3D Voxel Diorama & Z-Fighting Qualification", "Interactive Three.js 32x24x32 voxel dioramas audited in headless Chrome WebGL for duplicate voxels, coplanar overlap, and rotational z-fighting."),
+        ("demos", "Real-Time GPU Shaders & Graphics Benchmarks", "Five single-file WebGL2 GPU benchmarks (relativistic black hole lensing, infinite SDF fractal cathedral, 100K GPGPU curl-noise particles, liquid chrome and prismatic dispersion glass, and GPU Navier-Stokes fluid cymatics) audited in headless Chrome WebGL2."),
+        ("voxel", "3D Voxel Diorama & Demoscene Qualification", "Interactive Three.js 32x24x32 voxel dioramas and WebGL2 90s voxel demoscene benchmarks audited in headless Chrome WebGL for zero z-fighting, zero shader errors, and smooth choreography."),
         ("image", "Image Generation Benchmarks", "MOSS-Image-SFT native Metal 4 diffusion latency, PSNR, streaming previews, and validation gates."),
         ("speech", "Speech Synthesis & Editing Benchmarks", "ZONOS3 Mini TTS and /v1/audio/edit benchmarks on RTX 5090 and Apple M5 Ultra."),
         ("ocr", "Document OCR Cross-Hardware Benchmarks", "Unlimited-OCR-2 bf16 throughput, similarity, and bounding-box drift across 4 GPU platforms."),
@@ -2245,6 +2275,9 @@ def _build_permalinks(
                 f"{'PASS' if vx.get('ok') else 'FAIL'}, {vx.get('max_angle_zfight_px', 0)} px z-fight, "
                 f"{vx.get('duplicate_voxels', 0)} dup voxels, {vx.get('coplanar_zfight_pairs', 0)} coplanar pairs."
             )
+        if isinstance(t.get("gpu_demos"), list) and t["gpu_demos"]:
+            d_ok = sum(1 for dm in t["gpu_demos"] if dm.get("ok"))
+            t_parts.append(f"GPU Demos: {d_ok}/{len(t['gpu_demos'])} PASS.")
         t_img = _img(f"og/target/{tid}.png")
         if _write_permalink_stub(out_dir, ("target", tid), f"target/{tid}", f"{model} ({tid})", " ".join(t_parts), t_img):
             count += 1
@@ -2321,7 +2354,7 @@ def _build_permalinks(
         "    location.replace(root + '#/' + p + location.search);\n"
         "    return;\n"
         "  }\n"
-        "  var m = p.match(/^(?:bobclawblaw\\/)?([^\\/]+)(?:\\/(blob|tree)\\/[^\\/]+\\/(.+))?$/i);\n"
+        "  var m = p.match(/^(?:(?:cantkow|bobclawblaw)\\/)?([^\\/]+)(?:\\/(blob|tree)\\/[^\\/]+\\/(.+))?$/i);\n"
         "  if (m && m[1]) {\n"
         "    var slug = m[1].replace(/\\.git$/i, '');\n"
         "    if (slug.toLowerCase() === 'tensorfold') {\n"
@@ -2335,7 +2368,7 @@ def _build_permalinks(
         "    var q = '';\n"
         "    if (m[2] === 'blob' && m[3]) q = '?tab=files&file=' + encodeURIComponent(m[3]);\n"
         "    else if (m[2] === 'tree' && m[3]) q = '?tab=files&dir=' + encodeURIComponent(m[3]);\n"
-        "    if (p.toLowerCase().indexOf('bobclawblaw/') === 0 || m[2]) {\n"
+        "    if (p.toLowerCase().indexOf('cantkow/') === 0 || p.toLowerCase().indexOf('bobclawblaw/') === 0 || m[2]) {\n"
         "      location.replace(root + 'recipe/' + encodeURIComponent(slug) + '/' + q);\n"
         "      return;\n"
         "    }\n"

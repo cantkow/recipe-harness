@@ -60,15 +60,15 @@ class SiteBuildTest(unittest.TestCase):
             self.assertGreater(by_id["cyber-frost-35b-nvfp4-5090"]["ruler"]["c1"]["code"], 300)
             self.assertEqual(
                 by_id["cyber-frost-35b-nvfp4-5090"]["recipe_url"],
-                "https://github.com/BobClawblaw/cyber-frost-35b-nvfp4-5090",
+                "https://github.com/cantkow/cyber-frost-35b-nvfp4-5090",
             )
             self.assertEqual(
                 by_id["qwen4-35b-obliterated-exl3-5090"]["recipe_url"],
-                "https://github.com/BobClawblaw/qwen4-35b-obliterated-exl3-5090",
+                "https://github.com/cantkow/qwen4-35b-obliterated-exl3-5090",
             )
             self.assertEqual(
                 by_id["ergo-exl3-2x-m5-ultra"]["recipe_url"],
-                "https://github.com/BobClawblaw/ergo-exl3-2x-m5-ultra",
+                "https://github.com/cantkow/ergo-exl3-2x-m5-ultra",
             )
             self.assertGreaterEqual(len(by_id["ergo-exl3-2x-m5-ultra"]["trend"]), 8)
             self.assertIsNone(by_id["inkling-2-small-derisked-gb10"]["recipe_url"])
@@ -155,6 +155,39 @@ class SiteBuildTest(unittest.TestCase):
             self.assertTrue((out / "quant" / "qwen38-27b-5090-quants" / "index.html").is_file())
             self.assertTrue((out / "modalities" / "speech" / "index.html").is_file())
             self.assertTrue((out / "modalities" / "image" / "index.html").is_file())
+            self.assertTrue((out / "modalities" / "voxel" / "index.html").is_file())
+            self.assertTrue((out / "modalities" / "demos" / "index.html").is_file())
+            self.assertIn('window.__INITIAL_ROUTE__="modalities/demos"', (out / "modalities" / "demos" / "index.html").read_text())
+
+            # Verify Gemini Neon voxel demoscene + separate 5-demo GPU graphics suite are published with model badges
+            self.assertIn("gemini-4-neon", by_id)
+            gn = by_id["gemini-4-neon"]
+            self.assertEqual(gn["model_name"], "Gemini Neon")
+            voxel_ids = {v["scene_id"] for v in gn.get("voxels") or []}
+            self.assertTrue({"terraced-aqueduct-glasshouse", "sunken-coral-metro", "second-voxelity-94"} <= voxel_ids)
+            demo_ids = [dm["scene_id"] for dm in gn.get("gpu_demos") or []]
+            self.assertEqual(
+                demo_ids,
+                [
+                    "black-hole-lensing",
+                    "fractal-golden-cathedral",
+                    "gpu-curl-particles",
+                    "chrome-glass-kinetics",
+                    "navier-stokes-cymatics",
+                ],
+            )
+            self.assertEqual(len(summary.get("gpu_demo_scenes") or {}), 5)
+            for sid in demo_ids:
+                dh = out / "demos" / "gemini-4-neon" / f"{sid}.scene.html"
+                self.assertTrue(dh.is_file(), f"missing published GPU demo HTML: {dh}")
+                dh_txt = dh.read_text(encoding="utf-8")
+                self.assertEqual(dh_txt.count('id="rh-voxel-model-badge"'), 1)
+                self.assertIn("Gemini Neon", dh_txt)
+                self.assertTrue((out / "demos" / "gemini-4-neon" / f"{sid}.hero.png").is_file())
+                self.assertTrue((out / "demos" / "gemini-4-neon" / f"{sid}.turntable.png").is_file())
+            v94 = out / "voxel" / "gemini-4-neon" / "second-voxelity-94.scene.html"
+            self.assertTrue(v94.is_file())
+            self.assertEqual(v94.read_text(encoding="utf-8").count('id="rh-voxel-model-badge"'), 1)
 
             # Verify 1200x630 Open Graph / Twitter Card social graphics & meta tags
             idx_html = (out / "index.html").read_text()
@@ -233,6 +266,43 @@ class SiteBuildTest(unittest.TestCase):
                 text = p.read_text()
                 self.assertNotIn("\u2014", text, f"em-dash found in {p}")
                 self.assertNotIn("\u2013", text, f"en-dash found in {p}")
+
+    def test_gpu_demos_and_voxel_demoscene_offline_site_build(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = site.build(Path(tmp) / "pages", fetch_recipes=False)
+            summary = json.loads((out / "data" / "summary.json").read_text())
+            by_id = {t["target"]: t for t in summary["targets"]}
+            self.assertIn("gemini-4-neon", by_id)
+            gn = by_id["gemini-4-neon"]
+            self.assertEqual(gn["model_name"], "Gemini Neon")
+            self.assertEqual(
+                [dm["scene_id"] for dm in gn.get("gpu_demos") or []],
+                [
+                    "black-hole-lensing",
+                    "fractal-golden-cathedral",
+                    "gpu-curl-particles",
+                    "chrome-glass-kinetics",
+                    "navier-stokes-cymatics",
+                ],
+            )
+            self.assertIn("second-voxelity-94", {v["scene_id"] for v in gn.get("voxels") or []})
+            self.assertTrue((out / "modalities" / "demos" / "index.html").is_file())
+            self.assertTrue((out / "modalities" / "voxel" / "index.html").is_file())
+            for sid in (
+                "black-hole-lensing",
+                "fractal-golden-cathedral",
+                "gpu-curl-particles",
+                "chrome-glass-kinetics",
+                "navier-stokes-cymatics",
+            ):
+                p = out / "demos" / "gemini-4-neon" / f"{sid}.scene.html"
+                self.assertTrue(p.is_file())
+                txt = p.read_text(encoding="utf-8")
+                self.assertEqual(txt.count('id="rh-voxel-model-badge"'), 1)
+                self.assertIn("Gemini Neon", txt)
+            v94 = out / "voxel" / "gemini-4-neon" / "second-voxelity-94.scene.html"
+            self.assertTrue(v94.is_file())
+            self.assertEqual(v94.read_text(encoding="utf-8").count('id="rh-voxel-model-badge"'), 1)
 
 
 if __name__ == "__main__":

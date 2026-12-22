@@ -30,7 +30,7 @@ async function loadRoutes(env, origin) {
   } catch (_) {
     // Fall back to empty map if mirror-routes.json is absent
   }
-  return { owner: "BobClawblaw", recipes: {}, git: {} };
+  return { owner: "cantkow", recipes: {}, git: {} };
 }
 
 async function fetchAsset(env, origin, assetPath, method = "GET") {
@@ -118,7 +118,7 @@ function parseGitEndpoint(pathname) {
   //   /<repo>[.git]/(info/refs|git-upload-pack)
   let m = pathname.match(/^\/git\/([^/]+?)(?:\.git)?\/(info\/refs|git-upload-pack)$/i);
   if (m) return { rawName: decodeURIComponent(m[1]), action: m[2].toLowerCase() };
-  m = pathname.match(/^\/(?:bobclawblaw\/)?([^/]+?)(?:\.git)?\/(info\/refs|git-upload-pack)$/i);
+  m = pathname.match(/^\/(?:(?:cantkow|bobclawblaw)\/)?([^/]+?)(?:\.git)?\/(info\/refs|git-upload-pack)$/i);
   if (m) return { rawName: decodeURIComponent(m[1]), action: m[2].toLowerCase() };
   return null;
 }
@@ -160,8 +160,8 @@ export default {
     }
 
     // 3. GitHub-style browse/raw shortcuts: /BobClawblaw/<repo>[/<subpath>] or /<repo>
-    const ownerMatch = pathname.match(/^\/(?:bobclawblaw\/)?([^/]+?)(?:\.git)?(?:\/(.*))?$/i);
-    const isOwnerPrefixed = /^\/bobclawblaw(\/|$)/i.test(pathname);
+    const ownerMatch = pathname.match(/^\/(?:(?:cantkow|bobclawblaw)\/)?([^/]+?)(?:\.git)?(?:\/(.*))?$/i);
+    const isOwnerPrefixed = /^\/(?:cantkow|bobclawblaw)(\/|$)/i.test(pathname);
     if (ownerMatch && ownerMatch[1]) {
       const rawSlug = decodeURIComponent(ownerMatch[1]);
       const slugLower = rawSlug.toLowerCase();

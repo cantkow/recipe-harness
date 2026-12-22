@@ -1,4 +1,4 @@
-"""python3 -m harness run|logic|voxel|compare|export|leaderboard|scrub|tables|targets|plans|check|stats|site"""
+"""python3 -m harness run|logic|voxel|demo|compare|export|leaderboard|scrub|tables|targets|plans|check|stats|site"""
 
 from __future__ import annotations
 
@@ -75,24 +75,42 @@ def main(argv=None) -> int:
     lg.add_argument("--target-name", help="target name to use when recording a raw URL run into stats/")
     lg.add_argument("--record", action="store_true", help="record results into stats/<target>.json and re-render STATS.*")
     lg.add_argument("--no-record", action="store_true", help="do not record results into stats/ (even for configured targets)")
-    vx = sub.add_parser("voxel", help="run the creative 3D voxel & z-fighting qualifier ('The Terraced Aqueduct & Botanical Glasshouse') on a target, OpenAI URL, or local HTML file")
+    vx = sub.add_parser("voxel", help="run a creative 3D voxel diorama or 90s voxel demoscene check (terraced-aqueduct-glasshouse, sunken-coral-metro, second-voxelity-94) on a target, OpenAI URL, or local HTML file")
     vx.add_argument("source", help="configured target name, base URL (http://...), or local .html scene file to audit directly")
-    vx.add_argument("--scene", default="terraced-aqueduct-glasshouse", help="scene prompt ID (default: terraced-aqueduct-glasshouse)")
+    vx.add_argument("--scene", default="terraced-aqueduct-glasshouse", help="voxel scene prompt ID (default: terraced-aqueduct-glasshouse; also sunken-coral-metro, second-voxelity-94)")
     vx.add_argument("--model", help="model ID override when source is a URL or target")
     vx.add_argument("--mode", choices=("both", "auto", "direct", "thinking"), default="both", help="generation mode for endpoints (default: both, running Thinking Off + Thinking On)")
     vx.add_argument("--reasoning-effort", help="optional reasoning_effort override for thinking mode (e.g. low, medium, xhigh)")
     vx.add_argument("--thinking-budget", type=int, help="optional thinking_budget token cap for thinking mode")
     vx.add_argument("--seed", type=int, default=42, help="sampling seed for generation (default: 42)")
     vx.add_argument("--open", dest="open_browser", action="store_true", help="open generated/audited HTML scene(s) directly via file:// in a new browser window (no local HTTP server)")
-    vx.add_argument("--angles", type=int, default=8, help="number of slow-rotation 360-degree turntable angles to audit (default: 8)")
+    vx.add_argument("--angles", type=int, default=8, help="number of slow-rotation 360-degree turntable angles or storyboard frames to audit (default: 8)")
     vx.add_argument("--no-render", action="store_true", help="skip headless Chrome WebGL render & z-fighting audit (static HTML audit only)")
-    vx.add_argument("--out", type=Path, help="output directory for HTML scene, hero screenshot, turntable contact sheet, z-fighting heatmap, and report")
+    vx.add_argument("--out", type=Path, help="output directory for HTML scene, hero screenshot, turntable/storyboard sheet, z-fighting heatmap, and report")
     vx.add_argument("--record", action="store_true", help="record results and screenshots into stats/<target>.json + stats/voxel/<target>/ and re-render STATS.*")
     vx.add_argument("--target", dest="record_target", help="target name when recording a local HTML file or URL run into stats/")
-    vx.add_argument("--model-name", help="display model name override when recording a local HTML benchmark result")
+    vx.add_argument("--model-name", help="display model name override when recording or stamping a local HTML benchmark result")
     vx.add_argument("--hardware", help="hardware label override when recording a local HTML benchmark result")
     vx.add_argument("--engine", help="engine label override when recording a local HTML benchmark result")
     vx.add_argument("--description", help="description override when recording a local HTML benchmark result")
+    dm = sub.add_parser("demo", help="run the 5-demo real-time WebGL2 GPU shader & simulation suite (separate from voxel checks) on a target, OpenAI URL, or local HTML file")
+    dm.add_argument("source", help="configured target name, base URL (http://...), or local .html demo file to audit directly")
+    dm.add_argument("--scene", default="black-hole-lensing", help="GPU demo scene ID (black-hole-lensing, fractal-golden-cathedral, gpu-curl-particles, chrome-glass-kinetics, navier-stokes-cymatics, or all)")
+    dm.add_argument("--model", help="model ID override when source is a URL or target")
+    dm.add_argument("--mode", choices=("both", "auto", "direct", "thinking"), default="both", help="generation mode for endpoints (default: both, running Thinking Off + Thinking On)")
+    dm.add_argument("--reasoning-effort", help="optional reasoning_effort override for thinking mode (e.g. low, medium, xhigh)")
+    dm.add_argument("--thinking-budget", type=int, help="optional thinking_budget token cap for thinking mode")
+    dm.add_argument("--seed", type=int, default=42, help="sampling seed for generation (default: 42)")
+    dm.add_argument("--open", dest="open_browser", action="store_true", help="open generated/audited HTML demo(s) directly via file:// in a new browser window (no local HTTP server)")
+    dm.add_argument("--angles", type=int, default=8, help="number of timeline storyboard frames to audit (default: 8)")
+    dm.add_argument("--no-render", action="store_true", help="skip headless Chrome WebGL2 render audit (static HTML audit only)")
+    dm.add_argument("--out", type=Path, help="output directory for HTML demo, hero screenshot, storyboard sheet, and report")
+    dm.add_argument("--record", action="store_true", help="record results and screenshots into stats/<target>.json + stats/demos/<target>/ and re-render STATS.*")
+    dm.add_argument("--target", dest="record_target", help="target name when recording a local HTML file or URL run into stats/")
+    dm.add_argument("--model-name", help="display model name override when recording or stamping a local HTML benchmark result")
+    dm.add_argument("--hardware", help="hardware label override when recording a local HTML benchmark result")
+    dm.add_argument("--engine", help="engine label override when recording a local HTML benchmark result")
+    dm.add_argument("--description", help="description override when recording a local HTML benchmark result")
     a = ap.parse_args(argv)
     try:
         return COMMANDS[a.cmd](a)
@@ -341,6 +359,21 @@ def cmd_voxel(a) -> int:
     if src_path.is_file():
         out_dir = a.out or src_path.parent
         out_dir.mkdir(parents=True, exist_ok=True)
+        # Hard rule: visibly stamp the generating model badge before rendering hero/storyboard frames.
+        tname_hint = a.record_target or (src_path.stem if a.record else None)
+        facts_hint = stats.target_facts(tname_hint) if tname_hint else {}
+        badge_model = a.model_name or facts_hint.get("model_name") or a.model
+        if badge_model:
+            scene_meta = voxel_check.SCENES.get(a.scene) or {}
+            stamped = voxel_check.stamp_model_badge(
+                src_path.read_text(encoding="utf-8", errors="replace"),
+                model_label=badge_model,
+                mode_label="Reference" if a.record else None,
+                scene_title=scene_meta.get("title"),
+                hardware=a.hardware or facts_hint.get("hardware"),
+                target_href=f"/target/{tname_hint}/" if tname_hint else None,
+            )
+            src_path.write_text(stamped, encoding="utf-8")
         res = voxel_check.evaluate_html_file(
             src_path,
             scene_id=a.scene,
@@ -351,19 +384,28 @@ def cmd_voxel(a) -> int:
         )
         live = res.get("live") or {}
         geom = live.get("geometry") or {}
+        is_demo_kind = (voxel_check.SCENES.get(a.scene) or {}).get("kind") == "demoscene"
         print(f"voxel audit ({src_path.name}): {'PASS' if res['ok'] else 'FAIL'}")
         if live and not live.get("skipped") and live.get("ok"):
-            print(
-                f"  z-fighting worst={live.get('max_angle_zfight_px', 0)} px "
-                f"(patches={live.get('total_zfight_patches', 0)}), "
-                f"coplanar_pairs={geom.get('coplanar_zfight_pairs', 0)}, "
-                f"duplicate_voxels={geom.get('duplicate_voxels', 0)}, "
-                f"orbit_delta={live.get('min_orbit_delta', 0)}"
-            )
+            if is_demo_kind:
+                print(
+                    f"  engine={live.get('engine') or 'webgl2'}, "
+                    f"shader_errors={len(live.get('shader_errors') or [])}, "
+                    f"motion_delta={live.get('min_orbit_delta', 0)}, "
+                    f"unique_colors={live.get('min_unique_colors', 0)}"
+                )
+            else:
+                print(
+                    f"  z-fighting worst={live.get('max_angle_zfight_px', 0)} px "
+                    f"(patches={live.get('total_zfight_patches', 0)}), "
+                    f"coplanar_pairs={geom.get('coplanar_zfight_pairs', 0)}, "
+                    f"duplicate_voxels={geom.get('duplicate_voxels', 0)}, "
+                    f"orbit_delta={live.get('min_orbit_delta', 0)}"
+                )
             if live.get("hero_png"):
                 print(f"  hero screenshot: {out_dir / live['hero_png']}")
             if live.get("turntable_png"):
-                print(f"  turntable: {out_dir / live['turntable_png']}")
+                print(f"  {'storyboard' if is_demo_kind else 'turntable'}: {out_dir / live['turntable_png']}")
             if live.get("heatmap_png"):
                 print(f"  z-fighting heatmap: {out_dir / live['heatmap_png']}")
         elif live.get("skipped"):
@@ -464,8 +506,165 @@ def cmd_voxel(a) -> int:
     return 0 if res.get("ok") else 1
 
 
+def cmd_demo(a) -> int:
+    from . import stats
+    from .checks import gpu_demo as demo_check
+    from .checks import logic as logic_check
+    from .checks import voxel as voxel_check
+    from .config import Target
+
+    src_path = Path(a.source)
+    if src_path.is_file():
+        scene_id = a.scene
+        if scene_id == "all":
+            scene_id = demo_check.DEFAULT_SCENE
+        scene_meta = demo_check.get_scene(scene_id)
+        out_dir = a.out or src_path.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
+        # Hard rule: visibly stamp the generating model badge before rendering hero/storyboard frames.
+        tname_hint = a.record_target or (src_path.stem if a.record else None)
+        facts_hint = stats.target_facts(tname_hint) if tname_hint else {}
+        badge_model = a.model_name or facts_hint.get("model_name") or a.model
+        if badge_model:
+            stamped = voxel_check.stamp_model_badge(
+                src_path.read_text(encoding="utf-8", errors="replace"),
+                model_label=badge_model,
+                mode_label="Reference" if a.record else None,
+                scene_title=scene_meta.get("title"),
+                hardware=a.hardware or facts_hint.get("hardware"),
+                target_href=f"/target/{tname_hint}/" if tname_hint else None,
+            )
+            src_path.write_text(stamped, encoding="utf-8")
+        res = demo_check.evaluate_html_file(
+            src_path,
+            scene_id=scene_id,
+            render=not a.no_render,
+            angles=a.angles,
+            out_dir=out_dir,
+            stem=src_path.stem,
+        )
+        live = res.get("live") or {}
+        print(f"gpu-demo audit ({src_path.name} / {scene_id}): {'PASS' if res['ok'] else 'FAIL'}")
+        if live and not live.get("skipped") and live.get("ok"):
+            print(
+                f"  engine={live.get('engine') or 'webgl2'}, "
+                f"shader_errors={len(live.get('shader_errors') or [])}, "
+                f"motion_delta={live.get('min_orbit_delta', 0)}, "
+                f"unique_colors={live.get('min_unique_colors', 0)}"
+            )
+            if live.get("hero_png"):
+                print(f"  hero screenshot: {out_dir / live['hero_png']}")
+            if live.get("turntable_png"):
+                print(f"  storyboard: {out_dir / live['turntable_png']}")
+        elif live.get("skipped"):
+            print(f"  live WebGL2 audit skipped: {live.get('reason')}")
+        if res["reasons"]:
+            for r in res["reasons"]:
+                print(f"  - {r}")
+        report_path = out_dir / f"{src_path.stem}.demo-audit.json"
+        report_path.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
+        print(f"  demo: {src_path.resolve().as_uri()}")
+        print(f"  report: {report_path}")
+        if a.open_browser:
+            opened, url = voxel_check.open_html_in_browser(src_path)
+            print(f"  browser window: {'opened' if opened else 'failed'} ({url})")
+        if a.record:
+            tname = a.record_target or src_path.stem
+            ledger_p = stats.record_gpu_demo_audit(
+                src_path,
+                res,
+                target=tname,
+                model_name=a.model_name,
+                hardware=a.hardware,
+                engine=a.engine,
+                description=a.description,
+                artifact_dir=out_dir,
+            )
+            print(f"  recorded ledger: {ledger_p}")
+        return 0 if res["ok"] else 1
+
+    is_url = a.source.startswith(("http://", "https://"))
+    if is_url:
+        base = a.source.rstrip("/")
+        if base.endswith("/v1"):
+            base = base[:-3]
+        info = logic_check.probe_endpoint(base, a.model)
+        tname = a.record_target or logic_check._slug(base)
+        feats = {"thinking": bool(info.get("reasoning") or info.get("thinking_switch") is not False)}
+        target = Target(tname, {"url": base, "model": a.model or info.get("model") or "default", "features": feats})
+    else:
+        target = load_target(a.source)
+        if a.model:
+            target = Target(target.name, {**target.raw, "model": a.model}, target.vars)
+
+    scene_ids = list(demo_check.SCENES.keys()) if a.scene == "all" else [a.scene]
+    for sid in scene_ids:
+        demo_check.get_scene(sid)
+
+    now_utc = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+    stamp = now_utc.strftime("%Y%m%d-%H%M%S")
+    run_dir = a.out or (ROOT / "runs" / target.name / f"{stamp}-demo")
+    run_dir.mkdir(parents=True, exist_ok=True)
+    all_ok = True
+    checks_meta: list[dict] = []
+    for sid in scene_ids:
+        spec = {
+            "scene": sid,
+            "mode": a.mode,
+            "angles": a.angles,
+            "render": not a.no_render,
+            "seed": a.seed,
+        }
+        if a.reasoning_effort:
+            spec["reasoning_effort"] = a.reasoning_effort
+        if a.thinking_budget:
+            spec["thinking_budget"] = a.thinking_budget
+        cname = f"demo-{sid}"
+        res = demo_check.run(target, spec, run_dir, cname)
+        all_ok = all_ok and bool(res.get("ok"))
+        print(res["summary"])
+        html_files: list[Path] = []
+        modes_m = (res.get("metrics") or {}).get("modes")
+        if isinstance(modes_m, dict):
+            for mval in modes_m.values():
+                hf = mval.get("html_file") if isinstance(mval, dict) else None
+                if hf and (run_dir / hf).is_file():
+                    html_files.append(run_dir / hf)
+        if not html_files:
+            hf = (res.get("metrics") or {}).get("html_file")
+            if hf and (run_dir / hf).is_file():
+                html_files.append(run_dir / hf)
+        for hp in html_files:
+            print(f"  demo: {hp.resolve().as_uri()}")
+            if a.open_browser:
+                opened, url = voxel_check.open_html_in_browser(hp)
+                print(f"  browser window: {'opened' if opened else 'failed'} ({url})")
+        (run_dir / f"{cname}.summary.json").write_text(
+            json.dumps({"name": cname, "type": "gpu-demo", "ok": res.get("ok"), "summary": res.get("summary"), "metrics": res.get("metrics")}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        checks_meta.append({"name": cname, "type": "gpu-demo", "ok": res.get("ok"), "summary": res.get("summary")})
+    print(f"Saved GPU demo HTML, hero screenshots, storyboards, and transcripts in: {run_dir}")
+    if a.record:
+        meta = {
+            "target": target.name,
+            "model": target.model,
+            "plan": "demo-suite" if len(scene_ids) > 1 else f"demo-{scene_ids[0]}",
+            "started": stamp,
+            "started_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "finished": stamp,
+            "status": "done" if all_ok else "failed",
+            "identity": {},
+            "checks": checks_meta,
+        }
+        (run_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        stats.record(run_dir)
+        print(f"Recorded into stats/{target.name}.json + stats/demos/{target.name}/ and re-rendered STATS.*")
+    return 0 if all_ok else 1
+
+
 COMMANDS = {
-    "run": cmd_run, "logic": cmd_logic, "voxel": cmd_voxel, "stats": cmd_stats, "compare": cmd_compare, "export": cmd_export,
+    "run": cmd_run, "logic": cmd_logic, "voxel": cmd_voxel, "demo": cmd_demo, "stats": cmd_stats, "compare": cmd_compare, "export": cmd_export,
     "leaderboard": cmd_leaderboard, "tables": cmd_tables, "scrub": cmd_scrub, "targets": cmd_targets,
     "plans": cmd_plans, "check": cmd_check, "site": cmd_site}
 

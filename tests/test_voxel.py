@@ -715,6 +715,22 @@ class VoxelThinkingBudgetDefaultsTest(unittest.TestCase):
             self.assertTrue(any("duplicate" in r for r in res["reasons"]))
             self.assertEqual((rd / "v.direct.hero.png").read_bytes(), b"UGLYPNG")
 
+    def test_demoscene_scene_plan_and_badge_idempotency(self) -> None:
+        self.assertIn("second-voxelity-94", voxel.SCENES)
+        self.assertEqual(voxel.SCENES["second-voxelity-94"]["kind"], "demoscene")
+        demo94_plan = load_plan("voxel-demo94")
+        self.assertEqual(demo94_plan["checks"][0]["type"], "voxel")
+        self.assertEqual(demo94_plan["checks"][0]["scene"], "second-voxelity-94")
+        self.assertFalse(demo94_plan.get("restart", True))
+
+        base = "<!DOCTYPE html><html><head><title>Demo</title></head><body><canvas></canvas></body></html>"
+        once = voxel.stamp_model_badge(base, model_label="Gemini Neon", mode_label="Reference", scene_title="Second Voxelity '94", target_href="/target/gemini-4-neon/")
+        self.assertEqual(once.count('id="rh-voxel-model-badge"'), 1)
+        self.assertIn("Gemini Neon", once)
+        self.assertIn("/target/gemini-4-neon/", once)
+        twice = voxel.stamp_model_badge(once, model_label="Gemini Neon", mode_label="Reference", scene_title="Second Voxelity '94", target_href="/target/gemini-4-neon/")
+        self.assertEqual(twice.count('id="rh-voxel-model-badge"'), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -34,7 +34,7 @@ from typing import Any
 from . import recipes as recipe_registry
 
 DEFAULT_CACHE_DIR = Path.home() / ".cache" / "recipe-harness" / "mirrors"
-CORE_GIT_REPOS: tuple[str, ...] = ("TensorFold", "recipe-harness")
+CORE_GIT_REPOS: tuple[str, ...] = ("TensorFold",)
 
 # Keep individual files comfortably below Cloudflare Workers Static Assets' 25 MiB cap.
 MAX_ASSET_BYTES = 24 * 1024 * 1024
@@ -590,7 +590,7 @@ def build_site_mirrors(
     # Mirror local recipe-harness STATS.md, STATS.txt, STATS.pdf, and stats/*.md so no dashboard link breaks
     rh_raw = raw_root / "recipe-harness"
     rh_raw.mkdir(parents=True, exist_ok=True)
-    for fname in ("STATS.md", "STATS.txt", "STATS.pdf", "README.md"):
+    for fname in ("STATS.md", "STATS.txt", "STATS.pdf"):
         src = root / fname
         if src.is_file() and src.stat().st_size <= MAX_ASSET_BYTES:
             shutil.copy2(src, rh_raw / fname)

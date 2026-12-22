@@ -188,6 +188,8 @@ def entry(run: Path) -> dict | None:
                 "check": c["name"],
                 "scene_id": m.get("scene_id"),
                 "scene_title": m.get("scene_title"),
+                "kind": m.get("kind", "diorama"),
+                "category": m.get("category"),
                 "mode": m.get("mode"),
                 "ok": bool(c.get("ok")),
                 "passed": m.get("passed", 1 if c.get("ok") else 0),
@@ -205,8 +207,10 @@ def entry(run: Path) -> dict | None:
                 "max_angle_zfight_px": m.get("max_angle_zfight_px", 0),
                 "coplanar_zfight_pairs": m.get("coplanar_zfight_pairs", 0),
                 "duplicate_voxels": m.get("duplicate_voxels", 0),
+                "shader_errors": m.get("shader_errors", 0),
                 "min_orbit_delta": _r(m.get("min_orbit_delta"), 2),
                 "min_unique_colors": m.get("min_unique_colors"),
+                "badge_in_hero": bool(m.get("badge_in_hero")),
                 "html_file": m.get("html_file"),
                 "hero_png": m.get("hero_png"),
                 "turntable_png": m.get("turntable_png"),
@@ -214,6 +218,38 @@ def entry(run: Path) -> dict | None:
                 "modes": m.get("modes"),
                 "failures": m.get("failures") or [],
             }
+        if c.get("type") == "gpu-demo" and m:
+            e.setdefault("gpu_demos", []).append({
+                "check": c["name"],
+                "scene_id": m.get("scene_id"),
+                "scene_title": m.get("scene_title"),
+                "kind": m.get("kind", "demoscene"),
+                "category": m.get("category"),
+                "mode": m.get("mode"),
+                "ok": bool(c.get("ok")),
+                "passed": m.get("passed", 1 if c.get("ok") else 0),
+                "total": m.get("total", 1),
+                "avg_tps": _r(m.get("avg_tps"), 1),
+                "completion_tokens": m.get("completion_tokens"),
+                "elapsed_s": _r(m.get("elapsed_s"), 2),
+                "theme_score": m.get("theme_score"),
+                "theme_total": m.get("theme_total"),
+                "rendered": m.get("rendered"),
+                "first_shot_ok": m.get("first_shot_ok"),
+                "repaired": m.get("repaired"),
+                "attempts": m.get("attempts"),
+                "config": m.get("config"),
+                "shader_errors": m.get("shader_errors", 0),
+                "min_orbit_delta": _r(m.get("min_orbit_delta"), 2),
+                "min_unique_colors": m.get("min_unique_colors"),
+                "badge_in_hero": bool(m.get("badge_in_hero")),
+                "html_file": m.get("html_file"),
+                "hero_png": m.get("hero_png"),
+                "turntable_png": m.get("turntable_png"),
+                "heatmap_png": m.get("heatmap_png"),
+                "modes": m.get("modes"),
+                "failures": m.get("failures") or [],
+            })
     return e
 
 
@@ -254,15 +290,47 @@ def _record_logic_transcripts(run: Path, target: str) -> Path | None:
     return path
 
 
-def _record_voxel_artifacts(run: Path, target: str, entry_obj: dict) -> Path | None:
-    """Copy a run's voxel HTML scene and screenshots under stats/voxel/<target>/ and rewrite entry paths cleanly."""
-    vx = entry_obj.get("voxel")
-    if not isinstance(vx, dict) or not vx.get("scene_id"):
+def _stamp_recorded_html(
+    html_path: Path,
+    *,
+    model_name: str,
+    target: str,
+    scene_title: str | None = None,
+    mode_label: str | None = None,
+    hardware: str | None = None,
+) -> None:
+    """Stamp the always-visible generating-model badge into a committed scene/demo HTML file."""
+    from .checks import voxel as voxel_check
+
+    raw = html_path.read_text(encoding="utf-8", errors="replace")
+    stamped = voxel_check.stamp_model_badge(
+        raw,
+        model_label=model_name,
+        mode_label=mode_label,
+        scene_title=scene_title,
+        hardware=hardware,
+        target_href=f"/target/{target}/",
+    )
+    html_path.write_text(stamped, encoding="utf-8")
+
+
+def _copy_scene_artifacts(
+    run: Path,
+    target: str,
+    rec: dict,
+    *,
+    subdir: str,
+    model_name: str,
+    hardware: str | None,
+) -> Path | None:
+    """Copy a voxel or gpu-demo check's HTML and PNG artifacts under stats/<subdir>/<target>/."""
+    if not isinstance(rec, dict) or not rec.get("scene_id"):
         return None
-    scene_id = str(vx["scene_id"])
-    dest_dir = LEDGER / "voxel" / target
+    scene_id = str(rec["scene_id"])
+    scene_title = str(rec.get("scene_title") or scene_id)
+    dest_dir = LEDGER / subdir / target
     dest_dir.mkdir(parents=True, exist_ok=True)
-    rel_prefix = f"voxel/{target}"
+    rel_prefix = f"{subdir}/{target}"
 
     mapping = (
         ("html_file", f"{scene_id}.scene.html"),
@@ -272,18 +340,23 @@ def _record_voxel_artifacts(run: Path, target: str, entry_obj: dict) -> Path | N
     )
     copied_any = False
     for key, dst_name in mapping:
-        raw_name = vx.get(key)
+        raw_name = rec.get(key)
         if not raw_name:
             continue
         src = run / Path(str(raw_name)).name
         if src.is_file():
-            shutil.copy2(src, dest_dir / dst_name)
-            vx[key] = f"{rel_prefix}/{dst_name}"
+            dst = dest_dir / dst_name
+            shutil.copy2(src, dst)
+            if key == "html_file":
+                raw_mode = str(rec.get("mode") or "")
+                mlbl = "Thinking On" if raw_mode == "thinking" else ("Thinking Off" if raw_mode == "direct" else (None if raw_mode in ("", "both") else raw_mode))
+                _stamp_recorded_html(dst, model_name=model_name, target=target, scene_title=scene_title, mode_label=mlbl, hardware=hardware)
+            rec[key] = f"{rel_prefix}/{dst_name}"
             copied_any = True
         else:
-            vx[key] = None
+            rec[key] = None
 
-    modes_obj = vx.get("modes")
+    modes_obj = rec.get("modes")
     if isinstance(modes_obj, dict):
         for mkey, mval in modes_obj.items():
             if not isinstance(mval, dict):
@@ -300,12 +373,39 @@ def _record_voxel_artifacts(run: Path, target: str, entry_obj: dict) -> Path | N
                     continue
                 src = run / Path(str(raw_name)).name
                 if src.is_file():
-                    shutil.copy2(src, dest_dir / dst_name)
+                    dst = dest_dir / dst_name
+                    shutil.copy2(src, dst)
+                    if key == "html_file":
+                        mlbl = str(mval.get("label") or ("Thinking On" if mkey == "thinking" else ("Thinking Off" if mkey == "direct" else mkey)))
+                        _stamp_recorded_html(dst, model_name=model_name, target=target, scene_title=scene_title, mode_label=mlbl, hardware=hardware)
                     mval[key] = f"{rel_prefix}/{dst_name}"
                     copied_any = True
                 else:
                     mval[key] = None
     return dest_dir if copied_any else None
+
+
+def _record_voxel_artifacts(run: Path, target: str, entry_obj: dict) -> Path | None:
+    """Copy a run's voxel HTML scene and screenshots under stats/voxel/<target>/ and rewrite entry paths cleanly."""
+    vx = entry_obj.get("voxel")
+    if not isinstance(vx, dict) or not vx.get("scene_id"):
+        return None
+    model_name = str(entry_obj.get("model_name") or entry_obj.get("model") or target)
+    return _copy_scene_artifacts(run, target, vx, subdir="voxel", model_name=model_name, hardware=entry_obj.get("hardware"))
+
+
+def _record_gpu_demo_artifacts(run: Path, target: str, entry_obj: dict) -> Path | None:
+    """Copy a run's GPU demo HTML scenes and storyboards under stats/demos/<target>/ and rewrite entry paths."""
+    demos = entry_obj.get("gpu_demos")
+    if not isinstance(demos, list) or not demos:
+        return None
+    model_name = str(entry_obj.get("model_name") or entry_obj.get("model") or target)
+    last_dir = None
+    for dm in demos:
+        d = _copy_scene_artifacts(run, target, dm, subdir="demos", model_name=model_name, hardware=entry_obj.get("hardware"))
+        if d:
+            last_dir = d
+    return last_dir
 
 
 def record_voxel_audit(
@@ -334,8 +434,27 @@ def record_voxel_audit(
     dest_dir.mkdir(parents=True, exist_ok=True)
     rel_prefix = f"voxel/{target}"
 
+    facts = target_facts(target)
+    if model_name:
+        facts["model_name"] = model_name
+    if hardware:
+        facts["hardware"] = hardware
+    if engine:
+        facts["engine"] = engine
+    if description:
+        facts["description"] = description
+    badge_model = str(facts.get("model_name") or target)
+
     html_dst = dest_dir / f"{scene_id}.scene.html"
     shutil.copy2(html_path, html_dst)
+    _stamp_recorded_html(
+        html_dst,
+        model_name=badge_model,
+        target=target,
+        scene_title=scene_title,
+        mode_label="Reference" if mode == "reference" else mode,
+        hardware=facts.get("hardware"),
+    )
 
     live = audit_res.get("live") or {}
     static = audit_res.get("static") or {}
@@ -360,6 +479,7 @@ def record_voxel_audit(
         "reasons": list(audit_res.get("reasons") or []),
         "scene_id": scene_id,
         "scene_title": scene_title,
+        "kind": scene_meta.get("kind", "diorama"),
         "html_file": f"{scene_id}.scene.html",
         "static": static,
         "live": live,
@@ -369,25 +489,23 @@ def record_voxel_audit(
     now_utc = time.gmtime()
     stamp = time.strftime("%Y%m%d-%H%M%S", now_utc)
     iso_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", now_utc)
-    rid = run_name or f"{stamp}-voxel"
-    facts = target_facts(target)
-    if model_name:
-        facts["model_name"] = model_name
-    if hardware:
-        facts["hardware"] = hardware
-    if engine:
-        facts["engine"] = engine
-    if description:
-        facts["description"] = description
+    rid = run_name or f"{stamp}-voxel-{scene_id}"
 
     ok = bool(audit_res.get("ok"))
     zf = int(live.get("max_angle_zfight_px") or 0)
     cop = int(geom.get("coplanar_zfight_pairs") or 0)
     dups = int(geom.get("duplicate_voxels") or 0)
-    summary_str = (
-        f"{'1/1' if ok else '0/1'} voxel '{scene_id}' {'clean' if ok else 'failed'}; "
-        f"z-fighting worst={zf}px, coplanar={cop}, dup_voxels={dups}"
-    )
+    is_demo_kind = scene_meta.get("kind") == "demoscene"
+    if is_demo_kind:
+        summary_str = (
+            f"{'1/1' if ok else '0/1'} voxel '{scene_id}' {'clean' if ok else 'failed'}; "
+            f"shader_errors={len(live.get('shader_errors') or [])}, motion={_r(live.get('min_orbit_delta'), 2)}"
+        )
+    else:
+        summary_str = (
+            f"{'1/1' if ok else '0/1'} voxel '{scene_id}' {'clean' if ok else 'failed'}; "
+            f"z-fighting worst={zf}px, coplanar={cop}, dup_voxels={dups}"
+        )
 
     e = {
         "run": rid,
@@ -409,6 +527,7 @@ def record_voxel_audit(
             "check": f"voxel-{scene_id}",
             "scene_id": scene_id,
             "scene_title": scene_title,
+            "kind": scene_meta.get("kind", "diorama"),
             "mode": mode,
             "ok": ok,
             "passed": 1 if ok else 0,
@@ -421,8 +540,10 @@ def record_voxel_audit(
             "max_angle_zfight_px": zf,
             "coplanar_zfight_pairs": cop,
             "duplicate_voxels": dups,
+            "shader_errors": len(live.get("shader_errors") or []),
             "min_orbit_delta": _r(live.get("min_orbit_delta"), 2),
             "min_unique_colors": live.get("min_unique_colors"),
+            "badge_in_hero": bool(static.get("has_model_badge")),
             "lines": static.get("lines"),
             "bytes": static.get("bytes"),
             "triangles": ((geom.get("counts") or {}).get("triangles")),
@@ -447,6 +568,157 @@ def record_voxel_audit(
     return path
 
 
+def record_gpu_demo_audit(
+    html_path: Path,
+    audit_res: dict,
+    *,
+    target: str,
+    model_name: str | None = None,
+    hardware: str | None = None,
+    engine: str | None = None,
+    description: str | None = None,
+    mode: str = "reference",
+    run_name: str | None = None,
+    artifact_dir: Path | None = None,
+    render_after: bool = True,
+) -> Path:
+    """Record a directly audited WebGL2 GPU demo into stats/<target>.json + stats/demos/<target>/."""
+    from .checks import gpu_demo as demo_check
+
+    scene_id = str(audit_res.get("scene_id") or demo_check.DEFAULT_SCENE)
+    scene_meta = demo_check.SCENES.get(scene_id) or {}
+    scene_title = scene_meta.get("title") or scene_id
+    category = scene_meta.get("category") or "WebGL2 GPU Demo"
+    src_dir = artifact_dir or html_path.parent
+
+    dest_dir = LEDGER / "demos" / target
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    rel_prefix = f"demos/{target}"
+
+    facts = target_facts(target)
+    if model_name:
+        facts["model_name"] = model_name
+    if hardware:
+        facts["hardware"] = hardware
+    if engine:
+        facts["engine"] = engine
+    if description:
+        facts["description"] = description
+    badge_model = str(facts.get("model_name") or target)
+
+    html_dst = dest_dir / f"{scene_id}.scene.html"
+    shutil.copy2(html_path, html_dst)
+    _stamp_recorded_html(
+        html_dst,
+        model_name=badge_model,
+        target=target,
+        scene_title=scene_title,
+        mode_label="Reference" if mode == "reference" else mode,
+        hardware=facts.get("hardware"),
+    )
+
+    live = audit_res.get("live") or {}
+    static = audit_res.get("static") or {}
+
+    def _copy_art(src_name: str | None, dst_name: str) -> str | None:
+        if not src_name:
+            return None
+        src = src_dir / Path(str(src_name)).name
+        if src.is_file():
+            shutil.copy2(src, dest_dir / dst_name)
+            return f"{rel_prefix}/{dst_name}"
+        return None
+
+    hero_rel = _copy_art(live.get("hero_png"), f"{scene_id}.hero.png")
+    turn_rel = _copy_art(live.get("turntable_png"), f"{scene_id}.turntable.png")
+    heat_rel = _copy_art(live.get("heatmap_png"), f"{scene_id}.zfight-heatmap.png")
+
+    clean_audit = {
+        "ok": bool(audit_res.get("ok")),
+        "reasons": list(audit_res.get("reasons") or []),
+        "suite": "gpu-demo",
+        "scene_id": scene_id,
+        "scene_title": scene_title,
+        "category": category,
+        "kind": scene_meta.get("kind", "demoscene"),
+        "html_file": f"{scene_id}.scene.html",
+        "static": static,
+        "live": live,
+    }
+    (dest_dir / f"{scene_id}.audit.json").write_text(json.dumps(clean_audit, indent=2) + "\n", encoding="utf-8")
+
+    now_utc = time.gmtime()
+    stamp = time.strftime("%Y%m%d-%H%M%S", now_utc)
+    iso_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", now_utc)
+    rid = run_name or f"{stamp}-demo-{scene_id}"
+
+    ok = bool(audit_res.get("ok"))
+    sh_err = len(live.get("shader_errors") or [])
+    mot = _r(live.get("min_orbit_delta"), 2)
+    summary_str = (
+        f"{'1/1' if ok else '0/1'} gpu-demo '{scene_id}' {'clean' if ok else 'failed'}; "
+        f"shader_errors={sh_err}, motion={mot}"
+    )
+
+    demo_rec = {
+        "check": f"demo-{scene_id}",
+        "scene_id": scene_id,
+        "scene_title": scene_title,
+        "kind": scene_meta.get("kind", "demoscene"),
+        "category": category,
+        "mode": mode,
+        "ok": ok,
+        "passed": 1 if ok else 0,
+        "total": 1,
+        "avg_tps": None,
+        "completion_tokens": None,
+        "elapsed_s": None,
+        "theme_score": static.get("theme_score"),
+        "theme_total": static.get("theme_total"),
+        "shader_errors": sh_err,
+        "min_orbit_delta": mot,
+        "min_unique_colors": live.get("min_unique_colors"),
+        "badge_in_hero": bool(static.get("has_model_badge")),
+        "lines": static.get("lines"),
+        "bytes": static.get("bytes"),
+        "html_file": f"{rel_prefix}/{scene_id}.scene.html",
+        "hero_png": hero_rel,
+        "turntable_png": turn_rel,
+        "heatmap_png": heat_rel,
+        "failures": list(audit_res.get("reasons") or []),
+    }
+
+    e = {
+        "run": rid,
+        "target": target,
+        "model": facts.get("model_name") or target,
+        "plan": "gpu-demo",
+        "started": stamp,
+        "started_utc": iso_utc,
+        "finished": stamp,
+        "status": "done" if ok else "failed",
+        "identity": {},
+        "rulers": {},
+        "rounds": {},
+        "suite": {},
+        "checks": {
+            f"demo-{scene_id}": {"ok": ok, "summary": summary_str},
+        },
+        "gpu_demos": [demo_rec],
+        **facts,
+    }
+
+    LEDGER.mkdir(exist_ok=True)
+    path = LEDGER / f"{target}.json"
+    book = _json(path) or {"target": target, "runs": []}
+    book["runs"] = [r for r in book["runs"] if r.get("run") != rid] + [e]
+    book["runs"].sort(key=lambda r: (_utc_stamp(r), r.get("run") or ""))
+    path.write_text(json.dumps(book, indent=1) + "\n", encoding="utf-8")
+    if render_after:
+        render()
+    return path
+
+
 def record(run: Path, render_after: bool = True) -> Path | None:
     """The run added to (or replaced in) its target's ledger, then every report rendered again."""
     e = entry(run)
@@ -454,6 +726,7 @@ def record(run: Path, render_after: bool = True) -> Path | None:
         return None
     LEDGER.mkdir(exist_ok=True)
     _record_voxel_artifacts(run, e["target"], e)
+    _record_gpu_demo_artifacts(run, e["target"], e)
     path = LEDGER / f"{e['target']}.json"
     book = _json(path) or {"target": e["target"], "runs": []}
     prev = next((r for r in book["runs"] if r.get("run") == e["run"]), None)
@@ -585,10 +858,11 @@ def markdown() -> str:
 
 
 def _measured(r: dict) -> bool:
-    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, images, music, logic, vision, speculative, or voxel."""
+    """A run the report shows: a ruler, a suite, or a model-specific measurement such as ocr, speech, images, music, logic, vision, speculative, voxel, or gpu-demo."""
     cnames = set(r.get("checks", {}))
     has_voxel_check = any(k.startswith("voxel") for k in cnames)
-    return bool(r.get("rulers") or r.get("suite") or r.get("music") or r.get("voxel") or has_voxel_check or {"ocr", "speech", "images", "music", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools", "voxel"} & cnames)
+    has_demo_check = any(k.startswith(("demo-", "gpu-demo")) for k in cnames)
+    return bool(r.get("rulers") or r.get("suite") or r.get("music") or r.get("voxel") or r.get("gpu_demos") or has_voxel_check or has_demo_check or {"ocr", "speech", "images", "music", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools", "voxel"} & cnames)
 
 
 def _shown() -> list[dict]:
@@ -706,13 +980,45 @@ def _run_lines(r: dict, h: str, img_prefix: str = "stats/") -> list[str]:
             out += [f"![{vx.get('scene_title') or vx.get('scene_id')}]({img_prefix}{vx['hero_png']})", ""]
         links = []
         if vx.get("html_file"):
-            links.append(f"[interactive scene]({img_prefix}{vx['html_file']})")
+            links.append(f"[run live demo](https://recipes.c21r.com/{vx['html_file']})")
+            links.append(f"[local scene html]({img_prefix}{vx['html_file']})")
         if vx.get("turntable_png"):
-            links.append(f"[turntable contact sheet]({img_prefix}{vx['turntable_png']})")
+            links.append(f"[turntable / storyboard]({img_prefix}{vx['turntable_png']})")
         if vx.get("heatmap_png"):
             links.append(f"[z-fighting heatmap]({img_prefix}{vx['heatmap_png']})")
         if links:
             out += ["Artifacts: " + " · ".join(links) + ".", ""]
+        if vx.get("scene_id"):
+            out += [f"Run yourself: `python3 -m harness voxel <target-or-url> --scene {vx['scene_id']} --open`", ""]
+    if r.get("gpu_demos"):
+        out += [
+            f"{h} gpu demos",
+            "",
+            "| demo | category | mode | status | themes | shader errors | motion delta | tok/s |",
+            "|---|---|---|---|---:|---:|---:|---:|",
+        ]
+        for dm in r["gpu_demos"]:
+            th = f"{dm.get('theme_score')}/{dm.get('theme_total')}" if dm.get("theme_total") else "-"
+            tps = f"{dm['avg_tps']:.1f}" if dm.get("avg_tps") is not None else "-"
+            mot = f"{dm['min_orbit_delta']:.1f}" if dm.get("min_orbit_delta") is not None else "-"
+            out.append(
+                f"| {dm.get('scene_title') or dm.get('scene_id')} | {dm.get('category') or 'WebGL2'} | {dm.get('mode') or '-'} | "
+                f"{'PASS' if dm.get('ok') else 'FAIL'} | {th} | {dm.get('shader_errors', 0)} | {mot} | {tps} |"
+            )
+        out.append("")
+        for dm in r["gpu_demos"]:
+            if dm.get("hero_png"):
+                out += [f"![{dm.get('scene_title') or dm.get('scene_id')}]({img_prefix}{dm['hero_png']})", ""]
+            links = []
+            if dm.get("html_file"):
+                links.append(f"[run live demo](https://recipes.c21r.com/{dm['html_file']})")
+                links.append(f"[local demo html]({img_prefix}{dm['html_file']})")
+            if dm.get("turntable_png"):
+                links.append(f"[8-frame storyboard]({img_prefix}{dm['turntable_png']})")
+            if links:
+                out += ["Artifacts: " + " · ".join(links) + ".", ""]
+            if dm.get("scene_id"):
+                out += [f"Run yourself: `python3 -m harness demo <target-or-url> --scene {dm['scene_id']} --open`", ""]
     other = {k: v for k, v in r.get("checks", {}).items() if not k.startswith(("ruler", "suite"))}
     if other:
         out += [f"{h} checks", "", "| check | result |", "|---|---|"]
@@ -780,6 +1086,16 @@ def overview(books: list[dict]) -> list[str]:
             vx = voxels[-1]["voxel"]
             zf = vx.get("max_angle_zfight_px", 0)
             head_bits.append(f"voxel {'PASS' if vx.get('ok') else 'FAIL'} ({zf}px)")
+        demo_runs = [r for r in b["runs"] if r.get("gpu_demos")]
+        if demo_runs:
+            seen_d: dict[str, bool] = {}
+            for dr in demo_runs:
+                for dm in dr.get("gpu_demos") or []:
+                    if dm.get("scene_id"):
+                        seen_d[str(dm["scene_id"])] = bool(dm.get("ok"))
+            if seen_d:
+                d_ok = sum(1 for v in seen_d.values() if v)
+                head_bits.append(f"gpu-demos {d_ok}/{len(seen_d)}")
         head = ", ".join(head_bits)
         specs = [r for r in b["runs"] if r.get("speculative") and r["speculative"].get("drafted_tps")]
         one_stream = fmt(1) if cells else ""
@@ -798,9 +1114,9 @@ def overview(books: list[dict]) -> list[str]:
             m0 = lm.get("logic-off") or lm.get("logic-thinking") or {}
             if m0.get("avg_tps"):
                 one_stream = f"logic {m0['avg_tps']:.1f}"
-        elif not one_stream and voxels:
-            vx = voxels[-1]["voxel"]
-            one_stream = f"voxel {vx['avg_tps']:.1f}" if vx.get("avg_tps") else "reference"
+        elif not one_stream and (voxels or demo_runs):
+            vx = voxels[-1]["voxel"] if voxels else None
+            one_stream = f"voxel {vx['avg_tps']:.1f}" if (vx and vx.get("avg_tps")) else "reference"
         m_label = facts.get("model_name") or last.get("model") or b["target"]
         rec = _recipe_for(b, facts)
         m_cell = f"[{m_label}]({rec['url']})" if rec else m_label
