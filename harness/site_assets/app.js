@@ -6434,9 +6434,27 @@
 
   /* Bootstrap */
 
+  function normalizeShellLinks() {
+    if (window.location.protocol === "file:") return;
+    document.querySelectorAll("#topbar a.brand").forEach((a) => {
+      a.setAttribute("href", routeUrl("overview"));
+    });
+    document.querySelectorAll("#nav-links a[data-route], #mobile-nav a[data-route]").forEach((a) => {
+      const r = a.dataset.route || "overview";
+      a.setAttribute("href", routeUrl(r));
+    });
+    const mdEl = document.getElementById("footer-stats-md");
+    if (mdEl) mdEl.setAttribute("href", assetUrl("raw/recipe-harness/STATS.md"));
+    const pdfEl = document.getElementById("footer-stats-pdf");
+    if (pdfEl) pdfEl.setAttribute("href", assetUrl("raw/recipe-harness/STATS.pdf"));
+    const jsonEl = document.getElementById("footer-summary-json") || document.querySelector('footer a[href$="data/summary.json"]');
+    if (jsonEl) jsonEl.setAttribute("href", assetUrl("data/summary.json"));
+  }
+
   async function boot() {
     initTheme();
     initSearchModal();
+    normalizeShellLinks();
 
     document.getElementById("compare-clear").addEventListener("click", () => {
       state.compareIds = [];
@@ -6478,6 +6496,16 @@
         if (!a || a.hasAttribute("download")) return;
         const tgt = a.getAttribute("target");
         if (tgt && tgt !== "_self") return;
+        if (a.dataset && a.dataset.route) {
+          e.preventDefault();
+          navigate("#/" + a.dataset.route);
+          return;
+        }
+        if (a.classList && a.classList.contains("brand")) {
+          e.preventDefault();
+          navigate("#/overview");
+          return;
+        }
         const rawHref = a.getAttribute("href") || "";
         if (rawHref.startsWith("#/")) {
           e.preventDefault();

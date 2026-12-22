@@ -1960,6 +1960,8 @@ def _render_spa_shell(
         out_html = out_html.replace('src="charts.js"', f'src="{prefix}charts.js"')
         out_html = out_html.replace('src="app.js"', f'src="{prefix}app.js"')
         out_html = out_html.replace('href="data/summary.json"', f'href="{prefix}data/summary.json"')
+        out_html = out_html.replace('href="raw/recipe-harness/STATS.md"', f'href="{prefix}raw/recipe-harness/STATS.md"')
+        out_html = out_html.replace('href="raw/recipe-harness/STATS.pdf"', f'href="{prefix}raw/recipe-harness/STATS.pdf"')
     out_html = out_html.replace('href="#/overview"', f'href="{prefix or "./"}"')
     out_html = re.sub(
         r'href="#/([a-z0-9_-]+)"',

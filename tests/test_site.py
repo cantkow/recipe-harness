@@ -304,6 +304,18 @@ class SiteBuildTest(unittest.TestCase):
             self.assertTrue(v94.is_file())
             self.assertEqual(v94.read_text(encoding="utf-8").count('id="rh-voxel-model-badge"'), 1)
 
+    def test_shell_links_and_spa_nav_normalization(self) -> None:
+        app_js = (site.ASSETS / "app.js").read_text(encoding="utf-8")
+        self.assertIn("function normalizeShellLinks()", app_js)
+        self.assertIn("normalizeShellLinks();", app_js)
+        self.assertIn('a.dataset && a.dataset.route', app_js)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = site.build(Path(tmp) / "pages", fetch_recipes=False)
+            recipes_html = (out / "recipes" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('href="../data/summary.json"', recipes_html)
+            self.assertIn('href="../raw/recipe-harness/STATS.md"', recipes_html)
+            self.assertIn('href="../raw/recipe-harness/STATS.pdf"', recipes_html)
+
 
 if __name__ == "__main__":
     unittest.main()
