@@ -242,7 +242,7 @@ def _infer_tags(slug: str, desc: str, topics: list[str], toml_data: dict[str, An
             modalities.append("ocr")
         elif "zonos" in slug or "speech" in slug:
             modalities.append("speech")
-        elif "moss-image" in slug or "image" in slug:
+        elif "moss-image" in slug or "ideogram" in slug or "image" in slug:
             modalities.append("image")
         elif "magenta" in slug or "music" in slug:
             modalities.append("music")

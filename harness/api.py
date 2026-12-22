@@ -175,6 +175,26 @@ def images(base: str, body: dict, timeout: float = 600) -> dict:
     return out
 
 
+def images_edit(base: str, body: dict, image_bytes: bytes, timeout: float = 600) -> dict:
+    """One non-streamed POST /v1/images/edits JSON request with a base64-encoded reference PNG."""
+    import base64 as _b64
+    t0 = time.time()
+    payload = {**body, "image": _b64.b64encode(image_bytes).decode("ascii")}
+    status, d = request(f"{base}/v1/images/edits", payload, timeout)
+    out = {"status": status, "s": round(time.time() - t0, 3), "pngs": [], "seeds": []}
+    if status == 200 and isinstance(d, dict):
+        for item in d.get("data") or []:
+            b64 = item.get("b64_json") or ""
+            try:
+                out["pngs"].append(_b64.b64decode(b64))
+            except Exception:
+                out["pngs"].append(b"")
+            out["seeds"].append(item.get("seed"))
+    else:
+        out["error"] = d if isinstance(d, str) else json.dumps(d)[:2000]
+    return out
+
+
 def images_stream(base: str, body: dict, timeout: float = 600) -> dict:
     """One streamed POST /v1/images/generations SSE request: progress count, previews, final PNGs, seconds."""
     import base64 as _b64

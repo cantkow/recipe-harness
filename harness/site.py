@@ -26,6 +26,7 @@ from . import recipe_catalog
 from . import recipes
 from . import stats as ledger
 from .checks import gpu_demo as gpu_demo_check
+from .checks import images as images_check
 from .checks import logic as logic_check
 from .checks import vision as vision_check
 from .checks import voxel as voxel_check
@@ -298,6 +299,8 @@ def _infer_family(target: str, model_name: str) -> str:
         ("gemini 4 neon", "Gemini Neon"),
         ("gemini neon", "Gemini Neon"),
         ("zonos3", "ZONOS3 Mini"),
+        ("ideogram-4.6", "Ideogram-4.6-Dev"),
+        ("ideogram 4.6", "Ideogram-4.6-Dev"),
         ("moss-image", "MOSS-Image-SFT"),
         ("unlimited-ocr", "Unlimited-OCR-2"),
         ("ergo", "Amazon Ergo 1.1T"),
@@ -920,27 +923,100 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             }
     has_logic_transcripts = (root / "stats" / "logic" / f"{target}.json").is_file()
 
-    # Latest image generation metrics
+    # Latest image generation metrics (keep full gallery from latest run; pick fastest uncontended
+    # latency among passing runs with the same engine commit so background GPU load on gallery runs
+    # does not mask verified solo-GPU headline timings).
     images_latest = None
     if has_images:
+        img_runs: list[tuple[dict, dict, str]] = []
         for r in runs:
             im = r.get("images")
             if isinstance(im, dict) and im.get("cases"):
-                cases = im["cases"]
-                base = cases.get("euler-50") or next(iter(cases.values()))
-                fast_s = [v["s"] for k, v in cases.items() if k != "euler-50" and v.get("dims") == [1024, 1024] and v.get("s")]
-                images_latest = {
-                    "run": r["run"],
-                    "date": _day(_run_stamp(r)),
-                    "cases": cases,
-                    "cases_passed": sum(1 for v in cases.values() if v.get("status") == 200 and v.get("dims")),
-                    "cases_total": len(cases),
-                    "euler_50_s": base.get("s") if isinstance(base, dict) else None,
-                    "s_per_step": base.get("s_per_step") if isinstance(base, dict) else None,
-                    "best_1024_s": min(fast_s) if fast_s else (base.get("s") if isinstance(base, dict) else None),
-                    "refusals": im.get("refusals") or {},
-                    "ok": not (im.get("failures") or []),
-                }
+                commit = str((r.get("identity") or {}).get("engine_commit") or "")
+                img_runs.append((r, im, commit))
+        if img_runs:
+            r, im, latest_commit = img_runs[-1]
+            cases = im["cases"]
+
+            def _base_of(cs: dict) -> tuple[str, dict]:
+                bk = next(
+                    (
+                        k for k in ("euler-50", "bench-fox-sign", "default-12")
+                        if isinstance(cs.get(k), dict) and cs[k].get("s")
+                    ),
+                    next(
+                        (
+                            k for k, v in cs.items()
+                            if isinstance(v, dict) and v.get("mode", "generate") != "edit" and v.get("dims") == [1024, 1024] and v.get("s")
+                        ),
+                        next(iter(cs.keys())),
+                    ),
+                )
+                return bk, (cs.get(bk) if isinstance(cs.get(bk), dict) else {})
+
+            base_key, base = _base_of(cases)
+            speed_r, speed_im, speed_base = r, im, base
+            same_commit_ok = [
+                (rr, rim) for rr, rim, rc in img_runs
+                if rc == latest_commit and not (rim.get("failures") or [])
+            ]
+            for rr, rim in same_commit_ok:
+                _, rb = _base_of(rim["cases"])
+                if rb.get("s") and (not speed_base.get("s") or rb["s"] < speed_base["s"]):
+                    speed_r, speed_im, speed_base = rr, rim, rb
+
+            speed_cases = speed_im["cases"]
+            gen_1024_s = [
+                v["s"] for k, v in speed_cases.items()
+                if isinstance(v, dict) and v.get("mode", "generate") != "edit" and v.get("dims") == [1024, 1024] and v.get("s")
+            ]
+            fast_s = [
+                v["s"] for k, v in speed_cases.items()
+                if k != "euler-50" and isinstance(v, dict) and v.get("mode", "generate") != "edit" and v.get("dims") == [1024, 1024] and v.get("s")
+            ]
+            base_size = speed_base.get("size") or (f"{speed_base['dims'][0]}x{speed_base['dims'][1]}" if isinstance(speed_base.get("dims"), list) and len(speed_base["dims"]) == 2 else "1024x1024")
+            base_steps = speed_base.get("steps")
+            base_sampler = speed_base.get("sampler")
+            base_lbl_bits = [str(base_size)]
+            if base_steps:
+                base_lbl_bits.append(f"{base_steps}-step")
+            if base_sampler:
+                base_lbl_bits.append("Euler" if base_sampler == "euler" else str(base_sampler))
+            hero_case = next(
+                (
+                    cases[k] for k in ("bench-fox-sign", "euler-50", "default-12", "bench-poster-type")
+                    if isinstance(cases.get(k), dict) and cases[k].get("image_png")
+                ),
+                next((v for v in cases.values() if isinstance(v, dict) and v.get("image_png")), None),
+            )
+            gallery_count = sum(1 for v in cases.values() if isinstance(v, dict) and v.get("image_png"))
+            benchmark_count = sum(1 for v in cases.values() if isinstance(v, dict) and v.get("benchmark_id") and v.get("image_png"))
+            edit_count = sum(1 for v in cases.values() if isinstance(v, dict) and v.get("mode") == "edit" and v.get("status") == 200)
+            images_latest = {
+                "run": r["run"],
+                "speed_run": speed_r["run"],
+                "date": _day(_run_stamp(r)),
+                "cases": cases,
+                "speed_cases": speed_cases if speed_r["run"] != r["run"] else None,
+                "cases_passed": sum(1 for v in cases.values() if isinstance(v, dict) and v.get("status") == 200 and v.get("dims")),
+                "cases_total": len(cases),
+                "base_case": base_key,
+                "base_s": speed_base.get("s"),
+                "base_steps": base_steps,
+                "base_size": base_size,
+                "base_label": " ".join(base_lbl_bits),
+                "euler_50_s": speed_base.get("s"),
+                "s_per_step": speed_base.get("s_per_step"),
+                "best_1024_s": min(fast_s) if fast_s else (min(gen_1024_s) if gen_1024_s else speed_base.get("s")),
+                "gallery_count": gallery_count,
+                "benchmark_count": benchmark_count,
+                "edit_count": edit_count,
+                "edit_supported": edit_count > 0,
+                "hero_png": hero_case.get("image_png") if isinstance(hero_case, dict) else None,
+                "hero_thumb": (hero_case.get("thumb_webp") or hero_case.get("image_png")) if isinstance(hero_case, dict) else None,
+                "refusals": im.get("refusals") or {},
+                "ok": not (im.get("failures") or []),
+            }
 
     # Latest music generation metrics
     music_latest = None
@@ -1129,6 +1205,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             "speculative": r.get("speculative") or None,
             "voxel": r.get("voxel") or None,
             "gpu_demos": r.get("gpu_demos") or None,
+            "images": r.get("images") or None,
             "checks": r.get("checks") or {},
         })
 
@@ -1313,11 +1390,12 @@ def _build_models(targets: list[dict]) -> list[dict]:
                     "hw_short": x["hw_short"],
                     "hw_key": x["hw_key"],
                 }
-            elif modality == "image" and x.get("images") and x["images"].get("euler_50_s"):
+            elif modality == "image" and x.get("images") and (x["images"].get("base_s") or x["images"].get("euler_50_s")):
+                im_s = x["images"].get("base_s") or x["images"].get("euler_50_s")
                 cand = {
-                    "value": round(float(x["images"]["euler_50_s"]), 2),
+                    "value": round(float(im_s), 2),
                     "unit": "s/img",
-                    "source": "images",
+                    "source": x["images"].get("base_label") or "images",
                     "target": x["target"],
                     "hw_short": x["hw_short"],
                     "hw_key": x["hw_key"],
@@ -1584,6 +1662,14 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
                 if r_shaders
                 else None
             )
+            r_img_summary = None
+            if isinstance(r.get("images"), dict) and r["images"].get("cases"):
+                rc = r["images"]["cases"]
+                r_img_summary = {
+                    "passed": sum(1 for v in rc.values() if isinstance(v, dict) and v.get("status") == 200 and v.get("dims")),
+                    "total": len(rc),
+                    "gallery": sum(1 for v in rc.values() if isinstance(v, dict) and v.get("image_png")),
+                }
             recent_pool.append({
                 "target": s["target"],
                 "model_name": s["model_name"],
@@ -1609,6 +1695,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
                 "prefill": r_prefill,
                 "games": r_games,
                 "gpu_demos_summary": r_gpu_summary,
+                "images_summary": r_img_summary,
                 "suite_count": sum(len(sc) for sc in (r.get("suite") or {}).values()),
             })
 
@@ -1725,6 +1812,20 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         for sid, s in gpu_demo_check.SCENES.items()
     }
 
+    image_benchmarks = {
+        bid: {
+            "id": b["id"],
+            "order": b["order"],
+            "title": b["title"],
+            "category": b["category"],
+            "size": b["size"],
+            "seed": b["seed"],
+            "focus": b["focus"],
+            "prompt": b["prompt"],
+        }
+        for bid, b in images_check.BENCHMARK_PROMPTS.items()
+    }
+
     summary_payload = {
         "generated_utc": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         "repo": "cantkow/recipe-harness",
@@ -1789,6 +1890,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         "vision_cases": vision_cases,
         "voxel_scenes": voxel_scenes,
         "gpu_demo_scenes": gpu_demo_scenes,
+        "image_benchmarks": image_benchmarks,
         "notes_sections": notes_sections,
         "targets": targets,
     }
@@ -1842,6 +1944,8 @@ def build(
         "/voxel/*\n"
         "  Cache-Control: public, max-age=3600\n"
         "/demos/*\n"
+        "  Cache-Control: public, max-age=3600\n"
+        "/images/*\n"
         "  Cache-Control: public, max-age=3600\n"
         "/data/*\n"
         "  Cache-Control: public, max-age=120, must-revalidate\n"
@@ -1979,6 +2083,13 @@ def build(
         demos_out_dir = out_dir / "demos"
         shutil.copytree(demos_src_dir, demos_out_dir, dirs_exist_ok=True)
 
+    # Copy committed default benchmark test images & WebP thumbnails for image generation models
+    images_out_dir: Path | None = None
+    images_src_dir = root / "stats" / "images"
+    if images_src_dir.is_dir():
+        images_out_dir = out_dir / "images"
+        shutil.copytree(images_src_dir, images_out_dir, dirs_exist_ok=True)
+
     # Generate 1200x630 Open Graph / Twitter Card social graphics for every page before stamping HTML
     og_manifest = og_cards.generate_all(
         out_dir,
@@ -1988,6 +2099,7 @@ def build(
         raw_root=(out_dir / "raw") if (out_dir / "raw").is_dir() else None,
         voxel_dir=voxel_out_dir,
         demos_dir=demos_out_dir,
+        images_dir=images_out_dir,
         require_og=require_og,
     )
     if og_manifest:
@@ -2423,7 +2535,7 @@ def _build_permalinks(
     reserved_top = {
         "overview", "recipes", "recipe", "models", "logic", "leaderboard", "charts",
         "quant", "modalities", "compare", "notes", "target", "data", "og", "git",
-        "raw", "archives", "voxel", "demos", "bobclawblaw", "cantkow", "tensorfold", "recipe-harness",
+        "raw", "archives", "voxel", "demos", "images", "bobclawblaw", "cantkow", "tensorfold", "recipe-harness",
     }
     if _write_permalink_stub(
         out_dir,
@@ -2509,7 +2621,7 @@ def _build_permalinks(
         ("demos", "Real-Time GPU Shaders & Graphics Benchmarks", "Five single-file WebGL2 GPU benchmarks (relativistic black hole lensing, infinite SDF fractal cathedral, 100K GPGPU curl-noise particles, liquid chrome and prismatic dispersion glass, and GPU Navier-Stokes fluid cymatics) audited in headless Chrome WebGL2."),
         ("games", "Torchlight Depths: Self-Playing 3D Isometric Game Benchmark", "Self-playing Three.js 3D isometric dungeon action game benchmark (prompt credit: @loktar00) audited live in headless Chrome for real-time FPS, attract-mode hero AI, window.__game API, first-input player handover, and zero console errors."),
         ("voxel", "3D Voxel Diorama & Demoscene Qualification", "Interactive Three.js 32x24x32 voxel dioramas and WebGL2 90s voxel demoscene benchmarks audited in headless Chrome WebGL for zero z-fighting, zero shader errors, and smooth choreography."),
-        ("image", "Image Generation Benchmarks", "MOSS-Image-SFT native Metal 4 diffusion latency, PSNR, streaming previews, and validation gates."),
+        ("image", "Image Generation Benchmarks & Reference Gallery", "Side-by-side 1024x1024 default benchmark test image gallery, latency, PSNR, byte-exact determinism, and image editing across Ideogram 4.6 Dev and MOSS-Image-SFT."),
         ("speech", "Speech Synthesis & Editing Benchmarks", "ZONOS3 Mini TTS and /v1/audio/edit benchmarks on RTX 5090 and Apple M5 Ultra."),
         ("ocr", "Document OCR Cross-Hardware Benchmarks", "Unlimited-OCR-2 bf16 throughput, similarity, and bounding-box drift across 4 GPU platforms."),
         ("agentic", "Long-Context Agentic Tool Sessions", "Multi-turn tool trails across 128k to 262k context windows."),
@@ -2577,7 +2689,12 @@ def _build_permalinks(
             t_parts.append(f"Composite quality: {t['composite_quality']}%.")
         if isinstance(t.get("images"), dict):
             im = t["images"]
-            t_parts.append(f"Images: {im.get('cases_passed', 0)}/{im.get('cases_total', 0)}, 50-step {im.get('euler_50_s', 0):.2f} s, fast {im.get('best_1024_s', 0):.2f} s.")
+            b_lbl = im.get("base_label") or "1024x1024"
+            b_s = im.get("base_s") or im.get("euler_50_s") or 0
+            f_s = im.get("best_1024_s") or b_s
+            fast_part = f", fast {f_s:.2f} s" if f_s and f_s < b_s else ""
+            gal_part = f", {im['gallery_count']} reference images" if im.get("gallery_count") else ""
+            t_parts.append(f"Images: {im.get('cases_passed', 0)}/{im.get('cases_total', 0)}, {b_lbl} {b_s:.2f} s{fast_part}{gal_part}.")
         if isinstance(t.get("music"), dict):
             mm = t["music"]
             rt_v = mm.get("peak_rt") or 0

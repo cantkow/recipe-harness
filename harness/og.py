@@ -762,6 +762,87 @@ def _render_section(
     return _save_png(img, out_path)
 
 
+def _collect_image_thumbs(
+    images_dir: Path | None,
+    target_ids: list[str],
+    limit: int = 4,
+) -> list[tuple[Path, str]]:
+    """Collect up to ``limit`` representative benchmark test PNGs under ``images_dir/<tid>/``."""
+    if images_dir is None or not images_dir.is_dir():
+        return []
+    preferred = (
+        ("bench-fox-sign.png", "Fox & Sign"),
+        ("bench-poster-type.png", "Swiss Poster"),
+        ("bench-neon-ramen.png", "Tokyo Ramen"),
+        ("bench-fox-edit.png", "Image Edit"),
+        ("bench-watch-macro.png", "Watch Macro"),
+        ("bench-botanical-ink.png", "Botanical Ink"),
+        ("bench-cathedral-light.png", "Library Atrium"),
+        ("euler-50.png", "Euler 50"),
+        ("default-12.png", "Default 12"),
+    )
+    thumbs: list[tuple[Path, str]] = []
+    seen: set[Path] = set()
+    multi = len(target_ids) > 1
+    for fname, lbl in preferred:
+        for tid in target_ids:
+            p = images_dir / tid / fname
+            if p.is_file() and p not in seen:
+                seen.add(p)
+                short_t = "Ideogram 4.6" if "ideogram" in tid.lower() else ("MOSS-Image" if "moss" in tid.lower() else tid[:14])
+                thumbs.append((p, f"{short_t}: {lbl}" if multi else lbl))
+                if len(thumbs) >= limit:
+                    return thumbs
+    for tid in target_ids:
+        tdir = images_dir / tid
+        if not tdir.is_dir():
+            continue
+        for p in sorted(tdir.glob("*.png")):
+            if p not in seen:
+                seen.add(p)
+                thumbs.append((p, p.stem))
+                if len(thumbs) >= limit:
+                    return thumbs
+    return thumbs
+
+
+def _image_kpis(im: dict, accent: tuple[int, int, int]) -> list[tuple[str, str, str, tuple[int, int, int]]]:
+    """Build accurate 4-KPI row for any image target (MOSS sampler sweeps or Ideogram 12/20-step + edits)."""
+    cases = im.get("speed_cases") or im.get("cases") or {}
+    all_cases = im.get("cases") or {}
+    refs = im.get("refusals") or {}
+    ref_ok = sum(1 for v in refs.values() if isinstance(v, dict) and v.get("status") == v.get("expected"))
+    ref_sub = f"refusals {ref_ok}/{len(refs)} PASS" if refs else "1024x1024 verified"
+    if "euler-50" in cases and (cases.get("dpm2m-28-cfg075") or cases.get("dpm2m-28")):
+        dpm_cfg = cases.get("dpm2m-28-cfg075") or cases.get("dpm2m-28") or {}
+        fast = cases.get("fast-combo") or {}
+        return [
+            ("50-STEP EULER", _fmt_num(im.get("euler_50_s"), " s", 2), f"{_fmt_num(im.get('s_per_step'), ' s/step', 3)} lossless", accent),
+            ("SERVED QUALITY", _fmt_num(dpm_cfg.get("s"), " s", 2), f"{_fmt_num(dpm_cfg.get('psnr_db'), ' dB PSNR', 1)} ({_fmt_num(dpm_cfg.get('speedup'), 'x', 2)})", C_5090),
+            ("TURBO COMBO", _fmt_num(fast.get("s") or im.get("best_1024_s"), " s", 2), f"{_fmt_num(fast.get('speedup'), 'x faster', 2)} (1024x1024)", C_SPARK),
+            ("IMAGE GATES", f"{im.get('cases_passed', 0)}/{im.get('cases_total', 0)}", ref_sub, C_PASS),
+        ]
+    base_s = im.get("base_s") or im.get("euler_50_s")
+    base_steps = im.get("base_steps")
+    base_title = f"{base_steps}-STEP 1024px" if base_steps else "DEFAULT 1024px"
+    detail_c = cases.get("detail-20") or all_cases.get("detail-20")
+    fast_512 = cases.get("fast-512") or next((v for v in cases.values() if isinstance(v, dict) and v.get("dims") == [512, 512] and v.get("s")), None)
+    kpis: list[tuple[str, str, str, tuple[int, int, int]]] = [
+        (base_title, _fmt_num(base_s, " s", 2), f"{_fmt_num(im.get('s_per_step'), ' s/step', 3)} warm", accent),
+    ]
+    if detail_c and detail_c.get("s"):
+        kpis.append(("20-STEP DETAIL", _fmt_num(detail_c.get("s"), " s", 2), f"{_fmt_num(detail_c.get('s_per_step'), ' s/step', 3)} 1024px", C_5090))
+    if fast_512 and fast_512.get("s"):
+        kpis.append(("512x512 FAST", _fmt_num(fast_512.get("s"), " s", 2), "byte-exact repeat" if fast_512.get("repeat_identical") else "fast generation", C_SPARK))
+    elif im.get("gallery_count"):
+        kpis.append(("REF GALLERY", f"{im['gallery_count']} PNGs", "default benchmark suite", C_SPARK))
+    if im.get("edit_supported") and len(kpis) < 4:
+        kpis.append(("IMAGE GATES", f"{im.get('cases_passed', 0)}/{im.get('cases_total', 0)}", "T2I + /v1/images/edits", C_PASS))
+    else:
+        kpis.append(("IMAGE GATES", f"{im.get('cases_passed', 0)}/{im.get('cases_total', 0)}", ref_sub, C_PASS))
+    return kpis[:4]
+
+
 def _render_target(
     t: dict,
     questions: list[dict],
@@ -769,6 +850,7 @@ def _render_target(
     *,
     voxel_dir: Path | None = None,
     demos_dir: Path | None = None,
+    images_dir: Path | None = None,
 ) -> str:
     tid = t["target"]
     hw_key = t.get("hw_key") or "other"
@@ -826,28 +908,31 @@ def _render_target(
     elif modality == "image" and isinstance(t.get("images"), dict):
         im = t["images"]
         cases = im.get("cases") or {}
-        dpm_cfg = cases.get("dpm2m-28-cfg075") or cases.get("dpm2m-28") or {}
-        fast = cases.get("fast-combo") or {}
-        kpis = [
-            ("50-STEP EULER", _fmt_num(im.get("euler_50_s"), " s", 2), f"{_fmt_num(im.get('s_per_step'), ' s/step', 3)} lossless", accent),
-            ("SERVED QUALITY", _fmt_num(dpm_cfg.get("s"), " s", 2), f"{_fmt_num(dpm_cfg.get('psnr_db'), ' dB PSNR', 1)} ({_fmt_num(dpm_cfg.get('speedup'), 'x', 2)})", C_5090),
-            ("TURBO COMBO", _fmt_num(fast.get("s") or im.get("best_1024_s"), " s", 2), f"{_fmt_num(fast.get('speedup'), 'x faster', 2)} (1024x1024)", C_SPARK),
-            ("IMAGE GATES", f"{im.get('cases_passed', 0)}/{im.get('cases_total', 0)}", f"refusals {len(im.get('refusals') or {})}/{len(im.get('refusals') or {})} PASS", C_PASS),
-        ]
+        kpis = _image_kpis(im, accent)
         _draw_kpi_row(draw, kpis, y=260, h=162)
-        bar_items = []
-        for cname, label, col in (
-            ("euler-50", "Euler 50", C_OTHER),
-            ("dpm2m-28", "DPM++ 2M 28", C_M5),
-            ("dpm2m-28-cfg075", "DPM2M cfg0.75", C_5090),
-            ("fast-combo", "Turbo Combo", C_SPARK),
-        ):
-            c = cases.get(cname)
-            if c and c.get("s"):
-                bar_items.append((label, float(c["s"]), f"{c['s']:.2f} s", col))
-        if bar_items:
-            _draw_bars_strip(draw, "1024x1024 WALL LATENCY BY SAMPLER MODE (LOWER IS FASTER)", bar_items, y=444, h=96)
-            drawn_strip = True
+        ithumbs = _collect_image_thumbs(images_dir, [tid], limit=4)
+        if ithumbs:
+            drawn_strip = _draw_thumb_gallery_strip(
+                img, draw, "DEFAULT BENCHMARK REFERENCE IMAGES", ithumbs, y=438, h=106, accent=accent
+            )
+        if not drawn_strip:
+            bar_items = []
+            for cname, label, col in (
+                ("euler-50", "Euler 50", C_OTHER),
+                ("dpm2m-28", "DPM++ 2M 28", C_M5),
+                ("dpm2m-28-cfg075", "DPM2M cfg0.75", C_5090),
+                ("fast-combo", "Turbo Combo", C_SPARK),
+                ("bench-fox-sign", "1024px 12-Step", C_M5),
+                ("detail-20", "1024px 20-Step", C_5090),
+                ("bench-fox-edit", "1024px Edit", C_DRAFT),
+                ("fast-512", "512px 12-Step", C_SPARK),
+            ):
+                c = cases.get(cname)
+                if c and c.get("s"):
+                    bar_items.append((label, float(c["s"]), f"{c['s']:.2f} s", col))
+            if bar_items:
+                _draw_bars_strip(draw, "WALL LATENCY BY MODE (LOWER IS FASTER)", bar_items[:4], y=444, h=96)
+                drawn_strip = True
 
     elif modality == "speech" and isinstance(t.get("speech"), dict):
         sp = t["speech"]
@@ -1026,6 +1111,7 @@ def _render_model(
     *,
     demos_dir: Path | None = None,
     voxel_dir: Path | None = None,
+    images_dir: Path | None = None,
 ) -> str:
     slug = mod["slug"]
     hws = mod.get("hardware") or []
@@ -1092,6 +1178,14 @@ def _render_model(
         if gthumbs:
             drawn_strip = _draw_thumb_gallery_strip(
                 img, draw, "PLAYABLE TORCHLIGHT DEPTHS 3D GAME PREVIEWS", gthumbs[:4], y=438, h=106, accent=accent
+            )
+
+    if not drawn_strip and (mod.get("modality") or "").lower() == "image":
+        mod_tids = [str(tid) for tid in (mod.get("targets") or []) if tid]
+        ithumbs = _collect_image_thumbs(images_dir, mod_tids, limit=4)
+        if ithumbs:
+            drawn_strip = _draw_thumb_gallery_strip(
+                img, draw, "DEFAULT BENCHMARK TEST REFERENCE IMAGES", ithumbs, y=438, h=106, accent=accent
             )
 
     if not drawn_strip:
@@ -1825,6 +1919,8 @@ def _render_recipe(
     raw_dir: Path | None,
     questions: list[dict],
     out_path: Path,
+    *,
+    images_dir: Path | None = None,
 ) -> str:
     """Render a dedicated 1200x630 Open Graph card driven by this specific recipe's stats."""
     slug = str(rec.get("slug") or "")
@@ -1841,7 +1937,7 @@ def _render_recipe(
         modality = "llm"
     if "drama" in slug_l or "text-to-speech" in desc.lower():
         modality = "speech"
-    elif "moss-image" in slug_l or "text-to-image" in desc.lower():
+    elif "moss-image" in slug_l or "ideogram" in slug_l or "text-to-image" in desc.lower():
         modality = "image"
     elif "magenta" in slug_l:
         modality = "music"
@@ -2007,14 +2103,8 @@ def _render_recipe(
 
     elif modality == "image":
         if isinstance(merged.get("images"), dict):
-            im = merged["images"]
-            cases = im.get("cases") or {}
-            dpm_cfg = cases.get("dpm2m-28-cfg075") or cases.get("dpm2m-28") or {}
-            fast = cases.get("fast-combo") or {}
-            _add_kpi("50-STEP EULER", _fmt_num(im.get("euler_50_s"), " s", 2), f"{_fmt_num(im.get('s_per_step'), ' s/step', 3)} lossless", accent)
-            _add_kpi("SERVED QUALITY", _fmt_num(dpm_cfg.get("s"), " s", 2), f"{_fmt_num(dpm_cfg.get('psnr_db'), ' dB PSNR', 1)} ({_fmt_num(dpm_cfg.get('speedup'), 'x', 2)})", C_5090)
-            _add_kpi("TURBO COMBO", _fmt_num(fast.get("s") or im.get("best_1024_s"), " s", 2), f"{_fmt_num(fast.get('speedup'), 'x faster', 2)} (1024x1024)", C_SPARK)
-            _add_kpi("IMAGE GATES", f"{im.get('cases_passed', 0)}/{im.get('cases_total', 0)}", "1024x1024 verified", C_PASS)
+            for k_lbl, k_val, k_sub, k_col in _image_kpis(merged["images"], accent):
+                _add_kpi(k_lbl, k_val, k_sub, k_col)
         else:
             if rm.get("img_pass_s"):
                 _add_kpi("1024x1024 PASS", f"{rm['img_pass_s']:.3f} s", f"{rm.get('img_speedup', '1.39x')} vs torch ({rm.get('img_50_s', 35.2):.1f}s / 50)", accent)
@@ -2156,20 +2246,31 @@ def _render_recipe(
     # Bottom strip: modality-specific charts/pills > verified gate pills > ruler bars > logic strip > stack
     drawn_strip = False
     if modality == "image" and isinstance(merged.get("images"), dict):
-        cases = merged["images"].get("cases") or {}
-        bar_items = []
-        for cname, label, col in (
-            ("euler-50", "Euler 50", C_OTHER),
-            ("dpm2m-28", "DPM++ 2M 28", C_M5),
-            ("dpm2m-28-cfg075", "DPM2M cfg0.75", C_5090),
-            ("fast-combo", "Turbo Combo", C_SPARK),
-        ):
-            c = cases.get(cname)
-            if c and c.get("s"):
-                bar_items.append((label, float(c["s"]), f"{c['s']:.2f} s", col))
-        if bar_items:
-            _draw_bars_strip(draw, "1024x1024 WALL LATENCY BY SAMPLER MODE (LOWER IS FASTER)", bar_items, y=444, h=96)
-            drawn_strip = True
+        linked_tids = [str(t.get("target") or "") for t in linked_targets if t.get("target")]
+        ithumbs = _collect_image_thumbs(images_dir, linked_tids, limit=4)
+        if ithumbs:
+            drawn_strip = _draw_thumb_gallery_strip(
+                img, draw, "DEFAULT BENCHMARK REFERENCE IMAGES", ithumbs, y=438, h=106, accent=accent
+            )
+        if not drawn_strip:
+            cases = merged["images"].get("cases") or {}
+            bar_items = []
+            for cname, label, col in (
+                ("euler-50", "Euler 50", C_OTHER),
+                ("dpm2m-28", "DPM++ 2M 28", C_M5),
+                ("dpm2m-28-cfg075", "DPM2M cfg0.75", C_5090),
+                ("fast-combo", "Turbo Combo", C_SPARK),
+                ("bench-fox-sign", "1024px 12-Step", C_M5),
+                ("detail-20", "1024px 20-Step", C_5090),
+                ("bench-fox-edit", "1024px Edit", C_DRAFT),
+                ("fast-512", "512px 12-Step", C_SPARK),
+            ):
+                c = cases.get(cname)
+                if c and c.get("s"):
+                    bar_items.append((label, float(c["s"]), f"{c['s']:.2f} s", col))
+            if bar_items:
+                _draw_bars_strip(draw, "WALL LATENCY BY MODE (LOWER IS FASTER)", bar_items[:4], y=444, h=96)
+                drawn_strip = True
     elif modality == "image":
         _draw_pill_strip(
             draw,
@@ -2460,6 +2561,8 @@ def _render_modality_section(
     voxel_dir: Path | None,
     demos_dir: Path | None,
     out_path: Path,
+    *,
+    images_dir: Path | None = None,
 ) -> str:
     meta = summary.get("meta") or {}
     stamp = meta.get("date_max") or ""
@@ -2664,22 +2767,52 @@ def _render_modality_section(
 
     if sec == "image":
         img_ts = [t for t in targets if t.get("modality") == "image" and isinstance(t.get("images"), dict)]
-        best_fast = min((t["images"].get("best_1024_s") for t in img_ts if t["images"].get("best_1024_s")), default=None)
-        best_euler = min((t["images"].get("euler_50_s") for t in img_ts if t["images"].get("euler_50_s")), default=None)
+        best_fast = min((t["images"].get("best_1024_s") or t["images"].get("base_s") for t in img_ts if (t["images"].get("best_1024_s") or t["images"].get("base_s"))), default=None)
+        total_refs = sum(int(t["images"].get("gallery_count") or 0) for t in img_ts)
+        edit_n = sum(1 for t in img_ts if t["images"].get("edit_supported"))
+        ithumbs = _collect_image_thumbs(images_dir, [t["target"] for t in img_ts], limit=4)
+        if ithumbs:
+            img, draw = _new_canvas(C_M5, C_DRAFT)
+            _draw_header(
+                draw,
+                right_pills=[("Image Gen", C_DRAFT, True), (f"{len(img_ts)} Models", C_M5, False), (f"{total_refs} Refs", C_PASS, False)],
+                kicker="MODALITIES  /  IMAGE GEN",
+            )
+            _draw_title_block(
+                draw,
+                "Image Generation & Reference Gallery",
+                "Side-by-side 1024x1024 default benchmark test images, native edits, PSNR ablations, and exact determinism.",
+                y=104,
+                max_lines=2,
+            )
+            _draw_kpi_row(
+                draw,
+                [
+                    ("IMAGE MODELS", f"{len(img_ts)}", "TensorFold native Metal 4", C_M5),
+                    ("REFERENCE PNGS", f"{total_refs}", "6 standardized prompts + sweeps", C_INFO),
+                    ("FASTEST 1024px", _fmt_num(best_fast, " s", 2), "warm single-image latency", C_5090),
+                    ("NATIVE EDITS", f"{edit_n}/{len(img_ts)}", "POST /v1/images/edits", C_PASS),
+                ],
+                y=252,
+                h=160,
+            )
+            _draw_thumb_gallery_strip(img, draw, "SIDE-BY-SIDE DEFAULT BENCHMARK TEST IMAGES", ithumbs, y=436, h=108, accent=C_M5)
+            _draw_footer(draw, "modalities/image/", stamp=stamp, right_label="IMAGE BENCHMARK GALLERY")
+            return _save_png(img, out_path)
         bars = [
-            (t.get("model_name") or t["target"], float(t["images"]["best_1024_s"]), f"{t['images']['best_1024_s']:.2f} s", HW_COLORS.get(t.get("hw_key") or "", C_M5))
-            for t in sorted(img_ts, key=lambda x: x["images"].get("best_1024_s") or 9999)[:4]
-            if t["images"].get("best_1024_s")
+            (t.get("model_name") or t["target"], float(t["images"].get("best_1024_s") or t["images"].get("base_s")), f"{(t['images'].get('best_1024_s') or t['images'].get('base_s')):.2f} s", HW_COLORS.get(t.get("hw_key") or "", C_M5))
+            for t in sorted(img_ts, key=lambda x: x["images"].get("best_1024_s") or x["images"].get("base_s") or 9999)[:4]
+            if t["images"].get("best_1024_s") or t["images"].get("base_s")
         ]
         return _render_section(
             "modalities/image/",
             "Image Generation Benchmarks",
-            "Native Metal 4 and CUDA diffusion latency, PSNR fidelity, streaming previews, and validation gates.",
+            "Native Metal 4 and CUDA diffusion latency, reference gallery, edits, PSNR fidelity, and validation gates.",
             [
-                ("IMAGE TARGETS", f"{len(img_ts)}", "verified diffusion builds", C_M5),
-                ("FASTEST 1024px", _fmt_num(best_fast, " s", 2), "turbo sampler combo", C_5090),
-                ("50-STEP EULER", _fmt_num(best_euler, " s", 2), "lossless reference baseline", C_SPARK),
-                ("RESOLUTION", "1024x1024", "PSNR + refusal gates", C_PASS),
+                ("IMAGE MODELS", f"{len(img_ts)}", "verified diffusion builds", C_M5),
+                ("FASTEST 1024px", _fmt_num(best_fast, " s", 2), "warm single-image latency", C_5090),
+                ("REF GALLERY", f"{total_refs} PNGs", "standardized benchmark suite", C_SPARK),
+                ("RESOLUTION", "1024x1024", "determinism + refusal gates", C_PASS),
             ],
             C_M5, C_DRAFT, stamp, out_path,
             pills=[("Image Gen", C_DRAFT, True), (f"{len(img_ts)} Targets", C_M5, False)],
@@ -3273,6 +3406,7 @@ def generate_all(
     raw_root: Path | None = None,
     voxel_dir: Path | None = None,
     demos_dir: Path | None = None,
+    images_dir: Path | None = None,
     require_og: bool = False,
 ) -> dict[str, str]:
     """Generate 1200x630 social cards into ``out_dir/og/`` and return ``rel_path -> sha8``."""
@@ -3385,7 +3519,7 @@ def generate_all(
             "Specialized Modalities Hub",
             "WebGL2 GPU demos, 3D voxels, image generation, speech synthesis & editing, OCR, and 262K agentic trails.",
             [
-                ("IMAGE GEN", _fmt_num(best_img_s, " s", 2) if best_img_s else "n/a", "MOSS-Image-SFT 1024x1024", C_M5),
+                ("IMAGE GEN", _fmt_num(best_img_s, " s", 2) if best_img_s else "n/a", f"{len(img_targets)} models, 1024x1024 gallery", C_M5),
                 ("SPEECH TTS", _fmt_num((recs.get("peak_speech") or {}).get("value"), "x RT"), "ZONOS3 Mini concurrent", C_5090),
                 ("DOC OCR", _fmt_num((recs.get("peak_ocr") or {}).get("value"), " tok/s", 0), "Unlimited-OCR-2 bf16", C_SPARK),
                 ("AGENTIC", f"{ag_peak // 1000:,}K tok" if ag_peak else "n/a", "0 repeat reads, 34/34", C_4090),
@@ -3429,7 +3563,7 @@ def generate_all(
     for sec in ("demos", "games", "voxel", "image", "speech", "ocr", "agentic"):
         _add(
             f"og/modalities/{sec}.png",
-            lambda _sec=sec: _render_modality_section(_sec, summary_payload, voxel_dir, demos_dir, og_dir / "modalities" / f"{_sec}.png"),
+            lambda _sec=sec: _render_modality_section(_sec, summary_payload, voxel_dir, demos_dir, og_dir / "modalities" / f"{_sec}.png", images_dir=images_dir),
         )
 
     # Per-model cards
@@ -3438,7 +3572,7 @@ def generate_all(
         if slug:
             _add(
                 f"og/models/{slug}.png",
-                lambda _m=mod, _s=slug: _render_model(_m, og_dir / "models" / f"{_s}.png", demos_dir=demos_dir, voxel_dir=voxel_dir),
+                lambda _m=mod, _s=slug: _render_model(_m, og_dir / "models" / f"{_s}.png", demos_dir=demos_dir, voxel_dir=voxel_dir, images_dir=images_dir),
             )
 
     # Per-showdown cards
@@ -3461,7 +3595,7 @@ def generate_all(
         tid = t["target"]
         _add(
             f"og/target/{tid}.png",
-            lambda _t=t, _tid=tid: _render_target(_t, questions, og_dir / "target" / f"{_tid}.png", voxel_dir=voxel_dir, demos_dir=demos_dir),
+            lambda _t=t, _tid=tid: _render_target(_t, questions, og_dir / "target" / f"{_tid}.png", voxel_dir=voxel_dir, demos_dir=demos_dir, images_dir=images_dir),
         )
         if t.get("logic"):
             _add(
@@ -3514,7 +3648,7 @@ def generate_all(
         _add(
             f"og/recipe/{rslug}.png",
             lambda _rec=rec, _det=(r_details.get(rslug) or rec), _lnk=linked, _raw=r_raw, _rs=rslug: _render_recipe(
-                _rec, _det, _lnk, _raw, questions, og_dir / "recipe" / f"{_rs}.png"
+                _rec, _det, _lnk, _raw, questions, og_dir / "recipe" / f"{_rs}.png", images_dir=images_dir
             ),
         )
         for doc in rec.get("docs") or []:

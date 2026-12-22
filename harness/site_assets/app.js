@@ -218,8 +218,9 @@
     if (t.modality === "ocr" && t.ocr && t.ocr.decode_max) {
       return { value: t.ocr.decode_max, unit: "tok/s", sub: "document OCR decode" };
     }
-    if (t.modality === "image" && t.images && t.images.euler_50_s) {
-      return { value: t.images.euler_50_s, unit: "s", sub: "1024x1024 50-step Euler" };
+    if (t.modality === "image" && t.images && (t.images.base_s || t.images.euler_50_s)) {
+      const sVal = t.images.base_s || t.images.euler_50_s;
+      return { value: sVal, unit: "s", sub: t.images.base_label || "1024x1024" };
     }
     const c1 = t.ruler && t.ruler.c1 ? t.ruler.c1 : null;
     if (c1 && (c1.code || c1.avg || c1.median_prompt)) {
@@ -997,6 +998,7 @@
         <div class="hero-actions">
           <a href="#/models" class="btn btn-primary">Browse Models (${(d.models || []).length})</a>
           <a href="#/modalities/demos" class="btn">Live WebGL2 Demos</a>
+          <a href="#/modalities/image" class="btn">Image Benchmark Gallery</a>
           <a href="#/logic" class="btn">10-Question Logic Gate</a>
           <a href="#/recipes" class="btn">Published Recipes (${(d.recipes || []).length})</a>
           <a href="#/leaderboard" class="btn">Master Leaderboard</a>
@@ -2158,6 +2160,15 @@
       getTargetVoxels(t).forEach((vx) => voxelCards.push({ t, vx }));
     });
     const voxelTargets = d.targets.filter((t) => getTargetVoxels(t).length > 0);
+    const imageTargets = d.targets
+      .filter((t) => t.modality === "image" && t.images)
+      .sort((a, b) => {
+        const ab = (a.images && a.images.benchmark_count) || 0;
+        const bb = (b.images && b.images.benchmark_count) || 0;
+        if (bb !== ab) return bb - ab;
+        return ((a.images && (a.images.base_s || a.images.euler_50_s)) || 999) - ((b.images && (b.images.base_s || b.images.euler_50_s)) || 999);
+      });
+    const totalImageRefs = imageTargets.reduce((s, t) => s + ((t.images && t.images.gallery_count) || 0), 0);
     const speechTargets = d.targets.filter((t) => t.modality === "speech");
     const ocrTargets = d.targets
       .filter((t) => t.modality === "ocr")
@@ -2180,8 +2191,10 @@
     const shaderScenesCount = allDemoSpecs.filter((s) => s && s.kind !== "game").length || 5;
     const voxelScenesCount = Object.keys(d.voxel_scenes || {}).length || 3;
     const showGamesTab = gameTargets.length > 0 || sectionId === "games";
+    const normSection = sectionId === "images" ? "image" : sectionId;
 
     const tabs = [
+      ...(imageTargets.length ? [{ id: "image", label: "Image Gen", count: totalImageRefs ? `${totalImageRefs} refs` : `${imageTargets.length} models` }] : []),
       ...(demoTargets.length ? [{ id: "demos", label: "GPU Shaders", count: `${shaderScenesCount} demos` }] : []),
       ...(showGamesTab ? [{ id: "games", label: "3D Games", count: gameTargets.length ? `${gameTargets.length} ${gameTargets.length === 1 ? "model" : "models"}` : "Torchlight" }] : []),
       ...(voxelTargets.length ? [{ id: "voxel", label: "3D Voxels", count: `${voxelScenesCount} scenes` }] : []),
@@ -2190,11 +2203,217 @@
       { id: "agentic", label: "Agentic Sessions", count: `${agenticTargets.reduce((s, t) => s + (t.agentic || []).length, 0)} runs` },
     ];
     const validIds = new Set(tabs.map((x) => x.id));
-    let activeTab = sectionId && validIds.has(sectionId) ? sectionId : (tabs[0] ? tabs[0].id : "speech");
+    let activeTab = normSection && validIds.has(normSection) ? normSection : (tabs[0] ? tabs[0].id : "speech");
 
     function renderActivePanel() {
       const panel = document.getElementById("mod-active-panel");
       if (!panel) return;
+
+      if (activeTab === "image" && imageTargets.length) {
+        const benchSpecs = Object.values(d.image_benchmarks || {}).sort((a, b) => (a.order || 99) - (b.order || 99));
+        const fastest1024 = Math.min(
+          ...imageTargets.map((t) => (t.images && (t.images.best_1024_s || t.images.base_s || t.images.euler_50_s)) || Infinity)
+        );
+        const editTargets = imageTargets.filter((t) => t.images && t.images.edit_supported);
+
+        // Build side-by-side standardized benchmark prompt chapters across all image models
+        const chaptersHtml = benchSpecs
+          .map((bp, idx) => {
+            const entries = [];
+            imageTargets.forEach((t) => {
+              const items = collectImageGalleryItems(t, t.images);
+              const match = items.find((it) => it.benchmark_id === bp.id && it.image_png);
+              if (match) entries.push({ t, item: match });
+            });
+            if (!entries.length) return "";
+            const grpId = registerLightboxGroup(entries.map((e) => e.item));
+            return `<div class="img-compare-chapter">
+              <div class="img-compare-chapter-head">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+                    <span class="pill pill-info">#${idx + 1} &middot; ${esc(bp.category)}</span>
+                    <span class="pill mono">${esc(bp.size)}</span>
+                    <span class="pill mono">seed ${esc(String(bp.seed))}</span>
+                  </div>
+                  <h4 style="margin:0;font-size:15px">${esc(bp.title)}</h4>
+                  <p class="card-sub" style="margin-top:3px">${esc(bp.focus || "")}</p>
+                </div>
+                <span class="pill">${entries.length} ${entries.length === 1 ? "model" : "models"} rendered</span>
+              </div>
+              <div class="img-compare-prompt-box">
+                <div><strong style="color:var(--ink)">Prompt:</strong> ${esc(bp.prompt)}</div>
+                <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(bp.prompt)}">Copy Prompt</button>
+              </div>
+              <div class="${entries.length >= 2 ? "img-gallery-grid-2" : "img-gallery-grid"}">
+                ${entries
+                  .map(({ t, item }, eIdx) => renderImageCaseTile(item, grpId, eIdx, {
+                    showModelHeader: true,
+                    hidePrompt: true,
+                  }))
+                  .join("")}
+              </div>
+            </div>`;
+          })
+          .filter(Boolean)
+          .join("");
+
+        // Native image-to-image edit showcase across targets that support POST /v1/images/edits
+        const editShowcasesHtml = editTargets
+          .map((t) => {
+            const items = collectImageGalleryItems(t, t.images);
+            const editItems = items.filter((it) => it.mode === "edit" && it.image_png);
+            return editItems
+              .map((ed) => {
+                const srcItem = items.find((it) => it.key === ed.edit_of && it.image_png);
+                if (!srcItem) return "";
+                const pairGrp = registerLightboxGroup([srcItem, ed]);
+                return `<div class="img-edit-showcase">
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+                    <div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:5px">
+                        <span class="pill pill-draft">POST /v1/images/edits</span>
+                        <span class="pill pill-info">${esc(t.model_name || t.target)}</span>
+                        <span class="pill mono">${esc(ed.size || "1024x1024")} &middot; ${ed.steps || "?"} steps &middot; ${fmt(ed.s, 2)} s</span>
+                      </div>
+                      <h4 style="margin:0;font-size:14.5px">${esc(ed.label || ed.key)}</h4>
+                    </div>
+                    <a class="btn btn-subtle btn-xs" href="#/target/${encodeURIComponent(t.target)}">Open Dossier &rarr;</a>
+                  </div>
+                  <div class="img-compare-prompt-box" style="margin-top:10px;margin-bottom:0">
+                    <div><strong style="color:var(--ink)">Edit Instruction:</strong> ${esc(ed.prompt || "")}</div>
+                    <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(ed.prompt || "")}">Copy Prompt</button>
+                  </div>
+                  <div class="img-edit-pair">
+                    ${renderImageCaseTile(srcItem, pairGrp, 0, { badgeOverride: "BEFORE (Source Reference)", hidePrompt: true })}
+                    <div class="img-edit-arrow" aria-hidden="true">&rarr;</div>
+                    ${renderImageCaseTile(ed, pairGrp, 1, { badgeOverride: "AFTER (Edited Output)", hidePrompt: true })}
+                  </div>
+                </div>`;
+              })
+              .join("");
+          })
+          .filter(Boolean)
+          .join("");
+
+        panel.innerHTML = `<section class="card" id="mod-image">
+          <div class="card-header">
+            <div>
+              <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                <span class="pill pill-pass">Image Generation &amp; Editing</span>
+                <span class="pill">${imageTargets.length} ${imageTargets.length === 1 ? "model" : "models"}</span>
+                <span class="pill">${benchSpecs.length} default benchmark prompts</span>
+                ${totalImageRefs ? `<span class="pill pill-info">${totalImageRefs} verified PNG references</span>` : ""}
+              </div>
+              <h3 class="card-title">Image Generation Benchmarks &amp; Default Reference Gallery</h3>
+              <p class="card-sub">Every image target evaluated on identical 1024x1024 default benchmark prompts (photorealism, multi-line typography, night reflections, product macro, botanical illustration, and architecture), plus native image editing, sampler PSNR ablations, byte-exact determinism, and API refusal gates. Click any image to inspect full lossless 1:1 pixels.</p>
+            </div>
+            <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/image/">${LINK_SVG} Copy link</button>
+          </div>
+
+          <div class="grid-4" style="margin-bottom:18px">
+            <div class="kpi-card">
+              <span class="kpi-label">Image Models</span>
+              <span class="kpi-value" style="color:var(--c-m5)">${imageTargets.length}</span>
+              <span class="kpi-sub">native TensorFold Metal 4</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Reference Gallery</span>
+              <span class="kpi-value">${totalImageRefs}<span class="kpi-unit">PNGs</span></span>
+              <span class="kpi-sub">${benchSpecs.length} standardized prompts + sweeps</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Fastest 1024x1024</span>
+              <span class="kpi-value" style="color:var(--c-5090)">${Number.isFinite(fastest1024) ? fmt(fastest1024, 2) + `<span class="kpi-unit">s</span>` : "-"}</span>
+              <span class="kpi-sub">warm single-image latency</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Native /v1/images/edits</span>
+              <span class="kpi-value" style="color:var(--c-pass)">${editTargets.length}/${imageTargets.length}</span>
+              <span class="kpi-sub">${editTargets.length ? editTargets.map((x) => x.model_name).join(", ") : "text-to-image only"}</span>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="margin-bottom:22px">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Model &amp; Target</th>
+                  <th>Hardware</th>
+                  <th class="num">Default 1024px</th>
+                  <th class="num">Fastest 1024px</th>
+                  <th class="num">s / Step</th>
+                  <th>Native Edits</th>
+                  <th class="num">Ref Images</th>
+                  <th>Gates</th>
+                  <th class="num">Inspect</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${imageTargets
+                  .map((t) => {
+                    const im = t.images || {};
+                    const bS = im.base_s || im.euler_50_s;
+                    const fS = im.best_1024_s || bS;
+                    return `<tr class="row-clickable" data-go="${esc(t.target)}">
+                      <td>
+                        <div style="font-weight:700">${esc(t.model_name)}</div>
+                        <div class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(t.target)}</div>
+                      </td>
+                      <td>${hwBadge(t)}</td>
+                      <td class="num">
+                        <div style="font-weight:700;color:var(--c-m5)">${bS ? fmt(bS, 2) + " s" : "-"}</div>
+                        <div class="mono" style="font-size:10.5px;color:var(--ink-muted)">${esc(im.base_label || "")}</div>
+                      </td>
+                      <td class="num" style="font-weight:600">${fS ? fmt(fS, 2) + " s" : "-"}</td>
+                      <td class="num mono">${im.s_per_step ? fmt(im.s_per_step, 3) + " s" : "-"}</td>
+                      <td>${im.edit_supported ? `<span class="pill pill-pass">YES (/v1/images/edits)</span>` : `<span class="pill">T2I only</span>`}</td>
+                      <td class="num"><span class="pill pill-info">${im.gallery_count || 0} PNGs</span></td>
+                      <td><span class="pill ${im.ok ? "pill-pass" : "pill-fail"}">${im.cases_passed}/${im.cases_total} PASS</span></td>
+                      <td class="num" onclick="event.stopPropagation()">
+                        <div style="display:inline-flex;gap:6px;align-items:center">
+                          ${recipeBtn(t.recipe_url, t.recipe_repo, "Recipe")}
+                          <a class="btn btn-sm" style="padding:3px 8px;font-size:11px" href="#/target/${encodeURIComponent(t.target)}">Dossier</a>
+                        </div>
+                      </td>
+                    </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+
+          ${chaptersHtml ? `
+            <div style="margin-bottom:22px">
+              <div class="card-header" style="padding:0;margin-bottom:14px;border:none">
+                <div>
+                  <h3 class="card-title">Side-by-Side Default Benchmark Prompts (${benchSpecs.length} Prompts)</h3>
+                  <p class="card-sub">Identical prompts, seeds, and 1024x1024 output resolution rendered across every qualified image model. Click any image to compare full lossless pixels with keyboard arrows.</p>
+                </div>
+              </div>
+              ${chaptersHtml}
+            </div>
+          ` : ""}
+
+          ${editShowcasesHtml ? `
+            <div style="margin-bottom:22px">
+              <div class="card-header" style="padding:0;margin-bottom:12px;border:none">
+                <div>
+                  <h3 class="card-title">Image-to-Image Editing Showcase (POST /v1/images/edits)</h3>
+                  <p class="card-sub">Reference image conditioning verified directly against the served editing endpoint.</p>
+                </div>
+              </div>
+              ${editShowcasesHtml}
+            </div>
+          ` : ""}
+        </section>
+
+        ${imageTargets.map((t) => renderImageGalleryCard(t, t.model_name || t.target, { hideCompareBtn: true })).join("")}`;
+
+        panel.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => openTarget(el.dataset.go)));
+        bindCopyButtons(panel);
+        bindImageGallery(panel);
+        return;
+      }
 
       if (activeTab === "demos" && demoTargets.length) {
         panel.innerHTML = `<section class="card" id="mod-demos">
@@ -3968,6 +4187,430 @@
     </section>`;
   }
 
+  /* ==========================================================================
+     Image Generation Reference Gallery & Full-Resolution Lightbox
+     ========================================================================== */
+
+  let _lbSeq = 0;
+  const _lbGroups = {};
+  const _lbState = { items: [], idx: 0, zoomed: false, bound: false };
+
+  function registerLightboxGroup(items) {
+    const id = `ig_${++_lbSeq}`;
+    _lbGroups[id] = items;
+    return id;
+  }
+
+  function renderLightboxFrame() {
+    const modal = document.getElementById("image-lightbox");
+    if (!modal || !_lbState.items.length) return;
+    const it = _lbState.items[_lbState.idx];
+    const fullUrl = assetUrl(it.image_png);
+    const imgEl = document.getElementById("img-lb-img");
+    const modelEl = document.getElementById("img-lb-model");
+    const titleEl = document.getElementById("img-lb-title");
+    const counterEl = document.getElementById("img-lb-counter");
+    const openEl = document.getElementById("img-lb-open");
+    const pillsEl = document.getElementById("img-lb-pills");
+    const promptRow = document.getElementById("img-lb-prompt-row");
+    const promptEl = document.getElementById("img-lb-prompt");
+    const copyBtn = document.getElementById("img-lb-copy-prompt");
+    const prevBtn = document.getElementById("img-lb-prev");
+    const nextBtn = document.getElementById("img-lb-next");
+    const canvasEl = document.getElementById("img-lb-canvas");
+    const zoomBtn = document.getElementById("img-lb-zoom");
+
+    if (imgEl) {
+      imgEl.src = fullUrl;
+      imgEl.alt = `${it.model_name || it.target}: ${it.label || it.key}`;
+    }
+    if (modelEl) modelEl.textContent = it.model_name || it.target || "Image Model";
+    if (titleEl) titleEl.textContent = `${it.label || it.key} (${it.key})`;
+    if (counterEl) counterEl.textContent = _lbState.items.length > 1 ? `${_lbState.idx + 1} / ${_lbState.items.length}` : "";
+    if (openEl) openEl.href = fullUrl;
+    if (prevBtn) prevBtn.hidden = _lbState.items.length <= 1;
+    if (nextBtn) nextBtn.hidden = _lbState.items.length <= 1;
+    if (canvasEl) canvasEl.classList.toggle("is-zoomed", _lbState.zoomed);
+    if (zoomBtn) zoomBtn.textContent = _lbState.zoomed ? "Fit Screen" : "1:1 Pixels";
+
+    if (pillsEl) {
+      const p = [];
+      if (it.mode === "edit") p.push(`<span class="pill pill-draft">POST /v1/images/edits</span>`);
+      else if (it.benchmark_id) p.push(`<span class="pill pill-info">Default Benchmark</span>`);
+      if (it.dims && it.dims.length === 2) p.push(`<span class="pill mono">${it.dims[0]}x${it.dims[1]}</span>`);
+      else if (it.size) p.push(`<span class="pill mono">${esc(it.size)}</span>`);
+      if (it.steps) p.push(`<span class="pill mono">${it.steps} steps</span>`);
+      if (it.sampler) p.push(`<span class="pill mono">${esc(it.sampler)}</span>`);
+      if (it.guidance !== undefined && it.guidance !== null) p.push(`<span class="pill mono">guidance ${it.guidance}</span>`);
+      if (it.seed !== undefined && it.seed !== null) p.push(`<span class="pill mono">seed ${it.seed}</span>`);
+      if (it.s) p.push(`<span class="pill pill-pass mono">${fmt(it.s, 2)} s${it.s_per_step ? ` (${fmt(it.s_per_step, 3)} s/st)` : ""}</span>`);
+      if (it.psnr_db !== undefined && it.psnr_db !== null) p.push(`<span class="pill pill-info mono">${fmt(it.psnr_db, 1)} dB PSNR${it.speedup ? ` · ${fmt(it.speedup, 2)}x` : ""}</span>`);
+      if (it.repeat_identical === true) p.push(`<span class="pill pill-pass">Byte-Exact Repeat</span>`);
+      if (it.stream_identical === true) p.push(`<span class="pill pill-pass">Stream Exact</span>`);
+      if (it.sha256) p.push(`<span class="pill mono">sha256:${esc(it.sha256)}</span>`);
+      if (it.bytes) p.push(`<span class="pill mono">${fmtBytes(it.bytes)}</span>`);
+      pillsEl.innerHTML = p.join("");
+    }
+    if (promptRow && promptEl) {
+      if (it.prompt) {
+        promptRow.hidden = false;
+        promptEl.textContent = it.prompt;
+        if (copyBtn) copyBtn.dataset.copyRaw = it.prompt;
+      } else {
+        promptRow.hidden = true;
+      }
+    }
+  }
+
+  function openImageLightbox(items, startIdx) {
+    if (!items || !items.length) return;
+    initImageLightbox();
+    _lbState.items = items;
+    _lbState.idx = Math.max(0, Math.min(startIdx || 0, items.length - 1));
+    _lbState.zoomed = false;
+    const modal = document.getElementById("image-lightbox");
+    if (!modal) return;
+    modal.hidden = false;
+    document.body.style.overflow = "hidden";
+    renderLightboxFrame();
+  }
+
+  function closeImageLightbox() {
+    const modal = document.getElementById("image-lightbox");
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  function stepImageLightbox(delta) {
+    if (!_lbState.items.length) return;
+    _lbState.idx = (_lbState.idx + delta + _lbState.items.length) % _lbState.items.length;
+    _lbState.zoomed = false;
+    renderLightboxFrame();
+  }
+
+  function initImageLightbox() {
+    if (_lbState.bound) return;
+    _lbState.bound = true;
+    const modal = document.getElementById("image-lightbox");
+    if (!modal) return;
+    const closeBtn = document.getElementById("img-lb-close");
+    const prevBtn = document.getElementById("img-lb-prev");
+    const nextBtn = document.getElementById("img-lb-next");
+    const zoomBtn = document.getElementById("img-lb-zoom");
+    const copyBtn = document.getElementById("img-lb-copy-prompt");
+    if (closeBtn) closeBtn.addEventListener("click", closeImageLightbox);
+    if (prevBtn) prevBtn.addEventListener("click", () => stepImageLightbox(-1));
+    if (nextBtn) nextBtn.addEventListener("click", () => stepImageLightbox(1));
+    if (zoomBtn) {
+      zoomBtn.addEventListener("click", () => {
+        _lbState.zoomed = !_lbState.zoomed;
+        renderLightboxFrame();
+      });
+    }
+    if (copyBtn) {
+      copyBtn.addEventListener("click", () => {
+        if (copyBtn.dataset.copyRaw) copyText(copyBtn.dataset.copyRaw, copyBtn);
+      });
+    }
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeImageLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (modal.hidden) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeImageLightbox();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepImageLightbox(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        stepImageLightbox(1);
+      }
+    });
+  }
+
+  function collectImageGalleryItems(t, imagesObj) {
+    if (!imagesObj || !imagesObj.cases) return [];
+    const benchMap = (state.data && state.data.image_benchmarks) || {};
+    const out = [];
+    Object.entries(imagesObj.cases).forEach(([key, cv]) => {
+      if (!cv || typeof cv !== "object") return;
+      const bm = cv.benchmark_id ? benchMap[cv.benchmark_id] : null;
+      const mode = cv.mode || (cv.edit_of ? "edit" : "generate");
+      const group = mode === "edit" ? "edit" : (cv.benchmark_id ? "benchmark" : "ablation");
+      out.push({
+        key,
+        label: cv.label || (bm && bm.title) || key,
+        category: cv.category || (bm && bm.category) || (mode === "edit" ? "Image-to-Image Editing" : "Benchmark Case"),
+        benchmark_id: cv.benchmark_id || null,
+        benchmark_order: bm ? bm.order : 99,
+        mode,
+        edit_of: cv.edit_of || null,
+        group,
+        prompt: cv.prompt || (bm && bm.prompt) || "",
+        size: cv.size || (Array.isArray(cv.dims) ? `${cv.dims[0]}x${cv.dims[1]}` : ""),
+        dims: cv.dims || null,
+        steps: cv.steps || null,
+        sampler: cv.sampler || null,
+        teacache: cv.teacache,
+        cfg_stop: cv.cfg_stop,
+        guidance: cv.guidance,
+        seed: cv.seed,
+        s: cv.s,
+        s_per_step: cv.s_per_step,
+        psnr_db: cv.psnr_db,
+        mean_abs_diff: cv.mean_abs_diff,
+        speedup: cv.speedup,
+        repeat_s: cv.repeat_s,
+        repeat_identical: cv.repeat_identical,
+        stream_identical: cv.stream_identical,
+        stream_previews: cv.stream_previews,
+        sha256: cv.sha256 || "",
+        bytes: cv.bytes || 0,
+        status: cv.status,
+        image_png: cv.image_png || null,
+        thumb_webp: cv.thumb_webp || null,
+        target: t ? t.target : "",
+        model_name: t ? (t.model_name || t.target) : "",
+        hw_short: t ? (t.hw_short || t.hardware || "") : "",
+      });
+    });
+    return out;
+  }
+
+  function renderImageCaseTile(item, grpId, idx, opts = {}) {
+    const thumbSrc = assetUrl(item.thumb_webp || item.image_png);
+    const fullSrc = assetUrl(item.image_png);
+    const badgeTop = opts.badgeOverride
+      ? opts.badgeOverride
+      : opts.showModelHeader
+      ? `${item.model_name} (${item.hw_short || item.target})`
+      : item.mode === "edit"
+      ? "Image Edit"
+      : item.benchmark_id
+      ? "Default Benchmark"
+      : (item.category || item.key);
+    const pills = [];
+    if (item.size) pills.push(`<span class="pill mono">${esc(item.size)}</span>`);
+    if (item.steps) pills.push(`<span class="pill mono">${item.steps} st</span>`);
+    if (item.sampler) pills.push(`<span class="pill mono">${esc(item.sampler)}</span>`);
+    if (item.teacache) pills.push(`<span class="pill mono">tc ${item.teacache}</span>`);
+    if (item.cfg_stop && item.cfg_stop < 1.0) pills.push(`<span class="pill mono">cfg ${item.cfg_stop}</span>`);
+    if (item.psnr_db !== undefined && item.psnr_db !== null) {
+      pills.push(`<span class="pill pill-info mono">${fmt(item.psnr_db, 1)} dB${item.speedup ? ` · ${fmt(item.speedup, 2)}x` : ""}</span>`);
+    }
+    if (item.repeat_identical === true) pills.push(`<span class="pill pill-pass">Exact Repeat</span>`);
+    if (item.stream_identical === true) pills.push(`<span class="pill pill-pass">Stream Exact</span>`);
+
+    return `<article class="img-case-card" data-img-cat="${esc(item.group)}">
+      <button type="button" class="img-case-frame" data-img-lb-group="${esc(grpId)}" data-img-lb-idx="${idx}" title="Click to inspect full lossless PNG (${esc(item.size || "")})">
+        <img src="${esc(thumbSrc)}" alt="${esc(item.model_name)}: ${esc(item.label)}" loading="lazy">
+        <span class="img-case-badge-tl">${esc(badgeTop)}</span>
+        <span class="img-case-badge-br">${item.s ? fmt(item.s, 2) + " s" : ""}${item.s_per_step ? ` &middot; ${fmt(item.s_per_step, 3)} s/st` : ""}</span>
+      </button>
+      <div class="img-case-body">
+        <div class="img-case-head">
+          <div>
+            <div class="img-case-title">${esc(opts.showModelHeader ? item.model_name : item.label)}</div>
+            <div class="img-case-cat">${esc(opts.showModelHeader ? `${item.key} · ${item.hw_short || item.target}` : `${item.category} · ${item.key}`)}</div>
+          </div>
+          ${opts.showModelHeader ? `<a class="btn btn-subtle btn-xs" href="#/target/${encodeURIComponent(item.target)}">Dossier</a>` : ""}
+        </div>
+        <div class="img-case-pills">${pills.join("")}</div>
+        ${!opts.hidePrompt && item.prompt ? `<div class="img-case-prompt">${esc(item.prompt)}</div>` : ""}
+        <div class="img-case-foot">
+          <span>${item.sha256 ? `sha256:${esc(item.sha256)}` : ""}${item.seed !== undefined && item.seed !== null ? ` · seed ${item.seed}` : ""}</span>
+          <div style="display:inline-flex;gap:6px;align-items:center">
+            ${!opts.hidePrompt && item.prompt ? `<button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(item.prompt)}">Copy Prompt</button>` : ""}
+            <a class="btn btn-subtle btn-xs" href="${esc(fullSrc)}" target="_blank" rel="noopener">PNG</a>
+          </div>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  function renderImageGalleryCard(t, headingPrefix = "", opts = {}) {
+    const im = t && t.images;
+    if (!im || !im.cases) return "";
+    const allItems = collectImageGalleryItems(t, im);
+    const visualItems = allItems.filter((it) => it.image_png);
+    if (!allItems.length) return "";
+    const benchCount = visualItems.filter((it) => it.group === "benchmark").length;
+    const editItems = visualItems.filter((it) => it.group === "edit");
+    const ablationCount = visualItems.filter((it) => it.group === "ablation").length;
+    const activeCats = [
+      benchCount ? { id: "benchmark", label: `Default Benchmarks (${benchCount})` } : null,
+      editItems.length ? { id: "edit", label: `Image Edits (${editItems.length})` } : null,
+      ablationCount ? { id: "ablation", label: `Sampler / Speed Sweeps (${ablationCount})` } : null,
+    ].filter(Boolean);
+    const grpId = registerLightboxGroup(visualItems);
+    const galUid = `igal_${++_lbSeq}`;
+
+    const editPairsHtml = editItems
+      .map((ed) => {
+        const srcItem = visualItems.find((it) => it.key === ed.edit_of);
+        if (!srcItem) return "";
+        const pairGrp = registerLightboxGroup([srcItem, ed]);
+        return `<div class="img-edit-showcase">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="pill pill-draft">Image-to-Image Edit</span>
+              <strong>${esc(ed.label || ed.key)}</strong>
+              <span class="mono" style="font-size:11.5px;color:var(--ink-muted)">${esc(ed.size || "")} &middot; ${ed.steps || "?"} steps &middot; ${fmt(ed.s, 2)} s</span>
+            </div>
+            ${ed.prompt ? `<button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(ed.prompt)}">Copy Edit Prompt</button>` : ""}
+          </div>
+          ${ed.prompt ? `<div class="img-compare-prompt-box" style="margin-top:10px;margin-bottom:0"><div><strong style="color:var(--ink)">Edit Prompt:</strong> ${esc(ed.prompt)}</div></div>` : ""}
+          <div class="img-edit-pair">
+            ${renderImageCaseTile(srcItem, pairGrp, 0, { badgeOverride: "INPUT (Source)", hidePrompt: true })}
+            <div class="img-edit-arrow" aria-hidden="true">&rarr;</div>
+            ${renderImageCaseTile(ed, pairGrp, 1, { badgeOverride: "EDITED OUTPUT", hidePrompt: true })}
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    const refusals = Object.entries(im.refusals || {});
+    const refOk = refusals.filter(([, v]) => v && v.status === v.expected).length;
+
+    return `<section class="card" data-img-gallery-root="${esc(galUid)}">
+      <div class="card-header">
+        <div>
+          <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+            <span class="pill pill-pass">Benchmark Test Images</span>
+            <span class="pill pill-info">${visualItems.length} reference ${visualItems.length === 1 ? "PNG" : "PNGs"}</span>
+            ${im.base_label && (im.base_s || im.euler_50_s) ? `<span class="pill mono">${esc(im.base_label)}: ${fmt(im.base_s || im.euler_50_s, 2)} s</span>` : ""}
+            ${editItems.length ? `<span class="pill pill-draft">Native /v1/images/edits</span>` : ""}
+            ${refusals.length ? `<span class="pill ${refOk === refusals.length ? "pill-pass" : "pill-fail"}">Refusals ${refOk}/${refusals.length}</span>` : ""}
+          </div>
+          <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}Default Benchmark Image Gallery</h3>
+          <p class="card-sub">Verified reference outputs from run <code>${esc(im.run || "")}</code> on <strong>${esc(t.hw_short || t.hardware || "")}</strong>. Click any image to open full lossless 1:1 pixels, exact prompt, seed, and SHA-256 verification.</p>
+        </div>
+        ${!opts.hideCompareBtn ? `<a class="btn btn-subtle btn-sm" href="#/modalities/image">Compare All Image Models &rarr;</a>` : ""}
+      </div>
+
+      ${editPairsHtml}
+
+      ${activeCats.length > 1 ? `
+        <div class="img-filter-bar" role="tablist" aria-label="Filter benchmark images">
+          <button type="button" class="img-filter-btn active" data-img-filter="all" data-img-gallery="${esc(galUid)}">All (${visualItems.length})</button>
+          ${activeCats.map((c) => `<button type="button" class="img-filter-btn" data-img-filter="${esc(c.id)}" data-img-gallery="${esc(galUid)}">${esc(c.label)}</button>`).join("")}
+        </div>
+      ` : ""}
+
+      ${visualItems.length ? `
+        <div class="img-gallery-grid" data-img-grid="${esc(galUid)}">
+          ${visualItems.map((it, idx) => renderImageCaseTile(it, grpId, idx)).join("")}
+        </div>
+      ` : `<p class="card-sub">Image metrics recorded without archived PNG files.</p>`}
+
+      <details class="voxel-details" style="margin-top:16px">
+        <summary>Complete Image Benchmark Telemetry &amp; API Refusal Table (${allItems.length} cases${refusals.length ? `, ${refOk}/${refusals.length} refusals` : ""})</summary>
+        <div style="padding:12px 0 4px">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Case</th>
+                  <th>Mode</th>
+                  <th>Size</th>
+                  <th class="num">Steps</th>
+                  <th class="num">Wall (s)</th>
+                  <th class="num">s / Step</th>
+                  <th>Quality / Determinism</th>
+                  <th>SHA-256</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${allItems
+                  .map((it) => {
+                    const q = [];
+                    if (it.psnr_db !== undefined && it.psnr_db !== null) q.push(`<span class="pill pill-info">${fmt(it.psnr_db, 1)} dB${it.speedup ? ` (${fmt(it.speedup, 2)}x)` : ""}</span>`);
+                    if (it.repeat_identical === true) q.push(`<span class="pill pill-pass">repeat exact (${fmt(it.repeat_s, 2)} s)</span>`);
+                    else if (it.repeat_identical === false) q.push(`<span class="pill pill-fail">repeat diff</span>`);
+                    if (it.stream_identical === true) q.push(`<span class="pill pill-pass">stream exact (${it.stream_previews || 0} prev)</span>`);
+                    if (it.edit_of) q.push(`<span class="pill pill-draft">edit of ${esc(it.edit_of)}</span>`);
+                    return `<tr>
+                      <td>
+                        <div style="font-weight:600">${esc(it.label)}</div>
+                        <div class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(it.key)}${it.sampler ? ` · ${esc(it.sampler)}` : ""}</div>
+                      </td>
+                      <td><span class="pill">${esc(it.mode)}</span></td>
+                      <td class="mono">${esc(it.size || "-")}</td>
+                      <td class="num mono">${it.steps ?? "-"}</td>
+                      <td class="num mono" style="font-weight:700">${it.s ? fmt(it.s, 2) + " s" : "-"}</td>
+                      <td class="num mono">${it.s_per_step ? fmt(it.s_per_step, 3) : "-"}</td>
+                      <td><div style="display:flex;flex-wrap:wrap;gap:4px">${q.join("") || `<span class="delta-neu">-</span>`}</div></td>
+                      <td class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(it.sha256 || "-")}</td>
+                    </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+          ${refusals.length ? `
+            <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+              <span class="mono" style="font-size:11.5px;color:var(--ink-muted)">API Refusals:</span>
+              ${refusals.map(([rk, rv]) => `<span class="pill ${rv && rv.status === rv.expected ? "pill-pass" : "pill-fail"}" title="${esc((rv && rv.message) || "")}">${esc(rk)}: HTTP ${rv ? rv.status : "?"}</span>`).join("")}
+            </div>
+          ` : ""}
+        </div>
+      </details>
+    </section>`;
+  }
+
+  function renderRunImageStrip(t, runObj) {
+    if (!runObj || !runObj.images || !runObj.images.cases) return "";
+    const items = collectImageGalleryItems(t, runObj.images).filter((it) => it.image_png);
+    if (!items.length) return "";
+    const grpId = registerLightboxGroup(items);
+    return `<div>
+      <div class="kpi-label" style="margin-bottom:6px">Generated Reference Images (${items.length})</div>
+      <div class="img-run-strip">
+        ${items
+          .map((it, idx) => `<button type="button" class="img-run-thumb-btn" data-img-lb-group="${esc(grpId)}" data-img-lb-idx="${idx}" title="${esc(it.label)} (${fmt(it.s, 2)} s)">
+            <img src="${esc(assetUrl(it.thumb_webp || it.image_png))}" alt="${esc(it.label)}" loading="lazy">
+            <span class="img-run-thumb-cap">${esc(it.key)}</span>
+          </button>`)
+          .join("")}
+      </div>
+    </div>`;
+  }
+
+  function bindImageGallery(container) {
+    if (!container) return;
+    container.querySelectorAll("[data-img-lb-group]").forEach((btn) => {
+      if (btn.dataset.imgLbBound) return;
+      btn.dataset.imgLbBound = "1";
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const grp = _lbGroups[btn.dataset.imgLbGroup];
+        const idx = Number(btn.dataset.imgLbIdx || 0);
+        if (grp && grp.length) openImageLightbox(grp, idx);
+      });
+    });
+    container.querySelectorAll("[data-img-filter]").forEach((btn) => {
+      if (btn.dataset.imgFilterBound) return;
+      btn.dataset.imgFilterBound = "1";
+      btn.addEventListener("click", () => {
+        const galId = btn.dataset.imgGallery;
+        const cat = btn.dataset.imgFilter;
+        const root = container.querySelector(`[data-img-gallery-root="${galId}"]`) || container;
+        root.querySelectorAll(`[data-img-filter][data-img-gallery="${galId}"]`).forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+        const grid = root.querySelector(`[data-img-grid="${galId}"]`);
+        if (!grid) return;
+        grid.querySelectorAll("[data-img-cat]").forEach((card) => {
+          card.hidden = cat !== "all" && card.dataset.imgCat !== cat;
+        });
+      });
+    });
+  }
+
   async function renderTargetDossier(app, targetId, runId, params) {
     const t = state.byId[targetId];
     if (!t) {
@@ -4066,6 +4709,44 @@
       </section>
 
       <section class="kpi-grid">
+        ${t.modality === "image" && t.images ? (() => {
+          const im = t.images;
+          const bS = im.base_s || im.euler_50_s;
+          const fS = im.best_1024_s || bS;
+          const refVals = Object.values(im.refusals || {});
+          const refOk = refVals.filter((v) => v && v.status === v.expected).length;
+          return `
+        <div class="kpi-card">
+          <span class="kpi-label">Default 1024px</span>
+          <span class="kpi-value" style="color:${C.hwColor(t.hw_key)}">${bS ? fmt(bS, 2) + `<span class="kpi-unit">s</span>` : "-"}</span>
+          <span class="kpi-sub">${esc(im.base_label || "1024x1024")}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Fastest 1024px</span>
+          <span class="kpi-value">${fS ? fmt(fS, 2) + `<span class="kpi-unit">s</span>` : "-"}</span>
+          <span class="kpi-sub">${fS && bS && fS < bS ? `${fmt(bS / fS, 2)}x faster preset` : "default quality mode"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Step Latency</span>
+          <span class="kpi-value">${im.s_per_step ? fmt(im.s_per_step, 3) + `<span class="kpi-unit">s/step</span>` : "-"}</span>
+          <span class="kpi-sub">${im.base_steps ? `${im.base_steps} denoising steps` : "per denoising step"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Reference Gallery</span>
+          <span class="kpi-value" style="color:var(--c-draft)">${im.gallery_count || 0}<span class="kpi-unit">PNGs</span></span>
+          <span class="kpi-sub">${im.edit_supported ? "T2I + /v1/images/edits" : "text-to-image gallery"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Image Gates</span>
+          <span class="kpi-value" style="color:var(--c-pass)">${im.cases_passed}/${im.cases_total}</span>
+          <span class="kpi-sub">${refVals.length ? `refusals ${refOk}/${refVals.length} PASS` : "all cases verified"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Ledger History</span>
+          <span class="kpi-value">${t.runs_count}<span class="kpi-unit">${t.runs_count === 1 ? "run" : "runs"}</span></span>
+          <span class="kpi-sub">${esc(t.first_date)} to ${esc(t.last_date)}</span>
+        </div>`;
+        })() : `
         <div class="kpi-card">
           <span class="kpi-label">1-Stream Headline</span>
           <span class="kpi-value" style="color:${C.hwColor(t.hw_key)}">${
@@ -4130,7 +4811,7 @@
           <span class="kpi-label">Ledger History</span>
           <span class="kpi-value">${t.runs_count}<span class="kpi-unit">runs</span></span>
           <span class="kpi-sub">${esc(t.first_date)} to ${esc(t.last_date)}</span>
-        </div>
+        </div>`}
       </section>
 
       ${t.trend && t.trend.length >= 2 ? `
@@ -4406,6 +5087,7 @@
         </section>`;
       })() : ""}
 
+      ${renderImageGalleryCard(t)}
       ${renderGameDemoCard(t)}
       ${renderGpuDemoCard(t)}
       ${renderVoxelCard(t)}
@@ -4481,6 +5163,7 @@
                       ${t.has_logic_transcripts ? `<a class="btn btn-sm" href="#/logic/${encodeURIComponent(t.target)}">Inspect Before / After + CoT</a>` : ""}
                     </div>
                   ` : ""}
+                  ${renderRunImageStrip(t, r)}
                   ${Array.isArray(r.gpu_demos) && r.gpu_demos.length ? `
                     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
                       ${r.gpu_demos.map((dm) => {
@@ -4585,6 +5268,7 @@
     }
 
     bindCopyButtons(app);
+    bindImageGallery(app);
     if (targetRunId) {
       const runEl = Array.from(app.querySelectorAll("[data-run-id]")).find((el) => el.dataset.runId === targetRunId);
       if (runEl) {
@@ -5856,6 +6540,11 @@
                 if (t.modality === "ocr" && t.ocr && t.ocr.sim_min) {
                   qp.push(`<span class="pill pill-pass">sim ${t.ocr.sim_min.toFixed(3)}-${t.ocr.sim_max.toFixed(3)}</span>`);
                 }
+                if (t.modality === "image" && t.images) {
+                  qp.push(`<span class="pill ${t.images.ok ? "pill-pass" : "pill-fail"}">${t.images.cases_passed}/${t.images.cases_total} images</span>`);
+                  if (t.images.gallery_count) qp.push(`<span class="pill pill-info">${t.images.gallery_count} refs</span>`);
+                  if (t.images.edit_supported) qp.push(`<span class="pill pill-draft">edits</span>`);
+                }
                 const tGames = getTargetGames(t);
                 if (tGames.length) {
                   const gOk = tGames.some((gm) => gm && gm.ok);
@@ -6018,10 +6707,12 @@
       })() : ""}
 
       ${(() => {
+        const imgTargets = members.filter((m) => m.images && m.images.cases);
         const gmTargets = members.filter((m) => getTargetGames(m).length > 0);
         const dmTargets = members.filter((m) => getTargetGpuShaders(m).length > 0);
         const vxTargets = members.filter((m) => getTargetVoxels(m).length > 0);
         return (
+          imgTargets.map((it) => renderImageGalleryCard(it, it.model_name || it.target)).join("") +
           (gmTargets.length ? `<div id="model-torchlight-section">${gmTargets.map((gt) => renderGameDemoCard(gt, gt.model_name || gt.target)).join("")}</div>` : "") +
           dmTargets.map((dt) => renderGpuDemoCard(dt, dt.model_name || dt.target)).join("") +
           vxTargets.map((vt) => renderVoxelCard(vt, vt.model_name || vt.target)).join("")
@@ -6104,6 +6795,7 @@
       el.addEventListener("click", () => navigate(el.dataset.nav));
     });
     bindCopyButtons(app);
+    bindImageGallery(app);
 
     if (variantBars.length >= 2) {
       C.horizontalBars(document.getElementById("model-variant-bars"), variantBars, {
@@ -6908,7 +7600,11 @@
     linkedGameCards.sort((a, b) => demoSceneMeta(a.dm.scene_id).order - demoSceneMeta(b.dm.scene_id).order);
     linkedDemoCards.sort((a, b) => demoSceneMeta(a.dm.scene_id).order - demoSceneMeta(b.dm.scene_id).order);
     linkedVoxelCards.sort((a, b) => demoSceneMeta(a.vx.scene_id).order - demoSceneMeta(b.vx.scene_id).order);
-    const recipeGameHtml = linkedGameCards.length
+    const linkedImageTargets = linkedTargets.filter((t) => t && t.images && t.images.cases);
+    const recipeImageHtml = linkedImageTargets
+      .map((t) => renderImageGalleryCard(t, t.model_name || t.target))
+      .join("");
+    const recipeGameHtml = recipeImageHtml + (linkedGameCards.length
       ? `<div class="card" style="margin-bottom:20px">
           <div class="card-header">
             <div>
@@ -6925,7 +7621,7 @@
             })).join("")}
           </div>
         </div>`
-      : "";
+      : "");
     const recipeDemoHtml = recipeGameHtml + (linkedDemoCards.length
       ? `<div class="card" style="margin-bottom:20px">
           <div class="card-header">
@@ -7196,6 +7892,7 @@
 
     bindCopyButtons(app);
     bindRawCopyButtons(app);
+    bindImageGallery(app);
 
     if (hasAlternateQuickstart) {
       let showingMirror = true;

@@ -74,6 +74,7 @@ KNOWN_RECIPES: tuple[str, ...] = (
     "glm53-flash-exl3-2x-dgx-sparks",
     "glm53-flash-mlx4bit-m5-ultra",
     "hy4-flash-exl3-m5-ultra",
+    "ideogram-4.6-dev-bf16-m5-ultra",
     "inkling2-small-derisked-exl3-m5-ultra",
     "ling-32-flash-exl3-m5-ultra",
     "magenta-rt3-m5-ultra",
@@ -148,6 +149,7 @@ TARGET_RECIPES: dict[str, str] = {
     "glm53-exl3-sparks": "glm53-flash-exl3-2x-dgx-sparks",
     "glm53-m5": "glm53-flash-mlx4bit-m5-ultra",
     "hy4-flash-exl3-3p5bpw-dense4bpw-m5": "hy4-flash-exl3-m5-ultra",
+    "ideogram-4.6-dev-bf16-m5": "ideogram-4.6-dev-bf16-m5-ultra",
     "inkling2-small-derisked-exl3-2p5bpw-m5": "inkling2-small-derisked-exl3-m5-ultra",
     "ling-32-flash-exl3-3bpw-mcg-sw4-m5": "ling-32-flash-exl3-m5-ultra",
     "magenta-rt3-m5": "magenta-rt3-m5-ultra",
@@ -406,6 +408,8 @@ def _match_model_hardware(
             return "zonos3-mini-rtx-5090"
         if is_1x_m5:
             return "zonos3-mini-m5-ultra"
+    if "ideogram" in text and is_1x_m5:
+        return "ideogram-4.6-dev-bf16-m5-ultra"
     if "moss-image" in text:
         if is_4090:
             return "moss-image-base-bf16-rtx-4090"

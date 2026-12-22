@@ -23,7 +23,7 @@ DEFAULT = [
     r"Generated with \[?Claude Code",
 ]
 SKIP_DIRS = {".git", "__pycache__", "runs", "node_modules"}
-BINARY = {".cubin", ".bin", ".png", ".jpg", ".jpeg", ".gif", ".safetensors", ".so", ".o", ".pyc", ".gz", ".xz", ".zip", ".mp4"}
+BINARY = {".cubin", ".bin", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".safetensors", ".so", ".o", ".pyc", ".gz", ".xz", ".zip", ".mp4"}
 
 
 def patterns() -> tuple[list[re.Pattern], list[str]]:

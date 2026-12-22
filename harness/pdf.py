@@ -106,8 +106,8 @@ def _blocks(md: str):
         line = lines[i]
         if not line.strip():
             i += 1
-        elif m := re.match(r"(#{1,3}) (.*)", line):
-            yield f"h{len(m.group(1))}", _plain(m.group(2))
+        elif m := re.match(r"(#{1,6}) (.*)", line):
+            yield f"h{min(len(m.group(1)), 3)}", _plain(m.group(2))
             i += 1
         elif line.startswith("|"):
             rows = []
@@ -128,6 +128,9 @@ def _blocks(md: str):
         else:
             para = []
             while i < len(lines) and lines[i].strip() and not lines[i].startswith(("|", "#", "- ")):
+                para.append(lines[i].strip())
+                i += 1
+            if not para:
                 para.append(lines[i].strip())
                 i += 1
             yield "para", _plain(" ".join(para))

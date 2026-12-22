@@ -414,6 +414,53 @@ def _record_gpu_demo_artifacts(run: Path, target: str, entry_obj: dict) -> Path 
     return last_dir
 
 
+def _record_image_artifacts(run: Path, target: str, entry_obj: dict) -> Path | None:
+    """Copy an image check's generated benchmark PNGs (plus fast WebP thumbnails) under stats/images/<target>/."""
+    im = entry_obj.get("images")
+    if not isinstance(im, dict) or not isinstance(im.get("cases"), dict):
+        return None
+    dest_dir = LEDGER / "images" / target
+    rel_prefix = f"images/{target}"
+    copied_any = False
+
+    pil_image = None
+    try:
+        from PIL import Image as _PilImage
+        pil_image = _PilImage
+    except ImportError:
+        pil_image = None
+
+    for cname, cv in im["cases"].items():
+        if not isinstance(cv, dict):
+            continue
+        raw_name = cv.get("image_png") or f"images.{cname}.png"
+        src = run / Path(str(raw_name)).name
+        if not src.is_file():
+            alt = run / f"images.{cname}.png"
+            src = alt if alt.is_file() else src
+        if not src.is_file():
+            continue
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(cname)).strip("-") or "case"
+        dst_png = dest_dir / f"{safe_name}.png"
+        shutil.copy2(src, dst_png)
+        cv["image_png"] = f"{rel_prefix}/{dst_png.name}"
+        copied_any = True
+
+        if pil_image is not None:
+            try:
+                with pil_image.open(dst_png) as img_obj:
+                    thumb = img_obj.convert("RGB")
+                    thumb.thumbnail((512, 512))
+                    dst_webp = dest_dir / f"{safe_name}.thumb.webp"
+                    thumb.save(dst_webp, format="WEBP", quality=88, method=4)
+                    cv["thumb_webp"] = f"{rel_prefix}/{dst_webp.name}"
+            except Exception:
+                pass
+
+    return dest_dir if copied_any else None
+
+
 def record_voxel_audit(
     html_path: Path,
     audit_res: dict,
@@ -744,6 +791,7 @@ def record(run: Path, render_after: bool = True) -> Path | None:
     LEDGER.mkdir(exist_ok=True)
     _record_voxel_artifacts(run, e["target"], e)
     _record_gpu_demo_artifacts(run, e["target"], e)
+    _record_image_artifacts(run, e["target"], e)
     path = LEDGER / f"{e['target']}.json"
     book = _json(path) or {"target": e["target"], "runs": []}
     prev = next((r for r in book["runs"] if r.get("run") == e["run"]), None)
@@ -957,6 +1005,47 @@ def _run_lines(r: dict, h: str, img_prefix: str = "stats/") -> list[str]:
         out += [f"{h} speculative", "", "| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |",
                 "|---:|---:|---:|---|---|",
                 f"| {sm.get('drafted_tps', '')} | {sm.get('plain_tps', '')} | {sp} | {par} | {eng_s} |", ""]
+    if r.get("images"):
+        im = r["images"]
+        icases = im.get("cases") or {}
+        if icases:
+            out += [
+                f"{h} images",
+                "",
+                "| case | mode | size | steps | wall (s) | s/step | quality / determinism | sha256 |",
+                "|---|---|---|---:|---:|---:|---|---|",
+            ]
+            for cname, cv in icases.items():
+                if not isinstance(cv, dict):
+                    continue
+                qbits = []
+                if cv.get("psnr_db") is not None:
+                    qbits.append(f"{cv['psnr_db']:.1f} dB")
+                if cv.get("speedup") is not None:
+                    qbits.append(f"{cv['speedup']:.2f}x")
+                if cv.get("repeat_identical") is True:
+                    qbits.append("repeat exact")
+                elif cv.get("repeat_identical") is False:
+                    qbits.append("repeat DIFF")
+                if cv.get("stream_identical") is True:
+                    qbits.append("stream exact")
+                if cv.get("edit_of"):
+                    qbits.append(f"edit of {cv['edit_of']}")
+                s_v = f"{cv['s']:.2f}" if cv.get("s") is not None else ""
+                sps_v = f"{cv['s_per_step']:.3f}" if cv.get("s_per_step") is not None else ""
+                mode_s = cv.get("mode") or "generate"
+                out.append(
+                    f"| {cname} | {mode_s} | {cv.get('size', '')} | {cv.get('steps', '')} | "
+                    f"{s_v} | {sps_v} | {', '.join(qbits) or '-'} | `{cv.get('sha256', '')}` |"
+                )
+            out.append("")
+            gallery_items = [(cname, cv) for cname, cv in icases.items() if isinstance(cv, dict) and cv.get("image_png")]
+            if gallery_items:
+                out += [f"{h} reference images", ""]
+                for cname, cv in gallery_items:
+                    lbl = cv.get("label") or cname
+                    prompt_s = f" Prompt: `{_cell(cv['prompt'])}`" if cv.get("prompt") else ""
+                    out += [f"**{lbl}** (`{cname}`, {cv.get('size', '')}, {cv.get('steps', '')} steps, {cv.get('s', 0):.2f} s).{prompt_s}", "", f"![{lbl}]({img_prefix}{cv['image_png']})", ""]
     if r.get("music"):
         mm = r["music"]
         cases = mm.get("cases") or {}
@@ -1132,6 +1221,12 @@ def overview(books: list[dict]) -> list[str]:
         if visions:
             vm = visions[-1]["vision"]
             head_bits.append(f"vis {vm['right']}/{vm['n']}")
+        images_runs = [r for r in b["runs"] if r.get("images")]
+        if images_runs:
+            im = images_runs[-1]["images"]
+            ic = im.get("cases") or {}
+            i_ok = sum(1 for v in ic.values() if isinstance(v, dict) and v.get("status") == 200 and v.get("dims"))
+            head_bits.append(f"images {i_ok}/{len(ic)}")
         musics = [r for r in b["runs"] if r.get("music")]
         if musics:
             mm = musics[-1]["music"]
@@ -1156,7 +1251,21 @@ def overview(books: list[dict]) -> list[str]:
         head = ", ".join(head_bits)
         specs = [r for r in b["runs"] if r.get("speculative") and r["speculative"].get("drafted_tps")]
         one_stream = fmt(1) if cells else ""
-        if not one_stream and musics:
+        if not one_stream and images_runs:
+            latest_img = images_runs[-1]
+            latest_commit = str((latest_img.get("identity") or {}).get("engine_commit") or "")
+            best_s, best_st = None, None
+            for ir in images_runs:
+                if str((ir.get("identity") or {}).get("engine_commit") or "") != latest_commit:
+                    continue
+                ic = (ir.get("images") or {}).get("cases") or {}
+                bi = ic.get("euler-50") or ic.get("bench-fox-sign") or ic.get("default-12") or next((v for v in ic.values() if isinstance(v, dict) and v.get("s")), None)
+                if isinstance(bi, dict) and bi.get("s") and (best_s is None or bi["s"] < best_s):
+                    best_s = bi["s"]
+                    best_st = bi.get("steps")
+            if best_s is not None:
+                one_stream = f"{best_s:.2f} s" + (f" ({best_st}-step)" if best_st else "")
+        elif not one_stream and musics:
             mm = musics[-1]["music"]
             rts = [v.get("steady_rt") or v.get("times_real_time") for v in (mm.get("cases") or {}).values() if v.get("status") == 200]
             if isinstance(mm.get("ws"), dict) and mm["ws"].get("steady_rt"):
