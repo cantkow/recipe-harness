@@ -60,6 +60,7 @@ def main(argv=None) -> int:
     si.add_argument("--no-mirror", action="store_true", help="disable auto-mirroring even when --deploy is set and local mirror cache exists")
     si.add_argument("--sync-mirrors", action="store_true", help="sync all public recipe repos plus TensorFold via gh/git into the mirror cache before building")
     si.add_argument("--mirror-cache", type=Path, help="override mirror cache directory (default ~/.cache/recipe-harness/mirrors)")
+    si.add_argument("--require-og", action="store_true", help="require Pillow and verify 100%% per-page Open Graph social card coverage (auto-enabled with --deploy)")
     si.add_argument("--deploy", action="store_true", help="deploy built site directly to Cloudflare Workers (recipes.c21r.com) via wrangler")
     si.add_argument("--serve", nargs="?", const=8765, type=int, metavar="PORT", help="also serve the built site locally (default port 8765)")
     lg = sub.add_parser("logic", help="run the initial quality gate (10-Q logic off+on, structured, tools, vision, speculative) against any target or OpenAI URL")
@@ -264,15 +265,18 @@ def cmd_site(a) -> int:
             include_mirror = True
 
     site_url = a.site_url or ("https://recipes.c21r.com" if a.deploy else None)
+    require_og = bool(a.require_og or a.deploy)
     out = site.build(
         a.out,
         site_url=site_url,
         fetch_recipes=not a.no_fetch_recipes,
         include_mirror=include_mirror,
         mirror_cache=cache_dir if include_mirror else None,
+        require_og=require_og,
     )
     n_targets = len(list((out / "data" / "targets").glob("*.json")))
     n_recipes = len(list((out / "data" / "recipes").glob("*.json")))
+    n_og = len(list((out / "og").rglob("*.png"))) if (out / "og").is_dir() else 0
     n_links = sum(1 for p in out.rglob("index.html") if p != out / "index.html")
     all_assets = [p for p in out.rglob("*") if p.is_file()]
     max_file = max(all_assets, key=lambda p: p.stat().st_size) if all_assets else None
@@ -282,8 +286,9 @@ def cmd_site(a) -> int:
         n_git = len(list((out / "git").glob("*.git"))) if (out / "git").is_dir() else 0
         n_arc = len(list((out / "archives").glob("*.tar.gz"))) if (out / "archives").is_dir() else 0
         extra = f" + {n_git} git mirrors + {n_arc} archives"
+    og_note = f" + {n_og} OG cards" + (" (100% verified)" if require_og else "")
     print(
-        f"site: built {out} (summary + {n_targets} targets + {n_recipes} recipes{extra} + "
+        f"site: built {out} (summary + {n_targets} targets + {n_recipes} recipes{extra}{og_note} + "
         f"{n_links} shareable permalinks; {len(all_assets)} assets, max file {max_mb:.2f} MiB)"
     )
     if a.deploy:

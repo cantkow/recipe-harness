@@ -625,6 +625,8 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     has_images = "images" in all_checks or any(r.get("images") for r in runs)
     has_music = "music" in all_checks or any(r.get("music") for r in runs)
     has_agentic = bool({"agentic-off", "agentic-thinking", "agentic-hermes"} & all_checks)
+    has_voxel = any(isinstance(r.get("voxel"), dict) and r["voxel"].get("scene_id") for r in runs)
+    has_gpu_demos = any(isinstance(r.get("gpu_demos"), list) and r["gpu_demos"] for r in runs)
 
     if has_music:
         modality = "music"
@@ -634,9 +636,25 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         modality = "image"
     elif has_ocr:
         modality = "ocr"
-    elif has_agentic and not has_rulers:
+    elif (
+        has_agentic
+        and not has_rulers
+        and not has_logic
+        and not has_suite
+        and not has_speculative
+        and not has_voxel
+        and not has_gpu_demos
+    ):
         modality = "agentic"
-    elif not has_rulers and not has_suite and not has_logic and not has_speculative and any("prefill" in c for c in all_checks):
+    elif (
+        not has_rulers
+        and not has_suite
+        and not has_logic
+        and not has_speculative
+        and not has_voxel
+        and not has_gpu_demos
+        and any("prefill" in c for c in all_checks)
+    ):
         modality = "prefill"
     else:
         modality = "llm"
@@ -1522,7 +1540,15 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
     # Headline records
     llm_with_c1 = [t for t in targets if t["ruler"] and t["ruler"].get("c1") and (t["ruler"]["c1"].get("code") or t["ruler"]["c1"].get("avg"))]
     peak_c1_t = max(llm_with_c1, key=lambda t: t["ruler"]["c1"].get("code") or t["ruler"]["c1"].get("avg") or 0, default=None)
-    peak_agg_t = max((t for t in targets if t["ruler"] and t["ruler"].get("peak_agg")), key=lambda t: t["ruler"]["peak_agg"], default=None)
+    multi_stream_agg = [
+        t for t in targets
+        if t["ruler"] and t["ruler"].get("peak_agg") and (t["ruler"].get("peak_c") or 0) > 1
+    ]
+    peak_agg_t = max(
+        multi_stream_agg or [t for t in targets if t["ruler"] and t["ruler"].get("peak_agg")],
+        key=lambda t: t["ruler"]["peak_agg"],
+        default=None,
+    )
     peak_prefill_t = max(
         (t for t in targets if t["prefill_off"]),
         key=lambda t: max(p["tps"] for p in t["prefill_off"]),
@@ -1672,6 +1698,7 @@ def build(
     fetch_recipes: bool = True,
     include_mirror: bool = False,
     mirror_cache: Path | None = None,
+    require_og: bool = False,
 ) -> Path:
     """Build the full static site into ``out_dir``."""
     global SITE_URL
@@ -1834,26 +1861,41 @@ def build(
                 (logic_out_dir / p.name).write_text(json.dumps(obj, separators=(",", ":")))
 
     # Copy committed 3D voxel diorama/demoscene screenshots, sheets, and live interactive HTML scenes
+    voxel_out_dir: Path | None = None
     voxel_src_dir = root / "stats" / "voxel"
     if voxel_src_dir.is_dir():
         voxel_out_dir = out_dir / "voxel"
         shutil.copytree(voxel_src_dir, voxel_out_dir, dirs_exist_ok=True)
-        _stamp_voxel_html_badges(voxel_out_dir, summary_payload)
 
     # Copy committed non-voxel GPU shader/simulation demo screenshots, storyboards, and live HTML demos
+    demos_out_dir: Path | None = None
     demos_src_dir = root / "stats" / "demos"
     if demos_src_dir.is_dir():
         demos_out_dir = out_dir / "demos"
         shutil.copytree(demos_src_dir, demos_out_dir, dirs_exist_ok=True)
-        _stamp_voxel_html_badges(demos_out_dir, summary_payload, collection="gpu_demos")
 
-    # Generate 1200x630 Open Graph / Twitter Card social graphics before stamping HTML
+    # Generate 1200x630 Open Graph / Twitter Card social graphics for every page before stamping HTML
     og_manifest = og_cards.generate_all(
         out_dir,
         summary_payload,
+        details=details,
         recipe_details=recipe_details,
         raw_root=(out_dir / "raw") if (out_dir / "raw").is_dir() else None,
+        voxel_dir=voxel_out_dir,
+        demos_dir=demos_out_dir,
+        require_og=require_og,
     )
+    if og_manifest:
+        (out_dir / "og" / "manifest.json").write_text(
+            json.dumps({"count": len(og_manifest), "files": og_manifest}, separators=(",", ":"))
+        )
+
+    # Stamp generating-model badges and per-scene Open Graph / Twitter Card metadata into standalone HTML demos
+    if voxel_out_dir is not None:
+        _stamp_voxel_html_badges(voxel_out_dir, summary_payload, og_manifest=og_manifest, collection="voxels")
+    if demos_out_dir is not None:
+        _stamp_voxel_html_badges(demos_out_dir, summary_payload, og_manifest=og_manifest, collection="gpu_demos")
+
     home_og = _og_image_url("og/home.png", og_manifest)
     if idx_path.is_file():
         html = idx_path.read_text()
@@ -1870,8 +1912,18 @@ def build(
         )
         idx_path.write_text(html)
 
-    # Generate clean, shareable static HTML permalinks (HTTP 200 with per-test Open Graph metadata)
+    # Generate clean, shareable static HTML permalinks (HTTP 200 with per-page Open Graph metadata)
     _build_permalinks(out_dir, summary_payload, details, og_manifest)
+
+    if require_og:
+        cov = verify_og_coverage(out_dir, site_url=SITE_URL)
+        if not cov["ok"]:
+            missing = cov["missing_meta"][:8]
+            broken = cov["broken_images"][:8]
+            raise RuntimeError(
+                f"OG social card verification failed: {len(cov['missing_meta'])} page(s) missing OG meta "
+                f"({missing}), {len(cov['broken_images'])} broken image reference(s) ({broken})"
+            )
 
     return out_dir
 
@@ -2005,8 +2057,69 @@ def _write_permalink_stub(
     return True
 
 
-def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict, *, collection: str = "voxels") -> None:
-    """Inject (or refresh idempotently) a visible on-screen generating-model badge into every published HTML demo."""
+def _inject_scene_og_meta(
+    html_text: str,
+    *,
+    title: str,
+    description: str,
+    canonical: str,
+    og_image_url: str | None,
+) -> str:
+    """Inject (idempotently) Open Graph and Twitter Card tags into a standalone WebGL scene HTML page."""
+    cleaned = re.sub(
+        r"\s*<!-- rh-og-meta-start -->.*?<!-- rh-og-meta-end -->\s*",
+        "\n",
+        html_text,
+        flags=re.DOTALL,
+    )
+    t_esc = html_lib.escape(title, quote=True)
+    d_esc = html_lib.escape(description, quote=True)
+    c_esc = html_lib.escape(canonical, quote=True)
+    card_type = "summary_large_image" if og_image_url else "summary"
+    img_tags = ""
+    if og_image_url:
+        img_esc = html_lib.escape(og_image_url, quote=True)
+        img_tags = (
+            f'  <meta property="og:image" content="{img_esc}">\n'
+            '  <meta property="og:image:width" content="1200">\n'
+            '  <meta property="og:image:height" content="630">\n'
+            '  <meta property="og:image:type" content="image/png">\n'
+            f'  <meta property="og:image:alt" content="{t_esc}">\n'
+            f'  <meta name="twitter:image" content="{img_esc}">\n'
+            f'  <meta name="twitter:image:alt" content="{t_esc}">\n'
+        )
+    block = (
+        "\n  <!-- rh-og-meta-start -->\n"
+        f'  <meta name="description" content="{d_esc}">\n'
+        '  <meta property="og:site_name" content="recipes.c21r.com">\n'
+        f'  <meta property="og:title" content="{t_esc}">\n'
+        f'  <meta property="og:description" content="{d_esc}">\n'
+        '  <meta property="og:type" content="website">\n'
+        f'  <meta property="og:url" content="{c_esc}">\n'
+        f'  <meta name="twitter:card" content="{card_type}">\n'
+        f'  <meta name="twitter:title" content="{t_esc}">\n'
+        f'  <meta name="twitter:description" content="{d_esc}">\n'
+        f"{img_tags}"
+        f'  <link rel="canonical" href="{c_esc}">\n'
+        "  <!-- rh-og-meta-end -->\n"
+    )
+    head_close = re.search(r"</head>", cleaned, flags=re.IGNORECASE)
+    if head_close:
+        return cleaned[: head_close.start()] + block + cleaned[head_close.start() :]
+    head_open = re.search(r"<head[^>]*>", cleaned, flags=re.IGNORECASE)
+    if head_open:
+        return cleaned[: head_open.end()] + block + cleaned[head_open.end() :]
+    return block + cleaned
+
+
+def _stamp_voxel_html_badges(
+    voxel_out_dir: Path,
+    summary_payload: dict,
+    *,
+    og_manifest: dict[str, str] | None = None,
+    collection: str = "voxels",
+) -> None:
+    """Inject (or refresh idempotently) a visible on-screen generating-model badge and OG tags into every published HTML demo."""
     targets = summary_payload.get("targets") or []
     by_target: dict[str, dict] = {
         str(t.get("target") or ""): t for t in targets if isinstance(t, dict) and t.get("target")
@@ -2016,6 +2129,8 @@ def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict, *, coll
         if collection == "gpu_demos"
         else summary_payload.get("voxel_scenes")
     ) or {}
+    url_prefix = "demos" if collection == "gpu_demos" else "voxel"
+    kind_label = "Real-Time WebGL2 GPU Shader Demo" if collection == "gpu_demos" else "Interactive 3D Voxel Benchmark"
     for target_dir in sorted(voxel_out_dir.iterdir()):
         if not target_dir.is_dir():
             continue
@@ -2055,9 +2170,10 @@ def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict, *, coll
         for html_file in sorted(target_dir.glob("*.scene.html")):
             raw = html_file.read_text(encoding="utf-8", errors="replace")
             fname = html_file.name
+            raw_stem = fname[: -len(".scene.html")]
             scene_title, mode_label = file_meta.get(fname, ("", ""))
             if not scene_title:
-                stem = fname[: -len(".scene.html")]
+                stem = raw_stem
                 for suf, lbl in ((".thinking", "Thinking On"), (".direct", "Thinking Off")):
                     if stem.endswith(suf):
                         stem = stem[: -len(suf)]
@@ -2081,11 +2197,83 @@ def _stamp_voxel_html_badges(voxel_out_dir: Path, summary_payload: dict, *, coll
                 target_href=target_href,
             )
 
+            full_title = f"{scene_title} - {model_label}" + (f" ({mode_label})" if mode_label else "")
             title_match = re.search(r"<title>(.*?)</title>", stamped, flags=re.IGNORECASE | re.DOTALL)
             if title_match and model_label.lower() not in title_match.group(1).lower():
-                new_title = f"{scene_title} - {model_label}" + (f" ({mode_label})" if mode_label else "")
-                stamped = stamped[: title_match.start()] + f"<title>{html_lib.escape(new_title)}</title>" + stamped[title_match.end() :]
+                stamped = stamped[: title_match.start()] + f"<title>{html_lib.escape(full_title)}</title>" + stamped[title_match.end() :]
+
+            scene_og_rel = f"og/scene/{url_prefix}/{target_name}/{raw_stem}.png"
+            scene_og_url = _og_image_url(
+                scene_og_rel if og_manifest and scene_og_rel in og_manifest else f"og/target/{target_name}.png",
+                og_manifest,
+            )
+            desc_parts = [f"{kind_label}: {scene_title} generated by {model_label}"]
+            if mode_label:
+                desc_parts.append(f"({mode_label})")
+            if hw_label:
+                desc_parts.append(f"on {hw_label}")
+            stamped = _inject_scene_og_meta(
+                stamped,
+                title=full_title,
+                description=" ".join(desc_parts) + ".",
+                canonical=f"{SITE_URL}/{url_prefix}/{target_name}/{fname}",
+                og_image_url=scene_og_url,
+            )
             html_file.write_text(stamped, encoding="utf-8")
+
+
+def verify_og_coverage(out_dir: Path, site_url: str | None = None) -> dict:
+    """Verify that every generated HTML page (excluding 404.html and raw/ mirrors) has valid OG/Twitter tags and PNGs."""
+    out_dir = Path(out_dir)
+    base = (site_url or SITE_URL).rstrip("/")
+    missing_meta: list[str] = []
+    broken_images: list[str] = []
+    unique_images: set[str] = set()
+    checked_paths: dict[str, bool] = {}
+    html_checked = 0
+
+    og_img_re = re.compile(r'<meta\s+property="og:image"\s+content="([^"]+)"', re.IGNORECASE)
+    tw_img_re = re.compile(r'<meta\s+name="twitter:image"\s+content="([^"]+)"', re.IGNORECASE)
+    tw_card_re = re.compile(r'<meta\s+name="twitter:card"\s+content="([^"]+)"', re.IGNORECASE)
+
+    for html_path in sorted(out_dir.rglob("*.html")):
+        rel = html_path.relative_to(out_dir).as_posix()
+        if rel == "404.html" or rel.startswith("raw/"):
+            continue
+        html_checked += 1
+        text = html_path.read_text(encoding="utf-8", errors="replace")
+        m_og = og_img_re.search(text)
+        m_tw = tw_img_re.search(text)
+        m_card = tw_card_re.search(text)
+        if not m_og or not m_tw or not m_card or m_card.group(1).lower() != "summary_large_image":
+            missing_meta.append(rel)
+            continue
+        img_url = html_lib.unescape(m_og.group(1)).split("?", 1)[0]
+        if img_url.startswith(base + "/"):
+            img_rel = img_url[len(base) + 1 :]
+        elif img_url.startswith("/"):
+            img_rel = img_url.lstrip("/")
+        else:
+            img_rel = img_url
+        unique_images.add(img_rel)
+        ok_png = checked_paths.get(img_rel)
+        if ok_png is None:
+            fp = out_dir / img_rel
+            ok_png = False
+            if fp.is_file() and fp.stat().st_size > 100:
+                with fp.open("rb") as fh:
+                    ok_png = fh.read(8) == b"\x89PNG\r\n\x1a\n"
+            checked_paths[img_rel] = ok_png
+        if not ok_png:
+            broken_images.append(f"{rel} -> {img_rel}")
+
+    return {
+        "ok": html_checked > 0 and not missing_meta and not broken_images,
+        "html_checked": html_checked,
+        "unique_images": len(unique_images),
+        "missing_meta": missing_meta,
+        "broken_images": broken_images,
+    }
 
 
 def _build_permalinks(
@@ -2139,7 +2327,7 @@ def _build_permalinks(
         "recipes?mirror=tensorfold",
         "TensorFold Git Mirror",
         "Cloudflare static git mirror for cantkow/TensorFold (all branches and commits).",
-        _img("og/home.png"),
+        _img("og/tensorfold.png"),
     ):
         count += 1
     if _write_permalink_stub(
@@ -2148,7 +2336,7 @@ def _build_permalinks(
         "recipes?mirror=tensorfold",
         "TensorFold Git Mirror",
         "Cloudflare static git mirror for cantkow/TensorFold (all branches and commits).",
-        _img("og/home.png"),
+        _img("og/tensorfold.png"),
     ):
         count += 1
     if _write_permalink_stub(
@@ -2193,12 +2381,14 @@ def _build_permalinks(
                 ddesc = f"{dentries} entries. {dsum}"[:280]
             else:
                 ddesc = dsum[:280]
-            if _write_permalink_stub(out_dir, ("recipe", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
+            doc_og_rel = f"og/recipe/{rslug}/{dslug}.png"
+            doc_img = _img(doc_og_rel) if doc_og_rel in (og_manifest or {}) else r_img
+            if _write_permalink_stub(out_dir, ("recipe", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, doc_img, site_name="recipes.c21r.com"):
                 count += 1
-            if _write_permalink_stub(out_dir, ("cantkow", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
+            if _write_permalink_stub(out_dir, ("cantkow", rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, doc_img, site_name="recipes.c21r.com"):
                 count += 1
             if rslug.lower() not in reserved_top:
-                if _write_permalink_stub(out_dir, (rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, r_img, site_name="recipes.c21r.com"):
+                if _write_permalink_stub(out_dir, (rslug, dslug), f"recipe/{rslug}/{dslug}", dtitle, ddesc, doc_img, site_name="recipes.c21r.com"):
                     count += 1
 
     for sec, title, desc in (
@@ -2209,7 +2399,8 @@ def _build_permalinks(
         ("ocr", "Document OCR Cross-Hardware Benchmarks", "Unlimited-OCR-2 bf16 throughput, similarity, and bounding-box drift across 4 GPU platforms."),
         ("agentic", "Long-Context Agentic Tool Sessions", "Multi-turn tool trails across 128k to 262k context windows."),
     ):
-        if _write_permalink_stub(out_dir, ("modalities", sec), f"modalities/{sec}", title, desc, _img("og/modalities.png")):
+        sec_img = _img(f"og/modalities/{sec}.png") if f"og/modalities/{sec}.png" in (og_manifest or {}) else _img("og/modalities.png")
+        if _write_permalink_stub(out_dir, ("modalities", sec), f"modalities/{sec}", title, desc, sec_img):
             count += 1
 
     for g in summary_payload.get("quant_groups") or []:
@@ -2241,7 +2432,8 @@ def _build_permalinks(
         qid = q["id"]
         title = f"Logic Q{idx}: {qid} ({q['category']})"
         desc = f"Ground truth: {q['answer']}. {q['reason']}"
-        if _write_permalink_stub(out_dir, ("logic", "q", qid), f"logic/q/{qid}", title, desc, _img("og/logic.png")):
+        q_img = _img(f"og/logic/q/{qid}.png") if f"og/logic/q/{qid}.png" in (og_manifest or {}) else _img("og/logic.png")
+        if _write_permalink_stub(out_dir, ("logic", "q", qid), f"logic/q/{qid}", title, desc, q_img):
             count += 1
 
     for t in summary_payload.get("targets") or []:
@@ -2313,13 +2505,15 @@ def _build_permalinks(
                 if rt:
                     tc = int(rt.get("reasoning_chars") or 0)
                     bits.append(f"Thinking On: {'PASS' if rt.get('ok') else 'FAIL'} (got {rt.get('got')}, {tc:,} think chars).")
+                lq_rel = f"og/logic/{tid}/{qid}.png"
+                lq_img = _img(lq_rel) if lq_rel in (og_manifest or {}) else l_img
                 if _write_permalink_stub(
                     out_dir,
                     ("logic", tid, qid),
                     f"logic/{tid}/{qid}",
                     f"{qid}: {model} (Before/After + CoT)",
                     " ".join(bits),
-                    l_img,
+                    lq_img,
                 ):
                     count += 1
 
@@ -2336,13 +2530,16 @@ def _build_permalinks(
                     r_bits.append("Logic " + ", ".join(l_bits) + ".")
             if r.get("checks"):
                 r_bits.append(f"{len(r['checks'])} checks recorded.")
+            clean_rid = _clean_parts((rid,))
+            run_rel = f"og/run/{tid}/{'/'.join(clean_rid)}.png" if clean_rid else None
+            run_img = _img(run_rel) if run_rel and run_rel in (og_manifest or {}) else t_img
             if _write_permalink_stub(
                 out_dir,
                 ("target", tid, rid),
                 f"target/{tid}/{rid}",
                 f"{tid} | {rid}",
                 " ".join(r_bits),
-                t_img,
+                run_img,
             ):
                 count += 1
 

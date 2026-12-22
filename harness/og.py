@@ -11,8 +11,10 @@ import hashlib
 import json
 import os
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -108,7 +110,8 @@ _FONT_PATHS: dict[str, list[str]] = {
     ],
 }
 
-_FONT_CACHE: dict[tuple[str, int], Any] = {}
+_THREAD_LOCAL = threading.local()
+_CACHE_LOCK = threading.Lock()
 _RESOLVED_PATHS: dict[str, str | None] = {}
 _BG_CACHE: dict[tuple[tuple[int, int, int], tuple[int, int, int]], Any] = {}
 
@@ -119,22 +122,27 @@ def available() -> bool:
 
 
 def _font(kind: str, size: int) -> Any:
+    cache: dict[tuple[str, int], Any] | None = getattr(_THREAD_LOCAL, "fonts", None)
+    if cache is None:
+        cache = {}
+        _THREAD_LOCAL.fonts = cache
     key = (kind, size)
-    cached = _FONT_CACHE.get(key)
+    cached = cache.get(key)
     if cached is not None:
         return cached
-    if kind not in _RESOLVED_PATHS:
-        chosen = None
-        for p in _FONT_PATHS.get(kind, ()):
-            if Path(p).is_file():
-                chosen = p
-                break
-        _RESOLVED_PATHS[kind] = chosen
-    path = _RESOLVED_PATHS[kind]
+    with _CACHE_LOCK:
+        if kind not in _RESOLVED_PATHS:
+            chosen = None
+            for p in _FONT_PATHS.get(kind, ()):
+                if Path(p).is_file():
+                    chosen = p
+                    break
+            _RESOLVED_PATHS[kind] = chosen
+        path = _RESOLVED_PATHS[kind]
     if path:
         try:
             f = ImageFont.truetype(path, size=size)
-            _FONT_CACHE[key] = f
+            cache[key] = f
             return f
         except OSError:
             pass
@@ -142,7 +150,7 @@ def _font(kind: str, size: int) -> Any:
         f = ImageFont.load_default(size=size)
     except TypeError:  # older Pillow
         f = ImageFont.load_default()
-    _FONT_CACHE[key] = f
+    cache[key] = f
     return f
 
 
@@ -204,7 +212,8 @@ def _blend(a: tuple[int, int, int], b: tuple[int, int, int], alpha: float) -> tu
 def _new_canvas(accent: tuple[int, int, int], accent2: tuple[int, int, int] = C_5090) -> tuple[Any, Any]:
     """Create a 1200x630 dark telemetry canvas with subtle grid and atmospheric glows."""
     cache_key = (accent, accent2)
-    base = _BG_CACHE.get(cache_key)
+    with _CACHE_LOCK:
+        base = _BG_CACHE.get(cache_key)
     if base is None:
         img = Image.new("RGBA", (W, H), (*BG, 255))
 
@@ -254,7 +263,8 @@ def _new_canvas(accent: tuple[int, int, int], accent2: tuple[int, int, int] = C_
             t = i / (bar_steps - 1)
             col = _blend(accent, accent2, t)
             bdraw.rectangle((int(i * step_w), 0, int((i + 1) * step_w) + 1, 5), fill=(*col, 255))
-        _BG_CACHE[cache_key] = base
+        with _CACHE_LOCK:
+            _BG_CACHE[cache_key] = base
 
     img = base.copy()
     draw = ImageDraw.Draw(img, "RGBA")
@@ -524,8 +534,141 @@ def _fmt_ctx(ctx: int | None) -> str:
 def _save_png(img: Any, path: Path) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     rgb = img.convert("RGB")
-    rgb.save(path, format="PNG", optimize=True)
+    rgb.save(path, format="PNG", compress_level=6)
     return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+
+
+def _paste_rounded_thumb(
+    img: Any,
+    draw: Any,
+    src_path: Path | None,
+    box: tuple[int, int, int, int],
+    *,
+    radius: int = 12,
+    border_col: tuple[int, int, int] = BORDER_STRONG,
+    caption: str | None = None,
+) -> bool:
+    """Center-crop and paste a rounded thumbnail image into ``box``, returning True on success."""
+    x0, y0, x1, y1 = box
+    bw, bh = x1 - x0, y1 - y0
+    if bw <= 0 or bh <= 0:
+        return False
+    pasted = False
+    if src_path is not None and src_path.is_file():
+        try:
+            with Image.open(src_path) as raw_im:
+                src = raw_im.convert("RGBA")
+                sw, sh = src.size
+                if sw > 0 and sh > 0:
+                    target_ar = bw / bh
+                    src_ar = sw / sh
+                    if src_ar > target_ar:
+                        new_w = max(1, int(round(sh * target_ar)))
+                        left = (sw - new_w) // 2
+                        crop = src.crop((left, 0, left + new_w, sh))
+                    else:
+                        new_h = max(1, int(round(sw / target_ar)))
+                        top = (sh - new_h) // 2
+                        crop = src.crop((0, top, sw, top + new_h))
+                    resized = crop.resize((bw, bh), Image.Resampling.LANCZOS)
+                    mask = Image.new("L", (bw, bh), 0)
+                    mdraw = ImageDraw.Draw(mask)
+                    mdraw.rounded_rectangle((0, 0, bw - 1, bh - 1), radius=radius, fill=255)
+                    img.paste(resized, (x0, y0), mask)
+                    pasted = True
+        except OSError:
+            pasted = False
+    if not pasted:
+        draw.rounded_rectangle(box, radius=radius, fill=(*BG_CARD, 240), outline=(*border_col, 200), width=1)
+    else:
+        draw.rounded_rectangle(box, radius=radius, outline=(*border_col, 190), width=2)
+    if caption:
+        f_cap = _font("mono_bold", 12)
+        cap_txt = _truncate(draw, caption, f_cap, bw - 18)
+        tw = _text_w(draw, cap_txt, f_cap)
+        pill_x1 = min(x1 - 8, x0 + 8 + tw + 14)
+        draw.rounded_rectangle((x0 + 8, y1 - 28, pill_x1, y1 - 8), radius=6, fill=(8, 10, 15, 210))
+        draw.text((x0 + 15, y1 - 25), cap_txt, font=f_cap, fill=(*INK, 255))
+    return pasted
+
+
+def _draw_thumb_gallery_strip(
+    img: Any,
+    draw: Any,
+    title: str,
+    thumbs: list[tuple[Path, str]],
+    *,
+    y: int = 438,
+    h: int = 106,
+    accent: tuple[int, int, int] = C_M5,
+) -> bool:
+    """Draw a sleek bottom strip containing up to 4 rendered scene/voxel thumbnail screenshots."""
+    valid = [(p, lbl) for p, lbl in thumbs if p.is_file()][:4]
+    if not valid:
+        return False
+    draw.rounded_rectangle((54, y, W - 54, y + h), radius=14, fill=(*BG_CARD_ALT, 235), outline=(*BORDER, 255), width=1)
+    draw.text((74, y + 10), title.upper(), font=_font("mono_bold", 12), fill=(*INK_MUTED, 255))
+    n = len(valid)
+    gap = 12
+    inner_w = W - 148
+    tw = (inner_w - gap * (n - 1)) // n
+    ty0 = y + 30
+    ty1 = y + h - 10
+    for i, (p, lbl) in enumerate(valid):
+        tx0 = 74 + i * (tw + gap)
+        _paste_rounded_thumb(img, draw, p, (tx0, ty0, tx0 + tw, ty1), radius=8, border_col=accent, caption=lbl)
+    return True
+
+
+def _suite_subtitle(t: dict) -> str:
+    so = t.get("suite_off") or {}
+    bits = []
+    for k, lbl in (("gsm8k", "GSM8K"), ("mmlu", "MMLU"), ("humaneval", "HumanEval"), ("math500", "MATH")):
+        if k in so and so[k].get("pct") is not None:
+            bits.append(f"{lbl} {so[k]['pct']:.0f}%")
+        if len(bits) >= 2:
+            break
+    if bits:
+        return " | ".join(bits)
+    cn = int(t.get("composite_n") or 0)
+    return f"{cn} benchmark {'suite' if cn == 1 else 'suites'}"
+
+
+def _collect_target_hero_thumbs(
+    tid: str,
+    t: dict,
+    voxel_dir: Path | None,
+    demos_dir: Path | None,
+) -> list[tuple[Path, str]]:
+    thumbs: list[tuple[Path, str]] = []
+    seen: set[Path] = set()
+    if demos_dir is not None and (demos_dir / tid).is_dir():
+        for dm in t.get("gpu_demos") or []:
+            sid = dm.get("scene_id")
+            lbl = dm.get("scene_title") or sid or ""
+            cand = demos_dir / tid / f"{sid}.hero.png" if sid else None
+            if cand and cand.is_file() and cand not in seen:
+                seen.add(cand)
+                thumbs.append((cand, str(lbl)))
+        if len(thumbs) < 4:
+            for p in sorted((demos_dir / tid).glob("*.hero.png")):
+                if p not in seen and ".direct." not in p.name and ".thinking." not in p.name:
+                    seen.add(p)
+                    thumbs.append((p, p.name.replace(".hero.png", "").replace("-", " ").title()))
+    if voxel_dir is not None and (voxel_dir / tid).is_dir() and len(thumbs) < 4:
+        for vx in t.get("voxels") or []:
+            sid = vx.get("scene_id")
+            lbl = vx.get("scene_title") or sid or ""
+            cand = voxel_dir / tid / f"{sid}.hero.png" if sid else None
+            if cand and cand.is_file() and cand not in seen:
+                seen.add(cand)
+                thumbs.append((cand, str(lbl)))
+        if len(thumbs) < 4:
+            for p in sorted((voxel_dir / tid).glob("*.hero.png")):
+                if p not in seen and ".direct." not in p.name and ".thinking." not in p.name:
+                    seen.add(p)
+                    thumbs.append((p, p.name.replace(".hero.png", "").replace("-", " ").title()))
+    return thumbs[:4]
 
 
 def _render_home(summary: dict, out_path: Path) -> str:
@@ -599,7 +742,14 @@ def _render_section(
     return _save_png(img, out_path)
 
 
-def _render_target(t: dict, questions: list[dict], out_path: Path) -> str:
+def _render_target(
+    t: dict,
+    questions: list[dict],
+    out_path: Path,
+    *,
+    voxel_dir: Path | None = None,
+    demos_dir: Path | None = None,
+) -> str:
     tid = t["target"]
     hw_key = t.get("hw_key") or "other"
     accent = HW_COLORS.get(hw_key, C_M5)
@@ -611,9 +761,15 @@ def _render_target(t: dict, questions: list[dict], out_path: Path) -> str:
     if hw_short:
         pills.append((hw_short, accent, True))
     pills.append((modality.upper(), C_INFO if modality == "llm" else C_DRAFT, False))
+    vis = t.get("vision") or {}
+    if modality == "llm" and isinstance(vis, dict) and vis.get("cases") and (vis.get("passed") or 0) > 0:
+        pills.append((f"Vision {vis['passed']}/{vis['cases']}", C_PASS if vis["passed"] == vis["cases"] else C_WARN, False))
+    elif modality == "llm" and isinstance(t.get("gpu_demos"), list) and t["gpu_demos"]:
+        d_ok = sum(1 for dm in t["gpu_demos"] if dm.get("ok"))
+        pills.append((f"Demos {d_ok}/{len(t['gpu_demos'])}", C_PASS if d_ok == len(t["gpu_demos"]) else C_SPARK, False))
 
     img, draw = _new_canvas(accent, C_5090 if accent != C_5090 else C_M5)
-    _draw_header(draw, right_pills=pills, kicker=f"TARGET  /  {tid}")
+    _draw_header(draw, right_pills=pills[:3], kicker=f"TARGET  /  {tid}")
 
     title = t.get("model_name") or tid
     ctx_s = _fmt_ctx((t.get("served") or {}).get("context_length"))
@@ -705,61 +861,93 @@ def _render_target(t: dict, questions: list[dict], out_path: Path) -> str:
         ruler = t.get("ruler") or {}
         c1 = ruler.get("c1") or {}
         logic = t.get("logic") or {}
+        lt = logic.get("thinking") or {}
+        lo = logic.get("off") or {}
         spec = t.get("speculative") or {}
         prefill = t.get("prefill_off") or t.get("prefill_thinking") or []
+        demos = t.get("gpu_demos") or []
+        voxels = t.get("voxels") or []
+        used_k: set[str] = set()
 
-        # KPI 1: 1-stream decode speed (or peak prefill for prefill-only targets)
+        def _add_k(lbl: str, val: str, sub: str, col: tuple[int, int, int]) -> None:
+            if len(kpis) < 4 and lbl not in used_k and val:
+                used_k.add(lbl)
+                kpis.append((lbl, val, sub, col))
+
+        # KPI 1: Primary decode throughput (ruler > speculative > logic decode > prefill > gpu demos)
         c1_val = c1.get("code") or c1.get("avg")
         if c1_val:
-            kpis.append(("1-STREAM CODE", _fmt_num(c1_val, " tok/s"), f"avg {_fmt_num(c1.get('avg'), ' tok/s')} (4 phases)", accent))
+            sub1 = f"{spec['speedup']:.2f}x drafted | avg {_fmt_num(c1.get('avg'), '')}" if spec.get("speedup") else f"avg {_fmt_num(c1.get('avg'), ' tok/s')} (4 phases)"
+            _add_k("1-STREAM CODE", _fmt_num(c1_val, " tok/s"), sub1, accent)
+        elif spec.get("drafted_tps"):
+            par = f" ({spec.get('parity_passed', 0)}/{spec.get('parity_total', 0)} exact)" if spec.get("parity_total") else ""
+            sub1 = f"{spec['speedup']:.2f}x vs {_fmt_num(spec.get('plain_tps'), '')}{par}" if spec.get("speedup") else f"plain {_fmt_num(spec.get('plain_tps'), ' tok/s')}"
+            _add_k("SPECULATIVE", _fmt_num(spec.get("drafted_tps"), " tok/s"), sub1, accent)
+        elif lt.get("avg_tps"):
+            _add_k("LOGIC DECODE", _fmt_num(lt["avg_tps"], " tok/s"), "thinking-on mean speed", accent)
         elif prefill:
             pk = max((p.get("tps") or p.get("tok_s") or 0 for p in prefill), default=0)
-            kpis.append(("PEAK PREFILL", _fmt_num(pk, " tok/s", 0), f"{len(prefill)} context lengths", accent))
-        elif logic.get("thinking", {}).get("avg_tps"):
-            kpis.append(("LOGIC DECODE", _fmt_num(logic["thinking"]["avg_tps"], " tok/s"), "thinking-on mean speed", accent))
+            _add_k("PEAK PREFILL", _fmt_num(pk, " tok/s", 0), f"{len(prefill)} context lengths", accent)
+        elif demos:
+            d_ok = sum(1 for dm in demos if dm.get("ok"))
+            _add_k("GPU DEMOS", f"{d_ok}/{len(demos)} PASS", "WebGL2 shader suite", accent)
+        elif voxels:
+            v_ok = sum(1 for vx in voxels if vx.get("ok"))
+            _add_k("3D VOXEL", f"{v_ok}/{len(voxels)} PASS", "Three.js voxel suite", accent)
 
-        # KPI 2: Peak aggregate or Speculative speedup
+        # KPI 2: Peak Aggregate or Speculative or 10-Q Logic
         peak_agg = ruler.get("peak_agg")
         peak_c = ruler.get("peak_c") or 1
         if peak_agg and peak_c > 1:
-            kpis.append(("PEAK AGGREGATE", _fmt_num(peak_agg, " tok/s"), f"at {peak_c} concurrent streams", C_5090))
-        elif spec.get("speedup"):
-            kpis.append(("SPECULATIVE", f"{spec['speedup']:.2f}x", f"{_fmt_num(spec.get('drafted_tps'), '')} vs {_fmt_num(spec.get('plain_tps'), ' tok/s')}", C_DRAFT))
-        elif c1.get("ttft_min") is not None:
-            kpis.append(("MIN TTFT", _fmt_num(c1.get("ttft_min"), " s", 3), f"max {_fmt_num(c1.get('ttft_max'), ' s', 3)} at c=1", C_5090))
-
-        # KPI 3: 10-Q Logic or Composite Quality
-        lt = logic.get("thinking") or {}
-        lo = logic.get("off") or {}
-        if lt.get("n"):
+            _add_k("PEAK AGGREGATE", _fmt_num(peak_agg, " tok/s"), f"at {peak_c} concurrent streams", C_5090)
+        elif spec.get("speedup") and "SPECULATIVE" not in used_k:
+            _add_k("SPECULATIVE", f"{spec['speedup']:.2f}x", f"{_fmt_num(spec.get('drafted_tps'), '')} vs {_fmt_num(spec.get('plain_tps'), ' tok/s')}", C_DRAFT)
+        elif lt.get("n"):
             lcol = C_PASS if lt["right"] == lt["n"] else (C_WARN if lt["right"] >= lt["n"] - 2 else C_FAIL)
             sub_l = f"off {lo['right']}/{lo['n']} -> on {lt['right']}/{lt['n']}" if lo.get("n") else f"{lt['pct']}% thinking on"
-            kpis.append(("10-Q LOGIC", f"{lt['right']}/{lt['n']}", sub_l, lcol))
+            _add_k("10-Q LOGIC", f"{lt['right']}/{lt['n']}", sub_l, lcol)
+        elif c1.get("ttft_min") is not None:
+            _add_k("MIN TTFT", _fmt_num(c1.get("ttft_min"), " s", 3), f"max {_fmt_num(c1.get('ttft_max'), ' s', 3)} at c=1", C_5090)
+
+        # KPI 3: 10-Q Logic or Composite Quality
+        if lt.get("n") and "10-Q LOGIC" not in used_k:
+            lcol = C_PASS if lt["right"] == lt["n"] else (C_WARN if lt["right"] >= lt["n"] - 2 else C_FAIL)
+            sub_l = f"off {lo['right']}/{lo['n']} -> on {lt['right']}/{lt['n']}" if lo.get("n") else f"{lt['pct']}% thinking on"
+            _add_k("10-Q LOGIC", f"{lt['right']}/{lt['n']}", sub_l, lcol)
         elif t.get("composite_quality") is not None:
             cq = t["composite_quality"]
             qcol = C_PASS if cq >= 85 else (C_WARN if cq >= 70 else C_FAIL)
-            kpis.append(("COMPOSITE QUALITY", f"{cq:.1f}%", f"{t.get('composite_n', 0)} benchmark suites", qcol))
+            _add_k("COMPOSITE QUALITY", f"{cq:.1f}%", _suite_subtitle(t), qcol)
 
-        # KPI 4: Prefill / Composite Quality / Speculative / Context
-        if len(kpis) < 4:
-            if prefill:
-                pk_p = max(prefill, key=lambda p: p.get("tps") or p.get("tok_s") or 0)
-                pk_tps = pk_p.get("tps") or pk_p.get("tok_s")
-                tok_n = pk_p.get("tokens")
-                tok_lbl = f"{round(tok_n / 1000)}K" if isinstance(tok_n, (int, float)) and tok_n >= 1000 else str(pk_p.get("label") or tok_n or "")
-                kpis.append(("PEAK PREFILL", _fmt_num(pk_tps, " tok/s", 0), f"at {tok_lbl} token prompt", C_SPARK))
-            elif spec.get("speedup") and not any(k[0] == "SPECULATIVE" for k in kpis):
-                kpis.append(("SPECULATIVE", f"{spec['speedup']:.2f}x", f"parity {spec.get('parity_passed', 0)}/{spec.get('parity_total', 0)} exact", C_DRAFT))
-            elif t.get("composite_quality") is not None and not any(k[0] == "COMPOSITE QUALITY" for k in kpis):
-                kpis.append(("COMPOSITE QUALITY", f"{t['composite_quality']:.1f}%", f"{t.get('composite_n', 0)} suites measured", C_INFO))
-            elif ctx_s:
-                kpis.append(("CONTEXT WINDOW", ctx_s.replace(" ctx", ""), f"{t.get('runs_count', 0)} recorded run(s)", C_SPARK))
-            else:
-                kpis.append(("RECORDED RUNS", f"{t.get('runs_count', 0)}", f"{t.get('checks_pass', 0)} checks passing", C_INFO))
+        # KPI 4 (and remaining slots up to 4): Prefill / Composite Quality / GPU Demos / Voxel / Vision / Context
+        if prefill and "PEAK PREFILL" not in used_k:
+            pk_p = max(prefill, key=lambda p: p.get("tps") or p.get("tok_s") or 0)
+            pk_tps = pk_p.get("tps") or pk_p.get("tok_s")
+            tok_n = pk_p.get("tokens")
+            tok_lbl = f"{round(tok_n / 1000)}K" if isinstance(tok_n, (int, float)) and tok_n >= 1000 else str(pk_p.get("label") or tok_n or "")
+            _add_k("PEAK PREFILL", _fmt_num(pk_tps, " tok/s", 0), f"at {tok_lbl} token prompt" if tok_lbl else "cold prompt prefill", C_SPARK)
+        if t.get("composite_quality") is not None and "COMPOSITE QUALITY" not in used_k:
+            cq = t["composite_quality"]
+            qcol = C_PASS if cq >= 85 else (C_WARN if cq >= 70 else C_FAIL)
+            _add_k("COMPOSITE QUALITY", f"{cq:.1f}%", _suite_subtitle(t), qcol)
+        if demos and "GPU DEMOS" not in used_k:
+            d_ok = sum(1 for dm in demos if dm.get("ok"))
+            _add_k("GPU DEMOS", f"{d_ok}/{len(demos)} PASS", "WebGL2 shader suite", C_PASS if d_ok == len(demos) else C_SPARK)
+        if voxels and "3D VOXEL" not in used_k:
+            v_ok = sum(1 for vx in voxels if vx.get("ok"))
+            _add_k("3D VOXEL", f"{v_ok}/{len(voxels)} PASS", "interactive 3D scenes", C_PASS if v_ok == len(voxels) else C_WARN)
+        if isinstance(vis, dict) and vis.get("cases") and (vis.get("passed") or 0) > 0:
+            _add_k("VISION GATE", f"{vis['passed']}/{vis['cases']}", "offline multimodal check", C_PASS if vis["passed"] == vis["cases"] else C_WARN)
+        if spec.get("speedup") and "SPECULATIVE" not in used_k:
+            _add_k("SPECULATIVE", f"{spec['speedup']:.2f}x", f"parity {spec.get('parity_passed', 0)}/{spec.get('parity_total', 0)} exact", C_DRAFT)
+        if ctx_s:
+            _add_k("CONTEXT WINDOW", ctx_s.replace(" ctx", ""), f"{t.get('runs_count', 0)} recorded run(s)", C_SPARK)
+        if len(kpis) < 3:
+            _add_k("RECORDED RUNS", f"{t.get('runs_count', 0)}", f"{t.get('checks_pass', 0)} checks passing", C_INFO)
 
         _draw_kpi_row(draw, kpis, y=260, h=162)
 
-        # Bottom visual strip: Logic dots > Speculative phase bars > Concurrency scaling bars
+        # Bottom visual strip: Logic dots > Speculative phase bars > Concurrency scaling > Rendered demo/voxel thumbs
         if logic and (lt.get("n") or lo.get("n")):
             _draw_logic_strip(draw, logic, questions, y=444)
             drawn_strip = True
@@ -780,6 +968,12 @@ def _render_target(t: dict, questions: list[dict], out_path: Path) -> str:
             ]
             _draw_bars_strip(draw, "CONCURRENCY SCALING (AGGREGATE TOK/S)", bars, y=444, h=96)
             drawn_strip = True
+        else:
+            thumbs = _collect_target_hero_thumbs(tid, t, voxel_dir, demos_dir)
+            if thumbs:
+                drawn_strip = _draw_thumb_gallery_strip(
+                    img, draw, "RENDERED LIVE WEBGL2 DEMO & 3D VOXEL PREVIEWS", thumbs, y=438, h=106, accent=accent
+                )
 
     if not drawn_strip and t.get("description"):
         draw.rounded_rectangle((54, 444, W - 54, 540), radius=14, fill=(*BG_CARD_ALT, 235), outline=(*BORDER, 255), width=1)
@@ -2097,15 +2291,773 @@ def _render_recipe(
     return _save_png(img, out_path)
 
 
+def _clean_rel_parts(parts: tuple[str, ...]) -> tuple[str, ...] | None:
+    out: list[str] = []
+    for seg in parts:
+        for sub in str(seg).strip("/").split("/"):
+            if not sub or sub in (".", ".."):
+                return None
+            out.append(sub)
+    return tuple(out) if out else None
+
+
+def _render_tensorfold_mirror(summary: dict, out_path: Path) -> str:
+    meta = summary.get("meta") or {}
+    recipes_list = summary.get("recipes") or []
+    mirror = summary.get("mirror") or {}
+    stamp = (mirror.get("updated_utc") or summary.get("generated_utc") or "")[:10]
+    mirrored_n = sum(1 for r in recipes_list if r.get("mirrored"))
+    img, draw = _new_canvas(C_M5, C_5090)
+    _draw_header(
+        draw,
+        brand="cantkow/TensorFold",
+        kicker="STATIC GIT MIRROR  |  CLOUDFLARE EDGE",
+        right_pills=[("Metal 4 + CUDA", C_5090, True), ("Smart HTTP Git", C_PASS, False)],
+    )
+    _draw_title_block(
+        draw,
+        "TensorFold Inference Engine Mirror",
+        "Full static git mirror for cantkow/TensorFold with all branches, commits, and pinned recipe compatibility.",
+        y=108,
+        max_lines=2,
+    )
+    kpis = [
+        ("TARGETS", f"{meta.get('total_targets', 0)}", "measured in ledger", C_M5),
+        ("RECIPES", f"{len(recipes_list)}", f"{mirrored_n} mirrored repos", C_5090),
+        ("BACKENDS", "Metal 4 + CUDA", "Zig native runtime", C_SPARK),
+        ("ACCESS", "git clone", "recipes.c21r.com/git/", C_PASS),
+    ]
+    _draw_kpi_row(draw, kpis, y=260, h=162)
+    _draw_pill_strip(
+        draw,
+        "ENGINE CAPABILITIES & HARDWARE",
+        [
+            ("EXL3 + MLX + NVFP4", C_M5, True),
+            ("DFlash2 + MTP Speculative", C_DRAFT, False),
+            ("Apple M5 Ultra", C_M5_512, False),
+            ("RTX 5090 / 4090", C_5090, False),
+            ("2x DGX Spark TP=2", C_SPARK, False),
+        ],
+        y=446,
+        h=92,
+    )
+    _draw_footer(draw, "cantkow/TensorFold/", stamp=stamp, right_label="ENGINE MIRROR")
+    return _save_png(img, out_path)
+
+
+def _render_recipe_doc(rec: dict, doc: dict, stamp: str, out_path: Path) -> str:
+    rslug = str(rec.get("slug") or "")
+    dslug = str(doc.get("slug") or "")
+    rtitle = str(rec.get("title") or rslug)
+    dtitle = str(doc.get("title") or dslug)
+    dsum = str(doc.get("summary") or f"{dtitle} for {rtitle}.")
+    entries = int(doc.get("entries") or 0)
+    img, draw = _new_canvas(C_DRAFT, C_M5)
+    _draw_header(
+        draw,
+        brand=rslug,
+        kicker=f"RECIPE DOC  /  {dslug}",
+        right_pills=[
+            (f"{entries} Entries" if entries else "Research Doc", C_DRAFT, True),
+            ("recipes.c21r.com", C_M5, False),
+        ],
+    )
+    _draw_title_block(draw, f"{dtitle}: {rtitle}", dsum, y=108, max_lines=2)
+    kpis = [
+        ("DOCUMENT", dtitle, f"recipe/{rslug}/{dslug}", C_DRAFT),
+        ("ENTRIES", f"{entries}" if entries else "Full Log", "documented milestones", C_M5),
+        ("RECIPE", rslug, "pinned config + README", C_5090),
+        ("MIRROR", "Live HTML", "scrubbed & verifiable", C_PASS),
+    ]
+    _draw_kpi_row(draw, kpis, y=260, h=162)
+    draw.rounded_rectangle((54, 444, W - 54, 540), radius=14, fill=(*BG_CARD_ALT, 235), outline=(*BORDER, 255), width=1)
+    draw.text((74, 458), "DOCUMENT SUMMARY", font=_font("mono_bold", 13), fill=(*INK_MUTED, 255))
+    for i, line in enumerate(_wrap(draw, dsum, _font("regular", 19), W - 148, max_lines=2)):
+        draw.text((74, 482 + i * 24), line, font=_font("regular", 19), fill=(*INK_2, 255))
+    _draw_footer(draw, f"recipe/{rslug}/{dslug}/", stamp=stamp, right_label="RECIPE DOC")
+    return _save_png(img, out_path)
+
+
+def _render_modality_section(
+    sec: str,
+    summary: dict,
+    voxel_dir: Path | None,
+    demos_dir: Path | None,
+    out_path: Path,
+) -> str:
+    meta = summary.get("meta") or {}
+    stamp = meta.get("date_max") or ""
+    targets = summary.get("targets") or []
+
+    if sec == "demos":
+        demo_targets = [t for t in targets if t.get("gpu_demos")]
+        total_demos = sum(len(t["gpu_demos"]) for t in demo_targets)
+        passed_demos = sum(1 for t in demo_targets for dm in t["gpu_demos"] if dm.get("ok"))
+        n_scenes = len(summary.get("gpu_demo_scenes") or {}) or 5
+        img, draw = _new_canvas(C_M5_512, C_DRAFT)
+        _draw_header(
+            draw,
+            right_pills=[("WebGL2 Audit", C_M5_512, True), (f"{len(demo_targets)} Models", C_PASS, False)],
+            kicker="MODALITY  /  GPU DEMOS",
+        )
+        _draw_title_block(
+            draw,
+            "Real-Time GPU Shaders & Graphics Benchmarks",
+            "Five single-file WebGL2 GPU benchmarks audited live in headless Chrome for shader correctness and motion.",
+            y=108,
+            max_lines=2,
+        )
+        kpis = [
+            ("GPU SCENES", f"{n_scenes}", "raymarch, fluids, GPGPU", C_M5_512),
+            ("MODELS TESTED", f"{len(demo_targets)}", "local & frontier models", C_5090),
+            ("DEMOS PASSED", f"{passed_demos}/{total_demos}", "headless Chrome WebGL2", C_PASS),
+            ("ARTIFACTS", "Live HTML", "hero + 8-frame storyboard", C_SPARK),
+        ]
+        _draw_kpi_row(draw, kpis, y=256, h=160)
+        thumbs: list[tuple[Path, str]] = []
+        if demos_dir is not None and demos_dir.is_dir():
+            preferred_scenes = (
+                ("black-hole-lensing", "Black Hole Lensing"),
+                ("fractal-golden-cathedral", "Fractal Cathedral"),
+                ("gpu-curl-particles", "100K Curl Particles"),
+                ("navier-stokes-cymatics", "Navier-Stokes"),
+            )
+            for sid, lbl in preferred_scenes:
+                picked: Path | None = None
+                for require_ok in (True, False):
+                    for t in demo_targets:
+                        dm_match = next((dm for dm in (t.get("gpu_demos") or []) if dm.get("scene_id") == sid), None)
+                        if require_ok and not (dm_match and dm_match.get("ok")):
+                            continue
+                        p = demos_dir / t["target"] / f"{sid}.hero.png"
+                        if p.is_file():
+                            picked = p
+                            break
+                    if picked is not None:
+                        break
+                if picked is not None:
+                    thumbs.append((picked, lbl))
+        _draw_thumb_gallery_strip(img, draw, "LIVE RENDERED WEBGL2 GPU DEMO SCENES", thumbs, y=436, h=108, accent=C_M5_512)
+        _draw_footer(draw, "modalities/demos/", stamp=stamp, right_label="GPU DEMO SUITE")
+        return _save_png(img, out_path)
+
+    if sec == "voxel":
+        vx_targets = [t for t in targets if t.get("voxels") or t.get("voxel")]
+        total_vx = sum(len(t.get("voxels") or ([t["voxel"]] if t.get("voxel") else [])) for t in vx_targets)
+        passed_vx = sum(
+            1
+            for t in vx_targets
+            for vx in (t.get("voxels") or ([t["voxel"]] if t.get("voxel") else []))
+            if vx.get("ok")
+        )
+        n_scenes = len(summary.get("voxel_scenes") or {}) or 3
+        img, draw = _new_canvas(C_5090, C_M5)
+        _draw_header(
+            draw,
+            right_pills=[("3D Voxel Audit", C_5090, True), (f"{len(vx_targets)} Models", C_M5, False)],
+            kicker="MODALITY  /  3D VOXEL",
+        )
+        _draw_title_block(
+            draw,
+            "3D Voxel Diorama & Demoscene Qualification",
+            "Interactive Three.js dioramas and 90s WebGL2 demoscenes audited for zero z-fighting and clean geometry.",
+            y=108,
+            max_lines=2,
+        )
+        kpis = [
+            ("VOXEL SCENES", f"{n_scenes}", "aqueduct, coral, demoscene", C_5090),
+            ("MODELS TESTED", f"{len(vx_targets)}", "Thinking Off + On modes", C_M5),
+            ("SCENES PASSED", f"{passed_vx}/{total_vx}", "8-angle WebGL audit", C_PASS),
+            ("Z-FIGHT GATE", "0 px Target", "heatmap + turntable sheet", C_SPARK),
+        ]
+        _draw_kpi_row(draw, kpis, y=256, h=160)
+        thumbs = []
+        if voxel_dir is not None and voxel_dir.is_dir():
+            seen_sids: set[str] = set()
+            for require_ok in (True, False):
+                for t in vx_targets:
+                    for vx in t.get("voxels") or []:
+                        sid = str(vx.get("scene_id") or "")
+                        if not sid or sid in seen_sids:
+                            continue
+                        if require_ok and not vx.get("ok"):
+                            continue
+                        p = voxel_dir / t["target"] / f"{sid}.hero.png"
+                        if p.is_file():
+                            seen_sids.add(sid)
+                            thumbs.append((p, str(vx.get("scene_title") or sid)))
+                            break
+                    if len(thumbs) >= 4:
+                        break
+                if len(thumbs) >= 4:
+                    break
+            if len(thumbs) < 4:
+                for p in sorted(voxel_dir.glob("*/*.hero.png")):
+                    if ".direct." not in p.name and ".thinking." not in p.name and all(p != x[0] for x in thumbs):
+                        thumbs.append((p, p.parent.name))
+                        if len(thumbs) >= 4:
+                            break
+        _draw_thumb_gallery_strip(img, draw, "LIVE RENDERED 3D VOXEL BENCHMARKS", thumbs, y=436, h=108, accent=C_5090)
+        _draw_footer(draw, "modalities/voxel/", stamp=stamp, right_label="3D VOXEL SUITE")
+        return _save_png(img, out_path)
+
+    if sec == "image":
+        img_ts = [t for t in targets if t.get("modality") == "image" and isinstance(t.get("images"), dict)]
+        best_fast = min((t["images"].get("best_1024_s") for t in img_ts if t["images"].get("best_1024_s")), default=None)
+        best_euler = min((t["images"].get("euler_50_s") for t in img_ts if t["images"].get("euler_50_s")), default=None)
+        bars = [
+            (t.get("model_name") or t["target"], float(t["images"]["best_1024_s"]), f"{t['images']['best_1024_s']:.2f} s", HW_COLORS.get(t.get("hw_key") or "", C_M5))
+            for t in sorted(img_ts, key=lambda x: x["images"].get("best_1024_s") or 9999)[:4]
+            if t["images"].get("best_1024_s")
+        ]
+        return _render_section(
+            "modalities/image/",
+            "Image Generation Benchmarks",
+            "Native Metal 4 and CUDA diffusion latency, PSNR fidelity, streaming previews, and validation gates.",
+            [
+                ("IMAGE TARGETS", f"{len(img_ts)}", "verified diffusion builds", C_M5),
+                ("FASTEST 1024px", _fmt_num(best_fast, " s", 2), "turbo sampler combo", C_5090),
+                ("50-STEP EULER", _fmt_num(best_euler, " s", 2), "lossless reference baseline", C_SPARK),
+                ("RESOLUTION", "1024x1024", "PSNR + refusal gates", C_PASS),
+            ],
+            C_M5, C_DRAFT, stamp, out_path,
+            pills=[("Image Gen", C_DRAFT, True), (f"{len(img_ts)} Targets", C_M5, False)],
+            strip_bars=("FASTEST 1024x1024 LATENCY BY TARGET", bars) if bars else None,
+        )
+
+    if sec == "speech":
+        sp_ts = [t for t in targets if t.get("modality") == "speech" and isinstance(t.get("speech"), dict)]
+        peak_conc = max((t["speech"].get("peak_conc_rt") or 0 for t in sp_ts), default=0)
+        peak_single = max((t["speech"].get("peak_rt") or 0 for t in sp_ts), default=0)
+        best_ttfb = min((t["speech"]["best_ttfb"] for t in sp_ts if t["speech"].get("best_ttfb") is not None), default=None)
+        bars = [
+            (t.get("hw_short") or t["target"], float(t["speech"].get("peak_conc_rt") or t["speech"].get("peak_rt") or 0), f"{(t['speech'].get('peak_conc_rt') or t['speech'].get('peak_rt') or 0):.1f}x RT", HW_COLORS.get(t.get("hw_key") or "", C_5090))
+            for t in sp_ts[:4]
+        ]
+        return _render_section(
+            "modalities/speech/",
+            "Speech Synthesis & Editing Benchmarks",
+            "ZONOS3 Mini TTS and /v1/audio/edit real-time factors, TTFB latency, and multi-stream concurrency.",
+            [
+                ("PEAK CONCURRENT", _fmt_num(peak_conc, "x RT") if peak_conc else "n/a", "multi-stream aggregate", C_5090),
+                ("SINGLE STREAM", _fmt_num(peak_single, "x RT") if peak_single else "n/a", "real-time factor", C_M5),
+                ("BEST TTFB", _fmt_num(best_ttfb, " s", 2), "first audio byte", C_SPARK),
+                ("SPEECH TARGETS", f"{len(sp_ts)}", "synthesis + editing gates", C_PASS),
+            ],
+            C_5090, C_M5, stamp, out_path,
+            pills=[("Speech TTS", C_5090, True), (f"{len(sp_ts)} Targets", C_M5, False)],
+            strip_bars=("PEAK REAL-TIME FACTOR BY PLATFORM", bars) if bars else None,
+        )
+
+    if sec == "ocr":
+        ocr_ts = [t for t in targets if t.get("modality") == "ocr" and isinstance(t.get("ocr"), dict)]
+        peak_dec = max((t["ocr"].get("decode_max") or 0 for t in ocr_ts), default=0)
+        peak_conc = max((t["ocr"].get("conc_max") or 0 for t in ocr_ts), default=0)
+        bars = [
+            (t.get("hw_short") or t["target"], float(t["ocr"].get("decode_max") or 0), f"{t['ocr'].get('decode_max', 0):.0f} tok/s", HW_COLORS.get(t.get("hw_key") or "", C_SPARK))
+            for t in sorted(ocr_ts, key=lambda x: x["ocr"].get("decode_max") or 0, reverse=True)[:4]
+        ]
+        return _render_section(
+            "modalities/ocr/",
+            "Document OCR Cross-Hardware Benchmarks",
+            "Unlimited-OCR-2 bf16 throughput, reference similarity, and bounding-box fidelity across GPU platforms.",
+            [
+                ("PEAK DECODE", _fmt_num(peak_dec, " tok/s", 0) if peak_dec else "n/a", "1-stream OCR throughput", C_SPARK),
+                ("CONCURRENT 2x", _fmt_num(peak_conc, " tok/s", 0) if peak_conc else "n/a", "2-stream aggregate", C_5090),
+                ("PLATFORMS", f"{len(ocr_ts)}", "cross-GPU BF16 parity", C_M5),
+                ("PRECISION", "BF16", "similarity + bbox checks", C_PASS),
+            ],
+            C_SPARK, C_M5, stamp, out_path,
+            pills=[("Document OCR", C_SPARK, True), (f"{len(ocr_ts)} GPUs", C_M5, False)],
+            strip_bars=("1-STREAM OCR DECODE BY HARDWARE (TOK/S)", bars) if bars else None,
+        )
+
+    # agentic
+    ag_runs = [(t, a) for t in targets for a in (t.get("agentic") or [])]
+    peak_ctx = max((a.get("peak_prompt") or 0 for _, a in ag_runs), default=0)
+    passed_ag = sum(1 for _, a in ag_runs if a.get("ok"))
+    ag_targets = len({t["target"] for t, _ in ag_runs})
+    return _render_section(
+        "modalities/agentic/",
+        "Long-Context Agentic Tool Sessions",
+        "Multi-turn tool-calling trails across 128K to 262K context windows with zero-loop retrieval checks.",
+        [
+            ("PEAK PROMPT", f"{peak_ctx // 1000:,}K tok" if peak_ctx else "n/a", "live tool-call trail", C_4090),
+            ("SESSIONS PASS", f"{passed_ag}/{len(ag_runs)}", "off + thinking + Hermes", C_PASS),
+            ("TARGETS", f"{ag_targets}", "verified tool discipline", C_M5),
+            ("PROTOCOL", "Multi-Turn", "repeat-read detection", C_SPARK),
+        ],
+        C_4090, C_M5, stamp, out_path,
+        pills=[("Agentic Tools", C_4090, True), (f"{len(ag_runs)} Sessions", C_PASS, False)],
+    )
+
+
+def _render_logic_question(idx: int, q: dict, targets: list[dict], stamp: str, out_path: Path) -> str:
+    qid = q["id"]
+    cat = str(q.get("category") or "logic")
+    prompt = str(q.get("prompt") or "")
+    answer = str(q.get("answer") or "")
+    reason = str(q.get("reason") or "")
+
+    off_ok = off_n = on_ok = on_n = 0
+    for t in targets:
+        lg = t.get("logic") or {}
+        pq_off = (lg.get("off") or {}).get("per_question") or {}
+        pq_on = (lg.get("thinking") or {}).get("per_question") or {}
+        if qid in pq_off:
+            off_n += 1
+            if pq_off[qid]:
+                off_ok += 1
+        if qid in pq_on:
+            on_n += 1
+            if pq_on[qid]:
+                on_ok += 1
+
+    off_pct = (100.0 * off_ok / off_n) if off_n else 0.0
+    on_pct = (100.0 * on_ok / on_n) if on_n else 0.0
+    lift = on_pct - off_pct
+
+    img, draw = _new_canvas(C_PASS, C_M5)
+    _draw_header(
+        draw,
+        right_pills=[(f"Question {idx}/10", C_M5, True), (cat.upper(), C_INFO, False)],
+        kicker=f"10-Q LOGIC BATTERY  /  {qid}",
+    )
+    _draw_title_block(draw, f"Logic Q{idx}: {qid}", prompt, y=108, max_lines=2)
+
+    off_col = C_PASS if off_pct >= 80 else (C_WARN if off_pct >= 50 else C_FAIL)
+    on_col = C_PASS if on_pct >= 85 else (C_WARN if on_pct >= 65 else C_FAIL)
+    lift_str = f"+{lift:.0f} pp" if lift >= 0 else f"{lift:.0f} pp"
+    kpis = [
+        ("GROUND TRUTH", answer, f"category: {cat}", C_SPARK),
+        ("THINKING OFF", f"{off_ok}/{off_n}" if off_n else "n/a", f"{off_pct:.0f}% pass rate" if off_n else "not run", off_col),
+        ("THINKING ON", f"{on_ok}/{on_n}" if on_n else "n/a", f"{on_pct:.0f}% pass rate" if on_n else "not run", on_col),
+        ("THINKING LIFT", lift_str if (off_n and on_n) else "n/a", f"{max(off_n, on_n)} evaluated targets", C_PASS if lift > 0 else C_INFO),
+    ]
+    _draw_kpi_row(draw, kpis, y=260, h=162)
+
+    draw.rounded_rectangle((54, 444, W - 54, 540), radius=14, fill=(*BG_CARD_ALT, 235), outline=(*BORDER, 255), width=1)
+    draw.text((74, 458), "DETERMINISTIC GRADER RATIONALE", font=_font("mono_bold", 13), fill=(*INK_MUTED, 255))
+    for i, line in enumerate(_wrap(draw, reason or prompt, _font("regular", 19), W - 148, max_lines=2)):
+        draw.text((74, 482 + i * 24), line, font=_font("regular", 19), fill=(*INK_2, 255))
+
+    _draw_footer(draw, f"logic/q/{qid}/", stamp=stamp, right_label="LOGIC QUESTION")
+    return _save_png(img, out_path)
+
+
+def _render_logic_target_question(
+    t: dict,
+    idx: int,
+    q: dict,
+    ro: dict | None,
+    rt: dict | None,
+    out_path: Path,
+) -> str:
+    tid = t["target"]
+    qid = q["id"]
+    hw_key = t.get("hw_key") or "m5-256"
+    accent = HW_COLORS.get(hw_key, C_M5)
+    hw_short = t.get("hw_short") or t.get("hardware") or ""
+    model = t.get("model_name") or tid
+    answer = str(q.get("answer") or "")
+    cat = str(q.get("category") or "logic")
+
+    final_ok = rt.get("ok") if isinstance(rt, dict) else (ro.get("ok") if isinstance(ro, dict) else None)
+    verdict_col = C_PASS if final_ok is True else (C_FAIL if final_ok is False else C_OTHER)
+    verdict_lbl = "PASS" if final_ok is True else ("FAIL" if final_ok is False else "RECORDED")
+
+    pills: list[tuple[str, tuple[int, int, int], bool]] = []
+    if hw_short:
+        pills.append((hw_short, accent, True))
+    pills.append((f"Q{idx}: {cat}", C_INFO, False))
+    pills.append((verdict_lbl, verdict_col, False))
+
+    img, draw = _new_canvas(verdict_col if final_ok is not None else accent, accent)
+    _draw_header(draw, right_pills=pills[:3], kicker=f"BEFORE / AFTER + COT  /  {tid}")
+    _draw_title_block(
+        draw,
+        f"{qid}: {model}",
+        f"Ground truth: {answer}  |  {q.get('prompt') or ''}",
+        y=108,
+        max_lines=2,
+    )
+
+    # Two side-by-side Before (Thinking Off) vs After (Thinking On) comparison panels
+    gap = 20
+    pw = (W - 108 - gap) // 2
+    py0, py1 = 254, 460
+    panels = [
+        ("THINKING OFF (BEFORE)", ro, 54),
+        ("THINKING ON (AFTER)", rt, 54 + pw + gap),
+    ]
+    f_hdr = _font("mono_bold", 14)
+    f_ans = _font("bold", 34)
+    f_meta = _font("mono", 16)
+    for heading, rec_q, x0 in panels:
+        x1 = x0 + pw
+        ok_v = rec_q.get("ok") if isinstance(rec_q, dict) else None
+        pcol = C_PASS if ok_v is True else (C_FAIL if ok_v is False else INK_FAINT)
+        draw.rounded_rectangle((x0, py0, x1, py1), radius=16, fill=(*BG_CARD, 245), outline=(*pcol, 175), width=2)
+        draw.rounded_rectangle((x0 + 18, py0 + 1, x1 - 18, py0 + 5), radius=2, fill=(*pcol, 240))
+        draw.text((x0 + 22, py0 + 20), heading, font=f_hdr, fill=(*INK_MUTED, 255))
+        badge = "PASS" if ok_v is True else ("FAIL" if ok_v is False else "NOT RUN")
+        _draw_pill(draw, x1 - 20, py0 + 14, badge, pcol, dot=ok_v is not None, font_size=14, align_right=True)
+
+        if isinstance(rec_q, dict):
+            got = str(rec_q.get("got") if rec_q.get("got") is not None else "(no answer)")
+            got_disp = _truncate(draw, f"Got: {got}", f_ans, pw - 44)
+            draw.text((x0 + 22, py0 + 66), got_disp, font=f_ans, fill=(*pcol, 255))
+            meta_bits = []
+            if rec_q.get("tps"):
+                meta_bits.append(f"{float(rec_q['tps']):.1f} tok/s")
+            if rec_q.get("s") is not None:
+                meta_bits.append(f"{float(rec_q['s']):.2f} s")
+            if rec_q.get("tokens"):
+                meta_bits.append(f"{int(rec_q['tokens']):,} tok")
+            draw.text((x0 + 22, py0 + 126), _truncate(draw, "  |  ".join(meta_bits) or "measured", f_meta, pw - 44), font=f_meta, fill=(*INK_2, 255))
+            rc = int(rec_q.get("reasoning_chars") or 0)
+            rc_line = f"Chain-of-Thought: {rc:,} chars" if rc else "Direct answer (no thinking tokens)"
+            draw.text((x0 + 22, py0 + 158), _truncate(draw, rc_line, _font("regular", 16), pw - 44), font=_font("regular", 16), fill=(*INK_MUTED, 255))
+        else:
+            draw.text((x0 + 22, py0 + 82), "Not evaluated", font=_font("bold", 28), fill=(*INK_FAINT, 255))
+
+    # Bottom rationale bar
+    draw.rounded_rectangle((54, 478, W - 54, 544), radius=14, fill=(*BG_CARD_ALT, 235), outline=(*BORDER, 255), width=1)
+    foot_txt = f"GROUND TRUTH: {answer}  |  {q.get('reason') or ''}"
+    draw.text((74, 500), _truncate(draw, foot_txt, _font("mono", 16), W - 148), font=_font("mono", 16), fill=(*INK_2, 255))
+
+    stamp = ((t.get("logic") or {}).get("thinking") or {}).get("date") or t.get("last_date") or ""
+    _draw_footer(draw, f"logic/{tid}/{qid}/", stamp=stamp, right_label="LOGIC TRACE")
+    return _save_png(img, out_path)
+
+
+def _render_run(
+    t: dict,
+    run: dict,
+    questions: list[dict],
+    out_path: Path,
+    *,
+    voxel_dir: Path | None = None,
+    demos_dir: Path | None = None,
+) -> str:
+    tid = t["target"]
+    rid = str(run.get("run") or "")
+    hw_key = t.get("hw_key") or "other"
+    accent = HW_COLORS.get(hw_key, C_M5)
+    hw_short = t.get("hw_short") or t.get("hardware") or ""
+    model = t.get("model_name") or tid
+    plan = str(run.get("plan") or "run")
+    status = str(run.get("status") or "done").lower()
+    st_col = C_PASS if status == "done" else (C_FAIL if status == "failed" else C_WARN)
+
+    pills: list[tuple[str, tuple[int, int, int], bool]] = []
+    if hw_short:
+        pills.append((hw_short, accent, True))
+    pills.append((f"PLAN: {plan}", C_INFO, False))
+    pills.append((status.upper(), st_col, False))
+
+    img, draw = _new_canvas(accent, st_col if status != "done" else (C_5090 if accent != C_5090 else C_M5))
+    _draw_header(draw, right_pills=pills[:3], kicker=f"RUN  /  {tid}  /  {rid}")
+
+    ident = run.get("identity") or {}
+    commit = str(ident.get("engine_commit") or ident.get("commit") or "")[:10]
+    checks = run.get("checks") or {}
+    ck_pass = sum(1 for v in checks.values() if isinstance(v, dict) and v.get("ok") is True)
+    ck_tot = len(checks)
+    sub_bits = [
+        b
+        for b in (
+            f"commit {commit}" if commit else "",
+            run.get("started") or rid,
+            f"{ck_pass}/{ck_tot} checks ok" if ck_tot else "",
+            t.get("engine_short") or "",
+        )
+        if b
+    ]
+    _draw_title_block(draw, f"{model}", "  |  ".join(sub_bits), y=108, max_lines=2)
+
+    kpis: list[tuple[str, str, str, tuple[int, int, int]]] = []
+    used_k: set[str] = set()
+
+    def _add_k(lbl: str, val: str, sub: str, col: tuple[int, int, int]) -> None:
+        if len(kpis) < 4 and lbl not in used_k and val:
+            used_k.add(lbl)
+            kpis.append((lbl, val, sub, col))
+
+    # 1. Speculative decoding in this run
+    sp = run.get("speculative") or {}
+    if isinstance(sp, dict) and (sp.get("drafted_tps") or sp.get("speedup")):
+        val_s = _fmt_num(sp.get("drafted_tps"), " tok/s") if sp.get("drafted_tps") else f"{sp['speedup']:.2f}x"
+        sub_s = f"{sp['speedup']:.2f}x vs {_fmt_num(sp.get('plain_tps'), '')}" if sp.get("speedup") and sp.get("drafted_tps") else f"parity {sp.get('parity_passed', 0)}/{sp.get('parity_total', 0)} exact"
+        _add_k("SPECULATIVE", val_s, sub_s, accent)
+
+    # 2. Ruler in this run
+    rulers = run.get("rulers") or {}
+    if isinstance(rulers, dict) and rulers:
+        cells = next((v for v in rulers.values() if isinstance(v, list) and v), None)
+        if cells:
+            c1_code = next((c.get("per_stream") for c in cells if isinstance(c, dict) and c.get("concurrency") == 1 and c.get("phase") == "code" and c.get("per_stream")), None)
+            c1_vals = [float(c["per_stream"]) for c in cells if isinstance(c, dict) and c.get("concurrency") == 1 and c.get("per_stream")]
+            if c1_code:
+                _add_k("1-STREAM CODE", f"{float(c1_code):.1f} tok/s", f"avg {sum(c1_vals)/len(c1_vals):.1f} tok/s" if c1_vals else "ruler decode", accent)
+            elif c1_vals:
+                _add_k("1-STREAM AVG", f"{sum(c1_vals)/len(c1_vals):.1f} tok/s", f"{len(c1_vals)} phases measured", accent)
+            agg_cells = [(int(c.get("concurrency") or 1), float(c.get("aggregate") or 0)) for c in cells if isinstance(c, dict) and (c.get("concurrency") or 0) > 1 and c.get("aggregate")]
+            if agg_cells:
+                best_c, best_agg = max(agg_cells, key=lambda x: x[1])
+                _add_k("PEAK AGGREGATE", f"{best_agg:.1f} tok/s", f"at {best_c} concurrent streams", C_5090)
+
+    # 3. Logic in this run
+    run_logic = run.get("logic") or {}
+    lo_r: dict = {}
+    lt_r: dict = {}
+    if isinstance(run_logic, dict):
+        for lname, lm in run_logic.items():
+            if not isinstance(lm, dict):
+                continue
+            if "thinking" in (lm.get("mode") or lname) and "off" not in (lm.get("mode") or lname):
+                lt_r = lm
+            else:
+                lo_r = lm
+    if lt_r.get("n"):
+        lcol = C_PASS if lt_r["right"] == lt_r["n"] else (C_WARN if lt_r["right"] >= lt_r["n"] - 2 else C_FAIL)
+        sub_l = f"off {lo_r['right']}/{lo_r['n']} -> on {lt_r['right']}/{lt_r['n']}" if lo_r.get("n") else "thinking on"
+        _add_k("10-Q LOGIC", f"{lt_r['right']}/{lt_r['n']}", sub_l, lcol)
+    elif lo_r.get("n"):
+        lcol = C_PASS if lo_r["right"] == lo_r["n"] else C_WARN
+        _add_k("10-Q LOGIC", f"{lo_r['right']}/{lo_r['n']}", "thinking off", lcol)
+
+    # 4. Suite scores in this run
+    r_suite = run.get("suite") or {}
+    if isinstance(r_suite, dict) and r_suite:
+        pcts = []
+        s_bits = []
+        for sc in r_suite.values():
+            if not isinstance(sc, dict):
+                continue
+            for bk, val in sc.items():
+                if isinstance(val, dict) and val.get("cases") and val.get("passed") is not None:
+                    pct = 100.0 * val["passed"] / val["cases"]
+                    pcts.append(pct)
+                    if len(s_bits) < 2:
+                        s_bits.append(f"{bk.upper()} {val['passed']}/{val['cases']}")
+        if pcts:
+            avg_q = sum(pcts) / len(pcts)
+            _add_k("RUN QUALITY", f"{avg_q:.1f}%", " | ".join(s_bits), C_PASS if avg_q >= 85 else C_WARN)
+
+    # 5. GPU demos / Voxel / Vision / Prefill / Modality checks in this run
+    r_demos = run.get("gpu_demos")
+    if isinstance(r_demos, list) and r_demos:
+        d_ok = sum(1 for dm in r_demos if dm.get("ok"))
+        _add_k("GPU DEMOS", f"{d_ok}/{len(r_demos)} PASS", "WebGL2 shader suite", C_PASS if d_ok == len(r_demos) else C_SPARK)
+    r_vox = run.get("voxel")
+    if isinstance(r_vox, dict) and r_vox.get("scene_id"):
+        v_ok = bool(r_vox.get("ok"))
+        _add_k(
+            "3D VOXEL",
+            "PASS" if v_ok else "FAIL",
+            str(r_vox.get("scene_title") or r_vox.get("scene_id")),
+            C_PASS if v_ok else C_FAIL,
+        )
+        if r_vox.get("max_angle_zfight_px") is not None:
+            _add_k("Z-FIGHTING", f"{r_vox['max_angle_zfight_px']} px", f"{r_vox.get('duplicate_voxels', 0)} dup voxels", C_INFO)
+    r_vis = run.get("vision")
+    if isinstance(r_vis, dict) and r_vis.get("cases"):
+        _add_k("VISION GATE", f"{r_vis.get('passed', 0)}/{r_vis['cases']}", "offline multimodal check", C_PASS if r_vis.get("passed") == r_vis["cases"] else C_WARN)
+
+    # Check prefill summary inside checks
+    for ck_k in ("prefill-off", "prefill-245k", "prefill", "prefill-thinking"):
+        ck_v = checks.get(ck_k)
+        if isinstance(ck_v, dict) and ck_v.get("summary"):
+            pts = re.findall(r"(\d+)\s+tokens\s+([\d.]+)\s+tok/s", str(ck_v["summary"]))
+            if pts:
+                best_tok, best_tps = max(((int(a), float(b)) for a, b in pts), key=lambda x: x[1])
+                tok_lbl = f"{round(best_tok / 1000)}K" if best_tok >= 1000 else str(best_tok)
+                _add_k("PEAK PREFILL", f"{best_tps:,.0f} tok/s", f"at {tok_lbl} prompt", C_SPARK)
+                break
+
+    if len(kpis) < 4 and ck_tot:
+        _add_k("CHECKS PASSED", f"{ck_pass}/{ck_tot}", f"plan: {plan}", C_PASS if ck_pass == ck_tot else C_WARN)
+    if len(kpis) < 3:
+        _add_k("RUN STATUS", status.upper(), run.get("started") or rid, st_col)
+
+    _draw_kpi_row(draw, kpis, y=260, h=162)
+
+    # Bottom strip: demo/voxel thumbnails > logic strip > check pills
+    drawn_strip = False
+    if isinstance(r_demos, list) and r_demos and demos_dir is not None and (demos_dir / tid).is_dir():
+        thumbs = []
+        for dm in r_demos[:4]:
+            sid = dm.get("scene_id")
+            if sid and (demos_dir / tid / f"{sid}.hero.png").is_file():
+                thumbs.append((demos_dir / tid / f"{sid}.hero.png", str(dm.get("scene_title") or sid)))
+        drawn_strip = _draw_thumb_gallery_strip(img, draw, "RENDERED GPU DEMO PREVIEWS", thumbs, y=438, h=106, accent=accent)
+    elif isinstance(r_vox, dict) and r_vox.get("scene_id") and voxel_dir is not None and (voxel_dir / tid).is_dir():
+        sid = str(r_vox["scene_id"])
+        thumbs = []
+        for suf, lbl in ((".thinking.hero.png", "Thinking On"), (".direct.hero.png", "Thinking Off"), (".hero.png", str(r_vox.get("scene_title") or sid))):
+            p = voxel_dir / tid / f"{sid}{suf}"
+            if p.is_file():
+                thumbs.append((p, lbl))
+        drawn_strip = _draw_thumb_gallery_strip(img, draw, "RENDERED 3D VOXEL PREVIEWS", thumbs[:3], y=438, h=106, accent=accent)
+    elif lt_r.get("n") or lo_r.get("n"):
+        _draw_logic_strip(draw, {"off": lo_r, "thinking": lt_r}, questions, y=444)
+        drawn_strip = True
+
+    if not drawn_strip and checks:
+        ck_pills = [
+            (
+                f"{ck_name} {'OK' if ck_v.get('ok') is True else 'FAIL' if ck_v.get('ok') is False else ''}".strip(),
+                C_PASS if ck_v.get("ok") is True else (C_FAIL if ck_v.get("ok") is False else C_INFO),
+                ck_v.get("ok") is True,
+            )
+            for ck_name, ck_v in list(checks.items())[:8]
+            if isinstance(ck_v, dict)
+        ]
+        if ck_pills:
+            _draw_pill_strip(draw, "RECORDED CHECKS IN THIS RUN", ck_pills, y=444, h=96)
+
+    _draw_footer(draw, f"target/{tid}/{rid}/", stamp=str(run.get("started") or "")[:10], right_label="BENCHMARK RUN")
+    return _save_png(img, out_path)
+
+
+def _render_scene(
+    collection: str,
+    t: dict,
+    raw_stem: str,
+    scene_title: str,
+    mode_label: str,
+    scene_rec: dict | None,
+    hero_png: Path | None,
+    out_path: Path,
+) -> str:
+    """Render a 1200x630 split-layout social card featuring the live rendered WebGL screenshot on the right."""
+    tid = t.get("target") or "target"
+    hw_key = t.get("hw_key") or "other"
+    accent = HW_COLORS.get(hw_key, C_M5_512 if collection == "demos" else C_5090)
+    model = t.get("model_name") or tid
+    hw_short = t.get("hw_short") or t.get("hardware") or ""
+
+    ok_val = scene_rec.get("ok") if isinstance(scene_rec, dict) else None
+    st_col = C_PASS if ok_val is True else (C_FAIL if ok_val is False else C_INFO)
+    st_lbl = "PASS" if ok_val is True else ("FAIL" if ok_val is False else "LIVE DEMO")
+
+    pills: list[tuple[str, tuple[int, int, int], bool]] = []
+    if hw_short:
+        pills.append((hw_short, accent, True))
+    if mode_label:
+        pills.append((mode_label, C_INFO, False))
+    pills.append((st_lbl, st_col, False))
+
+    img, draw = _new_canvas(accent, C_DRAFT if collection == "demos" else C_5090)
+    kicker = "WEBGL2 GPU SHADER DEMO" if collection == "demos" else "3D VOXEL BENCHMARK"
+    _draw_header(draw, right_pills=pills[:3], kicker=f"{kicker}  /  {tid}")
+
+    # Left column: x=54..606 (width 552)
+    lx, lw = 54, 552
+    # Title (auto-fit up to 2 lines)
+    t_size = 38
+    tf = _font("bold", t_size)
+    t_lines = _wrap(draw, scene_title, tf, lw, max_lines=2)
+    if len(t_lines) == 2 and any(l.endswith("...") for l in t_lines):
+        t_size = 32
+        tf = _font("bold", t_size)
+        t_lines = _wrap(draw, scene_title, tf, lw, max_lines=2)
+    cy = 114
+    for line in t_lines:
+        draw.text((lx, cy), line, font=tf, fill=(*INK, 255))
+        cy += t_size + 8
+
+    # Model subtitle
+    mf = _font("semibold", 22)
+    draw.text((lx, cy + 6), _truncate(draw, model, mf, lw), font=mf, fill=(*accent, 255))
+    cy += 38
+    eng = t.get("engine_short") or t.get("engine") or ""
+    sub2 = "  |  ".join(x for x in (hw_short, eng, mode_label) if x)
+    if sub2:
+        draw.text((lx, cy), _truncate(draw, sub2, _font("regular", 17), lw), font=_font("regular", 17), fill=(*INK_MUTED, 255))
+
+    # 2x2 compact telemetry mini-cards on the left
+    mini_kpis: list[tuple[str, str, str, tuple[int, int, int]]] = [
+        ("AUDIT STATUS", st_lbl, "headless Chrome WebGL2" if collection == "demos" else "8-angle WebGL audit", st_col),
+        ("GENERATION", mode_label or "Default", model, C_INFO),
+    ]
+    if isinstance(scene_rec, dict):
+        if collection == "demos":
+            s_err = scene_rec.get("shader_errors")
+            s_err_n = len(s_err) if isinstance(s_err, list) else int(s_err or 0)
+            mini_kpis.append(("SHADER ERRORS", f"{s_err_n}", "GLSL compile + link", C_PASS if s_err_n == 0 else C_FAIL))
+            ucol = scene_rec.get("min_unique_colors")
+            mdelta = scene_rec.get("min_orbit_delta")
+            if ucol is not None:
+                mini_kpis.append(("FRAME RICHNESS", f"{int(ucol):,} colors", f"motion {mdelta:.2f}" if isinstance(mdelta, (int, float)) else "animated WebGL2", C_SPARK))
+            else:
+                mini_kpis.append(("INTERACTIVE", "60 FPS Live", "click to run in browser", C_SPARK))
+        else:
+            zf = scene_rec.get("max_angle_zfight_px")
+            dups = scene_rec.get("duplicate_voxels")
+            if zf is not None:
+                mini_kpis.append(("Z-FIGHTING", f"{zf} px", f"{dups or 0} dup voxels", C_PASS if zf == 0 else C_WARN))
+            else:
+                mini_kpis.append(("GEOMETRY", "Three.js", "32x24x32 voxel grid", C_5090))
+            copl = scene_rec.get("coplanar_zfight_pairs")
+            if copl is not None:
+                mini_kpis.append(("COPLANAR PAIRS", f"{copl}", "overlap geometry audit", C_PASS if copl == 0 else C_WARN))
+            else:
+                mini_kpis.append(("INTERACTIVE", "Live 3D", "orbit + inspect in browser", C_SPARK))
+    else:
+        mini_kpis.append(("RENDERER", "WebGL2", "single-file HTML scene", C_5090))
+        mini_kpis.append(("INTERACTIVE", "Live Canvas", "open in browser", C_SPARK))
+
+    cw = (lw - 14) // 2
+    ch = 112
+    grid_y0 = 304
+    f_ml = _font("mono_bold", 12)
+    f_ms = _font("regular", 15)
+    for i, (lbl, val, sub, col) in enumerate(mini_kpis[:4]):
+        gx = lx + (i % 2) * (cw + 14)
+        gy = grid_y0 + (i // 2) * (ch + 14)
+        draw.rounded_rectangle((gx, gy, gx + cw, gy + ch), radius=14, fill=(*BG_CARD, 245), outline=(*BORDER, 255), width=1)
+        draw.rounded_rectangle((gx + 14, gy + 1, gx + cw - 14, gy + 4), radius=2, fill=(*col, 235))
+        draw.text((gx + 16, gy + 14), _truncate(draw, lbl, f_ml, cw - 32), font=f_ml, fill=(*INK_MUTED, 255))
+        vsz = 28
+        vf = _font("bold", vsz)
+        while vsz > 18 and _text_w(draw, val, vf) > cw - 32:
+            vsz -= 2
+            vf = _font("bold", vsz)
+        draw.text((gx + 16, gy + 38), _truncate(draw, val, vf, cw - 32), font=vf, fill=(*col, 255))
+        draw.text((gx + 16, gy + ch - 28), _truncate(draw, sub, f_ms, cw - 32), font=f_ms, fill=(*INK_2, 255))
+
+    # Right column: framed high-res rendered WebGL screenshot (x=632..1146, y=110..542)
+    _paste_rounded_thumb(
+        img,
+        draw,
+        hero_png,
+        (632, 110, W - 54, 542),
+        radius=16,
+        border_col=accent,
+        caption=f"LIVE RENDER  |  {scene_title}",
+    )
+
+    _draw_footer(draw, f"{collection}/{tid}/{raw_stem}.scene.html", stamp=t.get("last_date") or "", right_label="INTERACTIVE SCENE")
+    return _save_png(img, out_path)
+
+
 def generate_all(
     out_dir: Path,
     summary_payload: dict,
     *,
+    details: dict[str, dict] | None = None,
     recipe_details: dict[str, dict] | None = None,
     raw_root: Path | None = None,
+    voxel_dir: Path | None = None,
+    demos_dir: Path | None = None,
+    require_og: bool = False,
 ) -> dict[str, str]:
     """Generate 1200x630 social cards into ``out_dir/og/`` and return ``rel_path -> sha8``."""
     if not available():
+        if require_og:
+            raise RuntimeError("Pillow is required to generate Open Graph social cards (install pillow)")
         return {}
 
     og_dir = out_dir / "og"
@@ -2120,16 +3072,18 @@ def generate_all(
     qgroups = summary_payload.get("quant_groups") or []
     recipes_list = summary_payload.get("recipes") or []
     r_details = recipe_details or {}
+    t_details = details or {}
 
-    manifest: dict[str, str] = {}
+    jobs: list[tuple[str, Callable[[], str]]] = []
 
-    def _put(rel: str, sha: str) -> None:
-        manifest[rel] = sha
+    def _add(rel: str, fn: Callable[[], str]) -> None:
+        jobs.append((rel, fn))
 
-    # Root / Overview
-    _put("og/home.png", _render_home(summary_payload, og_dir / "home.png"))
+    # Root / Overview / TensorFold mirror / Recipes hub
+    _add("og/home.png", lambda: _render_home(summary_payload, og_dir / "home.png"))
+    _add("og/tensorfold.png", lambda: _render_tensorfold_mirror(summary_payload, og_dir / "tensorfold.png"))
     if recipes_list:
-        _put("og/recipes.png", _render_recipes_hub(summary_payload, og_dir / "recipes.png"))
+        _add("og/recipes.png", lambda: _render_recipes_hub(summary_payload, og_dir / "recipes.png"))
 
     # Top-level sections
     logic_targets = [t for t in targets if t.get("logic")]
@@ -2208,7 +3162,7 @@ def generate_all(
         (
             "modalities",
             "Specialized Modalities Hub",
-            "Image generation, speech synthesis & editing, multi-GPU document OCR, and 262k-token agentic tool trails.",
+            "WebGL2 GPU demos, 3D voxels, image generation, speech synthesis & editing, OCR, and 262K agentic trails.",
             [
                 ("IMAGE GEN", _fmt_num(best_img_s, " s", 2) if best_img_s else "n/a", "MOSS-Image-SFT 1024x1024", C_M5),
                 ("SPEECH TTS", _fmt_num((recs.get("peak_speech") or {}).get("value"), "x RT"), "ZONOS3 Mini concurrent", C_5090),
@@ -2237,43 +3191,192 @@ def generate_all(
                 ("REPRODUCIBLE", "Pinned SHAs", "weights + engine + flags", C_M5),
                 ("SCRUBBED", "Clean Ledger", "zero local host leaks", C_PASS),
                 ("TOTAL RUNS", f"{meta.get('total_runs', 0)}", "archived transcripts", C_5090),
-                ("OPEN SOURCE", "GitHub Pages", "auto-built on every push", C_SPARK),
+                ("OPEN SOURCE", "Cloudflare Edge", "auto-built on every push", C_SPARK),
             ],
             C_OTHER, C_M5,
         ),
     ]
     for slug, title, sub, kpis, c1, c2 in sections:
-        _put(f"og/{slug}.png", _render_section(slug, title, sub, kpis, c1, c2, stamp, og_dir / f"{slug}.png"))
+        _add(
+            f"og/{slug}.png",
+            lambda _s=slug, _t=title, _sub=sub, _k=kpis, _c1=c1, _c2=c2: _render_section(
+                _s, _t, _sub, _k, _c1, _c2, stamp, og_dir / f"{_s}.png"
+            ),
+        )
+
+    # Dedicated modality sub-hub cards (/modalities/<sec>/)
+    for sec in ("demos", "voxel", "image", "speech", "ocr", "agentic"):
+        _add(
+            f"og/modalities/{sec}.png",
+            lambda _sec=sec: _render_modality_section(_sec, summary_payload, voxel_dir, demos_dir, og_dir / "modalities" / f"{_sec}.png"),
+        )
 
     # Per-model cards
     for mod in models:
         slug = mod.get("slug")
         if slug:
-            _put(f"og/models/{slug}.png", _render_model(mod, og_dir / "models" / f"{slug}.png"))
+            _add(f"og/models/{slug}.png", lambda _m=mod, _s=slug: _render_model(_m, og_dir / "models" / f"{_s}.png"))
 
     # Per-showdown cards
     for g in qgroups:
         gid = g.get("id")
         if gid:
-            _put(f"og/quant/{gid}.png", _render_quant_group(g, by_id, stamp, og_dir / "quant" / f"{gid}.png"))
+            _add(f"og/quant/{gid}.png", lambda _g=g, _gid=gid: _render_quant_group(_g, by_id, stamp, og_dir / "quant" / f"{_gid}.png"))
 
-    # Per-target & per-logic-target cards
+    # Per-logic-question cards (/logic/q/<qid>/)
+    for idx, q in enumerate(questions, 1):
+        qid = q.get("id")
+        if qid:
+            _add(
+                f"og/logic/q/{qid}.png",
+                lambda _i=idx, _q=q, _qid=qid: _render_logic_question(_i, _q, targets, stamp, og_dir / "logic" / "q" / f"{_qid}.png"),
+            )
+
+    # Per-target, per-logic-target, per-logic-question trace, and per-run cards
     for t in targets:
         tid = t["target"]
-        _put(f"og/target/{tid}.png", _render_target(t, questions, og_dir / "target" / f"{tid}.png"))
+        _add(
+            f"og/target/{tid}.png",
+            lambda _t=t, _tid=tid: _render_target(_t, questions, og_dir / "target" / f"{_tid}.png", voxel_dir=voxel_dir, demos_dir=demos_dir),
+        )
         if t.get("logic"):
-            _put(f"og/logic/{tid}.png", _render_logic_target(t, questions, og_dir / "logic" / f"{tid}.png"))
+            _add(
+                f"og/logic/{tid}.png",
+                lambda _t=t, _tid=tid: _render_logic_target(_t, questions, og_dir / "logic" / f"{_tid}.png"),
+            )
+            lo = t["logic"].get("off") or {}
+            lt = t["logic"].get("thinking") or {}
+            off_qs = {x["id"]: x for x in (lo.get("questions") or []) if isinstance(x, dict) and x.get("id")}
+            th_qs = {x["id"]: x for x in (lt.get("questions") or []) if isinstance(x, dict) and x.get("id")}
+            for idx, q in enumerate(questions, 1):
+                qid = q["id"]
+                ro = off_qs.get(qid)
+                rt = th_qs.get(qid)
+                if ro is None and rt is None and qid not in (lo.get("per_question") or {}) and qid not in (lt.get("per_question") or {}):
+                    continue
+                if ro is None and qid in (lo.get("per_question") or {}):
+                    ro = {"id": qid, "ok": bool(lo["per_question"][qid])}
+                if rt is None and qid in (lt.get("per_question") or {}):
+                    rt = {"id": qid, "ok": bool(lt["per_question"][qid])}
+                _add(
+                    f"og/logic/{tid}/{qid}.png",
+                    lambda _t=t, _i=idx, _q=q, _ro=ro, _rt=rt, _tid=tid, _qid=qid: _render_logic_target_question(
+                        _t, _i, _q, _ro, _rt, og_dir / "logic" / _tid / f"{_qid}.png"
+                    ),
+                )
 
-    # Dedicated per-recipe social cards (driven by each recipe's own evidence, README, config & telemetry)
+        det = t_details.get(tid) or {}
+        for r in det.get("runs") or []:
+            rid = r.get("run")
+            if not rid:
+                continue
+            clean_rid = _clean_rel_parts((rid,))
+            if not clean_rid:
+                continue
+            rel_key = f"og/run/{tid}/{'/'.join(clean_rid)}.png"
+            out_p = og_dir.joinpath("run", tid, *clean_rid[:-1], f"{clean_rid[-1]}.png")
+            _add(
+                rel_key,
+                lambda _t=t, _r=r, _p=out_p: _render_run(_t, _r, questions, _p, voxel_dir=voxel_dir, demos_dir=demos_dir),
+            )
+
+    # Dedicated per-recipe and per-recipe-doc social cards
     for rec in recipes_list:
         rslug = rec.get("slug")
         if not rslug:
             continue
         linked = [by_id[tid] for tid in (rec.get("targets") or []) if tid in by_id]
         r_raw = (raw_root / rslug) if raw_root is not None else None
-        _put(
+        _add(
             f"og/recipe/{rslug}.png",
-            _render_recipe(rec, r_details.get(rslug) or rec, linked, r_raw, questions, og_dir / "recipe" / f"{rslug}.png"),
+            lambda _rec=rec, _det=(r_details.get(rslug) or rec), _lnk=linked, _raw=r_raw, _rs=rslug: _render_recipe(
+                _rec, _det, _lnk, _raw, questions, og_dir / "recipe" / f"{_rs}.png"
+            ),
         )
+        for doc in rec.get("docs") or []:
+            dslug = doc.get("slug")
+            if dslug:
+                _add(
+                    f"og/recipe/{rslug}/{dslug}.png",
+                    lambda _rec=rec, _doc=doc, _rs=rslug, _ds=dslug: _render_recipe_doc(
+                        _rec, _doc, stamp, og_dir / "recipe" / _rs / f"{_ds}.png"
+                    ),
+                )
+
+    # Dedicated split-hero cards for every standalone WebGL .scene.html under demos/ and voxel/
+    for coll_name, coll_dir, list_key, scene_map_key in (
+        ("demos", demos_dir, "gpu_demos", "gpu_demo_scenes"),
+        ("voxel", voxel_dir, "voxels", "voxel_scenes"),
+    ):
+        if coll_dir is None or not coll_dir.is_dir():
+            continue
+        scenes_spec = summary_payload.get(scene_map_key) or {}
+        for target_dir in sorted(coll_dir.iterdir()):
+            if not target_dir.is_dir():
+                continue
+            tid = target_dir.name
+            t = by_id.get(tid) or {"target": tid, "model_name": tid}
+            items = list(t.get(list_key) or [])
+            if coll_name == "voxel" and isinstance(t.get("voxel"), dict):
+                items.append(t["voxel"])
+            by_file: dict[str, tuple[str, str, dict | None]] = {}
+            by_scene: dict[str, dict] = {}
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                sid = str(item.get("scene_id") or "")
+                stitle = str(item.get("scene_title") or sid)
+                if sid:
+                    by_scene[sid] = item
+                modes = item.get("modes") if isinstance(item.get("modes"), dict) else {}
+                for mkey, mobj in modes.items():
+                    if isinstance(mobj, dict) and mobj.get("html_file"):
+                        mlbl = str(mobj.get("label") or ("Thinking On" if mkey == "thinking" else "Thinking Off" if mkey == "direct" else mkey))
+                        by_file[Path(str(mobj["html_file"])).name] = (stitle, mlbl, mobj)
+                if item.get("html_file"):
+                    rmode = str(item.get("mode") or "")
+                    mlbl = "Thinking On" if rmode == "thinking" else ("Thinking Off" if rmode == "direct" else ("Reference" if rmode == "reference" else ""))
+                    by_file.setdefault(Path(str(item["html_file"])).name, (stitle, mlbl, item))
+
+            for html_file in sorted(target_dir.glob("*.scene.html")):
+                fname = html_file.name
+                raw_stem = fname[: -len(".scene.html")]
+                stitle, mlbl, srec = by_file.get(fname, ("", "", None))
+                base_stem = raw_stem
+                for suf, lbl in ((".thinking", "Thinking On"), (".direct", "Thinking Off")):
+                    if base_stem.endswith(suf):
+                        base_stem = base_stem[: -len(suf)]
+                        if not mlbl:
+                            mlbl = lbl
+                        break
+                if not stitle:
+                    spec = scenes_spec.get(base_stem) if isinstance(scenes_spec, dict) else None
+                    stitle = str((spec or {}).get("title") or base_stem.replace("-", " ").title())
+                if srec is None:
+                    srec = by_scene.get(base_stem)
+                hero_png = target_dir / f"{raw_stem}.hero.png"
+                if not hero_png.is_file():
+                    fallback_hero = target_dir / f"{base_stem}.hero.png"
+                    hero_png = fallback_hero if fallback_hero.is_file() else None
+                rel_key = f"og/scene/{coll_name}/{tid}/{raw_stem}.png"
+                out_p = og_dir / "scene" / coll_name / tid / f"{raw_stem}.png"
+                _add(
+                    rel_key,
+                    lambda _c=coll_name, _t=t, _rs=raw_stem, _st=stitle, _ml=mlbl, _sr=srec, _hp=hero_png, _p=out_p: _render_scene(
+                        _c, _t, _rs, _st, _ml, _sr, _hp, _p
+                    ),
+                )
+
+    # Render all cards in parallel across CPU threads (each thread holds its own FreeType font cache)
+    manifest: dict[str, str] = {}
+    workers = max(1, min(8, os.cpu_count() or 4))
+    if workers == 1 or len(jobs) <= 8:
+        for rel, fn in jobs:
+            manifest[rel] = fn()
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [(rel, pool.submit(fn)) for rel, fn in jobs]
+            for rel, fut in futs:
+                manifest[rel] = fut.result()
 
     return manifest
