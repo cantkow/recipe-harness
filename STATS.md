@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-22 13:04 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-22 14:20 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -43,7 +43,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [GLM-5.3-Flash EXL3 4bpw](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 28/39/34/31 | 16: 86/101/100/102 | 0.18 / 3.23-3.72 |  | 2026-10-17 |
 | [GLM-5.3-Flash, EXL3 4 bpw](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 46/69/57/59 |  | 0.18 | tools 59/60, json 30/30, gsm8k 246/250, mmlu 292/342, humaneval 159/164, ifeval 118/150 | 2026-10-14 |
 | [GLM-5.3-Flash, MLX 4-bit](https://github.com/cantkow/glm53-flash-mlx4bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 91/103/97/94 | 3: 118/133/134/153 | 0.11 / 0.26-0.34 |  | 2026-11-09 |
-| Gemini Neon | Cloud Reference (Frontier) | reference |  |  | voxel PASS (0px), gpu-demos 5/5 | 2026-12-22 |
+| Gemini Neon | Cloud Reference (Frontier) | reference |  |  | voxel PASS (0px), gpu-demos 6/6 | 2026-12-22 |
 | Gemma 4 12B, MLX 4-bit + MTP assistant | 1x Apple M5 Ultra (256 GB unified), macOS | 140/223/205/248 |  | 0.04 | tools 58/60, json 30/30, gsm8k 239/250, mmlu 264/342 | 2026-10-16 |
 | Gemma 4 12B, oQ8e (8-bit) + MTP assistant | 1x Apple M5 Ultra (256 GB unified), macOS | 93/142/146/158 | 4: 262/324/328/340 | 0.05 / 0.12-0.12 |  | 2026-10-16 |
 | Gemma 4 31B, MLX 4-bit + DFlash | 1x Apple M5 Ultra (256 GB unified), macOS | 87/158/157/130 |  | 0.08 |  | 2026-10-16 |
@@ -53,6 +53,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Hy4-flash (EXL3 3.5bpw MoE + 4bpw dense + DFly2)](https://github.com/cantkow/hy4-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 103.6 (1.76x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 48/57, vis 6/6, voxel FAIL (19px) | 2026-12-17 |
 | Hy4-flash (EXL3 3.5bpw mul1 + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 89.3 (1.78x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
 | Hy4-flash (EXL3 4.0bpw MoE + 4bpw dense + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 101.3 (1.73x) |  |  | logic 8/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
+| Ideogram-4.6-Dev | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-12-22 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
 | [Ling-3.2-flash EXL3 3bpw-mcg-sw4](https://github.com/cantkow/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 63/107/80/102 |  | 0.69 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px) | 2026-12-18 |
 | [MOSS-Image-SFT](https://github.com/cantkow/moss-image-base-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS |  |  |  |  | 2026-12-09 |
@@ -1313,30 +1314,33 @@ Serving: engine_commit `06c04ccc6`; binary_sha256 `034c77766e023bb128a2292769071
 
 ## Gemini Neon on Cloud Reference (Frontier)
 
-Target `gemini-4-neon`: Gemini Neon frontier reference benchmark for the 3D voxel diorama & 90s voxel demoscene suite and the 5-demo Real-Time WebGL2 GPU Shaders & Simulation suite. Engine: Google DeepMind Gemini Neon; served as `Gemini Neon`. Latest: run `20261222-000221-demo-navier-stokes-cymatics` (2026-12-22 00:02, plan gpu-demo, done).
+Target `gemini-4-neon`: Gemini Neon frontier reference benchmark for the 3D voxel diorama & 90s voxel demoscene suite, the 5-demo Real-Time WebGL2 GPU Shaders & Simulation suite, and the Torchlight Depths 3D isometric game benchmark. Engine: Google DeepMind Gemini Neon; served as `Gemini Neon`. Latest: run `20261222-141805-demo-torchlight-depths` (2026-12-22 14:18, plan gpu-demo, done).
 
-### gpu demos
+### 3d game benchmarks
 
-| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
-|---|---|---|---|---:|---:|---:|---:|
-| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | reference | PASS | 6/6 | 0 | 45.3 | - |
+| game | category | mode | status | themes | live fps | hero dist | handover | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---|---:|---:|
+| Torchlight Depths: Self-Playing 3D Isometric Dungeon | 3D Isometric Action Game (Three.js) | reference | PASS | 8/8 | 60.2 | 30.4 | OK | 19.3 | - |
 
-![Chroma Fluid: GPU Navier-Stokes & Cymatics](stats/demos/gemini-4-neon/navier-stokes-cymatics.hero.png)
+![Torchlight Depths: Self-Playing 3D Isometric Dungeon](stats/demos/gemini-4-neon/torchlight-depths.hero.png)
 
-Artifacts: [run live demo](https://recipes.c21r.com/demos/gemini-4-neon/navier-stokes-cymatics.scene.html) · [local demo html](stats/demos/gemini-4-neon/navier-stokes-cymatics.scene.html) · [8-frame storyboard](stats/demos/gemini-4-neon/navier-stokes-cymatics.turntable.png).
+Artifacts: [play live game](https://recipes.c21r.com/demos/gemini-4-neon/torchlight-depths.scene.html) · [local game html](stats/demos/gemini-4-neon/torchlight-depths.scene.html) · [8-frame gameplay storyboard](stats/demos/gemini-4-neon/torchlight-depths.turntable.png).
 
-Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
+Prompt credit: [@loktar00](https://x.com/loktar00/status/2135188103421657434)
+
+Run yourself: `python3 -m harness run <target> --plan torchlight-depths --no-restart`
 
 ### checks
 
 | check | result |
 |---|---|
-| demo-navier-stokes-cymatics | pass: 1/1 gpu-demo 'navier-stokes-cymatics' clean; shader_errors=0, motion=45.28 |
+| demo-torchlight-depths | pass: 1/1 gpu-demo 'torchlight-depths' clean; fps=60.2, hero_dist=30.362, motion=19.34 |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-22 14:18 | gpu-demo | done |  |  |  |  |
 | 2026-12-22 00:02 | gpu-demo | done |  |  |  |  |
 | 2026-12-22 00:02 | gpu-demo | done |  |  |  |  |
 | 2026-12-22 00:02 | gpu-demo | done |  |  |  |  |
@@ -2125,6 +2129,26 @@ Serving: engine_commit `fe09d7063f`; binary_sha256 `fe566ce3abbe1a2fe859bd6fd904
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
 | 2026-12-16 14:17 | logic | done |  |  |  | 98/107 |
+
+## Ideogram-4.6-Dev on 1x Apple M5 Ultra (256 GB), macOS
+
+Target `ideogram-4.6-dev-bf16-m5`: Ideogram 4.6 Dev BF16 (Qwen3-VL-8B DeepStack TE + 34-layer DiT + Flux.2 2D VAE), TensorFold native Metal 4 NAX on one M5 Ultra. Engine: TensorFold native, Metal; served as `ideogram-4.6-dev`. Latest: run `20261222-141925-images-ideogram46` (2026-12-22 14:19, plan images-ideogram46, done).
+
+Serving: engine_commit `193723adaa`; binary_sha256 `6f2e64a186a6213cfd23193b51bfd2d049b6e4bccb4e2b988a44322c38f89d0f`; served_model `{"object": "list", "data": [{"id": "ideogram-4.6-dev", "object": "model", "created": 17979`; chip `Apple M5 Ultra; 274877906944; 27.2.1`
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 59%; total = 8192.00M  us; engine: {"schema_version": 1, "context_fitted": false, "process": {" |
+| images | pass: 3/3 images generated; 1024x1024 12-step Euler 18.23 s (1.519 s/step); repeat identical 2/2; refusals 5/5 |
+| memory-after | measured: mac: System-wide memory free percentage: 46%; total = 8192.00M  us; engine: {"schema_version": 1, "context_fitted": false, "process": {" |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-22 14:19 | images-ideogram46 | done |  |  |  |  |
 
 ## Inkling-2-Small-DERISKED EXL3 2.55bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 

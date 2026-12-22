@@ -126,7 +126,10 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
     parts = [f"{len(ok_cases)}/{len(res['cases'])} images generated"]
     base = res["cases"].get("euler-50") or (next(iter(res["cases"].values())) if res["cases"] else None)
     if base and base.get("s"):
-        parts.append(f"1024x1024 50-step Euler {base['s']:.2f} s ({base.get('s_per_step', 0):.3f} s/step)")
+        b_size = base.get("size", "1024x1024")
+        b_steps = base.get("steps", 50)
+        b_label = "Euler" if base.get("sampler", "euler") == "euler" else str(base.get("sampler"))
+        parts.append(f"{b_size} {b_steps}-step {b_label} {base['s']:.2f} s ({base.get('s_per_step', 0):.3f} s/step)")
     fast_bits = []
     for k, v in res["cases"].items():
         if k == "euler-50" or not v.get("speedup"):
