@@ -634,6 +634,18 @@ def _suite_subtitle(t: dict) -> str:
     return f"{cn} benchmark {'suite' if cn == 1 else 'suites'}"
 
 
+def _is_game_demo_rec(dm: dict | None, raw_stem: str = "") -> bool:
+    if raw_stem.startswith("torchlight-depths"):
+        return True
+    if not isinstance(dm, dict):
+        return False
+    return bool(
+        dm.get("kind") == "game"
+        or isinstance(dm.get("game"), dict)
+        or dm.get("scene_id") == "torchlight-depths"
+    )
+
+
 def _collect_target_hero_thumbs(
     tid: str,
     t: dict,
@@ -643,13 +655,21 @@ def _collect_target_hero_thumbs(
     thumbs: list[tuple[Path, str]] = []
     seen: set[Path] = set()
     if demos_dir is not None and (demos_dir / tid).is_dir():
-        for dm in t.get("gpu_demos") or []:
+        ordered_demos = sorted(
+            t.get("gpu_demos") or [],
+            key=lambda dm: 0 if _is_game_demo_rec(dm) else 1,
+        )
+        for dm in ordered_demos:
             sid = dm.get("scene_id")
             lbl = dm.get("scene_title") or sid or ""
-            cand = demos_dir / tid / f"{sid}.hero.png" if sid else None
-            if cand and cand.is_file() and cand not in seen:
-                seen.add(cand)
-                thumbs.append((cand, str(lbl)))
+            if not sid:
+                continue
+            for suf in (".hero.png", ".thinking.hero.png", ".direct.hero.png"):
+                cand = demos_dir / tid / f"{sid}{suf}"
+                if cand.is_file() and cand not in seen:
+                    seen.add(cand)
+                    thumbs.append((cand, str(lbl)))
+                    break
         if len(thumbs) < 4:
             for p in sorted((demos_dir / tid).glob("*.hero.png")):
                 if p not in seen and ".direct." not in p.name and ".thinking." not in p.name:
@@ -765,8 +785,14 @@ def _render_target(
     if modality == "llm" and isinstance(vis, dict) and vis.get("cases") and (vis.get("passed") or 0) > 0:
         pills.append((f"Vision {vis['passed']}/{vis['cases']}", C_PASS if vis["passed"] == vis["cases"] else C_WARN, False))
     elif modality == "llm" and isinstance(t.get("gpu_demos"), list) and t["gpu_demos"]:
-        d_ok = sum(1 for dm in t["gpu_demos"] if dm.get("ok"))
-        pills.append((f"Demos {d_ok}/{len(t['gpu_demos'])}", C_PASS if d_ok == len(t["gpu_demos"]) else C_SPARK, False))
+        gm_d = [dm for dm in t["gpu_demos"] if _is_game_demo_rec(dm)]
+        sh_d = [dm for dm in t["gpu_demos"] if not _is_game_demo_rec(dm)]
+        if gm_d:
+            g_ok = any(dm.get("ok") for dm in gm_d)
+            pills.append(("Torchlight PASS" if g_ok else "Torchlight 3D", C_PASS if g_ok else C_SPARK, False))
+        elif sh_d:
+            d_ok = sum(1 for dm in sh_d if dm.get("ok"))
+            pills.append((f"Demos {d_ok}/{len(sh_d)}", C_PASS if d_ok == len(sh_d) else C_SPARK, False))
 
     img, draw = _new_canvas(accent, C_5090 if accent != C_5090 else C_M5)
     _draw_header(draw, right_pills=pills[:3], kicker=f"TARGET  /  {tid}")
@@ -866,6 +892,8 @@ def _render_target(
         spec = t.get("speculative") or {}
         prefill = t.get("prefill_off") or t.get("prefill_thinking") or []
         demos = t.get("gpu_demos") or []
+        game_demos = [dm for dm in demos if _is_game_demo_rec(dm)]
+        shader_demos = [dm for dm in demos if not _is_game_demo_rec(dm)]
         voxels = t.get("voxels") or []
         used_k: set[str] = set()
 
@@ -888,9 +916,12 @@ def _render_target(
         elif prefill:
             pk = max((p.get("tps") or p.get("tok_s") or 0 for p in prefill), default=0)
             _add_k("PEAK PREFILL", _fmt_num(pk, " tok/s", 0), f"{len(prefill)} context lengths", accent)
-        elif demos:
-            d_ok = sum(1 for dm in demos if dm.get("ok"))
-            _add_k("GPU DEMOS", f"{d_ok}/{len(demos)} PASS", "WebGL2 shader suite", accent)
+        elif game_demos:
+            g_ok = sum(1 for dm in game_demos if dm.get("ok"))
+            _add_k("TORCHLIGHT DEPTHS", "PASS" if g_ok else "LIVE 3D", "self-playing 3D game", C_PASS if g_ok else accent)
+        elif shader_demos:
+            d_ok = sum(1 for dm in shader_demos if dm.get("ok"))
+            _add_k("GPU DEMOS", f"{d_ok}/{len(shader_demos)} PASS", "WebGL2 shader suite", accent)
         elif voxels:
             v_ok = sum(1 for vx in voxels if vx.get("ok"))
             _add_k("3D VOXEL", f"{v_ok}/{len(voxels)} PASS", "Three.js voxel suite", accent)
@@ -930,9 +961,12 @@ def _render_target(
             cq = t["composite_quality"]
             qcol = C_PASS if cq >= 85 else (C_WARN if cq >= 70 else C_FAIL)
             _add_k("COMPOSITE QUALITY", f"{cq:.1f}%", _suite_subtitle(t), qcol)
-        if demos and "GPU DEMOS" not in used_k:
-            d_ok = sum(1 for dm in demos if dm.get("ok"))
-            _add_k("GPU DEMOS", f"{d_ok}/{len(demos)} PASS", "WebGL2 shader suite", C_PASS if d_ok == len(demos) else C_SPARK)
+        if game_demos and "TORCHLIGHT DEPTHS" not in used_k:
+            g_ok = sum(1 for dm in game_demos if dm.get("ok"))
+            _add_k("TORCHLIGHT DEPTHS", "PASS" if g_ok else "LIVE 3D", "playable 3D game", C_PASS if g_ok else C_SPARK)
+        if shader_demos and "GPU DEMOS" not in used_k:
+            d_ok = sum(1 for dm in shader_demos if dm.get("ok"))
+            _add_k("GPU DEMOS", f"{d_ok}/{len(shader_demos)} PASS", "WebGL2 shader suite", C_PASS if d_ok == len(shader_demos) else C_SPARK)
         if voxels and "3D VOXEL" not in used_k:
             v_ok = sum(1 for vx in voxels if vx.get("ok"))
             _add_k("3D VOXEL", f"{v_ok}/{len(voxels)} PASS", "interactive 3D scenes", C_PASS if v_ok == len(voxels) else C_WARN)
@@ -986,14 +1020,27 @@ def _render_target(
     return _save_png(img, out_path)
 
 
-def _render_model(mod: dict, out_path: Path) -> str:
+def _render_model(
+    mod: dict,
+    out_path: Path,
+    *,
+    demos_dir: Path | None = None,
+    voxel_dir: Path | None = None,
+) -> str:
     slug = mod["slug"]
     hws = mod.get("hardware") or []
     first_hw_key = hws[0].get("hw_key") if hws else "m5-256"
     accent = HW_COLORS.get(first_hw_key, C_M5)
     img, draw = _new_canvas(accent, C_5090)
-    pills = [(f"{mod.get('target_count', 0)} Configs", accent, True), (f"{mod.get('runs_count', 0)} Runs", C_INFO, False)]
-    _draw_header(draw, right_pills=pills, kicker=f"MODEL  /  {slug}")
+    mgames = mod.get("games") or []
+    pills: list[tuple[str, tuple[int, int, int], bool]] = [
+        (f"{mod.get('target_count', 0)} Configs", accent, True),
+        (f"{mod.get('runs_count', 0)} Runs", C_INFO, False),
+    ]
+    if mgames:
+        g_ok = any(g.get("ok") for g in mgames)
+        pills.append(("Torchlight PASS" if g_ok else "Torchlight 3D", C_PASS if g_ok else C_SPARK, False))
+    _draw_header(draw, right_pills=pills[:3], kicker=f"MODEL  /  {slug}")
     hw_names = ", ".join(h.get("hw_short") or "" for h in hws if h.get("hw_short"))
     _draw_title_block(draw, f"{mod['name']} Benchmarks", f"Tested across {mod.get('target_count', 0)} configuration(s) on {hw_names}.", y=108, max_lines=2)
 
@@ -1009,6 +1056,11 @@ def _render_model(mod: dict, out_path: Path) -> str:
     bsp = mod.get("best_speculative")
     if bsp and bsp.get("speedup"):
         kpis.append(("SPECULATIVE", f"{bsp['speedup']:.2f}x", "drafting speedup", C_DRAFT))
+    if len(kpis) < 4 and mgames:
+        g_ok = sum(1 for g in mgames if g.get("ok"))
+        best_fps = max((float(g.get("approx_fps") or 0.0) for g in mgames), default=0.0)
+        gsub = f"{best_fps:.0f} FPS live 3D game" if best_fps > 0 else "playable 3D game demo"
+        kpis.append(("TORCHLIGHT DEPTHS", f"{g_ok}/{len(mgames)} PASS" if g_ok else "LIVE 3D", gsub, C_PASS if g_ok else C_SPARK))
     if len(kpis) < 4:
         kpis.append(("CONFIGURATIONS", f"{mod.get('target_count', 0)}", f"{mod.get('runs_count', 0)} total ledger runs", C_5090))
     bq = mod.get("best_quality")
@@ -1018,18 +1070,42 @@ def _render_model(mod: dict, out_path: Path) -> str:
         kpis.append(("BEST QUALITY", f"{bq:.1f}%", "composite suite score", C_SPARK))
     _draw_kpi_row(draw, kpis, y=260, h=162)
 
-    # Hardware badges strip
-    y0 = 446
-    draw.rounded_rectangle((54, y0, W - 54, y0 + 92), radius=14, fill=(*BG_CARD_ALT, 235), outline=(*BORDER, 255), width=1)
-    draw.text((74, y0 + 13), "TESTED HARDWARE PLATFORMS", font=_font("mono_bold", 13), fill=(*INK_MUTED, 255))
-    px = 74
-    for h in hws[:5]:
-        col = HW_COLORS.get(h.get("hw_key") or "", C_M5)
-        lbl = h.get("hw_short", "")
-        if not lbl:
-            continue
-        pw = _draw_pill(draw, px, y0 + 44, lbl, col, dot=True, font_size=15)
-        px += pw + 12
+    # Preview strip for models with rendered Torchlight Depths demos; otherwise hardware badges strip
+    drawn_strip = False
+    if mgames and demos_dir is not None and demos_dir.is_dir():
+        gthumbs: list[tuple[Path, str]] = []
+        seen_p: set[Path] = set()
+        for g in mgames:
+            tid = str(g.get("target") or "")
+            sid = str(g.get("scene_id") or "torchlight-depths")
+            if not tid:
+                continue
+            for suf, ml in ((".thinking.hero.png", "Thinking On"), (".direct.hero.png", "Thinking Off"), (".hero.png", g.get("hw_short") or sid)):
+                p = demos_dir / tid / f"{sid}{suf}"
+                if p.is_file() and p not in seen_p:
+                    seen_p.add(p)
+                    gthumbs.append((p, f"Torchlight ({ml})"))
+                    if len(gthumbs) >= 4:
+                        break
+            if len(gthumbs) >= 4:
+                break
+        if gthumbs:
+            drawn_strip = _draw_thumb_gallery_strip(
+                img, draw, "PLAYABLE TORCHLIGHT DEPTHS 3D GAME PREVIEWS", gthumbs[:4], y=438, h=106, accent=accent
+            )
+
+    if not drawn_strip:
+        y0 = 446
+        draw.rounded_rectangle((54, y0, W - 54, y0 + 92), radius=14, fill=(*BG_CARD_ALT, 235), outline=(*BORDER, 255), width=1)
+        draw.text((74, y0 + 13), "TESTED HARDWARE PLATFORMS", font=_font("mono_bold", 13), fill=(*INK_MUTED, 255))
+        px = 74
+        for h in hws[:5]:
+            col = HW_COLORS.get(h.get("hw_key") or "", C_M5)
+            lbl = h.get("hw_short", "")
+            if not lbl:
+                continue
+            pw = _draw_pill(draw, px, y0 + 44, lbl, col, dot=True, font_size=15)
+            px += pw + 12
 
     _draw_footer(draw, f"models/{slug}", stamp=mod.get("last_date") or "")
     return _save_png(img, out_path)
@@ -2390,10 +2466,25 @@ def _render_modality_section(
     targets = summary.get("targets") or []
 
     if sec == "demos":
-        demo_targets = [t for t in targets if t.get("gpu_demos")]
-        total_demos = sum(len(t["gpu_demos"]) for t in demo_targets)
-        passed_demos = sum(1 for t in demo_targets for dm in t["gpu_demos"] if dm.get("ok"))
-        n_scenes = len(summary.get("gpu_demo_scenes") or {}) or 5
+        demo_targets = [
+            t for t in targets
+            if any(not _is_game_demo_rec(dm) for dm in (t.get("gpu_demos") or []))
+        ]
+        total_demos = sum(
+            sum(1 for dm in (t.get("gpu_demos") or []) if not _is_game_demo_rec(dm))
+            for t in demo_targets
+        )
+        passed_demos = sum(
+            1
+            for t in demo_targets
+            for dm in (t.get("gpu_demos") or [])
+            if not _is_game_demo_rec(dm) and dm.get("ok")
+        )
+        shader_scenes = [
+            s for s in (summary.get("gpu_demo_scenes") or {}).values()
+            if isinstance(s, dict) and s.get("kind") != "game"
+        ]
+        n_scenes = len(shader_scenes) or 5
         img, draw = _new_canvas(C_M5_512, C_DRAFT)
         _draw_header(
             draw,
@@ -2403,7 +2494,7 @@ def _render_modality_section(
         _draw_title_block(
             draw,
             "Real-Time GPU Shaders & Graphics Benchmarks",
-            "Single-file WebGL2 GPU shaders and 3D game benchmarks audited live in headless Chrome for correctness and motion.",
+            "Five single-file WebGL2 GPU shader benchmarks audited live in headless Chrome for correctness and motion.",
             y=108,
             max_lines=2,
         )
@@ -2439,6 +2530,76 @@ def _render_modality_section(
                     thumbs.append((picked, lbl))
         _draw_thumb_gallery_strip(img, draw, "LIVE RENDERED WEBGL2 GPU DEMO SCENES", thumbs, y=436, h=108, accent=C_M5_512)
         _draw_footer(draw, "modalities/demos/", stamp=stamp, right_label="GPU DEMO SUITE")
+        return _save_png(img, out_path)
+
+    if sec == "games":
+        game_targets = [
+            t for t in targets
+            if any(_is_game_demo_rec(dm) for dm in (t.get("gpu_demos") or []))
+        ]
+        total_games = sum(
+            sum(1 for dm in (t.get("gpu_demos") or []) if _is_game_demo_rec(dm))
+            for t in game_targets
+        )
+        passed_games = sum(
+            1
+            for t in game_targets
+            for dm in (t.get("gpu_demos") or [])
+            if _is_game_demo_rec(dm) and dm.get("ok")
+        )
+        img, draw = _new_canvas(C_SPARK, C_DRAFT)
+        _draw_header(
+            draw,
+            right_pills=[("Three.js Game", C_SPARK, True), (f"{len(game_targets)} Models", C_PASS if passed_games else C_INFO, False)],
+            kicker="MODALITY  /  3D GAMES",
+        )
+        _draw_title_block(
+            draw,
+            "Torchlight Depths: 3D Isometric Game Benchmark",
+            "Self-playing Three.js dungeon action game audited live in headless Chrome (prompt credit: @loktar00).",
+            y=108,
+            max_lines=2,
+        )
+        kpis = [
+            ("BENCHMARK", "Torchlight", "Three.js + Web Audio", C_SPARK),
+            ("MODELS TESTED", f"{len(game_targets)}", "opt-in 3D game suite", C_5090),
+            ("GAMES PASSED", f"{passed_games}/{total_games}" if total_games else "Opt-In", "FPS + AI + handover", C_PASS if passed_games else C_INFO),
+            ("ARTIFACTS", "Play Live", "hero + 8-frame gameplay", C_M5),
+        ]
+        _draw_kpi_row(draw, kpis, y=256, h=160)
+        thumbs: list[tuple[Path, str]] = []
+        if demos_dir is not None and demos_dir.is_dir():
+            for require_ok in (True, False):
+                for t in game_targets:
+                    gm = next((dm for dm in (t.get("gpu_demos") or []) if _is_game_demo_rec(dm)), None)
+                    if not gm or (require_ok and not gm.get("ok")):
+                        continue
+                    sid = str(gm.get("scene_id") or "torchlight-depths")
+                    for suf in (".hero.png", ".thinking.hero.png", ".direct.hero.png"):
+                        p = demos_dir / t["target"] / f"{sid}{suf}"
+                        if p.is_file() and all(p != x[0] for x in thumbs):
+                            thumbs.append((p, str(t.get("model_name") or t["target"])))
+                            break
+                    if len(thumbs) >= 4:
+                        break
+                if len(thumbs) >= 4:
+                    break
+        if thumbs:
+            _draw_thumb_gallery_strip(img, draw, "PLAYABLE TORCHLIGHT DEPTHS LIVE CAPTURES", thumbs, y=436, h=108, accent=C_SPARK)
+        else:
+            _draw_pill_strip(
+                draw,
+                "LIVE HEADLESS CHROME GAME AUDIT CHECKS",
+                [
+                    ("Isometric Camera + Shadows", C_SPARK, True),
+                    ("Half-Res Bayer Dither + Tilt-Shift", C_M5, False),
+                    ("Attract AI + Handover", C_PASS, True),
+                    ("window.__game API + Web Audio", C_INFO, False),
+                ],
+                y=444,
+                h=96,
+            )
+        _draw_footer(draw, "modalities/games/", stamp=stamp, right_label="3D GAME BENCHMARK")
         return _save_png(img, out_path)
 
     if sec == "voxel":
@@ -2845,11 +3006,33 @@ def _render_run(
             avg_q = sum(pcts) / len(pcts)
             _add_k("RUN QUALITY", f"{avg_q:.1f}%", " | ".join(s_bits), C_PASS if avg_q >= 85 else C_WARN)
 
-    # 5. GPU demos / Voxel / Vision / Prefill / Modality checks in this run
+    # 5. GPU demos / 3D Games / Voxel / Vision / Prefill / Modality checks in this run
     r_demos = run.get("gpu_demos")
     if isinstance(r_demos, list) and r_demos:
-        d_ok = sum(1 for dm in r_demos if dm.get("ok"))
-        _add_k("GPU DEMOS", f"{d_ok}/{len(r_demos)} PASS", "WebGL2 shader suite", C_PASS if d_ok == len(r_demos) else C_SPARK)
+        r_gm = [dm for dm in r_demos if _is_game_demo_rec(dm)]
+        r_sh = [dm for dm in r_demos if not _is_game_demo_rec(dm)]
+        if r_gm:
+            g0 = r_gm[0]
+            g_ok = any(dm.get("ok") for dm in r_gm)
+            g_meta = g0.get("game") if isinstance(g0.get("game"), dict) else {}
+            fps_v = g_meta.get("approx_fps")
+            dist_v = g_meta.get("hero_distance")
+            _add_k(
+                "TORCHLIGHT DEPTHS",
+                "PASS" if g_ok else "FAIL",
+                str(g0.get("scene_title") or g0.get("scene_id") or "3D game"),
+                C_PASS if g_ok else C_FAIL,
+            )
+            if fps_v is not None:
+                _add_k(
+                    "LIVE GAMEPLAY",
+                    f"{float(fps_v):.0f} FPS",
+                    f"hero {float(dist_v or 0):.1f}u | {'handover OK' if g_meta.get('handover_ok') else 'attract AI'}",
+                    C_SPARK,
+                )
+        if r_sh:
+            d_ok = sum(1 for dm in r_sh if dm.get("ok"))
+            _add_k("GPU DEMOS", f"{d_ok}/{len(r_sh)} PASS", "WebGL2 shader suite", C_PASS if d_ok == len(r_sh) else C_SPARK)
     r_vox = run.get("voxel")
     if isinstance(r_vox, dict) and r_vox.get("scene_id"):
         v_ok = bool(r_vox.get("ok"))
@@ -2887,11 +3070,20 @@ def _render_run(
     drawn_strip = False
     if isinstance(r_demos, list) and r_demos and demos_dir is not None and (demos_dir / tid).is_dir():
         thumbs = []
-        for dm in r_demos[:4]:
-            sid = dm.get("scene_id")
-            if sid and (demos_dir / tid / f"{sid}.hero.png").is_file():
-                thumbs.append((demos_dir / tid / f"{sid}.hero.png", str(dm.get("scene_title") or sid)))
-        drawn_strip = _draw_thumb_gallery_strip(img, draw, "RENDERED GPU DEMO PREVIEWS", thumbs, y=438, h=106, accent=accent)
+        only_games = all(_is_game_demo_rec(dm) for dm in r_demos)
+        if only_games:
+            sid = str(r_demos[0].get("scene_id") or "torchlight-depths")
+            for suf, lbl in ((".thinking.hero.png", "Thinking On"), (".direct.hero.png", "Thinking Off"), (".hero.png", str(r_demos[0].get("scene_title") or sid))):
+                p = demos_dir / tid / f"{sid}{suf}"
+                if p.is_file():
+                    thumbs.append((p, lbl))
+            drawn_strip = _draw_thumb_gallery_strip(img, draw, "RENDERED TORCHLIGHT DEPTHS PREVIEWS", thumbs[:3], y=438, h=106, accent=accent)
+        else:
+            for dm in r_demos[:4]:
+                sid = dm.get("scene_id")
+                if sid and (demos_dir / tid / f"{sid}.hero.png").is_file():
+                    thumbs.append((demos_dir / tid / f"{sid}.hero.png", str(dm.get("scene_title") or sid)))
+            drawn_strip = _draw_thumb_gallery_strip(img, draw, "RENDERED GPU DEMO PREVIEWS", thumbs, y=438, h=106, accent=accent)
     elif isinstance(r_vox, dict) and r_vox.get("scene_id") and voxel_dir is not None and (voxel_dir / tid).is_dir():
         sid = str(r_vox["scene_id"])
         thumbs = []
@@ -2949,10 +3141,7 @@ def _render_scene(
         pills.append((mode_label, C_INFO, False))
     pills.append((st_lbl, st_col, False))
 
-    is_game = bool(
-        isinstance(scene_rec, dict)
-        and (scene_rec.get("kind") == "game" or isinstance(scene_rec.get("game"), dict) or raw_stem.startswith("torchlight-depths"))
-    )
+    is_game = _is_game_demo_rec(scene_rec, raw_stem)
     img, draw = _new_canvas(accent, C_DRAFT if collection == "demos" else C_5090)
     kicker = (
         "3D ISOMETRIC GAME BENCHMARK"
@@ -2993,19 +3182,26 @@ def _render_scene(
     if isinstance(scene_rec, dict):
         if collection == "demos" and is_game:
             g = scene_rec.get("game") if isinstance(scene_rec.get("game"), dict) else {}
-            raf_fps = g.get("raf_fps")
+            approx_fps = g.get("approx_fps")
             dist = g.get("hero_distance")
-            handover = g.get("handover_to_player")
+            handover = bool(g.get("handover_ok"))
+            slain = g.get("max_slain")
+            gold = g.get("max_gold")
             mini_kpis.append((
                 "ATTRACT AI",
-                f"{raf_fps:.0f} FPS" if isinstance(raf_fps, (int, float)) else "Live 3D",
-                f"moved {dist:.1f}u" if isinstance(dist, (int, float)) else "self-playing Three.js",
+                f"{float(approx_fps):.0f} FPS" if isinstance(approx_fps, (int, float)) else "Live 3D",
+                f"moved {float(dist):.1f}u" if isinstance(dist, (int, float)) else "self-playing Three.js",
                 C_PASS if g.get("has_game_api") else C_WARN,
             ))
+            sub_ho = (
+                f"slain {slain or 0} | gold {gold or 0}"
+                if (slain is not None or gold is not None)
+                else f"mode {g.get('initial_mode') or 'attract'}"
+            )
             mini_kpis.append((
                 "HANDOVER",
                 "Player OK" if handover else "Attract",
-                f"slain {g.get('max_slain') or 0} | gold {g.get('max_gold') or 0}",
+                sub_ho,
                 C_SPARK,
             ))
         elif collection == "demos":
@@ -3230,7 +3426,7 @@ def generate_all(
         )
 
     # Dedicated modality sub-hub cards (/modalities/<sec>/)
-    for sec in ("demos", "voxel", "image", "speech", "ocr", "agentic"):
+    for sec in ("demos", "games", "voxel", "image", "speech", "ocr", "agentic"):
         _add(
             f"og/modalities/{sec}.png",
             lambda _sec=sec: _render_modality_section(_sec, summary_payload, voxel_dir, demos_dir, og_dir / "modalities" / f"{_sec}.png"),
@@ -3240,7 +3436,10 @@ def generate_all(
     for mod in models:
         slug = mod.get("slug")
         if slug:
-            _add(f"og/models/{slug}.png", lambda _m=mod, _s=slug: _render_model(_m, og_dir / "models" / f"{_s}.png"))
+            _add(
+                f"og/models/{slug}.png",
+                lambda _m=mod, _s=slug: _render_model(_m, og_dir / "models" / f"{_s}.png", demos_dir=demos_dir, voxel_dir=voxel_dir),
+            )
 
     # Per-showdown cards
     for g in qgroups:
@@ -3357,7 +3556,8 @@ def generate_all(
                 for mkey, mobj in modes.items():
                     if isinstance(mobj, dict) and mobj.get("html_file"):
                         mlbl = str(mobj.get("label") or ("Thinking On" if mkey == "thinking" else "Thinking Off" if mkey == "direct" else mkey))
-                        by_file[Path(str(mobj["html_file"])).name] = (stitle, mlbl, mobj)
+                        merged_m = {**mobj, "kind": mobj.get("kind") or item.get("kind"), "scene_id": mobj.get("scene_id") or sid}
+                        by_file[Path(str(mobj["html_file"])).name] = (stitle, mlbl, merged_m)
                 if item.get("html_file"):
                     rmode = str(item.get("mode") or "")
                     mlbl = "Thinking On" if rmode == "thinking" else ("Thinking Off" if rmode == "direct" else ("Reference" if rmode == "reference" else ""))

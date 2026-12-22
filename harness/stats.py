@@ -690,6 +690,7 @@ def record_gpu_demo_audit(
         "elapsed_s": None,
         "theme_score": static.get("theme_score"),
         "theme_total": static.get("theme_total"),
+        "rendered": bool(hero_rel),
         "shader_errors": sh_err,
         "game": ginfo,
         "min_orbit_delta": mot,
@@ -1007,36 +1008,74 @@ def _run_lines(r: dict, h: str, img_prefix: str = "stats/") -> list[str]:
         if vx.get("scene_id"):
             out += [f"Run yourself: `python3 -m harness voxel <target-or-url> --scene {vx['scene_id']} --open`", ""]
     if r.get("gpu_demos"):
-        out += [
-            f"{h} gpu demos",
-            "",
-            "| demo | category | mode | status | themes | shader errors | motion delta | tok/s |",
-            "|---|---|---|---|---:|---:|---:|---:|",
-        ]
-        for dm in r["gpu_demos"]:
-            th = f"{dm.get('theme_score')}/{dm.get('theme_total')}" if dm.get("theme_total") else "-"
-            tps = f"{dm['avg_tps']:.1f}" if dm.get("avg_tps") is not None else "-"
-            mot = f"{dm['min_orbit_delta']:.1f}" if dm.get("min_orbit_delta") is not None else "-"
-            out.append(
-                f"| {dm.get('scene_title') or dm.get('scene_id')} | {dm.get('category') or 'WebGL2'} | {dm.get('mode') or '-'} | "
-                f"{'PASS' if dm.get('ok') else 'FAIL'} | {th} | {dm.get('shader_errors', 0)} | {mot} | {tps} |"
-            )
-        out.append("")
-        for dm in r["gpu_demos"]:
-            if dm.get("hero_png"):
-                out += [f"![{dm.get('scene_title') or dm.get('scene_id')}]({img_prefix}{dm['hero_png']})", ""]
-            links = []
-            if dm.get("html_file"):
-                links.append(f"[run live demo](https://recipes.c21r.com/{dm['html_file']})")
-                links.append(f"[local demo html]({img_prefix}{dm['html_file']})")
-            if dm.get("turntable_png"):
-                links.append(f"[8-frame storyboard]({img_prefix}{dm['turntable_png']})")
-            if links:
-                out += ["Artifacts: " + " · ".join(links) + ".", ""]
-            if dm.get("credit"):
-                out += [f"Prompt credit: [{dm.get('credit_label') or dm['credit']}]({dm['credit']})", ""]
-            if dm.get("scene_id"):
-                out += [f"Run yourself: `python3 -m harness demo <target-or-url> --scene {dm['scene_id']} --open`", ""]
+        shader_demos = [dm for dm in r["gpu_demos"] if dm.get("kind") != "game" and dm.get("scene_id") != "torchlight-depths"]
+        game_demos = [dm for dm in r["gpu_demos"] if dm.get("kind") == "game" or dm.get("scene_id") == "torchlight-depths"]
+        if shader_demos:
+            out += [
+                f"{h} gpu demos",
+                "",
+                "| demo | category | mode | status | themes | shader errors | motion delta | tok/s |",
+                "|---|---|---|---|---:|---:|---:|---:|",
+            ]
+            for dm in shader_demos:
+                th = f"{dm.get('theme_score')}/{dm.get('theme_total')}" if dm.get("theme_total") else "-"
+                tps = f"{dm['avg_tps']:.1f}" if dm.get("avg_tps") is not None else "-"
+                mot = f"{dm['min_orbit_delta']:.1f}" if dm.get("min_orbit_delta") is not None else "-"
+                out.append(
+                    f"| {dm.get('scene_title') or dm.get('scene_id')} | {dm.get('category') or 'WebGL2'} | {dm.get('mode') or '-'} | "
+                    f"{'PASS' if dm.get('ok') else 'FAIL'} | {th} | {dm.get('shader_errors', 0)} | {mot} | {tps} |"
+                )
+            out.append("")
+            for dm in shader_demos:
+                if dm.get("hero_png"):
+                    out += [f"![{dm.get('scene_title') or dm.get('scene_id')}]({img_prefix}{dm['hero_png']})", ""]
+                links = []
+                if dm.get("html_file"):
+                    links.append(f"[run live demo](https://recipes.c21r.com/{dm['html_file']})")
+                    links.append(f"[local demo html]({img_prefix}{dm['html_file']})")
+                if dm.get("turntable_png"):
+                    links.append(f"[8-frame storyboard]({img_prefix}{dm['turntable_png']})")
+                if links:
+                    out += ["Artifacts: " + " · ".join(links) + ".", ""]
+                if dm.get("credit"):
+                    out += [f"Prompt credit: [{dm.get('credit_label') or dm['credit']}]({dm['credit']})", ""]
+                if dm.get("scene_id"):
+                    out += [f"Run yourself: `python3 -m harness demo <target-or-url> --scene {dm['scene_id']} --open`", ""]
+        if game_demos:
+            out += [
+                f"{h} 3d game benchmarks",
+                "",
+                "| game | category | mode | status | themes | live fps | hero dist | handover | motion delta | tok/s |",
+                "|---|---|---|---|---:|---:|---:|---|---:|---:|",
+            ]
+            for dm in game_demos:
+                th = f"{dm.get('theme_score')}/{dm.get('theme_total')}" if dm.get("theme_total") else "-"
+                tps = f"{dm['avg_tps']:.1f}" if dm.get("avg_tps") is not None else "-"
+                mot = f"{dm['min_orbit_delta']:.1f}" if dm.get("min_orbit_delta") is not None else "-"
+                g = dm.get("game") if isinstance(dm.get("game"), dict) else {}
+                fps = f"{float(g['approx_fps']):.1f}" if g.get("approx_fps") is not None else "-"
+                dist = f"{float(g['hero_distance']):.1f}" if g.get("hero_distance") is not None else "-"
+                ho = "OK" if g.get("handover_ok") else (str(g.get("handover_mode") or "-"))
+                out.append(
+                    f"| {dm.get('scene_title') or dm.get('scene_id')} | {dm.get('category') or '3D Game'} | {dm.get('mode') or '-'} | "
+                    f"{'PASS' if dm.get('ok') else 'FAIL'} | {th} | {fps} | {dist} | {ho} | {mot} | {tps} |"
+                )
+            out.append("")
+            for dm in game_demos:
+                if dm.get("hero_png"):
+                    out += [f"![{dm.get('scene_title') or dm.get('scene_id')}]({img_prefix}{dm['hero_png']})", ""]
+                links = []
+                if dm.get("html_file"):
+                    links.append(f"[play live game](https://recipes.c21r.com/{dm['html_file']})")
+                    links.append(f"[local game html]({img_prefix}{dm['html_file']})")
+                if dm.get("turntable_png"):
+                    links.append(f"[8-frame gameplay storyboard]({img_prefix}{dm['turntable_png']})")
+                if links:
+                    out += ["Artifacts: " + " · ".join(links) + ".", ""]
+                if dm.get("credit"):
+                    out += [f"Prompt credit: [{dm.get('credit_label') or dm['credit']}]({dm['credit']})", ""]
+                if dm.get("scene_id"):
+                    out += [f"Run yourself: `python3 -m harness run <target> --plan {dm['scene_id']} --no-restart`", ""]
     other = {k: v for k, v in r.get("checks", {}).items() if not k.startswith(("ruler", "suite"))}
     if other:
         out += [f"{h} checks", "", "| check | result |", "|---|---|"]

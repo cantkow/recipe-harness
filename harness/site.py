@@ -1142,6 +1142,75 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     return summary, detail
 
 
+def _is_game_demo(dm: dict | None) -> bool:
+    if not isinstance(dm, dict):
+        return False
+    if dm.get("kind") == "game":
+        return True
+    sid = str(dm.get("scene_id") or "")
+    if sid == "torchlight-depths":
+        return True
+    spec = gpu_demo_check.SCENES.get(sid) if sid else None
+    return bool(spec and spec.get("kind") == "game")
+
+
+def _summarize_game_entry(target_obj: dict, dm: dict) -> dict:
+    """Compact summary of a target's playable 3D game benchmark for model-level aggregation."""
+    modes = dm.get("modes") if isinstance(dm.get("modes"), dict) else {}
+    cand_modes: list[tuple[str, dict]] = []
+    for k in ("thinking", "direct"):
+        if isinstance(modes.get(k), dict):
+            cand_modes.append((k, modes[k]))
+    for k, v in modes.items():
+        if k not in ("thinking", "direct") and isinstance(v, dict):
+            cand_modes.append((k, v))
+
+    def _mode_rendered(m: dict) -> bool:
+        if m.get("rendered") is True:
+            return True
+        return m.get("rendered") is None and bool(m.get("hero_png"))
+
+    best_m: dict | None = None
+    best_key = (-1, -1, -1.0)
+    for k, m in cand_modes:
+        if not m.get("html_file"):
+            continue
+        r_flag = 1 if _mode_rendered(m) else 0
+        ok_flag = 1 if m.get("ok") else 0
+        g_m = m.get("game") if isinstance(m.get("game"), dict) else {}
+        fps_v = float(g_m.get("approx_fps") or 0.0)
+        rank = (ok_flag, r_flag, fps_v)
+        if rank > best_key:
+            best_key = rank
+            best_m = m
+
+    src = best_m or dm
+    ginfo = src.get("game") if isinstance(src.get("game"), dict) else (dm.get("game") if isinstance(dm.get("game"), dict) else {})
+    rendered = bool(
+        (best_m and _mode_rendered(best_m))
+        or dm.get("rendered") is True
+        or bool(src.get("hero_png") or dm.get("hero_png"))
+    )
+    return {
+        "target": target_obj["target"],
+        "model_name": target_obj.get("model_name") or target_obj["target"],
+        "hw_short": target_obj.get("hw_short") or "",
+        "hw_key": target_obj.get("hw_key") or "other",
+        "scene_id": dm.get("scene_id"),
+        "scene_title": dm.get("scene_title") or dm.get("scene_id"),
+        "ok": bool(dm.get("ok") or (best_m and best_m.get("ok"))),
+        "rendered": rendered,
+        "html_file": src.get("html_file") or dm.get("html_file"),
+        "hero_png": src.get("hero_png") or dm.get("hero_png"),
+        "turntable_png": src.get("turntable_png") or dm.get("turntable_png"),
+        "approx_fps": ginfo.get("approx_fps"),
+        "hero_distance": ginfo.get("hero_distance"),
+        "handover_ok": bool(ginfo.get("handover_ok")) if ginfo else False,
+        "run": dm.get("run"),
+        "date": dm.get("date"),
+    }
+
+
 def _build_models(targets: list[dict]) -> list[dict]:
     """Aggregate all measured targets into a model-level catalog with clean slugs and headline stats."""
     grouped: dict[str, list[dict]] = defaultdict(list)
@@ -1362,6 +1431,17 @@ def _build_models(targets: list[dict]) -> list[dict]:
 
         # Aggregated capabilities
         ctxs = [x["served"]["context_length"] for x in ordered if (x.get("served") or {}).get("context_length")]
+        model_games: list[dict] = []
+        shader_total = 0
+        shader_passed = 0
+        for x in ordered:
+            for dm in x.get("gpu_demos") or []:
+                if _is_game_demo(dm):
+                    model_games.append(_summarize_game_entry(x, dm))
+                else:
+                    shader_total += 1
+                    if dm.get("ok"):
+                        shader_passed += 1
         caps = {
             "max_context": max(ctxs) if ctxs else None,
             "vision": any((x.get("served") or {}).get("vision") for x in ordered) or bool(best_vision and not best_vision.get("skipped")),
@@ -1369,6 +1449,7 @@ def _build_models(targets: list[dict]) -> list[dict]:
             "tools": any((x.get("served") or {}).get("tools") or ((x.get("latest_checks") or {}).get("tools") or {}).get("ok") is True for x in ordered),
             "structures": any((x.get("served") or {}).get("structures") or ((x.get("latest_checks") or {}).get("structured") or {}).get("ok") is True for x in ordered),
             "speech": any((x.get("served") or {}).get("speech") for x in ordered) or modality == "speech",
+            "torchlight": bool(model_games),
         }
 
         first_dates = [x["first_date"] for x in ordered if x.get("first_date")]
@@ -1400,6 +1481,8 @@ def _build_models(targets: list[dict]) -> list[dict]:
             "best_logic": best_logic,
             "best_vision": best_vision,
             "best_quality": best_quality,
+            "games": model_games,
+            "gpu_demos_summary": {"passed": shader_passed, "total": shader_total} if shader_total else None,
             "capabilities": caps,
         })
 
@@ -1483,6 +1566,24 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
                     "max_tokens": max_pt["tokens"],
                     "max_seconds": max_pt["seconds"],
                 }
+            r_raw_demos = r.get("gpu_demos") if isinstance(r.get("gpu_demos"), list) else []
+            r_games = [
+                {
+                    "scene_id": dm.get("scene_id"),
+                    "scene_title": dm.get("scene_title") or dm.get("scene_id"),
+                    "ok": bool(dm.get("ok")),
+                    "rendered": bool(dm.get("rendered") if dm.get("rendered") is not None else dm.get("hero_png")),
+                    "html_file": dm.get("html_file"),
+                }
+                for dm in r_raw_demos
+                if _is_game_demo(dm)
+            ] or None
+            r_shaders = [dm for dm in r_raw_demos if not _is_game_demo(dm)]
+            r_gpu_summary = (
+                {"passed": sum(1 for dm in r_shaders if dm.get("ok")), "total": len(r_shaders)}
+                if r_shaders
+                else None
+            )
             recent_pool.append({
                 "target": s["target"],
                 "model_name": s["model_name"],
@@ -1506,6 +1607,8 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
                 "tools_ok": r_cks["tools"].get("ok") if "tools" in r_cks else None,
                 "ruler_c1": r_c1,
                 "prefill": r_prefill,
+                "games": r_games,
+                "gpu_demos_summary": r_gpu_summary,
                 "suite_count": sum(len(sc) for sc in (r.get("suite") or {}).values()),
             })
 
@@ -1523,7 +1626,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
             latest_per_target.append(merged)
         else:
             merged = seen_recent_targets[tid]
-            for key in ("logic", "speculative", "vision", "structured_ok", "tools_ok", "ruler_c1", "prefill"):
+            for key in ("logic", "speculative", "vision", "structured_ok", "tools_ok", "ruler_c1", "prefill", "games", "gpu_demos_summary"):
                 if merged.get(key) is None and item.get(key) is not None:
                     merged[key] = item[key]
             if not merged.get("has_logic_transcripts") and item.get("has_logic_transcripts"):
@@ -2144,7 +2247,7 @@ def _stamp_voxel_html_badges(
         hw_sub = " · ".join(p for p in (hw_label, eng_label) if p and p != model_label)
         target_href = f"/target/{target_name}/"
 
-        file_meta: dict[str, tuple[str, str]] = {}
+        file_meta: dict[str, tuple[str, str, bool, str]] = {}
         items = list(t.get(collection) or [])
         if collection == "voxels" and isinstance(t.get("voxel"), dict):
             items.append(t["voxel"])
@@ -2152,6 +2255,8 @@ def _stamp_voxel_html_badges(
             if not isinstance(vx, dict):
                 continue
             stitle = str(vx.get("scene_title") or vx.get("scene_id") or "")
+            is_gm = bool(collection == "gpu_demos" and _is_game_demo(vx))
+            cred_lbl = str(vx.get("credit_label") or "")
             modes = vx.get("modes") if isinstance(vx.get("modes"), dict) else {}
             for mkey, mobj in modes.items():
                 if isinstance(mobj, dict) and mobj.get("html_file"):
@@ -2159,7 +2264,7 @@ def _stamp_voxel_html_badges(
                         mobj.get("label")
                         or ("Thinking On" if mkey == "thinking" else "Thinking Off" if mkey == "direct" else mkey)
                     )
-                    file_meta[Path(str(mobj["html_file"])).name] = (stitle, mlabel)
+                    file_meta[Path(str(mobj["html_file"])).name] = (stitle, mlabel, is_gm, cred_lbl)
             if vx.get("html_file"):
                 raw_mode = str(vx.get("mode") or "")
                 mlabel = (
@@ -2167,23 +2272,27 @@ def _stamp_voxel_html_badges(
                     else "Thinking Off" if raw_mode == "direct"
                     else ("Reference" if raw_mode == "reference" else ("" if raw_mode in ("", "both") else raw_mode))
                 )
-                file_meta.setdefault(Path(str(vx["html_file"])).name, (stitle, mlabel))
+                file_meta.setdefault(Path(str(vx["html_file"])).name, (stitle, mlabel, is_gm, cred_lbl))
 
         for html_file in sorted(target_dir.glob("*.scene.html")):
             raw = html_file.read_text(encoding="utf-8", errors="replace")
             fname = html_file.name
             raw_stem = fname[: -len(".scene.html")]
-            scene_title, mode_label = file_meta.get(fname, ("", ""))
+            scene_title, mode_label, is_gm, cred_lbl = file_meta.get(fname, ("", "", False, ""))
+            base_stem = raw_stem
+            for suf, lbl in ((".thinking", "Thinking On"), (".direct", "Thinking Off")):
+                if base_stem.endswith(suf):
+                    base_stem = base_stem[: -len(suf)]
+                    if not mode_label:
+                        mode_label = lbl
+                    break
+            spec = scenes.get(base_stem) if isinstance(scenes, dict) else None
             if not scene_title:
-                stem = raw_stem
-                for suf, lbl in ((".thinking", "Thinking On"), (".direct", "Thinking Off")):
-                    if stem.endswith(suf):
-                        stem = stem[: -len(suf)]
-                        if not mode_label:
-                            mode_label = lbl
-                        break
-                spec = scenes.get(stem) if isinstance(scenes, dict) else None
-                scene_title = str((spec or {}).get("title") or stem.replace("-", " ").title())
+                scene_title = str((spec or {}).get("title") or base_stem.replace("-", " ").title())
+            if not is_gm and collection == "gpu_demos":
+                is_gm = bool((spec or {}).get("kind") == "game" or base_stem == "torchlight-depths")
+            if not cred_lbl and isinstance(spec, dict):
+                cred_lbl = str(spec.get("credit_label") or "")
             if not mode_label:
                 if ".thinking." in fname:
                     mode_label = "Thinking On"
@@ -2209,11 +2318,14 @@ def _stamp_voxel_html_badges(
                 scene_og_rel if og_manifest and scene_og_rel in og_manifest else f"og/target/{target_name}.png",
                 og_manifest,
             )
-            desc_parts = [f"{kind_label}: {scene_title} generated by {model_label}"]
+            file_kind_label = "Self-Playing 3D Isometric Game Benchmark" if is_gm else kind_label
+            desc_parts = [f"{file_kind_label}: {scene_title} generated by {model_label}"]
             if mode_label:
                 desc_parts.append(f"({mode_label})")
             if hw_label:
                 desc_parts.append(f"on {hw_label}")
+            if cred_lbl:
+                desc_parts.append(f"(prompt credit: {cred_lbl})")
             stamped = _inject_scene_og_meta(
                 stamped,
                 title=full_title,
@@ -2395,6 +2507,7 @@ def _build_permalinks(
 
     for sec, title, desc in (
         ("demos", "Real-Time GPU Shaders & Graphics Benchmarks", "Five single-file WebGL2 GPU benchmarks (relativistic black hole lensing, infinite SDF fractal cathedral, 100K GPGPU curl-noise particles, liquid chrome and prismatic dispersion glass, and GPU Navier-Stokes fluid cymatics) audited in headless Chrome WebGL2."),
+        ("games", "Torchlight Depths: Self-Playing 3D Isometric Game Benchmark", "Self-playing Three.js 3D isometric dungeon action game benchmark (prompt credit: @loktar00) audited live in headless Chrome for real-time FPS, attract-mode hero AI, window.__game API, first-input player handover, and zero console errors."),
         ("voxel", "3D Voxel Diorama & Demoscene Qualification", "Interactive Three.js 32x24x32 voxel dioramas and WebGL2 90s voxel demoscene benchmarks audited in headless Chrome WebGL for zero z-fighting, zero shader errors, and smooth choreography."),
         ("image", "Image Generation Benchmarks", "MOSS-Image-SFT native Metal 4 diffusion latency, PSNR, streaming previews, and validation gates."),
         ("speech", "Speech Synthesis & Editing Benchmarks", "ZONOS3 Mini TTS and /v1/audio/edit benchmarks on RTX 5090 and Apple M5 Ultra."),
@@ -2426,6 +2539,16 @@ def _build_permalinks(
         bsp = mod.get("best_speculative")
         if bsp and bsp.get("speedup"):
             bits.append(f"Speculative: {bsp['speedup']:.2f}x.")
+        mgames = mod.get("games") or []
+        if mgames:
+            g_ok = sum(1 for g in mgames if g.get("ok"))
+            g_rend = sum(1 for g in mgames if g.get("rendered"))
+            if g_ok:
+                bits.append(f"Torchlight Depths: {g_ok}/{len(mgames)} PASS (playable live 3D game).")
+            elif g_rend:
+                bits.append("Torchlight Depths: playable live 3D game demo.")
+            else:
+                bits.append("Torchlight Depths: evaluated.")
         if _write_permalink_stub(out_dir, ("models", slug), f"models/{slug}", f"{mod['name']} Benchmarks", " ".join(bits), _img(f"og/models/{slug}.png")):
             count += 1
 
@@ -2476,8 +2599,16 @@ def _build_permalinks(
                 f"{vx.get('duplicate_voxels', 0)} dup voxels, {vx.get('coplanar_zfight_pairs', 0)} coplanar pairs."
             )
         if isinstance(t.get("gpu_demos"), list) and t["gpu_demos"]:
-            d_ok = sum(1 for dm in t["gpu_demos"] if dm.get("ok"))
-            t_parts.append(f"GPU Demos: {d_ok}/{len(t['gpu_demos'])} PASS.")
+            sh_demos = [dm for dm in t["gpu_demos"] if not _is_game_demo(dm)]
+            gm_demos = [dm for dm in t["gpu_demos"] if _is_game_demo(dm)]
+            if sh_demos:
+                d_ok = sum(1 for dm in sh_demos if dm.get("ok"))
+                t_parts.append(f"GPU Demos: {d_ok}/{len(sh_demos)} PASS.")
+            if gm_demos:
+                g_ok = sum(1 for dm in gm_demos if dm.get("ok"))
+                t_parts.append(
+                    f"Torchlight Depths: {'PASS' if g_ok else 'FAIL'} (playable live 3D game)."
+                )
         t_img = _img(f"og/target/{tid}.png")
         if _write_permalink_stub(out_dir, ("target", tid), f"target/{tid}", f"{model} ({tid})", " ".join(t_parts), t_img):
             count += 1
@@ -2530,6 +2661,15 @@ def _build_permalinks(
                 l_bits = [f"{lm.get('mode') or k}: {lm.get('right')}/{lm.get('n')}" for k, lm in r["logic"].items() if lm.get("n")]
                 if l_bits:
                     r_bits.append("Logic " + ", ".join(l_bits) + ".")
+            if r.get("gpu_demos"):
+                r_gm = [dm for dm in r["gpu_demos"] if _is_game_demo(dm)]
+                r_sh = [dm for dm in r["gpu_demos"] if not _is_game_demo(dm)]
+                if r_gm:
+                    r_bits.append(
+                        f"Torchlight Depths: {'PASS' if any(dm.get('ok') for dm in r_gm) else 'FAIL'} (3D game)."
+                    )
+                if r_sh:
+                    r_bits.append(f"GPU Demos: {sum(1 for dm in r_sh if dm.get('ok'))}/{len(r_sh)} PASS.")
             if r.get("checks"):
                 r_bits.append(f"{len(r['checks'])} checks recorded.")
             clean_rid = _clean_parts((rid,))

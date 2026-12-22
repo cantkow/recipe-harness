@@ -57,11 +57,15 @@
     quantMetric: "c1_code",
     // Compare controls
     cmpPhaseMode: "c1",
-    // GPU Demos & 3D Voxel Showcase controls
+    // GPU Demos, 3D Games & 3D Voxel Showcase controls
     demoView: "by-demo",
     demoScene: "all",
     demoFilter: "all",
     demoSort: "rank",
+    gameView: "by-demo",
+    gameScene: "all",
+    gameFilter: "all",
+    gameSort: "rank",
     voxelView: "by-demo",
     voxelScene: "all",
     voxelFilter: "all",
@@ -837,10 +841,31 @@
         pills.push(`<span class="pill">${r.suite_count} suites</span>`);
       }
       const targetObj = state.byId[r.target];
-      if (targetObj && (r.plan === "gpu-demo" || r.plan === "voxel" || !pills.length)) {
-        const gd = getTargetGpuDemos(targetObj);
+      const isGamePlan = r.plan === "torchlight-depths" || r.plan === "demo-torchlight-depths";
+      const isDemoPlan = r.plan === "gpu-demo" || r.plan === "demo-suite" || String(r.plan || "").startsWith("demo-");
+      let quickGameUrl = "";
+      if (Array.isArray(r.games) && r.games.length) {
+        const gOk = r.games.filter((g) => g && g.ok).length;
+        const gRend = r.games.find((g) => g && g.rendered && g.html_file) || r.games.find((g) => g && g.html_file);
+        if (gRend && gRend.html_file) quickGameUrl = assetUrl(gRend.html_file);
+        const gCls = gOk > 0 ? "pill-pass" : (gRend ? "pill-warn" : "pill-fail");
+        pills.push(`<span class="pill ${gCls}">Torchlight Depths: ${gOk > 0 ? "PASS" : (gRend ? "Rendered" : "FAIL")}</span>`);
+      }
+      if (targetObj && (isGamePlan || isDemoPlan || r.plan === "voxel" || !pills.length)) {
+        const gm = getTargetGames(targetObj);
+        const gd = getTargetGpuShaders(targetObj);
         const vx = getTargetVoxels(targetObj);
-        if (gd.length && (r.plan === "gpu-demo" || !pills.length)) {
+        if (gm.length && !(Array.isArray(r.games) && r.games.length) && (isGamePlan || !pills.length)) {
+          const gScore = scoreTargetAcrossSuite(targetObj, gm);
+          const gBest = evalDemoEntry(targetObj, gm[0]).bestMode;
+          if (!quickGameUrl && gBest && gBest.html_file) quickGameUrl = assetUrl(gBest.html_file);
+          const gLbl = gScore.isRef
+            ? "Torchlight Depths: Ref"
+            : `Torchlight Depths: ${gScore.totalPassModes}/${gScore.totalModes} pass`;
+          const gCls = gScore.isRef ? "pill-ref" : (gScore.totalPassModes > 0 ? "pill-pass" : (gScore.totalRenderedModes > 0 ? "pill-warn" : "pill-fail"));
+          pills.push(`<span class="pill ${gCls}">${esc(gLbl)}</span>`);
+        }
+        if (gd.length && ((isDemoPlan && !isGamePlan) || !pills.length)) {
           const score = scoreTargetAcrossSuite(targetObj, gd);
           const lbl = score.isRef
             ? `GPU Demos: ${gd.length}/${gd.length} Ref`
@@ -876,6 +901,7 @@
         <td><div class="suite-pills">${pills.join("") || `<span class="delta-neu">-</span>`}</div></td>
         <td class="num" onclick="event.stopPropagation()">
           <div style="display:inline-flex;gap:5px;align-items:center">
+            ${quickGameUrl ? `<a class="btn btn-primary btn-sm" style="padding:3px 8px;font-size:11px" href="${esc(quickGameUrl)}" target="_blank" rel="noopener">&#9654; Play</a>` : ""}
             ${recipeBtn(r.recipe_url, r.recipe_repo, "Recipe")}
             ${r.has_logic_transcripts ? `<a class="btn btn-sm" style="padding:3px 8px;font-size:11px" href="#/logic/${encodeURIComponent(r.target)}">CoT</a>` : ""}
             <button type="button" class="icon-copy-btn" data-copy-link="${esc(runClean)}" title="Copy external link to this run">${LINK_SVG} Link</button>
@@ -1442,9 +1468,15 @@
             if (t.voxel) {
               pills.push(`<span class="pill ${t.voxel.ok ? "pill-pass" : "pill-fail"}" title="${esc(t.voxel.scene_title || t.voxel.scene_id || "3D voxel")}: ${t.voxel.max_angle_zfight_px || 0}px z-fight">voxel ${t.voxel.ok ? "PASS" : "FAIL"}</span>`);
             }
-            if (Array.isArray(t.gpu_demos) && t.gpu_demos.length) {
-              const dOk = t.gpu_demos.filter((dm) => dm && dm.ok).length;
-              pills.push(`<span class="pill ${dOk === t.gpu_demos.length ? "pill-pass" : "pill-warn"}" title="Real-Time WebGL2 GPU Shaders & Graphics Benchmarks">${dOk}/${t.gpu_demos.length} gpu demos</span>`);
+            const shDemos = getTargetGpuShaders(t);
+            const gmDemos = getTargetGames(t);
+            if (gmDemos.length) {
+              const gOk = gmDemos.some((dm) => dm && dm.ok);
+              pills.push(`<span class="pill ${gOk ? "pill-pass" : "pill-warn"}" title="Torchlight Depths: Self-Playing 3D Isometric Game Benchmark">Torchlight ${gOk ? "PASS" : "Live"}</span>`);
+            }
+            if (shDemos.length) {
+              const dOk = shDemos.filter((dm) => dm && dm.ok).length;
+              pills.push(`<span class="pill ${dOk === shDemos.length ? "pill-pass" : "pill-warn"}" title="Real-Time WebGL2 GPU Shaders & Graphics Benchmarks">${dOk}/${shDemos.length} gpu demos</span>`);
             }
             if (t.composite_quality !== null) {
               pills.push(`<span class="pill pill-pass" title="Average across ${t.composite_n} core benchmarks">avg ${fmt(t.composite_quality, 1)}%</span>`);
@@ -2058,10 +2090,13 @@
   function renderModalities(app, sectionId) {
     const d = state.data;
     const demoCards = [];
+    const gameCards = [];
     d.targets.forEach((t) => {
-      getTargetGpuDemos(t).forEach((dm) => demoCards.push({ t, dm }));
+      getTargetGpuShaders(t).forEach((dm) => demoCards.push({ t, dm }));
+      getTargetGames(t).forEach((dm) => gameCards.push({ t, dm }));
     });
-    const demoTargets = d.targets.filter((t) => getTargetGpuDemos(t).length > 0);
+    const demoTargets = d.targets.filter((t) => getTargetGpuShaders(t).length > 0);
+    const gameTargets = d.targets.filter((t) => getTargetGames(t).length > 0);
     const voxelCards = [];
     d.targets.forEach((t) => {
       getTargetVoxels(t).forEach((vx) => voxelCards.push({ t, vx }));
@@ -2085,11 +2120,14 @@
     const s5090 = state.byId["zonos3-mini-5090"];
     const sm5 = state.byId["zonos3-mini-m5"];
 
-    const demoScenesCount = Object.keys(d.gpu_demo_scenes || {}).length || 5;
+    const allDemoSpecs = Object.values(d.gpu_demo_scenes || {});
+    const shaderScenesCount = allDemoSpecs.filter((s) => s && s.kind !== "game").length || 5;
     const voxelScenesCount = Object.keys(d.voxel_scenes || {}).length || 3;
+    const showGamesTab = gameTargets.length > 0 || sectionId === "games";
 
     const tabs = [
-      ...(demoTargets.length ? [{ id: "demos", label: "GPU Shaders", count: `${demoScenesCount} demos` }] : []),
+      ...(demoTargets.length ? [{ id: "demos", label: "GPU Shaders", count: `${shaderScenesCount} demos` }] : []),
+      ...(showGamesTab ? [{ id: "games", label: "3D Games", count: gameTargets.length ? `${gameTargets.length} ${gameTargets.length === 1 ? "model" : "models"}` : "Torchlight" }] : []),
       ...(voxelTargets.length ? [{ id: "voxel", label: "3D Voxels", count: `${voxelScenesCount} scenes` }] : []),
       { id: "speech", label: "Speech & Audio", count: `${speechTargets.length} GPUs` },
       { id: "ocr", label: "Document OCR", count: `${ocrTargets.length} GPUs` },
@@ -2109,16 +2147,73 @@
               <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
                 <span class="pill pill-pass">Real-Time GPU Shaders &amp; Graphics</span>
                 <span class="pill">Zero-CDN WebGL2</span>
-                <span class="pill">${demoScenesCount} benchmarks &middot; ${demoTargets.length} models</span>
+                <span class="pill">${shaderScenesCount} demos &middot; ${demoTargets.length} models</span>
               </div>
               <h3 class="card-title">Real-Time WebGL2 GPU Shaders &amp; Simulation Benchmarks</h3>
-              <p class="card-sub">Standalone single-file WebGL2 shader demos and interactive 3D game benchmarks (separate from the voxel suite), ranked by first-shot pass rate and grouped cleanly by scene so you can compare every model side by side. Click any play button to run live in your browser.</p>
+              <p class="card-sub">Five standalone single-file WebGL2 graphics demos (separate from the voxel and 3D game suites), ranked by first-shot pass rate and grouped cleanly by scene so you can compare every model side by side. Click any play button to run live in your browser.</p>
             </div>
-            <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/demos/">${LINK_SVG} Copy link</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              ${gameTargets.length ? `<a class="btn btn-subtle btn-sm" href="#/modalities/games">Torchlight Depths (${gameTargets.length}) &rarr;</a>` : ""}
+              <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/demos/">${LINK_SVG} Copy link</button>
+            </div>
           </div>
           <div id="gpu-demo-explorer-root"></div>
         </section>`;
-        mountDemoSuiteExplorer(document.getElementById("gpu-demo-explorer-root"), demoCards, { isGpuSuite: true });
+        mountDemoSuiteExplorer(document.getElementById("gpu-demo-explorer-root"), demoCards, { isGpuSuite: true, suiteKind: "demos" });
+        bindCopyButtons(panel);
+        return;
+      }
+
+      if (activeTab === "games") {
+        const tlMeta = demoSceneMeta("torchlight-depths", "Torchlight Depths: Self-Playing 3D Isometric Dungeon Action Game", "3D Isometric Action Game (Three.js)");
+        const tlCli = "python3 -m harness run <target> --plan torchlight-depths --no-restart";
+        panel.innerHTML = `<section class="card" id="mod-games">
+          <div class="card-header">
+            <div>
+              <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                <span class="pill pill-pass">Self-Playing 3D Action Game</span>
+                <span class="pill">Three.js + Web Audio</span>
+                ${tlMeta.credit ? `<a class="pill pill-info" href="${esc(tlMeta.credit)}" target="_blank" rel="noopener">Prompt credit: ${esc(tlMeta.credit_label || tlMeta.credit)}</a>` : ""}
+                <span class="pill">${gameTargets.length} ${gameTargets.length === 1 ? "model" : "models"}</span>
+              </div>
+              <h3 class="card-title">Torchlight Depths: Self-Playing 3D Isometric Dungeon Action Game</h3>
+              <p class="card-sub">Optional single-file Three.js 3D game benchmark audited live in headless Chrome for real-time FPS, attract-mode hero exploration and combat, <code>window.__game</code> API, first-input player handover, and zero console errors. Whenever a model runs this suite, its playable build publishes automatically here and on its model page.</p>
+            </div>
+            <button type="button" class="btn btn-sm copy-link-btn" data-copy-link="modalities/games/">${LINK_SVG} Copy link</button>
+          </div>
+          ${gameCards.length
+            ? `<div id="game-demo-explorer-root"></div>`
+            : `<div class="demo-matrix-card" style="margin-top:12px">
+                <div class="demo-matrix-head">
+                  <div>
+                    <h4 class="demo-matrix-title">Opt-In Benchmark Ready</h4>
+                    <p class="demo-matrix-sub">No model runs recorded yet. Run the optional Torchlight Depths plan against any configured target and push <code>stats/</code> to publish playable builds here and on that model's page automatically.</p>
+                  </div>
+                </div>
+                <div class="demo-cli-strip">
+                  <span class="demo-cli-label">Run &amp; publish</span>
+                  <code class="demo-cli-code">${esc(tlCli)}</code>
+                  <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(tlCli)}">Copy CLI</button>
+                </div>
+                ${tlMeta.prompt ? `
+                  <div style="padding:12px 18px 14px">
+                    <details class="voxel-details voxel-prompt-details">
+                      <summary>View Full Verbatim Torchlight Depths Prompt</summary>
+                      <div class="voxel-prompt-body">
+                        <div class="voxel-prompt-head">
+                          <span class="mono" style="font-size:11.5px;color:var(--ink-muted)">torchlight-depths (kind=game, observe_s=14.0)</span>
+                          <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(tlMeta.prompt)}">Copy Prompt</button>
+                        </div>
+                        <pre class="voxel-prompt-pre">${esc(tlMeta.prompt)}</pre>
+                      </div>
+                    </details>
+                  </div>
+                ` : ""}
+              </div>`}
+        </section>`;
+        if (gameCards.length) {
+          mountDemoSuiteExplorer(document.getElementById("game-demo-explorer-root"), gameCards, { isGpuSuite: true, suiteKind: "games" });
+        }
         bindCopyButtons(panel);
         return;
       }
@@ -2383,7 +2478,7 @@
       <section class="page-head">
         <div>
           <h1 class="page-title">Specialized Modalities &amp; Visual Demos</h1>
-          <p class="page-sub">Interactive WebGL2 GPU shader benchmarks, 3D voxel diorama and demoscene qualification, real-time speech synthesis, multi-GPU document OCR, and 262k-token agentic tool sessions.</p>
+          <p class="page-sub">Interactive WebGL2 GPU shader benchmarks, self-playing 3D game benchmarks (Torchlight Depths), 3D voxel diorama and demoscene qualification, real-time speech synthesis, multi-GPU document OCR, and 262k-token agentic tool sessions.</p>
         </div>
       </section>
 
@@ -2725,6 +2820,14 @@
     return [];
   }
 
+  function getTargetGpuShaders(t) {
+    return getTargetGpuDemos(t).filter((dm) => !isGameEntry(dm));
+  }
+
+  function getTargetGames(t) {
+    return getTargetGpuDemos(t).filter((dm) => isGameEntry(dm));
+  }
+
   function getSceneSpec(sid) {
     const vScenes = (state.data && state.data.voxel_scenes) || {};
     const dScenes = (state.data && state.data.gpu_demo_scenes) || {};
@@ -2746,7 +2849,7 @@
 
   function isGameEntry(vx) {
     if (!vx) return false;
-    if (vx.kind === "game") return true;
+    if (vx.kind === "game" || vx.scene_id === "torchlight-depths") return true;
     const spec = getSceneSpec(vx.scene_id);
     return Boolean(spec && spec.kind === "game");
   }
@@ -2765,6 +2868,9 @@
 
   function demoCliCommand(vx) {
     const sid = (vx && vx.scene_id) || "black-hole-lensing";
+    if (isGameEntry(vx)) {
+      return `python3 -m harness demo http://127.0.0.1:8888 --scene ${sid} --record --open`;
+    }
     if (isGpuDemoEntry(vx)) {
       return `python3 -m harness demo http://127.0.0.1:8888 --scene ${sid} --open`;
     }
@@ -3036,7 +3142,9 @@
       if (g.hero_distance !== undefined && g.hero_distance !== null) {
         bits.push(`hero dist <span class="t-hi">${fmt(g.hero_distance, 1)}</span>`);
       }
-      if (g.initial_mode) {
+      if (g.handover_ok === true) {
+        bits.push(`<span class="t-ok">handover OK</span>`);
+      } else if (g.initial_mode) {
         bits.push(`mode <span class="t-hi">${esc(g.initial_mode)}</span>`);
       }
     } else if (isDemo) {
@@ -3307,10 +3415,13 @@
   }
 
   function renderDemoScoreboardMatrix(scoredTargets, scenes, opts = {}) {
-    const isGpu = Boolean(opts.isGpuSuite);
-    const cliAll = isGpu
-      ? "python3 -m harness demo http://127.0.0.1:8888 --scene all --open"
-      : "python3 -m harness voxel http://127.0.0.1:8888 --scene second-voxelity-94 --open";
+    const isGames = opts.suiteKind === "games";
+    const isGpu = Boolean(opts.isGpuSuite) && !isGames;
+    const cliAll = isGames
+      ? "python3 -m harness run <target> --plan torchlight-depths --no-restart"
+      : (isGpu
+        ? "python3 -m harness demo http://127.0.0.1:8888 --scene all --open"
+        : "python3 -m harness voxel http://127.0.0.1:8888 --scene second-voxelity-94 --open");
 
     let localRank = 0;
     const rowsHtml = scoredTargets.map((row) => {
@@ -3359,7 +3470,7 @@
     return `<div class="demo-matrix-card">
       <div class="demo-matrix-head">
         <div>
-          <h4 class="demo-matrix-title">${isGpu ? "Model x Demo Scoreboard" : "Model x Voxel Scene Scoreboard"}</h4>
+          <h4 class="demo-matrix-title">${isGames ? "Model x 3D Game Scoreboard" : (isGpu ? "Model x Demo Scoreboard" : "Model x Voxel Scene Scoreboard")}</h4>
           <p class="demo-matrix-sub">Ranked by first-shot passes, then rendered frames and decode speed. Click any status badge to jump directly to its side-by-side comparison, or click &#9654; to run live.</p>
         </div>
       </div>
@@ -3386,12 +3497,14 @@
 
   function mountDemoSuiteExplorer(root, items, opts = {}) {
     if (!root) return;
-    const isGpu = Boolean(opts.isGpuSuite);
-    const prefix = isGpu ? "demo" : "voxel";
-    const keyView = isGpu ? "demoView" : "voxelView";
-    const keyScene = isGpu ? "demoScene" : "voxelScene";
-    const keyFilter = isGpu ? "demoFilter" : "voxelFilter";
-    const keySort = isGpu ? "demoSort" : "voxelSort";
+    const suiteKind = opts.suiteKind || (opts.isGpuSuite ? "demos" : "voxel");
+    const isGames = suiteKind === "games";
+    const isGpu = suiteKind === "demos";
+    const prefix = isGames ? "game" : (isGpu ? "demo" : "voxel");
+    const keyView = `${prefix}View`;
+    const keyScene = `${prefix}Scene`;
+    const keyFilter = `${prefix}Filter`;
+    const keySort = `${prefix}Sort`;
 
     // Build canonical ordered scenes list from items
     const sceneMap = new Map();
@@ -3416,12 +3529,12 @@
     }
 
     root.innerHTML = `
-      ${renderDemoScoreboardMatrix(rankedTargets, scenes, { isGpuSuite: isGpu })}
+      ${renderDemoScoreboardMatrix(rankedTargets, scenes, { isGpuSuite: isGpu || isGames, suiteKind })}
 
       <div class="demo-toolbar">
         <div class="demo-toolbar-row">
           <div class="demo-scene-pills" id="${prefix}-scene-pills">
-            <button type="button" class="demo-scene-pill ${state[keyScene] === "all" ? "active" : ""}" data-scene="all">All ${scenes.length} ${isGpu ? "Demos" : "Scenes"}</button>
+            <button type="button" class="demo-scene-pill ${state[keyScene] === "all" ? "active" : ""}" data-scene="all">All ${scenes.length} ${isGames ? (scenes.length === 1 ? "Game" : "Games") : (isGpu ? "Demos" : "Scenes")}</button>
             ${scenes.map((sc, i) => {
               const cnt = scoredBase.filter((r) => r.byScene.has(sc.id)).length;
               return `<button type="button" class="demo-scene-pill ${state[keyScene] === sc.id ? "active" : ""}" data-scene="${esc(sc.id)}"><span class="demo-scene-num">${String(i + 1).padStart(2, "0")}</span> ${esc(sc.short)} <span class="demo-scene-num">(${cnt})</span></button>`;
@@ -3429,7 +3542,7 @@
           </div>
           <div class="demo-controls-right">
             <div class="seg-group" id="${prefix}-view-group">
-              <button type="button" class="seg-btn ${state[keyView] === "by-demo" ? "active" : ""}" data-dview="by-demo">By ${isGpu ? "Demo" : "Scene"}</button>
+              <button type="button" class="seg-btn ${state[keyView] === "by-demo" ? "active" : ""}" data-dview="by-demo">By ${isGames ? "Game" : (isGpu ? "Demo" : "Scene")}</button>
               <button type="button" class="seg-btn ${state[keyView] === "by-model" ? "active" : ""}" data-dview="by-model">By Model</button>
             </div>
             <div class="seg-group" id="${prefix}-filter-group">
@@ -3690,8 +3803,43 @@
     </div>`;
   }
 
+  function renderGameDemoCard(t, headingPrefix = "") {
+    const raw = getTargetGames(t);
+    if (!raw.length) return "";
+    const gms = [...raw].sort((a, b) => demoSceneMeta(a.scene_id).order - demoSceneMeta(b.scene_id).order);
+    const sc = scoreTargetAcrossSuite(t, gms);
+    const tally = sc.isRef
+      ? `${gms.length}/${gms.length} Reference`
+      : `${sc.totalPassModes}/${sc.totalModes} first-shot pass · ${sc.totalRenderedModes}/${sc.totalModes} rendered`;
+    const firstMeta = demoSceneMeta(gms[0].scene_id, gms[0].scene_title, gms[0].category);
+    return `<section class="card">
+      <div class="card-header">
+        <div>
+          <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+            <span class="pill pill-pass">Self-Playing 3D Game</span>
+            <span class="pill">Three.js + Web Audio</span>
+            <span class="pill ${sc.isRef ? "pill-ref" : (sc.totalPassModes > 0 ? "pill-pass" : "pill-warn")}">${esc(tally)}</span>
+            ${firstMeta.credit ? `<a class="pill pill-info" href="${esc(firstMeta.credit)}" target="_blank" rel="noopener">Prompt credit: ${esc(firstMeta.credit_label || firstMeta.credit)}</a>` : ""}
+          </div>
+          <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}Torchlight Depths (3D Isometric Game Benchmark)</h3>
+          <p class="card-sub">Generated by <strong>${esc(t.model_name || t.target)}</strong> (${esc(t.hw_short || t.hardware || "")}) and audited live in headless Chrome for real-time FPS, attract-mode hero AI, <code>window.__game</code> API, first-input player handover, and zero console errors.</p>
+        </div>
+        <a class="btn btn-subtle btn-sm" href="#/modalities/games">Compare All Models &rarr;</a>
+      </div>
+      ${gms.length > 1 ? renderDossierDemoStrip(t, gms) : ""}
+      <div class="demo-compare-list">
+        ${gms.map((dm, i) => renderDemoComparisonRow(t, { ...dm, kind: "game" }, {
+          sceneIndex: gms.length > 1 ? i + 1 : 0,
+          showSceneTitle: true,
+          showPromptDrawer: true,
+          hideDossierLink: true,
+        })).join("")}
+      </div>
+    </section>`;
+  }
+
   function renderGpuDemoCard(t, headingPrefix = "") {
-    const raw = getTargetGpuDemos(t);
+    const raw = getTargetGpuShaders(t);
     if (!raw.length) return "";
     const dms = [...raw].sort((a, b) => demoSceneMeta(a.scene_id).order - demoSceneMeta(b.scene_id).order);
     const sc = scoreTargetAcrossSuite(t, dms);
@@ -3712,7 +3860,7 @@
       </div>
       ${renderDossierDemoStrip(t, dms)}
       <div class="demo-compare-list">
-        ${dms.map((dm, i) => renderDemoComparisonRow(t, { ...dm, kind: "demoscene" }, {
+        ${dms.map((dm, i) => renderDemoComparisonRow(t, dm, {
           sceneIndex: i + 1,
           showSceneTitle: true,
           showPromptDrawer: true,
@@ -4192,6 +4340,7 @@
         </section>`;
       })() : ""}
 
+      ${renderGameDemoCard(t)}
       ${renderGpuDemoCard(t)}
       ${renderVoxelCard(t)}
 
@@ -4264,6 +4413,17 @@
                         return `<span class="pill ${lm.right === lm.n ? "pill-pass" : "pill-warn"}">${esc(lm.mode || ln)}: <strong>${lm.right}/${lm.n}</strong> (${fmt(lm.pct, 0)}%)</span>`;
                       }).join("")}
                       ${t.has_logic_transcripts ? `<a class="btn btn-sm" href="#/logic/${encodeURIComponent(t.target)}">Inspect Before / After + CoT</a>` : ""}
+                    </div>
+                  ` : ""}
+                  ${Array.isArray(r.gpu_demos) && r.gpu_demos.length ? `
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                      ${r.gpu_demos.map((dm) => {
+                        const isG = isGameEntry(dm);
+                        const ev = evalDemoEntry(t, dm);
+                        const playUrl = ev.bestMode && ev.bestMode.html_file ? assetUrl(ev.bestMode.html_file) : (dm.html_file ? assetUrl(dm.html_file) : "");
+                        const lbl = `${dm.scene_title || dm.scene_id}: ${ev.verdictLabel}`;
+                        return `<span class="pill ${ev.verdictClass}">${esc(lbl)}</span>` + (playUrl ? `<a class="btn btn-primary btn-xs" href="${esc(playUrl)}" target="_blank" rel="noopener">&#9654; ${isG ? "Play Live Game" : "Launch Demo"}</a>` : "");
+                      }).join("")}
                     </div>
                   ` : ""}
                   ${rNames
@@ -5142,7 +5302,7 @@
               ...(mod.hardware || []).map((h) => h.hw_short),
               ...(mod.engines || []),
               ...(mod.recipes || []).map((r) => r.repo),
-              ...mTargets.map((t) => `${t.target} ${t.model_name} ${t.hardware} ${t.description}`),
+              ...mTargets.map((t) => `${t.target} ${t.model_name} ${t.hardware} ${t.description} ${getTargetGames(t).map((g) => `${g.scene_id} ${g.scene_title || ""} torchlight`).join(" ")}`),
             ].join(" ").toLowerCase();
             if (!hay.includes(q)) return false;
           }
@@ -5208,6 +5368,10 @@
               if (bq && bq.composite !== null) {
                 qualPills.push(`<span class="pill pill-pass">avg ${fmt(bq.composite, 1)}%</span>`);
               }
+              if (Array.isArray(mod.games) && mod.games.length) {
+                const gOk = mod.games.some((g) => g && g.ok);
+                qualPills.push(`<span class="pill ${gOk ? "pill-pass" : "pill-warn"}" title="Playable Torchlight Depths 3D game benchmark">Torchlight ${gOk ? "PASS" : "Live"}</span>`);
+              }
               const specCell = bsp && bsp.speedup
                 ? `<span class="pill pill-draft">${fmt(bsp.speedup, 2)}x</span>`
                 : bsp && bsp.tokens_a_round
@@ -5250,14 +5414,19 @@
             const isRecent = latestDay && mod.last_date && mod.last_date >= latestDay.slice(0, 8) + String(Math.max(1, Number(latestDay.slice(8, 10)) - 1)).padStart(2, "0");
 
             const modTargets = (mod.targets || []).map((tid) => state.byId[tid]).filter(Boolean);
-            const modGpuCount = modTargets.reduce((s, tt) => s + getTargetGpuDemos(tt).length, 0);
+            const modGameCount = modTargets.reduce((s, tt) => s + getTargetGames(tt).length, 0);
+            const modGpuCount = modTargets.reduce((s, tt) => s + getTargetGpuShaders(tt).length, 0);
             const modVoxCount = modTargets.reduce((s, tt) => s + getTargetVoxels(tt).length, 0);
             const isRefMod = modTargets.length > 0 && modTargets.every((tt) => isReferenceTarget(tt));
 
             let speedLabel = "Best Speed";
             let speedVal = bs ? `${fmt(bs.value, bs.source === "ocr" ? 0 : 1)} ${bs.unit}` : "-";
             let speedSub = bs ? `${bs.source} · ${bs.hw_short}` : mod.modality;
-            if (!bs && modGpuCount > 0) {
+            if (!bs && modGameCount > 0 && modGpuCount === 0) {
+              speedLabel = "3D Games";
+              speedVal = isRefMod ? "Torchlight Ref" : `${modGameCount} game`;
+              speedSub = "Torchlight Depths";
+            } else if (!bs && modGpuCount > 0) {
               speedLabel = "GPU Demos";
               speedVal = isRefMod ? `${modGpuCount}/${modGpuCount} Ref` : `${modGpuCount} demos`;
               speedSub = "WebGL2 shaders";
@@ -5319,6 +5488,7 @@
                   <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">
                     ${isRecent ? `<span class="pill pill-pass" style="font-size:10px;padding:1px 6px">NEW</span>` : ""}
                     ${mod.modality !== "llm" ? `<span class="pill pill-info" style="font-size:10px;padding:1px 6px">${esc(mod.modality.toUpperCase())}</span>` : ""}
+                    ${modGameCount > 0 ? `<span class="pill pill-pass" style="font-size:10px;padding:1px 6px">Torchlight 3D</span>` : ""}
                     <span class="pill" style="font-size:10px;padding:1px 6px">${mod.target_count} ${mod.target_count === 1 ? "config" : "configs"} &middot; ${mod.runs_count} ${mod.runs_count === 1 ? "run" : "runs"}</span>
                   </div>
                 </div>
@@ -5445,6 +5615,22 @@
     if (mod.capabilities && mod.capabilities.structures) caps.push(`<span class="pill">structured</span>`);
     if (mod.capabilities && mod.capabilities.speech) caps.push(`<span class="pill pill-draft">speech</span>`);
 
+    const gameTargets = members.filter((m) => getTargetGames(m).length > 0);
+    let heroGameUrl = "";
+    let heroGamePassed = false;
+    for (const gt of gameTargets) {
+      for (const gm of getTargetGames(gt)) {
+        const ev = evalDemoEntry(gt, gm);
+        if (ev.passCount > 0) heroGamePassed = true;
+        if (!heroGameUrl && ev.bestMode && ev.bestMode.html_file && (ev.isRef || ev.renderedCount > 0)) {
+          heroGameUrl = assetUrl(ev.bestMode.html_file);
+        }
+      }
+    }
+    if (gameTargets.length) {
+      caps.push(`<span class="pill ${heroGamePassed ? "pill-pass" : "pill-warn"}">Torchlight Depths</span>`);
+    }
+
     // Pick best representative targets for embedded Logic, Speculative, Vision, and Trend cards
     const logicTarget = bl ? state.byId[bl.target] : members.find((t) => t.logic && (t.logic.off || t.logic.thinking));
     const specTarget = bsp && bsp.speedup ? state.byId[bsp.target] : members.find((t) => t.speculative && t.speculative.by_phase);
@@ -5496,7 +5682,8 @@
             ` : ""}
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            ${mod.recipes && mod.recipes.length === 1 ? recipeBtn(mod.recipes[0].url, mod.recipes[0].repo, "GitHub Recipe", "btn btn-primary") : ""}
+            ${heroGameUrl ? `<a class="btn btn-primary" href="${esc(heroGameUrl)}" target="_blank" rel="noopener">&#9654; Play Torchlight Depths</a>` : ""}
+            ${mod.recipes && mod.recipes.length === 1 ? recipeBtn(mod.recipes[0].url, mod.recipes[0].repo, "GitHub Recipe", heroGameUrl ? "btn" : "btn btn-primary") : ""}
             <button type="button" class="btn copy-link-btn" data-copy-link="models/${esc(mod.slug)}/">${LINK_SVG} Copy model link</button>
             ${cmpIds.length >= 2 ? `<a class="btn" href="#/compare?t=${encodeURIComponent(cmpIds.join(","))}">Compare Variants (${cmpIds.length})</a>` : ""}
             ${bl && bl.has_transcripts ? `<a class="btn" href="#/logic/${encodeURIComponent(bl.target)}">10-Q Logic + CoT</a>` : ""}
@@ -5602,6 +5789,16 @@
                 }
                 if (t.modality === "ocr" && t.ocr && t.ocr.sim_min) {
                   qp.push(`<span class="pill pill-pass">sim ${t.ocr.sim_min.toFixed(3)}-${t.ocr.sim_max.toFixed(3)}</span>`);
+                }
+                const tGames = getTargetGames(t);
+                if (tGames.length) {
+                  const gOk = tGames.some((gm) => gm && gm.ok);
+                  qp.push(`<span class="pill ${gOk ? "pill-pass" : "pill-warn"}">Torchlight ${gOk ? "PASS" : "Live"}</span>`);
+                }
+                const tShaders = getTargetGpuShaders(t);
+                if (tShaders.length) {
+                  const sOk = tShaders.filter((dm) => dm && dm.ok).length;
+                  qp.push(`<span class="pill ${sOk === tShaders.length ? "pill-pass" : "pill-warn"}">${sOk}/${tShaders.length} gpu demos</span>`);
                 }
                 return `<tr class="row-clickable" data-go="${esc(t.target)}">
                   <td style="max-width:300px">
@@ -5755,9 +5952,11 @@
       })() : ""}
 
       ${(() => {
-        const dmTargets = members.filter((m) => getTargetGpuDemos(m).length > 0);
+        const gmTargets = members.filter((m) => getTargetGames(m).length > 0);
+        const dmTargets = members.filter((m) => getTargetGpuShaders(m).length > 0);
         const vxTargets = members.filter((m) => getTargetVoxels(m).length > 0);
         return (
+          (gmTargets.length ? `<div id="model-torchlight-section">${gmTargets.map((gt) => renderGameDemoCard(gt, gt.model_name || gt.target)).join("")}</div>` : "") +
           dmTargets.map((dt) => renderGpuDemoCard(dt, dt.model_name || dt.target)).join("") +
           vxTargets.map((vt) => renderVoxelCard(vt, vt.model_name || vt.target)).join("")
         );
@@ -5798,6 +5997,18 @@
                   }
                   if (r.speculative && r.speculative.speedup) {
                     bits.push(`<span class="pill pill-draft">spec ${fmt(r.speculative.speedup, 2)}x (${fmt(r.speculative.drafted_tps, 1)} tok/s)</span>`);
+                  }
+                  if (Array.isArray(r.gpu_demos) && r.gpu_demos.length) {
+                    const rGm = r.gpu_demos.filter((dm) => isGameEntry(dm));
+                    const rSh = r.gpu_demos.filter((dm) => !isGameEntry(dm));
+                    if (rGm.length) {
+                      const gOk = rGm.some((dm) => dm.ok);
+                      bits.push(`<span class="pill ${gOk ? "pill-pass" : "pill-warn"}">Torchlight ${gOk ? "PASS" : "Live"}</span>`);
+                    }
+                    if (rSh.length) {
+                      const sOk = rSh.filter((dm) => dm.ok).length;
+                      bits.push(`<span class="pill ${sOk === rSh.length ? "pill-pass" : "pill-warn"}">${sOk}/${rSh.length} gpu demos</span>`);
+                    }
                   }
                   const runHref = `#/target/${encodeURIComponent(singleTarget.target)}/${r.run}`;
                   const runClean = `target/${singleTarget.target}/${r.run}/`;
@@ -6606,9 +6817,15 @@
         </div>`
       : "";
 
+    const linkedGameCards = [];
     const linkedDemoCards = [];
     linkedTargets.forEach((t) => {
-      getTargetGpuDemos(t).forEach((dm) => {
+      getTargetGames(t).forEach((dm) => {
+        if (dm.hero_png || (dm.modes && Object.values(dm.modes).some((m) => m && m.hero_png))) {
+          linkedGameCards.push({ t, dm });
+        }
+      });
+      getTargetGpuShaders(t).forEach((dm) => {
         if (dm.hero_png || (dm.modes && Object.values(dm.modes).some((m) => m && m.hero_png))) {
           linkedDemoCards.push({ t, dm });
         }
@@ -6622,9 +6839,28 @@
         }
       });
     });
+    linkedGameCards.sort((a, b) => demoSceneMeta(a.dm.scene_id).order - demoSceneMeta(b.dm.scene_id).order);
     linkedDemoCards.sort((a, b) => demoSceneMeta(a.dm.scene_id).order - demoSceneMeta(b.dm.scene_id).order);
     linkedVoxelCards.sort((a, b) => demoSceneMeta(a.vx.scene_id).order - demoSceneMeta(b.vx.scene_id).order);
-    const recipeDemoHtml = linkedDemoCards.length
+    const recipeGameHtml = linkedGameCards.length
+      ? `<div class="card" style="margin-bottom:20px">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Torchlight Depths: Self-Playing 3D Game Benchmark (${linkedGameCards.length} ${linkedGameCards.length === 1 ? "build" : "builds"})</h2>
+              <p class="card-sub">Live headless Chrome Three.js dungeon action game output audited for FPS, attract-mode hero AI, <code>window.__game</code> API, first-input player handover, and zero console errors.</p>
+            </div>
+            <a class="btn btn-subtle btn-sm" href="#/modalities/games">Compare All Models &rarr;</a>
+          </div>
+          <div class="demo-compare-list">
+            ${linkedGameCards.map(({ t, dm }, idx) => renderDemoComparisonRow(t, { ...dm, kind: "game" }, {
+              sceneIndex: linkedGameCards.length > 1 ? idx + 1 : 0,
+              showSceneTitle: true,
+              showPromptDrawer: true,
+            })).join("")}
+          </div>
+        </div>`
+      : "";
+    const recipeDemoHtml = recipeGameHtml + (linkedDemoCards.length
       ? `<div class="card" style="margin-bottom:20px">
           <div class="card-header">
             <div>
@@ -6634,14 +6870,14 @@
             <a class="btn btn-subtle btn-sm" href="#/modalities/demos">Compare All Models &rarr;</a>
           </div>
           <div class="demo-compare-list">
-            ${linkedDemoCards.map(({ t, dm }, idx) => renderDemoComparisonRow(t, { ...dm, kind: "demoscene" }, {
+            ${linkedDemoCards.map(({ t, dm }, idx) => renderDemoComparisonRow(t, dm, {
               sceneIndex: idx + 1,
               showSceneTitle: true,
               showPromptDrawer: true,
             })).join("")}
           </div>
         </div>`
-      : "";
+      : "");
     const recipeVoxelHtml = recipeDemoHtml + (linkedVoxelCards.length
       ? `<div class="card" style="margin-bottom:20px">
           <div class="card-header">

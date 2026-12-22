@@ -302,11 +302,101 @@ def voxel_table(run: Path, target: str | None = None, pages_url: str = PAGES_URL
     return "\n".join(lines)
 
 
+def gpu_demo_table(run: Path, target: str | None = None, pages_url: str = PAGES_URL) -> str:
+    """README-ready table & live recipes.c21r.com links for WebGL2 GPU shader demos and 3D game benchmarks."""
+    dfiles = sorted(p for p in run.glob("demo-*.json") if not p.name.endswith(".summary.json"))
+    if not dfiles:
+        return ""
+    meta = _read_json(run / "meta.json") or {}
+    tid = target or meta.get("target") or ""
+    base = pages_url.rstrip("/")
+    sections: list[str] = []
+    for df in dfiles:
+        raw = _read_json(df)
+        if not isinstance(raw, dict) or not raw.get("cases"):
+            continue
+        scene_id = str(raw.get("scene_id") or df.stem.removeprefix("demo-"))
+        scene_title = str(raw.get("scene_title") or scene_id)
+        sum_j = _read_json(run / f"{df.stem}.summary.json") or {}
+        s_metrics = sum_j.get("metrics") if isinstance(sum_j.get("metrics"), dict) else {}
+        is_game = bool(
+            s_metrics.get("kind") == "game"
+            or any(isinstance((c.get("live") or {}).get("game"), dict) for c in raw["cases"])
+            or scene_id == "torchlight-depths"
+        )
+        credit = s_metrics.get("credit")
+        credit_label = s_metrics.get("credit_label") or credit
+        lines: list[str] = []
+        if tid:
+            hero_url = f"{base}/demos/{tid}/{scene_id}.hero.png"
+            turn_url = f"{base}/demos/{tid}/{scene_id}.turntable.png"
+            live_url = f"{base}/demos/{tid}/{scene_id}.scene.html"
+            lines.append(f"![{scene_title} ({tid})]({hero_url})")
+            lines.append("")
+            play_lbl = "Play Live Game" if is_game else "Launch Live Demo"
+            sheet_lbl = "8-Frame Gameplay Storyboard" if is_game else "8-Frame Storyboard"
+            hub_url = f"{base}/modalities/games/" if is_game else f"{base}/modalities/demos/"
+            hub_lbl = "3D Games Hub" if is_game else "GPU Demos Hub"
+            lines.append(
+                f"[{play_lbl}]({live_url}) | "
+                f"[{sheet_lbl}]({turn_url}) | "
+                f"[Target Dossier]({base}/target/{tid}/) | "
+                f"[{hub_lbl}]({hub_url})"
+            )
+            if credit:
+                lines.append(f"Prompt credit: [{credit_label}]({credit})")
+            lines.append("")
+        if is_game:
+            lines += [
+                "| Mode | Status | Themes | Live FPS | Hero Dist | Handover | Motion Delta | Decode tok/s |",
+                "|---|---|---:|---:|---:|---|---:|---:|",
+            ]
+        else:
+            lines += [
+                "| Mode | Status | Themes | Shader Errors | Motion Delta | Decode tok/s |",
+                "|---|---|---:|---:|---:|---:|",
+            ]
+        for c in raw["cases"]:
+            st = "**PASS**" if c.get("ok") else "**FAIL**"
+            s_info = c.get("static") or {}
+            th = f"{s_info.get('theme_score', 0)}/{s_info.get('theme_total', 0)}" if s_info else "-"
+            live = c.get("live") or {}
+            dt = f"{c['decode_tps']:.1f}" if c.get("decode_tps") is not None else "-"
+            if is_game:
+                if live and not live.get("skipped") and live.get("ok"):
+                    g = live.get("game") or {}
+                    fps_s = f"{float(g.get('approx_fps') or 0):.1f}"
+                    dist_s = f"{float(g.get('hero_distance') or 0):.1f}"
+                    ho_s = "OK" if g.get("handover_ok") else (str(g.get("handover_mode") or "-"))
+                    mot_s = f"{float(live.get('min_orbit_delta') or 0):.1f}"
+                elif live.get("skipped"):
+                    fps_s = dist_s = ho_s = mot_s = "skipped"
+                else:
+                    fps_s = dist_s = ho_s = mot_s = "err"
+                lines.append(f"| `{c.get('mode', '-')}` | {st} | {th} | {fps_s} | {dist_s} | {ho_s} | {mot_s} | {dt} |")
+            else:
+                if live and not live.get("skipped") and live.get("ok"):
+                    sh_s = str(len(live.get("shader_errors") or []))
+                    mot_s = f"{float(live.get('min_orbit_delta') or 0):.1f}"
+                elif live.get("skipped"):
+                    sh_s = mot_s = "skipped"
+                else:
+                    sh_s = mot_s = "err"
+                lines.append(f"| `{c.get('mode', '-')}` | {st} | {th} | {sh_s} | {mot_s} | {dt} |")
+        sections.append("\n".join(lines))
+    return "\n\n".join(sections)
+
+
 def tables(run: Path) -> str:
     parts = []
     lt = logic_table(run)
     if lt:
         parts += ["### 10-question logic gate (Thinking Off vs Thinking On)", "", lt, ""]
+    gdt = gpu_demo_table(run)
+    if gdt:
+        has_game = any(p.name == "demo-torchlight-depths.json" for p in run.glob("demo-*.json"))
+        heading = "### Torchlight Depths (self-playing 3D game benchmark)" if has_game else "### real-time WebGL2 GPU demos"
+        parts += [heading, "", gdt, ""]
     vxt = voxel_table(run)
     if vxt:
         parts += ["### 3D voxel diorama & z-fighting qualifier", "", vxt, ""]
@@ -329,8 +419,8 @@ def tables(run: Path) -> str:
         for p in summ:
             s = json.loads(p.read_text())
             cname = s.get("name") or p.name.removesuffix(".summary.json")
-            ctype = s.get("type") or ("logic" if cname.startswith("logic") else ("voxel" if cname.startswith("voxel") else cname))
-            if ctype not in ("ruler", "suite", "logic", "vision", "speculative", "refusal", "voxel"):
+            ctype = s.get("type") or ("logic" if cname.startswith("logic") else ("voxel" if cname.startswith("voxel") else ("gpu-demo" if cname.startswith("demo-") else cname)))
+            if ctype not in ("ruler", "suite", "logic", "vision", "speculative", "refusal", "voxel", "gpu-demo"):
                 other.append(f"| {cname} | {s.get('summary', '')} |")
         if other:
             parts += ["### checks", "", "| Check | Result |", "|---|---|", *other, ""]

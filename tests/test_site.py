@@ -348,6 +348,8 @@ class SiteBuildTest(unittest.TestCase):
             )
             self.assertEqual(demo_scenes["torchlight-depths"].get("credit_label"), "@loktar00")
             self.assertTrue((out / "modalities" / "demos" / "index.html").is_file())
+            self.assertTrue((out / "modalities" / "games" / "index.html").is_file())
+            self.assertTrue((out / "og" / "modalities" / "games.png").is_file())
             self.assertTrue((out / "modalities" / "voxel" / "index.html").is_file())
             for sid in (
                 "black-hole-lensing",
@@ -380,6 +382,262 @@ class SiteBuildTest(unittest.TestCase):
             self.assertIn("function mountDemoSuiteExplorer(", app_js)
             self.assertIn("function renderDemoScoreboardMatrix(", app_js)
             self.assertIn("function evalDemoEntry(", app_js)
+            self.assertIn("function renderGameDemoCard(", app_js)
+            self.assertIn("function getTargetGames(", app_js)
+            self.assertIn("function getTargetGpuShaders(", app_js)
+            self.assertIn("model-torchlight-section", app_js)
+            self.assertIn("modalities/games", app_js)
+
+    def test_torchlight_depths_end_to_end_publishing_pipeline(self) -> None:
+        from unittest import mock
+        from harness import export as export_mod
+        from harness import stats as stats_mod
+        from harness.checks import voxel as voxel_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger = root / "stats"
+            targets_dir = root / "targets"
+            runs_dir = root / "runs" / "acme-95b-mxfp4-m5" / "20261222-080000-torchlight-depths"
+            ledger.mkdir(parents=True)
+            targets_dir.mkdir(parents=True)
+            runs_dir.mkdir(parents=True)
+
+            (targets_dir / "acme-95b-mxfp4-m5.toml").write_text(
+                'model_name = "Acme-95B MXFP4"\n'
+                'hardware = "Apple M5 Ultra (256 GB)"\n'
+                'engine = "TensorFold native, Metal 4"\n'
+                'description = "Synthetic test target for Torchlight Depths publishing."\n',
+                encoding="utf-8",
+            )
+
+            # Minimal valid PNG bytes via voxel's pure-Python encoder
+            png_bytes = voxel_mod.encode_png_rgb(64, 48, bytes([40, 28, 18] * (64 * 48)))
+            sample_html = (
+                "<!doctype html><html><head><title>TORCHLIGHT DEPTHS</title></head>"
+                "<body><canvas></canvas><script>window.__game={state:()=>({mode:'attract'}),act:()=>{}};</script></body></html>"
+            )
+            for fname in (
+                "demo-torchlight-depths.direct.html",
+                "demo-torchlight-depths.thinking.html",
+            ):
+                (runs_dir / fname).write_text(sample_html, encoding="utf-8")
+            for pname in (
+                "demo-torchlight-depths.direct.hero.png",
+                "demo-torchlight-depths.direct.turntable.png",
+                "demo-torchlight-depths.thinking.hero.png",
+                "demo-torchlight-depths.thinking.turntable.png",
+            ):
+                (runs_dir / pname).write_bytes(png_bytes)
+
+            game_metrics = {
+                "has_game_api": True,
+                "has_game_state": True,
+                "has_game_act": True,
+                "approx_fps": 58.2,
+                "initial_mode": "attract",
+                "handover_mode": "player",
+                "handover_ok": True,
+                "hero_distance": 14.6,
+                "max_slain": 3,
+                "max_gold": 45,
+            }
+            check_payload = {
+                "ok": True,
+                "scene_id": "torchlight-depths",
+                "scene_title": "Torchlight Depths: Self-Playing 3D Isometric Dungeon Action Game",
+                "summary": "2/2 gpu-demo 'torchlight-depths' clean; game live fps=58.2, hero_dist=14.6",
+                "passed": 2,
+                "total": 2,
+                "avg_tps": 92.4,
+                "cases": [
+                    {
+                        "mode": "direct",
+                        "thinking": False,
+                        "ok": True,
+                        "rendered": True,
+                        "decode_tps": 95.0,
+                        "static": {"theme_score": 8, "theme_total": 8},
+                        "live": {
+                            "ok": True,
+                            "skipped": False,
+                            "min_orbit_delta": 16.4,
+                            "game": {**game_metrics, "approx_fps": 54.0},
+                        },
+                    },
+                    {
+                        "mode": "thinking",
+                        "thinking": True,
+                        "ok": True,
+                        "rendered": True,
+                        "decode_tps": 89.8,
+                        "static": {"theme_score": 8, "theme_total": 8},
+                        "live": {
+                            "ok": True,
+                            "skipped": False,
+                            "min_orbit_delta": 19.2,
+                            "game": game_metrics,
+                        },
+                    },
+                ],
+            }
+            (runs_dir / "demo-torchlight-depths.json").write_text(
+                json.dumps(check_payload, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            summary_obj = {
+                "name": "demo-torchlight-depths",
+                "type": "gpu-demo",
+                "ok": True,
+                "summary": check_payload["summary"],
+                "metrics": {
+                    "scene_id": "torchlight-depths",
+                    "scene_title": check_payload["scene_title"],
+                    "kind": "game",
+                    "category": "3D Isometric Action Game (Three.js)",
+                    "credit": "https://x.com/loktar00/status/2135188103421657434",
+                    "credit_label": "@loktar00",
+                    "mode": "both",
+                    "passed": 2,
+                    "total": 2,
+                    "avg_tps": 92.4,
+                    "completion_tokens": 11200,
+                    "elapsed_s": 121.2,
+                    "theme_score": 8,
+                    "theme_total": 8,
+                    "rendered": True,
+                    "first_shot_ok": True,
+                    "repaired": False,
+                    "attempts": 1,
+                    "shader_errors": 0,
+                    "game": game_metrics,
+                    "min_orbit_delta": 19.2,
+                    "min_unique_colors": 420,
+                    "badge_in_hero": True,
+                    "html_file": "demo-torchlight-depths.thinking.html",
+                    "hero_png": "demo-torchlight-depths.thinking.hero.png",
+                    "turntable_png": "demo-torchlight-depths.thinking.turntable.png",
+                    "modes": {
+                        "direct": {
+                            "mode": "direct",
+                            "label": "Thinking Off",
+                            "ok": True,
+                            "rendered": True,
+                            "decode_tps": 95.0,
+                            "theme_score": 8,
+                            "theme_total": 8,
+                            "min_orbit_delta": 16.4,
+                            "game": {**game_metrics, "approx_fps": 54.0},
+                            "html_file": "demo-torchlight-depths.direct.html",
+                            "hero_png": "demo-torchlight-depths.direct.hero.png",
+                            "turntable_png": "demo-torchlight-depths.direct.turntable.png",
+                        },
+                        "thinking": {
+                            "mode": "thinking",
+                            "label": "Thinking On",
+                            "ok": True,
+                            "rendered": True,
+                            "decode_tps": 89.8,
+                            "theme_score": 8,
+                            "theme_total": 8,
+                            "min_orbit_delta": 19.2,
+                            "game": game_metrics,
+                            "html_file": "demo-torchlight-depths.thinking.html",
+                            "hero_png": "demo-torchlight-depths.thinking.hero.png",
+                            "turntable_png": "demo-torchlight-depths.thinking.turntable.png",
+                        },
+                    },
+                    "failures": [],
+                },
+            }
+            (runs_dir / "demo-torchlight-depths.summary.json").write_text(
+                json.dumps(summary_obj, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            (runs_dir / "meta.json").write_text(
+                json.dumps({
+                    "target": "acme-95b-mxfp4-m5",
+                    "model": "Acme-95B-MXFP4",
+                    "plan": "torchlight-depths",
+                    "started": "20261222-080000",
+                    "started_utc": "2026-12-22T14:00:00Z",
+                    "finished": "20261222-080300",
+                    "status": "done",
+                    "identity": {},
+                    "checks": [{
+                        "name": "demo-torchlight-depths",
+                        "type": "gpu-demo",
+                        "ok": True,
+                        "summary": check_payload["summary"],
+                    }],
+                }, indent=2) + "\n",
+                encoding="utf-8",
+            )
+
+            # 1. Verify export.tables renders Torchlight Depths markdown with live links
+            tbl = export_mod.tables(runs_dir)
+            self.assertIn("Torchlight Depths", tbl)
+            self.assertIn("https://recipes.c21r.com/demos/acme-95b-mxfp4-m5/torchlight-depths.scene.html", tbl)
+            self.assertIn("https://recipes.c21r.com/modalities/games/", tbl)
+            self.assertIn("@loktar00", tbl)
+            self.assertIn("| `thinking` | **PASS** | 8/8 | 58.2 | 14.6 | OK |", tbl)
+
+            # 2. Record run into isolated temp ledger & render target markdown
+            with mock.patch.object(stats_mod, "ROOT", root), mock.patch.object(stats_mod, "LEDGER", ledger):
+                recorded = stats_mod.record(runs_dir, render_after=False)
+                self.assertEqual(recorded, ledger / "acme-95b-mxfp4-m5.json")
+                book = json.loads(recorded.read_text(encoding="utf-8"))
+                t_md = stats_mod.target_markdown(book)
+                self.assertIn("### 3d game benchmarks", t_md)
+                self.assertIn("[play live game](https://recipes.c21r.com/demos/acme-95b-mxfp4-m5/torchlight-depths.scene.html)", t_md)
+                self.assertIn("@loktar00", t_md)
+
+            # 3. Build static site with 100% OG verification and assert model + target + games hub + scene HTML
+            out = site.build(root / "_site", root=root, fetch_recipes=False, require_og=True)
+            summary = json.loads((out / "data" / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(summary["models"]), 1)
+            mod = summary["models"][0]
+            self.assertTrue(mod["capabilities"].get("torchlight"))
+            self.assertEqual(len(mod.get("games") or []), 1)
+            gm = mod["games"][0]
+            self.assertEqual(gm["scene_id"], "torchlight-depths")
+            self.assertTrue(gm["ok"])
+            self.assertTrue(gm["rendered"])
+            self.assertAlmostEqual(gm["approx_fps"], 58.2, places=1)
+            self.assertTrue(gm["handover_ok"])
+            self.assertEqual(gm["html_file"], "demos/acme-95b-mxfp4-m5/torchlight-depths.thinking.scene.html")
+
+            # Verify model page, target page, run page, and games hub permalinks & OG cards
+            mod_slug = mod["slug"]
+            mod_html = (out / "models" / mod_slug / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Torchlight Depths", mod_html)
+            self.assertIn(f"og/models/{mod_slug}.png?v=", mod_html)
+            self.assertTrue((out / "og" / "models" / f"{mod_slug}.png").is_file())
+
+            tgt_html = (out / "target" / "acme-95b-mxfp4-m5" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Torchlight Depths: PASS", tgt_html)
+            self.assertNotIn("GPU Demos:", tgt_html)
+
+            games_html = (out / "modalities" / "games" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Torchlight Depths", games_html)
+            self.assertIn("og/modalities/games.png?v=", games_html)
+            self.assertTrue((out / "og" / "modalities" / "games.png").is_file())
+
+            for stem in ("torchlight-depths", "torchlight-depths.direct", "torchlight-depths.thinking"):
+                scene_p = out / "demos" / "acme-95b-mxfp4-m5" / f"{stem}.scene.html"
+                self.assertTrue(scene_p.is_file(), f"missing {scene_p}")
+                stxt = scene_p.read_text(encoding="utf-8")
+                self.assertEqual(stxt.count('id="rh-voxel-model-badge"'), 1)
+                self.assertIn("Acme-95B MXFP4", stxt)
+                self.assertIn("Self-Playing 3D Isometric Game Benchmark", stxt)
+                self.assertIn("@loktar00", stxt)
+                self.assertIn(f"og/scene/demos/acme-95b-mxfp4-m5/{stem}.png?v=", stxt)
+                self.assertTrue((out / "og" / "scene" / "demos" / "acme-95b-mxfp4-m5" / f"{stem}.png").is_file())
+
+            cov = site.verify_og_coverage(out)
+            self.assertTrue(cov["ok"], f"OG coverage failed: {cov}")
+            self.assertEqual(cov["missing_meta"], [])
+            self.assertEqual(cov["broken_images"], [])
 
 
 if __name__ == "__main__":

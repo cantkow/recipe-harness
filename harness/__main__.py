@@ -107,7 +107,8 @@ def main(argv=None) -> int:
     dm.add_argument("--observe-s", type=float, help="live observation window in seconds for self-playing game benchmarks (default: scene observe_s)")
     dm.add_argument("--no-render", action="store_true", help="skip headless Chrome WebGL2 render audit (static HTML audit only)")
     dm.add_argument("--out", type=Path, help="output directory for HTML demo, hero screenshot, storyboard sheet, and report")
-    dm.add_argument("--record", action="store_true", help="record results and screenshots into stats/<target>.json + stats/demos/<target>/ and re-render STATS.*")
+    dm.add_argument("--record", action="store_true", help="record results and screenshots into stats/<target>.json + stats/demos/<target>/ and re-render STATS.* (automatic for configured targets unless --no-record)")
+    dm.add_argument("--no-record", action="store_true", help="do not record results into stats/ (even for configured targets)")
     dm.add_argument("--target", dest="record_target", help="target name when recording a local HTML file or URL run into stats/")
     dm.add_argument("--model-name", help="display model name override when recording or stamping a local HTML benchmark result")
     dm.add_argument("--hardware", help="hardware label override when recording a local HTML benchmark result")
@@ -150,12 +151,41 @@ def cmd_compare(a) -> int:
     return 1 if regress else 0
 
 
+def _print_demo_publish_urls(target_name: str, scene_ids: list[str]) -> None:
+    """Print recipes.c21r.com model, target, and live demo/game publish URLs after recording."""
+    try:
+        from . import site, stats
+        facts = stats.target_facts(target_name)
+        model_name = str(facts.get("model_name") or target_name)
+        fam = site._infer_family(target_name, model_name)
+        fam_slug = site._slugify(fam)
+        base = "https://recipes.c21r.com"
+        print(f"  publish model page: {base}/models/{fam_slug}/")
+        print(f"  publish target page: {base}/target/{target_name}/")
+        for sid in scene_ids:
+            if sid == "torchlight-depths":
+                print(f"  publish live game: {base}/demos/{target_name}/{sid}.scene.html")
+                print(f"  publish games hub: {base}/modalities/games/")
+            else:
+                print(f"  publish live demo: {base}/demos/{target_name}/{sid}.scene.html")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _record(run_dir: Path) -> None:
     """The run in the ledger and the reports rendered again; a report that fails never fails the run."""
     from . import stats
     try:
         if stats.record(run_dir):
             print(f"stats: {run_dir.name} recorded; STATS.md, STATS.txt and STATS.pdf rendered (commit stats/ and STATS.*)")
+            meta = json.loads((run_dir / "meta.json").read_text()) if (run_dir / "meta.json").is_file() else {}
+            demo_sids = [
+                str(c.get("name") or "").removeprefix("demo-")
+                for c in (meta.get("checks") or [])
+                if isinstance(c, dict) and c.get("type") == "gpu-demo" and str(c.get("name") or "").startswith("demo-")
+            ]
+            if demo_sids and meta.get("target"):
+                _print_demo_publish_urls(str(meta["target"]), demo_sids)
     except Exception as err:  # noqa: BLE001
         print(f"stats: not recorded ({err})", file=sys.stderr)
 
@@ -599,6 +629,7 @@ def cmd_demo(a) -> int:
                 artifact_dir=out_dir,
             )
             print(f"  recorded ledger: {ledger_p}")
+            _print_demo_publish_urls(tname, [scene_id])
         return 0 if res["ok"] else 1
 
     is_url = a.source.startswith(("http://", "https://"))
@@ -677,9 +708,11 @@ def cmd_demo(a) -> int:
         "checks": checks_meta,
     }
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    if a.record:
+    should_record = (not a.no_record) and (a.record or (not is_url))
+    if should_record:
         stats.record(run_dir)
         print(f"Recorded into stats/{target.name}.json + stats/demos/{target.name}/ and re-rendered STATS.*")
+        _print_demo_publish_urls(target.name, scene_ids)
     return 0 if all_ok else 1
 
 
