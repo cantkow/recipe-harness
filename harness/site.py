@@ -312,6 +312,8 @@ def _infer_family(target: str, model_name: str) -> str:
         ("q27-", "Qwen3.8-27B"),
         ("qwen38-flash", "Qwen3.8-Flash-Next"),
         ("qwen38-int4", "Qwen3.8-Flash-Next"),
+        ("glm54", "GLM-5.4"),
+        ("glm-5.4", "GLM-5.4"),
         ("glm53", "GLM-5.3"),
         ("glm-5.3", "GLM-5.3"),
         ("minimax-m31", "MiniMax-M3.1-Flash"),

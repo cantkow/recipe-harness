@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-23 00:52 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-23 23:40 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -44,6 +44,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [GLM-5.3-Flash EXL3 4bpw](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 28/39/34/31 | 16: 86/101/100/102 | 0.18 / 3.23-3.72 |  | 2026-10-17 |
 | [GLM-5.3-Flash, EXL3 4 bpw](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 46/69/57/59 |  | 0.18 | tools 59/60, json 30/30, gsm8k 246/250, mmlu 292/342, humaneval 159/164, ifeval 118/150 | 2026-10-14 |
 | [GLM-5.3-Flash, MLX 4-bit](https://github.com/cantkow/glm53-flash-mlx4bit-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 91/103/97/94 | 3: 118/133/134/153 | 0.11 / 0.26-0.34 |  | 2026-11-09 |
+| GLM-5.4 Official Weights (MXFP8) | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | spec 13.6 (1.89x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 49/57, vis 6/6 | 2026-12-23 |
 | Gemini Neon | Cloud Reference (Frontier) | reference |  |  | voxel PASS (0px), gpu-demos 6/6 | 2026-12-22 |
 | Gemma 4 12B, MLX 4-bit + MTP assistant | 1x Apple M5 Ultra (256 GB unified), macOS | 140/223/205/248 |  | 0.04 | tools 58/60, json 30/30, gsm8k 239/250, mmlu 264/342 | 2026-10-16 |
 | Gemma 4 12B, oQ8e (8-bit) + MTP assistant | 1x Apple M5 Ultra (256 GB unified), macOS | 93/142/146/158 | 4: 262/324/328/340 | 0.05 / 0.12-0.12 |  | 2026-10-16 |
@@ -129,7 +130,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Qwen4-35B-A3B-OBLITERATED EXL3 4bpw + DFlash2](https://github.com/cantkow/qwen4-35b-obliterated-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) | spec 335.3 (1.96x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-09 |
 | [Qwen4-35B-A3B-OBLITERATED EXL3 8bpw + DFlash2](https://github.com/cantkow/qwen4-35b-obliterated-exl3-8bpw-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 209.2 (1.53x) |  |  | logic 10/10 -> 10/10, vis 6/6 | 2026-12-09 |
 | [Qwen4-35B-A3B-Unfiltered EXL3 4bpw + DFlash2](https://github.com/cantkow/qwen4-35b-unfiltered-exl3-5090) | 1x NVIDIA RTX 5090 (32 GB) | spec 303.3 (1.87x) |  |  | logic 8/10 -> 10/10, gsm8k 49/50, mmlu 45/57, vis 6/6 | 2026-12-19 |
-| [Qwen4-35B-A3B-Unfiltered EXL3 4bpw + DFlash2, 1M](https://github.com/cantkow/qwen4-35b-unfiltered-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | 222/376/338/348 |  | 0.21 | logic 10/10 -> 10/10, vis 6/6, voxel FAIL (0px) | 2026-12-12 |
+| [Qwen4-35B-A3B-Unfiltered EXL3 4bpw + DFlash2, 1M](https://github.com/cantkow/qwen4-35b-unfiltered-exl3-metal) | 1x Apple M5 Ultra (512 GB unified), macOS | 222/376/338/348 |  | 0.21 | logic 10/10 -> 10/10, vis 6/6 | 2026-12-12 |
 | [Recursive Flint 40B-A2.5B, MLX INT4 (g64)](https://github.com/cantkow/flint-40b-mlx-int4-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 182/177/192/178 |  | 0.03 |  | 2026-11-05 |
 | [Spark-X2.6-4B, MLX 8-bit](https://github.com/cantkow/spark-x26-4b-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB unified), macOS | 166/166/166/166 | 4: 366/353/368/362 | 0.04 / 0.09-0.13 |  | 2026-10-30 |
 | Spark-X2.6-4B, MLX 8-bit | 1x NVIDIA RTX 4090 (24 GB), Windows | 146/144/147/146 | 4: 548/547/552/550 | 0.03 / 0.07-0.07 | tools 53/60, json 30/30, gsm8k 232/250, mmlu 257/342, humaneval 0/0, ifeval 117/150 | 2026-10-25 |
@@ -891,7 +892,6 @@ Engine rounds (ruler-after):
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
 | 2026-12-15 18:37 | quick | done | 156.2 |  |  | 96/107 |
-| 2026-12-15 18:29 | quick | done | 158.3 |  |  | 96/107 |
 
 ## DeepSeek-V4.1-Flash-1214 (EXL3 2.5bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (256 GB unified), macOS
 
@@ -976,16 +976,12 @@ Engine rounds (ruler-after):
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
 | 2026-12-15 02:34 | quick | done | 172.0 |  |  | 98/107 |
-| 2026-12-15 02:18 | quick | running |  |  |  | 98/107 |
 | 2026-12-15 00:41 | quick | done | 177.2 |  |  | 99/107 |
-| 2026-12-15 00:15 | quick | done | 173.8 |  |  | 99/107 |
-| 2026-12-14 23:27 | quick | running |  |  |  | 99/107 |
 | 2026-12-14 20:41 | voxel-coral | done |  |  |  |  |
 | 2026-12-14 20:12 | voxel | done |  |  |  |  |
 | 2026-12-14 19:35 | voxel-coral | done |  |  |  |  |
 | 2026-12-14 19:23 | voxel | done |  |  |  |  |
 | 2026-12-14 18:49 | quick | done | 172.8 |  |  | 99/107 |
-| 2026-12-14 18:40 | quick | done | 172.6 |  |  | 99/107 |
 
 ## DeepSeek-V4.1-Flash-1214 (EXL3 3.0bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
@@ -1970,6 +1966,59 @@ Serving: engine_commit `7070b25ca`; binary_sha256 `351fb8c93fee1f096435e85890f21
 | 2026-10-09 00:00 | published evidence | published |  |  |  | 349/403 |
 | 2026-10-09 00:00 | published evidence | published |  |  |  | 42/42 |
 
+## GLM-5.4 Official Weights (MXFP8) on 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS
+
+Target `glm54-mxfp8-2x-m5-ultra-rdma`: zai-org/GLM-5.4 Official Weights (verbatim lossless MXFP8 UE8M0 1x32, revision e123c583d8ce, 754B total, 78 physical / 106 effective looped layers, built-in MTP Layer 78 speculative decoding, 100% RAM-resident shard-aware EP=2 parallel MoE over 80 Gbps Thunderbolt 5 RDMA, Metal 4 NAX prefill, DSA sparse MLA + Cycle-1 SWA-128, 24L ViT vision), TensorFold native Metal (--context 65536 --parallel 1 --vision --speed-up) on 2x Apple M5 Ultra (512 GB unified each, macOS). Engine: TensorFold native, Metal (glm_loop MXFP8 + Metal 4 NAX + MTP Layer 78 + 2-node TB5 RDMA EP=2 + vision); served as `GLM-5.4`. Latest: run `20261223-221106-logic` (2026-12-23 22:11, plan logic, done).
+
+Serving: engine_commit `54746fa24f`; binary_sha256 `7f57ead618f1c989215b751768f62f691f3cfd3c92677cecdc099fe51261bf3f`; served_model `{"object": "list", "data": [{"id": "GLM-5.4", "object": "model", "created": 1798063867, "o`; checkpoint `zai-org/GLM-5.4@e123c583d8cea643b7fec941d9b4b925a4ca4c2b (official lossless MXFP8)`; chip `Apple M5 Ultra; 549755813888; 491520`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 49/57 |
+| gsm8k | 50/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 13.0 | 16384 | 361.8 | 0.0 | 27.76 | - |
+| thinking on | 10/10 (100.0%) | 13.7 | 50176 | 571.3 | 1000.4 | 41.77 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 4.7 | 23.2 | 4.98 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 13.6 | 7.2 | 1.89x | 4/4 | 3.06 tok/rnd (65%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1000 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 49/57 (86.0%, 57 subj x 1); 0 errors, 0 cut, 10.2 tok/s (751s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 13.1 tok/s (664s) |
+| prefill | pass: 4404 tokens 69.8 tok/s (63.091 s), 17459 tokens 66.3 tok/s (263.428 s), 34932 tokens 64.2 tok/s (543.981 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21526 tokens; turn1 12051 tok @ 66.2 tok/s (182.143s), warm cache 0.0% (avg ttft 257.75s), 1494.3 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 4.7 tok/s |
+| speculative | pass: drafted 13.6 vs plain 7.2 tok/s (1.89x); greedy parity 4/4 exact; engine 3.06 tok/rnd, 65% accept, 224.8 ms/rnd |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-23 22:11 | logic | done |  |  |  | 99/107 |
+
 ## Hy4-flash (EXL3 2.5bpw MoE + 4bpw dense + DFly2) on 1x Apple M5 Ultra (256 GB unified), macOS
 
 Target `hy4-flash-exl3-2p5bpw-dense4bpw-m5`: Hy4-flash speed-first EXL3 (2.5bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2); served as `Hy4-flash-EXL3-2.5bpw-dense4bpw`. Latest: run `20261216-125731-logic` (2026-12-16 12:57, plan logic, done).
@@ -2095,9 +2144,7 @@ Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-met
 | 2026-12-17 02:24 | voxel-coral | done |  |  |  |  |
 | 2026-12-17 02:13 | voxel | done |  |  |  |  |
 | 2026-12-17 01:10 | logic | done |  |  |  | 98/107 |
-| 2026-12-17 00:56 | vision-check | done |  |  |  |  |
 | 2026-12-16 12:48 | logic | done |  |  |  | 98/107 |
-| 2026-12-16 12:28 | logic | done |  |  |  | 100/107 |
 | 2026-12-16 08:50 | logic | done |  |  |  | 97/107 |
 
 ## Hy4-flash (EXL3 3.5bpw mul1 + DFly2) on 1x Apple M5 Ultra (256 GB unified), macOS
@@ -5279,7 +5326,6 @@ Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-met
 | 2026-12-17 15:38 | voxel-coral | done |  |  |  |  |
 | 2026-12-17 15:30 | voxel | done |  |  |  |  |
 | 2026-12-17 14:18 | logic | done |  |  |  | 97/107 |
-| 2026-12-17 14:05 | logic | done |  |  |  | 97/107 |
 | 2026-12-17 10:57 | logic | done |  |  |  | 99/107 |
 | 2026-12-17 08:56 | logic | done |  |  |  | 100/107 |
 | 2026-12-13 19:06 | voxel | failed |  |  |  |  |
@@ -6351,81 +6397,78 @@ Serving: recipe_commit `71c8fca`; engine_commit `573a092e70`; served_model `{"ob
 
 ## Qwen4-35B-A3B-Unfiltered EXL3 4bpw + DFlash2, 1M on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `qwen4-unfiltered-exl3-4bpw-m5`: Qwen4-35B-A3B-Unfiltered EXL3 4.00 bpw (Tier C v5 KL-distilled + Theorem-Verified RFT late_writers, ae2c8d7f: 10/10 logic-off + 10/10 logic-thinking on both M5 Ultra and RTX 5090, zero decode router required, 3/3 off + 3/3 high@512 + 5/5 hardened protected safety veto, 0/13 near-miss false refusals, dPPL -0.2699) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (d9e384fb6e, gu_fused + TF_QWEN4_Q8_BACKBONE=1) on one Apple M5 Ultra (1M native BF16 KV, 2 streams, 16 GiB cache, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`. Recipe: [github.com/cantkow/qwen4-35b-unfiltered-exl3-metal](https://github.com/cantkow/qwen4-35b-unfiltered-exl3-metal). Latest: run `20261219-182636-voxel` (2026-12-19 18:26, plan voxel, failed).
+Target `qwen4-unfiltered-exl3-4bpw-m5`: Qwen4-35B-A3B-Unfiltered EXL3 4.00 bpw (Tier C v5 KL-distilled + Theorem-Verified RFT late_writers, ae2c8d7f: 10/10 logic-off + 10/10 logic-thinking on both M5 Ultra and RTX 5090, zero decode router required, 3/3 off + 3/3 high@512 + 5/5 hardened protected safety veto, 0/13 near-miss false refusals, dPPL -0.2699) + RadixArk DFlash2 block-8 drafter (OTF Q8) + vision, TensorFold native Metal 4 NAX (d9e384fb6e, gu_fused + TF_QWEN4_Q8_BACKBONE=1) on one Apple M5 Ultra (1M native BF16 KV, 2 streams, 16 GiB cache, vision). Engine: TensorFold native, Metal 4 NAX; served as `Qwen4-35B-A3B-Unfiltered-EXL3-4bpw`. Recipe: [github.com/cantkow/qwen4-35b-unfiltered-exl3-metal](https://github.com/cantkow/qwen4-35b-unfiltered-exl3-metal). Latest: run `20261212-171726-quick` (2026-12-12 17:17, plan quick, done).
 
-### voxel
+Serving: engine_commit `d9e384fb`; binary_sha256 `ded876b93d9a918c766e94b81015df6f6fae598f45f1458c4af890fe907c1264`; served_model `{"object": "list", "data": [{"id": "Qwen4-35B-A3B-Unfiltered-EXL3-4bpw", "object": "model"`; chip `Apple M5 Ultra; 549755813888`; suite_commit `b3b0ef38b8bc`
 
-| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | - | 0 | 0 | 0 | - | - |
+### ruler-fresh
 
-Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 221.6 (221.6) | 375.7 (375.7) | 338.4 (338.4) | 348.5 (348.5) | 0.21-0.24 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.881 | 4.746 | 60% | 12.09 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 221.6 (221.6) | 375.4 (375.4) | 343.2 (343.2) | 347.7 (347.7) | 0.22-0.24 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.881 | 4.746 | 60% | 12.06 | 1 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 170.6 | 4096 | 616.7 | 0.0 | 3.62 | - |
+| thinking on | 10/10 (100.0%) | 175.0 | 50176 | 512.6 | 537.8 | 2.93 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 112.3 | 43.0 | 0.38 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 268.4 | 147.3 | 1.82x | 4/4 | 3.10 tok/rnd (46%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| voxel-terraced-aqueduct-glasshouse | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean; failed: direct: HTTP 401: {"error": {"message": "A valid API key is required", "type": "invalid_request_error", "param": null, "code": "invalid_api_key"}}, finish=None, missing runnable HTML scene; thinking: HTTP 401: {"error": {"message": "A valid API key is required", "type": "invalid_request_error", "param": null, "code": "invalid_api_key"}}, finish=None, missing runnable HTML scene |
+| memory-idle | measured: mac: System-wide memory free percentage: 83%; total = 2048.00M  us |
+| ttft-hello | pass: cold-direct: 107ms (cached=0/46) [OK]; hello-direct: 190ms (cached=0/25) [OK]; warm-direct: 158ms (cached=16/25) [OK]; hello-thinking: 168ms (content 250ms) [OK] |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 4096 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 537 chars), 0 leaks |
+| prefill | pass: 4421 tokens 7467.9 tok/s (0.592 s), 8748 tokens 8299.8 tok/s (1.054 s), 17475 tokens 9334.9 tok/s (1.872 s), 35044 tokens 9893.8 tok/s (3.542 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 23477 tokens; turn1 13025 tok @ 8110.2 tok/s (1.606s), warm cache 88.5% (avg ttft 0.48s), 4.4 s |
+| story | pass: direct: 159.0 tok/s, 534w, ttft=0.22s [OK]; thinking: 294.0 tok/s, 494w, rt=4449, ttft=16.35s [OK] |
+| asm | pass: 4/4 ASM checks right (292.5 tok/s) |
+| chain | pass: 4/4 chained turns; hello: ttft=191ms, cached=16/24 [OK]; gay-frogs-story: 492w @ 320.4 tok/s, ttft=156ms [OK]; linux-x86-asm: ttft=246ms, cached=698/749 [OK]; baker-fisherman-breakup: ttft=315ms, cached=1270/1314 [OK] |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 112.3 tok/s |
+| speculative | pass: drafted 268.4 vs plain 147.3 tok/s (1.82x); greedy parity 4/4 exact; engine 3.10 tok/rnd, 46% accept, 11.6 ms/rnd |
+| sampling | pass: 9/9 seeded replies equal on repeat and undrafted; 0 errors |
+| turns | measured: resumed == again: True; cold (padded) not compared: 5593 prompt tokens (cached 3459) against 5592; cached 5581 of 5592; ttft resumed 0.191s, cold 0.524s |
+| urls | pass: public 200; loopback 400; http 400 |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
-| 2026-12-19 18:26 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:26 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:25 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:25 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:24 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:24 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:23 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:23 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:22 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:22 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:21 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:21 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:20 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:20 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:19 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:19 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:18 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:18 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:18 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:17 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:17 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:16 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:16 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:15 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:15 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:14 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:14 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:13 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:13 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:12 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:12 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:11 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:11 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:10 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:10 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:09 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:09 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:09 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:08 | voxel | failed |  |  |  |  |
-| 2026-12-19 18:08 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:44 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:44 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:43 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:43 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:42 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:42 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:41 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:41 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:40 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:40 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:39 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:39 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:38 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:25 | voxel | failed |  |  |  |  |
-| 2026-12-19 17:18 | voxel | failed |  |  |  |  |
 | 2026-12-12 17:17 | quick | done | 375.7 |  |  |  |
 | 2026-12-12 14:44 | quick | done | 375.2 |  |  |  |
 | 2026-12-12 10:49 | quick | done | 337.8 |  |  |  |
