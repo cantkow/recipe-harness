@@ -62,6 +62,12 @@ DEFAULT_REPAIR_MAX_TOKENS = 32768
 DEFAULT_LOAD_TIMEOUT = 30.0
 VOXEL_PROMPT_HEADROOM = 4096
 VOXEL_HTML_HEADROOM = 24576  # minimum post-thinking tokens kept available for the complete HTML/JS document
+GLSL_ES300_HYGIENE_RULE = (
+    "- Follow strict WebGL2 GLSL ES 3.00 syntax: never use GLSL ES 3.00 reserved keywords as variable, "
+    "parameter, or function names (including half, fixed, sample, filter, input, output, active, common, "
+    "partition, patch, resource, superp, sizeof, cast, namespace, using), and declare explicit "
+    "layout(location = N) qualifiers on every fragment shader out variable when using multiple render targets.\n"
+)
 DEFAULT_VIEWPORT = (640, 480)
 DEFAULT_HERO_VIEWPORT = (1200, 750)
 DEFAULT_ANGLES = 8
@@ -96,7 +102,8 @@ SCENES: dict[str, dict] = {
             "surfaces, procedural 8x8 pixel-art surface detail, and multi-pass separable HDR bloom + ACES filmic tone mapping; OR "
             "(B) face-culled/greedy-meshed micro-voxel chunks (>= 64x48x64) with baked vertex corner AO, planar reflections, "
             "and UnrealBloomPass.\n"
-            "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
+            + GLSL_ES300_HYGIENE_RULE
+            + "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
             "- Include a toggleable 1994 CRT display pass plus a sleek non-intrusive retro demoscene HUD (current Act title, "
             "128 BPM, timer, FPS, 8-bar spectrum visualizer, Act 1-4 buttons, Audio toggle, CRT toggle, Pause, Reset Cam) "
             "that hides immediately when setHudVisible(false) is called.\n\n"
@@ -2954,6 +2961,7 @@ def _run_one_mode(
 
     first_res: dict | None = None
     best_res: dict | None = None
+    best_html: str = ""
     best_attempt = 1
     attempts_run = 0
     attempt1_html_file: str | None = None
@@ -2979,9 +2987,13 @@ def _run_one_mode(
                 first_res = att
             if best_res is None or _attempt_rank(att) > _attempt_rank(best_res):
                 best_res = att
+                if att_html:
+                    best_html = att_html
                 best_attempt = attempts_run
                 if n_repairs > 0:
                     _copy_arts(run_dir, best_dir)
+            elif att_html and not best_html:
+                best_html = att_html
 
             if attempt_idx >= n_repairs or not _needs_render_repair(att, render=render):
                 break
@@ -2993,9 +3005,16 @@ def _run_one_mode(
                     shutil.copy2(src_html, run_dir / attempt1_html_file)
                 src_hero = run_dir / f"{stem}.hero.png"
                 if src_hero.is_file():
-                    shutil.copy2(src_hero, run_dir / f"{stem}.attempt1.hero.png")
+                    shutil.copy2(src_hero, run_dir / attempt1_html_file.replace(".scene.html", ".hero.png"))
 
-            next_msgs, is_trunc = _build_repair_messages(scene, att_html, att, context_length=context_length)
+            # If a repair attempt truncated without emitting HTML, keep patching our best complete HTML
+            # instead of discarding it and regenerating from scratch.
+            repair_src_html = att_html
+            repair_src_att = att
+            if _is_truncation_failure(att) and best_html and best_res is not None and not _is_truncation_failure(best_res):
+                repair_src_html = best_html
+                repair_src_att = best_res
+            next_msgs, is_trunc = _build_repair_messages(scene, repair_src_html, repair_src_att, context_length=context_length)
             est_prompt = max(VOXEL_PROMPT_HEADROOM, sum(len(m["content"]) for m in next_msgs) // 3 + 2048)
             avail = _clamp_output_tokens(max(max_tokens, repair_max_tokens), info_limits, prompt_headroom=est_prompt)
             if context_length and (context_length - est_prompt) < 8192:
@@ -3031,6 +3050,12 @@ def _run_one_mode(
                     r_tb = max(1024, min(repair_thinking_budget, r_max - 16384)) if r_max > 18432 else max(1024, r_max // 3)
                 elif thinking and supports_thinking_budget:
                     r_tb = max(1024, min(DEFAULT_REPAIR_THINKING_BUDGET, r_max - 16384)) if r_max > 18432 else max(1024, r_max // 3)
+                elif thinking and thinking_switch is not False and target.feature("thinking", True):
+                    # Without server-enforced thinking_budget, uncapped thinking starves repair_max_tokens;
+                    # run surgical render-only repair in direct mode so the model emits the patched HTML cleanly.
+                    r_thinking = False
+                    r_effort = "none" if "none" in eff_list else None
+                    r_tb = None
                 else:
                     r_tb = 1 if (supports_thinking_budget and (att.get("reasoning_chars") or 0) > 0 and thinking_switch is not False) else thinking_budget
 
@@ -3134,6 +3159,7 @@ def render_transcript(name: str, target_name: str, model: str, scene: dict, case
 
 
 _LINE_REF_RE = re.compile(r"(?:scene\.html|\.html|<anonymous>|line)\s*[: ]\s*(\d+)", re.IGNORECASE)
+_GLSL_ERR_RE = re.compile(r"ERROR:\s*\d+:(\d+):\s*'([^']+)'", re.IGNORECASE)
 
 
 def _model_entry(info: dict, model: str | None = None) -> dict | None:
@@ -3322,20 +3348,52 @@ def _resolve_voxel_budgets(info: dict, model: str | None, spec: dict) -> dict:
 
 
 def _extract_error_snippets(html: str, errors: list[str], *, context_lines: int = 10, max_snippets: int = 3) -> str:
-    """Return numbered line excerpts from ``html`` around line numbers referenced in browser errors."""
+    """Return numbered line excerpts from ``html`` around JS and GLSL shader lines referenced in browser errors."""
     if not html or not errors:
         return ""
     lines = html.splitlines()
     seen: list[int] = []
+    shader_starts = [idx for idx, line in enumerate(lines, 1) if "#version 300 es" in line]
+
+    def _add(ln: int) -> bool:
+        if 1 <= ln <= len(lines) and ln not in seen:
+            seen.append(ln)
+        return len(seen) >= max_snippets
+
+    # First resolve GLSL shader compiler line numbers relative to embedded #version 300 es blocks.
     for err in errors:
-        for m in _LINE_REF_RE.finditer(str(err)):
-            ln = int(m.group(1))
-            if 1 <= ln <= len(lines) and ln not in seen:
-                seen.append(ln)
-                if len(seen) >= max_snippets:
+        for gm in _GLSL_ERR_RE.finditer(str(err)):
+            s_ln = int(gm.group(1))
+            tok = gm.group(2).strip()
+            tok_re = re.compile(rf"\b{re.escape(tok)}\b") if tok and re.match(r"^[A-Za-z_]\w*$", tok) else None
+            matched_ln: int | None = None
+            for start in shader_starts:
+                cand = start + s_ln - 1
+                for probe in (cand, cand - 1, cand + 1, cand - 2, cand + 2):
+                    if 1 <= probe <= len(lines) and (tok_re is None or tok_re.search(lines[probe - 1])):
+                        matched_ln = probe
+                        break
+                if matched_ln is not None:
                     break
+            if matched_ln is None and tok_re is not None and shader_starts:
+                for start in shader_starts:
+                    for probe in range(start, min(len(lines), start + max(s_ln + 40, 400)) + 1):
+                        if tok_re.search(lines[probe - 1]):
+                            matched_ln = probe
+                            break
+                    if matched_ln is not None:
+                        break
+            if matched_ln is not None and _add(matched_ln):
+                break
         if len(seen) >= max_snippets:
             break
+
+    for err in errors:
+        if len(seen) >= max_snippets:
+            break
+        for m in _LINE_REF_RE.finditer(str(err)):
+            if _add(int(m.group(1))):
+                break
     if not seen:
         return ""
     parts: list[str] = []
@@ -3422,6 +3480,8 @@ def _build_repair_messages(
         if is_demoscene:
             extra_hint = (
                 "check every GLSL 300 es shader compiles cleanly with zero undeclared identifiers, "
+                "never use GLSL ES 3.00 reserved keywords (half, fixed, sample, filter, input, output, active, common, partition, patch, resource, superp, sizeof, cast, namespace, using) as variable/function names, "
+                "declare explicit layout(location = N) on every fragment shader out variable when using multiple render targets, "
                 "and expose window.__VOXEL_HARNESS with kind: 'demoscene', setTime(sec), setSize(w, h), setHudVisible(visible), getMetrics(), "
             )
         elif is_game:
@@ -3446,7 +3506,9 @@ def _build_repair_messages(
         fix_msg = (
             "The WebGL2 HTML demo you just generated failed to load/render in headless Chrome:\n"
             f"{err_summary}{snippet_block}\n\n"
-            "Fix ONLY what is needed so the page loads cleanly with zero JS exceptions and zero GLSL shader compile/link errors, "
+            "Fix ONLY what is needed so the page loads cleanly with zero JS exceptions and zero GLSL shader compile/link errors "
+            "(never use GLSL ES 3.00 reserved keywords such as half, fixed, sample, filter, input, output, active, common, partition, patch, resource, superp, sizeof, cast, namespace, using as variable/function names; "
+            "declare explicit layout(location = N) on every fragment out variable when using multiple render targets), "
             "renders real animated WebGL2 graphics (never a flat black screen), and exposes "
             "window.__VOXEL_HARNESS = { kind: 'demoscene', canvas, gl, duration, setTime(sec), setPaused(paused), setOrbitAngle(rad), setHudVisible(visible), setSize(w, h), getMetrics() }. "
             "Return the complete, updated single-file HTML inside one fenced ```html code block."

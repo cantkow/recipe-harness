@@ -731,6 +731,88 @@ class VoxelThinkingBudgetDefaultsTest(unittest.TestCase):
         twice = voxel.stamp_model_badge(once, model_label="Gemini Neon", mode_label="Reference", scene_title="Second Voxelity '94", target_href="/target/gemini-4-neon/")
         self.assertEqual(twice.count('id="rh-voxel-model-badge"'), 1)
 
+    def test_glsl_reserved_keyword_rule_and_shader_snippet_extraction(self) -> None:
+        from harness.checks import gpu_demo
+
+        for sid, scene in [("second-voxelity-94", voxel.SCENES["second-voxelity-94"])] + [
+            (k, v) for k, v in gpu_demo.SCENES.items() if v.get("kind") == "demoscene"
+        ]:
+            p = scene["prompt"]
+            self.assertIn("reserved keywords", p, f"{sid} missing reserved-keyword rule")
+            self.assertIn("half", p, f"{sid} missing 'half' example")
+            self.assertIn("layout(location = N)", p, f"{sid} missing MRT layout rule")
+
+        sample_html = "\n".join([
+            "<!DOCTYPE html><html><body><script>",
+            "const fs = `#version 300 es",
+            "precision highp float;",
+            "out vec4 fragColor;",
+            "void main() {",
+            "  float half = 0.5;",
+            "  fragColor = vec4(half);",
+            "}`;",
+            "</script></body></html>",
+        ])
+        snip = voxel._extract_error_snippets(sample_html, ["Error: ERROR: 0:5: 'half' : Illegal use of reserved word"])
+        self.assertIn("float half = 0.5;", snip)
+        self.assertIn(">>    6:", snip)
+
+    def test_uncapped_thinking_render_repair_uses_direct_mode_and_preserves_best_html(self) -> None:
+        from unittest import mock
+
+        clean_html = _build_sunken_coral_metro_html(bug_mode="clean")
+        broken_html = clean_html.replace("window.__VOXEL_HARNESS", "window.__BROKEN_HARNESS")
+        calls: list[tuple[list[dict], dict]] = []
+
+        def fake_stream(url, model, messages, timeout=600, **extra):
+            calls.append((messages, extra))
+            if len(calls) == 1:
+                return {"status": 200, "text": f"```html\n{broken_html}\n```", "reasoning": "plan", "finish": "stop", "usage": {"completion_tokens": 500}, "s": 1.0, "ttft_any": 0.1}
+            if len(calls) == 2:
+                # Simulate a truncated repair attempt with no HTML -> attempt 3 must still patch attempt 1's HTML
+                return {"status": 200, "text": "", "reasoning": "too long", "finish": "length", "usage": {"completion_tokens": 49152}, "s": 2.0, "ttft_any": 0.1}
+            return {"status": 200, "text": f"```html\n{clean_html}\n```", "reasoning": "", "finish": "stop", "usage": {"completion_tokens": 500}, "s": 1.0, "ttft_any": 0.1}
+
+        def fake_audit(html_path, *, hero_out=None, turntable_out=None, **kw):
+            txt = html_path.read_text()
+            if "__BROKEN_HARNESS" in txt:
+                return {"skipped": False, "ok": False, "has_harness": False, "error": "shader boom", "page_exceptions": ["Error: ERROR: 0:5: 'half' : Illegal use of reserved word"], "console_errors": []}
+            if hero_out:
+                hero_out.write_bytes(b"GOODPNG")
+            if turntable_out:
+                turntable_out.write_bytes(b"GOODTT")
+            return {
+                "skipped": False, "ok": True, "has_harness": True,
+                "hero_png": hero_out.name if hero_out else None,
+                "turntable_png": turntable_out.name if turntable_out else None,
+                "heatmap_png": None, "page_exceptions": [], "console_errors": [],
+                "geometry": {"duplicate_voxels": 0, "coplanar_zfight_pairs": 0},
+                "max_angle_zfight_px": 0, "min_unique_colors": 40, "min_luma_std": 20.0, "min_orbit_delta": 12.0,
+            }
+
+        target = Target("t", {"url": "http://127.0.0.1:1", "model": "m", "features": {"thinking": True}})
+        with tempfile.TemporaryDirectory() as td:
+            rd = Path(td)
+            with mock.patch.object(voxel.api, "stream", side_effect=fake_stream), mock.patch.object(voxel, "audit_html_in_chrome", side_effect=fake_audit):
+                res = voxel._run_one_mode(
+                    target, voxel.SCENES["sunken-coral-metro"], rd, "v",
+                    thinking=True, max_tokens=131072, temp=0.6, top_p=0.95, seed=42, timeout=60,
+                    render=True, angles=4, viewport=(320, 240), load_timeout=10,
+                    delta_threshold=14, min_patch_px=8, max_zfight_px=32,
+                    max_duplicate_voxels=0, max_coplanar_pairs=0,
+                    max_repairs=2, repair_max_tokens=49152,
+                    supports_thinking_budget=False, thinking_switch=True,
+                )
+            self.assertEqual(len(calls), 3)
+            self.assertFalse(calls[1][1]["chat_template_kwargs"]["enable_thinking"])
+            self.assertFalse(calls[2][1]["chat_template_kwargs"]["enable_thinking"])
+            # Attempt 3 must still carry Attempt 1's HTML as assistant context rather than starting from scratch
+            self.assertEqual(len(calls[2][0]), 3)
+            self.assertIn("__BROKEN_HARNESS", calls[2][0][1]["content"])
+            self.assertTrue(res["rendered"])
+            self.assertTrue(res["repaired"])
+            self.assertFalse(res["first_shot_ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -57,7 +57,8 @@ SCENES: dict[str, dict] = {
             "- Post-process with multi-pass separable HDR bloom on float FBOs (with safe RGBA8 fallback), subtle "
             "anamorphic horizontal lens streak on the brightest core highlights, and ACES Filmic tone mapping so blacks "
             "stay ink-deep and highlights glow cleanly without washing out.\n"
-            "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
+            + voxel_check.GLSL_ES300_HYGIENE_RULE
+            + "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
             "- Smooth cinematic orbital camera (slowly rising over the disk inclination and sweeping closer to the "
             "Doppler-boosted edge across a 32-second loop), plus interactive mouse drag orbit, scroll zoom, pause/resume "
             "(Space), and minimal corner HUD that hides immediately on setHudVisible(false).\n"
@@ -96,7 +97,8 @@ SCENES: dict[str, dict] = {
             "- Add dramatic volumetric god-ray sunbeams / light shafts slicing through dusty cathedral atmospheric haze "
             "plus glowing recessed warm-amber and ice-cyan ceremonial energy channels.\n"
             "- Post-process with multi-pass separable HDR bloom and ACES Filmic tone mapping with deep sculptural contrast.\n"
-            "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
+            + voxel_check.GLSL_ES300_HYGIENE_RULE
+            + "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
             "- Smooth collision-free zero-G camera gliding continuously along a curved cathedral nave path (with gentle "
             "banking turns across a 32-second loop), interactive mouse look/orbit override, scroll zoom, Space to pause, "
             "and minimal HUD hidden immediately on setHudVisible(false).\n"
@@ -136,7 +138,8 @@ SCENES: dict[str, dict] = {
             "- Render particles with soft glowing point sprites / stretched velocity ribbons, velocity-and-energy-mapped "
             "iridescent sapphire/cyan/magenta/warm-gold HDR colors, subtle reflective dark obsidian floor plane beneath "
             "the swarm, persistent silky fade-trail accumulation or multi-pass HDR bloom, and ACES Filmic tone mapping.\n"
-            "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
+            + voxel_check.GLSL_ES300_HYGIENE_RULE
+            + "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
             "- Support interactive mouse 3D gravity/vortex well (pointer drags pull and swirl particles live), scroll zoom, "
             "form jump keys (1-4), Space to pause, and deterministic fast-forward warm-up inside setTime(sec) so any "
             "timestamp renders a rich, fully evolved formation immediately.\n"
@@ -178,7 +181,8 @@ SCENES: dict[str, dict] = {
             "- Light the scene with realistic studio softbox area-light panels (warm amber-gold + cool electric-cyan + "
             "subtle magenta rim strip) so every curved chrome surface carries razor-sharp studio reflection bands.\n"
             "- Post-process with crisp HDR bloom and ACES Filmic tone mapping.\n"
-            "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
+            + voxel_check.GLSL_ES300_HYGIENE_RULE
+            + "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
             "- Smooth orbiting studio showcase camera across a 32-second loop, interactive drag orbit + scroll zoom, "
             "Space to pause, and minimal HUD hidden immediately on setHudVisible(false).\n"
             "- Expose window.__VOXEL_HARNESS = { kind: 'demoscene', engine: 'webgl2-chrome-glass', canvas, gl, "
@@ -218,7 +222,8 @@ SCENES: dict[str, dict] = {
             "- Shade the final display pass as a lush 3D normal-mapped glossy metallic liquid surface: compute surface "
             "height normals from dye density gradients, apply crisp studio specular reflections, iridescent "
             "thin-film oil-slick / bioluminescent color grading, selective HDR bloom, and ACES Filmic tone mapping.\n"
-            "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
+            + voxel_check.GLSL_ES300_HYGIENE_RULE
+            + "- Keep the top-left corner uncluttered for the harness generating-model attribution badge.\n"
             "- Support live interactive mouse/pointer fluid splashing (dragging injects velocity vortices and glowing dye "
             "plumes immediately), Space to pause, C to burst a cymatic shockwave, and deterministic warm-up simulation "
             "stepping inside setTime(sec) so any timestamp immediately renders rich, swirling turbulent ink & cymatics.\n"
