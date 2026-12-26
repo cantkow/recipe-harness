@@ -50,6 +50,21 @@ CORE_SUITE_ORDER = (
 # Curated quantization, drafting, and cross-hardware comparison groups.
 QUANT_GROUPS = [
     {
+        "id": "ling33-flash-quants",
+        "title": "Ling-3.3-flash: Official FP8 vs EXL3 & FITQ 2.0 2.5bpw + DSpark",
+        "subtitle": "Official lossless FP8 on 2x M5 Ultra RDMA vs EXL3 2.5bpw mul1 and FITQ 2.0 2.5bpw fq2p5 with DSpark on 1x M5 Ultra (512 GB) and 2x DGX Spark (TP=2 RoCE).",
+        "category": "quantization",
+        "baseline": "ling-33-flash-fp8-dspark-2x-m5-ultra-rdma",
+        "targets": [
+            "ling-33-flash-fp8-2x-m5-ultra-rdma",
+            "ling-33-flash-fp8-dspark-2x-m5-ultra-rdma",
+            "ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512",
+            "ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512",
+            "ling-33-flash-exl3-2p5bpw-dspark-2x-dgx-spark-roce",
+            "ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce",
+        ],
+    },
+    {
         "id": "qwen38-27b-5090-quants",
         "title": "Qwen3.8-27B Quantization Showdown (RTX 5090)",
         "subtitle": "EXL3 4.00/5.00 bpw vs MLX 4/5/6-bit vs NVFP4, all with DFlash2 speculative decoding on 1x RTX 5090 (32 GB).",
@@ -305,6 +320,10 @@ def _infer_family(target: str, model_name: str) -> str:
         ("unlimited-ocr", "Unlimited-OCR-2"),
         ("ergo", "Amazon Ergo 1.1T"),
         ("qwen4-35b", "Qwen4-35B-A3B"),
+        ("ling-33", "Ling-3.3-flash"),
+        ("ling-3.3", "Ling-3.3-flash"),
+        ("ling-32", "Ling-3.2-flash"),
+        ("ling-3.2", "Ling-3.2-flash"),
         ("inkling", "Inkling-2-Small"),
         ("cyber-frost", "Cyber-Frost-35B"),
         ("qwen38-27b", "Qwen3.8-27B"),

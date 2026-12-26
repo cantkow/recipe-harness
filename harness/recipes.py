@@ -77,6 +77,10 @@ KNOWN_RECIPES: tuple[str, ...] = (
     "ideogram-4.6-dev-bf16-m5-ultra",
     "inkling2-small-derisked-exl3-m5-ultra",
     "ling-32-flash-exl3-m5-ultra",
+    "ling-33-flash-exl3-2p5bpw-2x-dgx-sparks",
+    "ling-33-flash-exl3-2p5bpw-m5-ultra",
+    "ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks",
+    "ling-33-flash-fitq2-2p5bpw-m5-ultra",
     "magenta-rt3-m5-ultra",
     "minimax-m31-flash-exl3-m5-ultra",
     "minimax-m31-flash-mlx-m5-ultra",
@@ -152,6 +156,10 @@ TARGET_RECIPES: dict[str, str] = {
     "ideogram-4.6-dev-bf16-m5": "ideogram-4.6-dev-bf16-m5-ultra",
     "inkling2-small-derisked-exl3-2p5bpw-m5": "inkling2-small-derisked-exl3-m5-ultra",
     "ling-32-flash-exl3-3bpw-mcg-sw4-m5": "ling-32-flash-exl3-m5-ultra",
+    "ling-33-flash-exl3-2p5bpw-dspark-2x-dgx-spark-roce": "ling-33-flash-exl3-2p5bpw-2x-dgx-sparks",
+    "ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512": "ling-33-flash-exl3-2p5bpw-m5-ultra",
+    "ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce": "ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks",
+    "ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512": "ling-33-flash-fitq2-2p5bpw-m5-ultra",
     "magenta-rt3-m5": "magenta-rt3-m5-ultra",
     "minimax-m31-exl3-m5": "minimax-m31-flash-exl3-m5-ultra",
     "minimax-m31-mix256k-m5": "minimax-m31-flash-mlx-m5-ultra",
@@ -356,6 +364,15 @@ def _match_model_hardware(
     if "ling-3.2-flash" in text or "ling-32-flash" in text:
         if is_1x_m5 and "exl3" in text:
             return "ling-32-flash-exl3-m5-ultra"
+    if "ling-3.3-flash" in text or "ling-33-flash" in text:
+        if is_2x_spark and "exl3" in text:
+            return "ling-33-flash-exl3-2p5bpw-2x-dgx-sparks"
+        if is_2x_spark and "fitq2" in text:
+            return "ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks"
+        if is_1x_m5 and "exl3" in text:
+            return "ling-33-flash-exl3-2p5bpw-m5-ultra"
+        if is_1x_m5 and "fitq2" in text:
+            return "ling-33-flash-fitq2-2p5bpw-m5-ultra"
     if "inkling" in text and "small" in text:
         if is_1x_m5 and "exl3" in text:
             return "inkling2-small-derisked-exl3-m5-ultra"
