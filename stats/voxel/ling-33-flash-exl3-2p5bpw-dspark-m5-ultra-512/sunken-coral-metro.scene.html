@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Sunken Coral Metro Station</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #05030f; height: 100%; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+  #caption {
+    position: fixed; left: 18px; bottom: 14px; pointer-events: none;
+    font-family: "Courier New", monospace; color: #9fe8ef;
+    text-shadow: 0 0 8px rgba(40,220,230,.55);
+    letter-spacing: 2px; user-select: none;
+  }
+  #caption h1 { margin: 0; font-size: 15px; font-weight: 700; }
+  #caption p  { margin: 2px 0 0; font-size: 10px; opacity: .7; letter-spacing: 1px; }
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="caption">
+  <h1>THE SUNKEN CORAL METRO STATION</h1>
+  <p>TIDE LINE &middot; SUB-04 &middot; MAGICA-STYLE VOXEL DIORAMA &middot; DRAG TO ORBIT &middot; SCROLL TO ZOOM</p>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============================================================
+   1. STATE OBJECT + PURE HELPERS
+   ============================================================ */
+const S = {
+  paused: false,
+  time: 0,
+  orbitAngle: 0.7,
+  orbitRadius: 44,
+  orbitHeight: 26,
+  target: new THREE.Vector3(0, 6.5, 0),
+  occupied: new Map(),          // 'x,y,z' -> matKey  (single occupancy map)
+  voxels: [],                   // {x,y,z,mat}
+  batches: new Map(),           // matKey -> {positions, colors}
+  texCache: new Map(),
+  matCache: new Map(),
+  flickerMats: [],              // {mat, base, seed, speed}
+  bubbleData: [],               // {mesh, idx, baseX, baseZ, speed, phase}
+  bubbleMesh: null,
+  kelpMeshes: [],               // {mesh, idx, phase}
+  lanternMats: [],
+  neonMats: [],
+  dummy: new THREE.Object3D(),
+  tmpColor: new THREE.Color(),
+};
+
+const GRID = { xMin: -16, xMax: 15, zMin: -16, zMax: 15, yMin: 0, yMax: 23 };
+
+function key(x, y, z) { return x + ',' + y + ',' + z; }
+function inBounds(x, y, z) {
+  return x >= GRID.xMin && x <= GRID.xMax &&
+         y >= GRID.yMin && y <= GRID.yMax &&
+         z >= GRID.zMin && z <= GRID.zMax;
+}
+
+/* Single occupancy gate: overwrite or skip duplicates, ignore OOB, never throw. */
+function setVoxel(x, y, z, matKey) {
+  x = Math.round(x); y = Math.round(y); z = Math.round(z);
+  if (!inBounds(x, y, z)) return false;
+  if (typeof matKey !== 'string' || !MAT_DEFS[matKey]) return false;
+  const k = key(x, y, z);
+  if (S.occupied.has(k)) {
+    if (S.occupied.get(k) === matKey) return false; // exact duplicate: skip
+    // overwrite: remove old record
+    const old = S.occupied.get(k);
+    S.occupied.set(k, matKey);
+    // remove old from voxels list lazily via mark
+    S.voxels.push({ x, y, z, mat: matKey, overwriteOf: k });
+    return true;
+  }
+  S.occupied.set(k, matKey);
+  S.voxels.push({ x, y, z, mat: matKey });
+  return true;
+}
+
+/* Lightweight geometry self-check: returns true if a non-unit box at (cx,cy,cz)
+   with half-extents (hx,hy,hz) would intersect an occupied voxel or sit coplanar
+   (dist < 0.02) with an integer face plane. Never throws. */
+function boxSelfCheck(cx, cy, cz, hx, hy, hz) {
+  try {
+    const x0 = Math.floor(cx - hx), x1 = Math.ceil(cx + hx);
+    const y0 = Math.floor(cy - hy), y1 = Math.ceil(cy + hy);
+    const z0 = Math.floor(cz - hz), z1 = Math.ceil(cz + hz);
+    for (let x = x0; x <= x1; x++)
+      for (let y = y0; y <= y1; y++)
+        for (let z = z0; z <= z1; z++) {
+          if (!inBounds(x, y, z)) continue;
+          if (S.occupied.has(key(x, y, z))) return false; // intersects occupied voxel
+        }
+    // coplanar face check against integer planes
+    const faces = [cx - hx, cx + hx, cy - hy, cy + hy, cz - hz, cz + hz];
+    for (const f of faces) {
+      const r = Math.round(f);
+      if (Math.abs(f - r) < 0.02 && Math.abs(f - r) > 1e-9) return false;
+      if (Math.abs(f - r) < 1e-9) return false; // exactly on integer plane
+    }
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ============================================================
+   2. PROCEDURAL 16x16 PIXEL TEXTURES + MATERIALS
+   ============================================================ */
+function makePixelTexture(name, painter) {
+  if (S.texCache.has(name)) return S.texCache.get(name);
+  const c = document.createElement('canvas');
+  c.width = 16; c.height = 16;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  painter(ctx);
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  S.texCache.set(name, tex);
+  return tex;
+}
+
+function px(ctx, x, y, col) { ctx.fillStyle = col; ctx.fillRect(x, y, 1, 1); }
+function fill(ctx, col) { ctx.fillStyle = col; ctx.fillRect(0, 0, 16, 16); }
+function noise(ctx, base, spots, n, seed) {
+  fill(ctx, base);
+  let s = seed || 1;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < n; i++) {
+    px(ctx, Math.floor(rnd() * 16), Math.floor(rnd() * 16), spots[Math.floor(rnd() * spots.length)]);
+  }
+}
+
+const TEX_PAINTERS = {
+  bedrock: (ctx) => noise(ctx, '#1a1d26', ['#232836', '#12141c', '#2a3040', '#0e1018'], 60, 7),
+  masonry: (ctx) => {
+    fill(ctx, '#3a4a52');
+    for (let y = 0; y < 16; y += 4) {
+      px(ctx, 0, y, '#2a3840'); px(ctx, 1, y, '#2a3840');
+      for (let x = 0; x < 16; x++) px(ctx, x, y, '#2a3840');
+      const off = (y / 4) % 2 === 0 ? 0 : 4;
+      for (let x = off; x < 16; x += 8) { px(ctx, x, y, '#2a3840'); px(ctx, x, y + 1, '#2a3840'); px(ctx, x, y + 2, '#2a3840'); px(ctx, x, y + 3, '#2a3840'); }
+    }
+    noise(ctx, '#3a4a52', ['#465862', '#32424a'], 30, 13);
+  },
+  sand: (ctx) => noise(ctx, '#c9b478', ['#d8c488', '#b8a468', '#e0d098', '#a89458'], 70, 21),
+  tileTeal: (ctx) => {
+    fill(ctx, '#1f6a6e');
+    for (let x = 0; x < 16; x++) { px(ctx, x, 0, '#164e52'); px(ctx, x, 15, '#164e52'); px(ctx, 0, x, '#164e52'); px(ctx, 15, x, '#164e52'); }
+    noise(ctx, '#1f6a6e', ['#2a7a7e', '#1a5a5e'], 20, 31);
+  },
+  tileCream: (ctx) => {
+    fill(ctx, '#e8dcc0');
+    for (let x = 0; x < 16; x++) { px(ctx, x, 0, '#c8bc9c'); px(ctx, x, 15, '#c8bc9c'); px(ctx, 0, x, '#c8bc9c'); px(ctx, 15, x, '#c8bc9c'); }
+    noise(ctx, '#e8dcc0', ['#f0e4c8', '#d8ccb0'], 20, 37);
+  },
+  wallTile: (ctx) => {
+    fill(ctx, '#2a8a8e');
+    for (let y = 0; y < 16; y += 4) for (let x = 0; x < 16; x++) { px(ctx, x, y, '#1a6a6e'); }
+    for (let y = 0; y < 16; y += 4) { const off = (y / 4) % 2 === 0 ? 0 : 2; for (let x = off; x < 16; x += 4) px(ctx, x, y, '#1a6a6e'); }
+    noise(ctx, '#2a8a8e', ['#3aaaee', '#227a7e'], 24, 41);
+  },
+  steel: (ctx) => noise(ctx, '#2e3440', ['#3a4250', '#242a36', '#465060', '#1c222e'], 50, 43),
+  steelDark: (ctx) => noise(ctx, '#1c2230', ['#262e3e', '#141a26', '#2e3646'], 40, 47),
+  rail: (ctx) => { fill(ctx, '#5a6470'); for (let y = 0; y < 16; y++) { px(ctx, 0, y, '#3a4450'); px(ctx, 15, y, '#3a4450'); } noise(ctx, '#5a6470', ['#6a7480', '#4a5460'], 20, 53); },
+  concrete: (ctx) => noise(ctx, '#5a6068', ['#6a7078', '#4a5058', '#7a8088'], 55, 59),
+  concreteDark: (ctx) => noise(ctx, '#3a4048', ['#4a5058', '#2a3038', '#5a6068'], 45, 61),
+  hullRed: (ctx) => {
+    fill(ctx, '#a83232');
+    for (let y = 0; y < 16; y += 5) for (let x = 0; x < 16; x++) px(ctx, x, y, '#8a2828');
+    noise(ctx, '#a83232', ['#b84242', '#982828', '#c05050', '#7a2020'], 40, 67);
+  },
+  cream: (ctx) => noise(ctx, '#e8dcc0', ['#f0e4c8', '#d8ccb0', '#c8bc9c'], 30, 71),
+  roofTeal: (ctx) => noise(ctx, '#1a5a5e', ['#2a6a6e', '#144a4e', '#3a7a7e'], 40, 73),
+  brass: (ctx) => noise(ctx, '#c8a040', ['#d8b050', '#b89030', '#e8c060'], 35, 79),
+  timber: (ctx) => {
+    fill(ctx, '#7a5a3a');
+    for (let y = 0; y < 16; y += 3) for (let x = 0; x < 16; x++) px(ctx, x, y, '#6a4a2a');
+    noise(ctx, '#7a5a3a', ['#8a6a4a', '#5a3a1a'], 30, 83);
+  },
+  coralPink: (ctx) => noise(ctx, '#e85a8a', ['#f06a9a', '#d84a7a', '#ff7aaa'], 50, 89),
+  coralOrange: (ctx) => noise(ctx, '#e87830', ['#f08840', '#d86820', '#ff9850'], 50, 97),
+  coralViolet: (ctx) => noise(ctx, '#9a5ad8', ['#aa6ae8', '#8a4ac8', '#ba7af8'], 50, 101),
+  coralMint: (ctx) => noise(ctx, '#5ad8a8', ['#6ae8b8', '#4ac898', '#7af8c8'], 50, 103),
+  kelp: (ctx) => noise(ctx, '#2a7a4a', ['#3a8a5a', '#1a6a3a', '#4a9a6a'], 45, 107),
+  glass: (ctx) => { fill(ctx, '#7ad8e8'); for (let i = 0; i < 16; i += 4) { px(ctx, i, i, '#a0e8f8'); px(ctx, i + 1, i, '#a0e8f8'); } },
+  window: (ctx) => { fill(ctx, '#3a5a6a'); px(ctx, 2, 2, '#5a8a9a'); px(ctx, 3, 2, '#5a8a9a'); px(ctx, 2, 3, '#5a8a9a'); },
+  stripe: (ctx) => {
+    fill(ctx, '#1a1a1a');
+    for (let i = -16; i < 32; i += 8) {
+      for (let j = 0; j < 4; j++) {
+        const x = i + j, y = j;
+        if (x >= 0 && x < 16 && y >= 0 && y < 16) px(ctx, x, y, '#e8c820');
+        const x2 = i + j, y2 = 15 - j;
+        if (x2 >= 0 && x2 < 16 && y2 >= 0 && y2 < 16) px(ctx, x2, y2, '#e8c820');
+      }
+    }
+  },
+  lantern: (ctx) => { fill(ctx, '#e8a040'); px(ctx, 4, 4, '#ffc860'); px(ctx, 5, 4, '#ffc860'); px(ctx, 4, 5, '#ffc860'); px(ctx, 11, 11, '#c88030'); },
+  bubble: (ctx) => { fill(ctx, '#000000'); px(ctx, 5, 5, '#a0e8f8'); px(ctx, 6, 5, '#c0f8ff'); px(ctx, 5, 6, '#a0e8f8'); px(ctx, 10, 10, '#60c8d8'); },
+  seat: (ctx) => noise(ctx, '#8a4a3a', ['#9a5a4a', '#7a3a2a'], 30, 109),
+  plinth: (ctx) => noise(ctx, '#12141c', ['#1a1e28', '#0a0c14', '#22262e'], 40, 113),
+};
+
+function makeNeonTexture(text, color, w, h) {
+  const name = 'neon_' + text + '_' + color;
+  if (S.texCache.has(name)) return S.texCache.get(name);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#0a0a14';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(2, 2, w - 4, h - 4);
+  ctx.font = 'bold ' + Math.floor(h * 0.5) + 'px "Courier New", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = color;
+  ctx.fillText(text, w / 2, h / 2);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#ffffff';
+  ctx.globalAlpha = 0.3;
+  ctx.fillText(text, w / 2, h / 2);
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  S.texCache.set(name, tex);
+  return tex;
+}
+
+function makeRoutePlaqueTexture() {
+  const name = 'route_plaque';
+  if (S.texCache.has(name)) return S.texCache.get(name);
+  const c = document.createElement('canvas');
+  c.width = 32; c.height = 16;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#1a1a2a'; ctx.fillRect(0, 0, 32, 16);
+  ctx.strokeStyle = '#e8c820'; ctx.lineWidth = 1; ctx.strokeRect(1, 1, 30, 14);
+  // tiny metro line
+  ctx.strokeStyle = '#40e0e0'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(3, 8); ctx.lineTo(29, 8); ctx.stroke();
+  // stations
+  const stations = [[5, '#e85a8a'], [11, '#e87830'], [17, '#9a5ad8'], [23, '#5ad8a8'], [28, '#e8c820']];
+  for (const [sx, col] of stations) {
+    ctx.fillStyle = col; ctx.fillRect(sx - 1, 6, 3, 3);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(sx, 7, 1, 1);
+  }
+  ctx.fillStyle = '#9fe8ef'; ctx.font = 'bold 5px "Courier New", monospace';
+  ctx.fillText('TIDE LINE', 8, 4);
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  S.texCache.set(name, tex);
+  return tex;
+}
+
+/* Material definitions: matKey -> {tex, emissive, emissiveIntensity, color, roughness, metalness, transparent, opacity, flicker} */
+const MAT_DEFS = {
+  bedrock:       { tex: 'bedrock',       color: 0xffffff, roughness: 0.95 },
+  masonry:       { tex: 'masonry',       color: 0xffffff, roughness: 0.9 },
+  sand:          { tex: 'sand',          color: 0xffffff, roughness: 0.95 },
+  tileTeal:      { tex: 'tileTeal',      color: 0xffffff, roughness: 0.4 },
+  tileCream:     { tex: 'tileCream',     color: 0xffffff, roughness: 0.4 },
+  wallTile:      { tex: 'wallTile',      color: 0xffffff, roughness: 0.35 },
+  steel:         { tex: 'steel',         color: 0xffffff, roughness: 0.5, metalness: 0.7 },
+  steelDark:     { tex: 'steelDark',     color: 0xffffff, roughness: 0.6, metalness: 0.6 },
+  rail:          { tex: 'rail',          color: 0xffffff, roughness: 0.3, metalness: 0.9 },
+  concrete:      { tex: 'concrete',      color: 0xffffff, roughness: 0.9 },
+  concreteDark:  { tex: 'concreteDark',  color: 0xffffff, roughness: 0.9 },
+  hullRed:       { tex: 'hullRed',       color: 0xffffff, roughness: 0.5, metalness: 0.3 },
+  cream:         { tex: 'cream',         color: 0xffffff, roughness: 0.5 },
+  roofTeal:      { tex: 'roofTeal',      color: 0xffffff, roughness: 0.5, metalness: 0.4 },
+  brass:         { tex: 'brass',         color: 0xffffff, roughness: 0.3, metalness: 0.9 },
+  timber:        { tex: 'timber',        color: 0xffffff, roughness: 0.8 },
+  coralPink:     { tex: 'coralPink',     color: 0xffffff, roughness: 0.7, emissive: 0xe85a8a, emissiveIntensity: 0.35 },
+  coralOrange:   { tex: 'coralOrange',   color: 0xffffff, roughness: 0.7, emissive: 0xe87830, emissiveIntensity: 0.35 },
+  coralViolet:   { tex: 'coralViolet',   color: 0xffffff, roughness: 0.7, emissive: 0x9a5ad8, emissiveIntensity: 0.35 },
+  coralMint:     { tex: 'coralMint',     color: 0xffffff, roughness: 0.7, emissive: 0x5ad8a8, emissiveIntensity: 0.35 },
+  kelp:          { tex: 'kelp',          color: 0xffffff, roughness: 0.8, emissive: 0x1a5a3a, emissiveIntensity: 0.15 },
+  glass:         { tex: 'glass',         color: 0xffffff, roughness: 0.1, metalness: 0.0, transparent: true, opacity: 0.28, emissive: 0x2a8a9a, emissiveIntensity: 0.2 },
+  window:        { tex: 'window',        color: 0xffffff, roughness: 0.1, transparent: true, opacity: 0.45, emissive: 0xffa040, emissiveIntensity: 0.5 },
+  stripe:        { tex: 'stripe',        color: 0xffffff, roughness: 0.6 },
+  lantern:       { tex: 'lantern',       color: 0xffffff, roughness: 0.4, emissive: 0xffb050, emissiveIntensity: 1.4, flicker: true },
+  seat:          { tex: 'seat',          color: 0xffffff, roughness: 0.8 },
+  plinth:        { tex: 'plinth',        color: 0xffffff, roughness: 0.7, metalness: 0.4 },
+  plinthRim:     { tex: 'plinth',        color: 0x40e0e0, roughness: 0.3, emissive: 0x40e0e0, emissiveIntensity: 1.2 },
+  bubble:        { tex: 'bubble',        color: 0xffffff, roughness: 0.1, transparent: true, opacity: 0.7, emissive: 0x60c8d8, emissiveIntensity: 0.6 },
+  water:         { tex: 'glass',         color: 0x2ab8c8, roughness: 0.05, transparent: true, opacity: 0.32, emissive: 0x1a7a8a, emissiveIntensity: 0.25 },
+  neonMETRO:     { tex: 'neonMETRO',     color: 0xffffff, roughness: 0.3, emissive: 0xff4060, emissiveIntensity: 1.6, emissiveMap: 'neonMETRO', flicker: true },
+  neonCORAL:     { tex: 'neonCORAL',     color: 0xffffff, roughness: 0.3, emissive: 0x40e0e0, emissiveIntensity: 1.6, emissiveMap: 'neonCORAL', flicker: true },
+  neonTIDE:      { tex: 'neonTIDE',      color: 0xffffff, roughness: 0.3, emissive: 0xe8c820, emissiveIntensity: 1.6, emissiveMap: 'neonTIDE', flicker: true },
+  neonSUB:       { tex: 'neonSUB',       color: 0xffffff, roughness: 0.3, emissive: 0x9a5ad8, emissiveIntensity: 1.6, emissiveMap: 'neonSUB', flicker: true },
+  routePlaque:   { tex: 'route_plaque',  color: 0xffffff, roughness: 0.4, emissive: 0x40e0e0, emissiveIntensity: 0.5, emissiveMap: 'route_plaque' },
+};
+
+/* Pre-create neon textures */
+makeNeonTexture('METRO 04', '#ff4060', 64, 24);
+makeNeonTexture('CORAL BAY', '#40e0e0', 64, 24);
+makeNeonTexture('TIDE LINE', '#e8c820', 64, 24);
+makeNeonTexture('SUB-04', '#9a5ad8', 64, 24);
+makeRoutePlaqueTexture();
+
+function getMaterial(matKey) {
+  if (S.matCache.has(matKey)) return S.matCache.get(matKey);
+  const def = MAT_DEFS[matKey];
+  if (!def) return null;
+  const tex = makePixelTexture(def.tex, TEX_PAINTERS[def.tex] || TEX_PAINTERS.bedrock);
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    color: def.color !== undefined ? def.color : 0xffffff,
+    roughness: def.roughness !== undefined ? def.roughness : 0.8,
+    metalness: def.metalness !== undefined ? def.metalness : 0.0,
+    transparent: def.transparent || false,
+    opacity: def.opacity !== undefined ? def.opacity : 1.0,
+    side: THREE.FrontSide,
+    depthWrite: !def.transparent,
+  });
+  if (def.emissive !== undefined) {
+    mat.emissive = new THREE.Color(def.emissive);
+    mat.emissiveIntensity = def.emissiveIntensity !== undefined ? def.emissiveIntensity : 1.0;
+    if (def.emissiveMap) {
+      mat.emissiveMap = makePixelTexture(def.emissiveMap, TEX_PAINTERS[def.emissiveMap] || ((ctx) => { fill(ctx, '#ffffff'); }));
+      // for neon, use the actual neon texture as emissiveMap
+      if (def.emissiveMap.startsWith('neon')) {
+        mat.emissiveMap = S.texCache.get(def.emissiveMap);
+      }
+    }
+  }
+  S.matCache.set(matKey, mat);
+  if (def.flicker) {
+    S.flickerMats.push({ mat, base: mat.emissiveIntensity || 1.0, seed: Math.random() * 100, speed: 2 + Math.random() * 3 });
+  }
+  return mat;
+}
+
+/* ============================================================
+   3. RENDERER / SCENE / CAMERA / CONTROLS
+   ============================================================ */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0820);
+scene.fog = new THREE.FogExp2(0x0a0820, 0.008);
+
+const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.5, 220);
+camera.position.set(30, 26, 30);
+camera.lookAt(S.target);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(S.target);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 20;
+controls.maxDistance = 90;
+controls.maxPolarAngle = Math.PI * 0.52;
+controls.minPolarAngle = Math.PI * 0.15;
+controls.autoRotate = false; // we drive orbit manually for harness
+controls.update();
+
+/* ============================================================
+   4. LIGHTING
+   ============================================================ */
+const hemi = new THREE.HemisphereLight(0x4a6a9a, 0x1a2a3a, 0.55);
+scene.add(hemi);
+
+const ambient = new THREE.AmbientLight(0x1a2a4a, 0.35);
+scene.add(ambient);
+
+const moonLight = new THREE.DirectionalLight(0x8ab0e0, 1.4);
+moonLight.position.set(-28, 42, -18);
+moonLight.castShadow = true;
+moonLight.shadow.mapSize.set(2048, 2048);
+moonLight.shadow.camera.near = 1;
+moonLight.shadow.camera.far = 120;
+moonLight.shadow.camera.left = -30;
+moonLight.shadow.camera.right = 30;
+moonLight.shadow.camera.top = 30;
+moonLight.shadow.camera.bottom = -30;
+moonLight.shadow.bias = -0.0005;
+moonLight.shadow.normalBias = 0.02;
+scene.add(moonLight);
+
+const rimLight = new THREE.DirectionalLight(0x40e0e0, 0.8);
+rimLight.position.set(20, 18, 28);
+scene.add(rimLight);
+
+const underwaterFill = new THREE.PointLight(0x2ab8c8, 2.5, 40, 1.8);
+underwaterFill.position.set(0, 4, 6);
+scene.add(underwaterFill);
+
+const tramCabinLight = new THREE.PointLight(0xffb050, 3.0, 18, 1.6);
+tramCabinLight.position.set(-1, 7.5, 4.5);
+scene.add(tramCabinLight);
+
+const platformLanternLight1 = new THREE.PointLight(0xffb050, 2.0, 14, 1.6);
+platformLanternLight1.position.set(-10, 10, -13);
+scene.add(platformLanternLight1);
+
+const platformLanternLight2 = new THREE.PointLight(0xffb050, 2.0, 14, 1.6);
+platformLanternLight2.position.set(8, 10, -13);
+scene.add(platformLanternLight2);
+
+/* Gradient sky dome */
+const skyGeo = new THREE.SphereGeometry(180, 24, 16);
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    topColor: { value: new THREE.Color(0x0a0820) },
+    midColor: { value: new THREE.Color(0x1a1240) },
+    botColor: { value: new THREE.Color(0x2a1a50) },
+  },
+  vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `
+    varying vec3 vPos;
+    uniform vec3 topColor; uniform vec3 midColor; uniform vec3 botColor;
+    void main(){
+      float h = normalize(vPos).y;
+      vec3 col;
+      if (h > 0.0) col = mix(midColor, topColor, smoothstep(0.0, 0.6, h));
+      else col = mix(midColor, botColor, smoothstep(0.0, -0.4, h));
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+const sky = new THREE.Mesh(skyGeo, skyMat);
+scene.add(sky);
+
+/* ============================================================
+   5. VOXEL SCENE CONSTRUCTION
+   ============================================================ */
+
+/* --- 5a. Display Plinth (y = -1) --- */
+function buildPlinth() {
+  // Dark bevelled plinth: 34x34 footprint at y=-1, with cyan rim accent
+  for (let x = -17; x <= 16; x++) {
+    for (let z = -17; z <= 16; z++) {
+      // bevel: skip corners
+      const cx = Math.abs(x) > 15 && Math.abs(z) > 15;
+      if (cx) continue;
+      setVoxel(x, -1, z, 'plinth');
+    }
+  }
+  // cyan rim accent: top edge ring at y=-1 (replace border voxels)
+  for (let x = -16; x <= 15; x++) {
+    setVoxel(x, -1, -16, 'plinthRim');
+    setVoxel(x, -1, 15, 'plinthRim');
+  }
+  for (let z = -16; z <= 15; z++) {
+    setVoxel(-16, -1, z, 'plinthRim');
+    setVoxel(15, -1, z, 'plinthRim');
+  }
+}
+
+/* --- 5b. Seabed Cutaway Strata (y = 0..4, full 32x32) --- */
+function buildSeabed() {
+  for (let x = -16; x <= 15; x++) {
+    for (let z = -16; z <= 15; z++) {
+      // y=0..1 bedrock
+      setVoxel(x, 0, z, 'bedrock');
+      setVoxel(x, 1, z, 'bedrock');
+      // y=2..3 masonry
+      setVoxel(x, 2, z, 'masonry');
+      setVoxel(x, 3, z, 'masonry');
+      // y=4 sand rim (only outer ring, interior will be overridden by trench/platform)
+      setVoxel(x, 4, z, 'sand');
+    }
+  }
+}
+
+/* --- 5c. Flooded Track Trench (front half z=-1..13, floor y=3, water y=5) --- */
+function buildTrench() {
+  // Carve: remove sand at y=4 for trench area, replace with concrete floor at y=3
+  for (let x = -16; x <= 15; x++) {
+    for (let z = -1; z <= 13; z++) {
+      // trench walls: concrete at sides
+      // floor at y=3 (already masonry from seabed, overlay concrete)
+      setVoxel(x, 3, z, 'concreteDark');
+      // remove y=4 sand in trench interior -> leave empty for water
+      // we don't place anything at y=4 here (water will be inset box)
+      // trench side walls at x=-16 and x=15 (already masonry)
+      // trench end walls at z=-1 and z=13
+      if (z === -1 || z === 13) {
+        setVoxel(x, 4, z, 'concrete');
+        setVoxel(x, 5, z, 'concrete');
+      }
+    }
+  }
+  // Twin steel rails along x axis at z=3 and z=6 (recessed into floor y=3)
+  for (let x = -14; x <= 14; x++) {
+    setVoxel(x, 3, 3, 'rail');
+    setVoxel(x, 3, 6, 'rail');
+    // rail bed concrete
+    setVoxel(x, 2, 3, 'concreteDark');
+    setVoxel(x, 2, 6, 'concreteDark');
+  }
+  // Water: inset translucent box, horizontally inset 0.06 from walls, top/bottom between integer Y
+  // We'll add as a single non-voxel mesh later (waterMesh)
+}
+
+/* --- 5d. Half-Submerged Platform & Back Wall (z=-15..-2, deck y=6) --- */
+function buildPlatform() {
+  // Platform deck at y=6, z=-15..-2, x=-16..15
+  for (let x = -16; x <= 15; x++) {
+    for (let z = -15; z <= -2; z++) {
+      // support columns down to seabed
+      for (let y = 4; y <= 5; y++) {
+        if (z === -2 || z === -15 || x === -16 || x === 15) {
+          setVoxel(x, y, z, 'concrete');
+        }
+      }
+      // checkered tile floor at y=6
+      const checker = ((x + z) & 1) === 0 ? 'tileTeal' : 'tileCream';
+      setVoxel(x, 6, z, checker);
+    }
+  }
+  // Safety stripe along platform drop-off edge z=-2, y=6 (replace tile voxels)
+  for (let x = -16; x <= 15; x++) {
+    setVoxel(x, 6, -2, 'stripe');
+  }
+  // Platform edge concrete lip at y=5, z=-2
+  for (let x = -16; x <= 15; x++) {
+    setVoxel(x, 5, -2, 'concrete');
+  }
+
+  // Back wall at z=-15, y=6..16
+  for (let x = -16; x <= 15; x++) {
+    for (let y = 7; y <= 16; y++) {
+      setVoxel(x, y, -15, 'wallTile');
+    }
+  }
+  // 4 structural bays divided by stepped dark riveted-steel pilasters at x=-12,-4,4,12
+  const pilasterXs = [-12, -4, 4, 12];
+  for (const px of pilasterXs) {
+    for (let y = 7; y <= 16; y++) {
+      setVoxel(px, y, -15, 'steelDark');
+      setVoxel(px, y, -14, 'steel'); // stepped forward
+    }
+    // rivets
+    for (let y = 8; y <= 15; y += 2) {
+      setVoxel(px, y, -14, 'steel');
+    }
+  }
+  // Overhead lintels at y=16 across each bay
+  for (let x = -16; x <= 15; x++) {
+    setVoxel(x, 16, -15, 'steelDark');
+    setVoxel(x, 17, -15, 'steel');
+  }
+  // Wall top cap
+  for (let x = -16; x <= 15; x++) {
+    setVoxel(x, 17, -15, 'steelDark');
+  }
+
+  // Hanging warm platform lanterns at y=12, x=-10,-2,6,14, z=-13
+  const lanternXs = [-10, -2, 6, 14];
+  for (const lx of lanternXs) {
+    setVoxel(lx, 13, -13, 'steelDark'); // hanger
+    setVoxel(lx, 12, -13, 'lantern');
+    setVoxel(lx, 11, -13, 'lantern');
+    setVoxel(lx, 10, -13, 'steelDark'); // base
+  }
+
+  // Brass bollards along platform edge z=-3, y=7
+  for (let x = -14; x <= 14; x += 4) {
+    setVoxel(x, 7, -3, 'brass');
+    setVoxel(x, 8, -3, 'brass');
+  }
+
+  // Timber station bench at x=-6..-2, z=-10, y=7
+  for (let x = -6; x <= -2; x++) {
+    setVoxel(x, 7, -10, 'timber'); // seat
+    setVoxel(x, 8, -10, 'timber'); // backrest
+    setVoxel(x, 6, -10, 'steelDark'); // legs
+  }
+  setVoxel(-6, 7, -9, 'steelDark');
+  setVoxel(-2, 7, -9, 'steelDark');
+
+  // 4 neon signs on the 4 wall bays, offset cleanly from wall (z=-14, never coplanar)
+  // Bay centers: x=-14,-8,0,8 (between pilasters)
+  const signDefs = [
+    { mat: 'neonMETRO', x: -14, y: 12, text: 'METRO 04' },
+    { mat: 'neonCORAL', x: -8,  y: 12, text: 'CORAL BAY' },
+    { mat: 'neonTIDE',  x: 0,   y: 12, text: 'TIDE LINE' },
+    { mat: 'neonSUB',   x: 8,   y: 12, text: 'SUB-04' },
+  ];
+  for (const sd of signDefs) {
+    // sign backing box (steel frame) at z=-14, offset 0.06 from wall face at z=-15
+    // We use a non-voxel mesh for the sign panel, offset cleanly
+    // voxel frame around it
+    setVoxel(sd.x, sd.y + 1, -14, 'steelDark');
+    setVoxel(sd.x, sd.y - 1, -14, 'steelDark');
+    setVoxel(sd.x - 1, sd.y, -14, 'steelDark');
+    setVoxel(sd.x + 1, sd.y, -14, 'steelDark');
+  }
+
+  // Small route map plaques below each sign at y=10, z=-14
+  for (const sd of signDefs) {
+    setVoxel(sd.x, 10, -14, 'routePlaque');
+  }
+}
+
+/* --- 5e. Underwater Ribbed Glass Tunnel (x=8..15, z=-1..13) --- */
+function buildTunnel() {
+  // 3 stepped arch ribs of dark riveted-steel spanning over trench
+  const ribXs = [9, 12, 15];
+  for (const rx of ribXs) {
+    // arch shape: stepped voxel arch from z=-1 to z=13, peaking at y=10
+    for (let z = -1; z <= 13; z++) {
+      const dz = Math.abs(z - 6);
+      const archY = 10 - Math.floor(dz * 0.7);
+      setVoxel(rx, archY, z, 'steelDark');
+      setVoxel(rx, archY + 1, z, 'steel');
+      // rivets
+      if (z % 2 === 0) setVoxel(rx, archY + 2, z, 'steel');
+    }
+  }
+  // Recessed translucent cyan glass panes between ribs (non-voxel mesh, offset)
+  // We'll add glass panels as thin boxes at x=10.5 and x=13.5, spanning z=-1..13, y=4..9
+  // These are non-unit boxes, self-checked
+}
+
+/* --- 5f. Vintage Voxel Tram Car (x=-8..6, z=1..8) --- */
+function buildTram() {
+  const tramX0 = -8, tramX1 = 6, tramZ0 = 1, tramZ1 = 8;
+  // Bogies (dark steel) at y=4, under hull
+  for (let x = tramX0 + 1; x <= tramX1 - 1; x += 3) {
+    for (let z = tramZ0 + 1; z <= tramZ1 - 1; z++) {
+      setVoxel(x, 4, z, 'steelDark');
+    }
+  }
+  // Lower hull: weathered crimson-red, y=5..6
+  for (let x = tramX0; x <= tramX1; x++) {
+    for (let z = tramZ0; z <= tramZ1; z++) {
+      for (let y = 5; y <= 6; y++) {
+        // hollow interior for cabin
+        const isEdge = (x === tramX0 || x === tramX1 || z === tramZ0 || z === tramZ1);
+        if (isEdge || y === 5) {
+          setVoxel(x, y, z, 'hullRed');
+        }
+      }
+    }
+  }
+  // Cream window framing at y=7..8, with translucent windows
+  for (let x = tramX0; x <= tramX1; x++) {
+    for (let z = tramZ0; z <= tramZ1; z++) {
+      const isEdge = (x === tramX0 || x === tramX1 || z === tramZ0 || z === tramZ1);
+      if (isEdge) {
+        // window frame corners
+        const isCorner = (x === tramX0 || x === tramX1) && (z === tramZ0 || z === tramZ1);
+        if (isCorner) {
+          setVoxel(x, 7, z, 'cream');
+          setVoxel(x, 8, z, 'cream');
+        } else {
+          // window pane (translucent)
+          setVoxel(x, 7, z, 'window');
+          setVoxel(x, 8, z, 'window');
+        }
+      }
+    }
+  }
+  // Interior: warm amber glowing cabin lanterns and seats
+  // Seats at y=6, x=-6,-3,0,3, z=3..6
+  for (const sx of [-6, -3, 0, 3]) {
+    for (let z = 3; z <= 6; z++) {
+      setVoxel(sx, 6, z, 'seat');
+    }
+  }
+  // Cabin lanterns at y=8, x=-4,2, z=4
+  setVoxel(-4, 8, 4, 'lantern');
+  setVoxel(2, 8, 4, 'lantern');
+  // Interior floor
+  for (let x = tramX0 + 1; x <= tramX1 - 1; x++) {
+    for (let z = tramZ0 + 1; z <= tramZ1 - 1; z++) {
+      setVoxel(x, 6, z, 'timber');
+    }
+  }
+  // Roof: dark teal/steel at y=9
+  for (let x = tramX0; x <= tramX1; x++) {
+    for (let z = tramZ0; z <= tramZ1; z++) {
+      setVoxel(x, 9, z, 'roofTeal');
+    }
+  }
+  // Roof vents at x=-5,1, z=4, y=10
+  setVoxel(-5, 10, 4, 'steelDark');
+  setVoxel(1, 10, 4, 'steelDark');
+  setVoxel(-5, 11, 4, 'steel');
+  setVoxel(1, 11, 4, 'steel');
+  // Brass roof pantograph at x=-2, z=4, y=10..12
+  setVoxel(-2, 10, 4, 'brass');
+  setVoxel(-2, 11, 4, 'brass');
+  setVoxel(-2, 12, 4, 'brass');
+  setVoxel(-3, 12, 4, 'brass');
+  setVoxel(-1, 12, 4, 'brass');
+  // Tram front/back headlights (lantern voxels)
+  setVoxel(tramX0, 6, 4, 'lantern');
+  setVoxel(tramX0, 6, 5, 'lantern');
+  setVoxel(tramX1, 6, 4, 'lantern');
+  setVoxel(tramX1, 6, 5, 'lantern');
+}
+
+/* --- 5g. Coral Clusters, Kelp, Bubbles --- */
+function buildCoral() {
+  // Glowing branching voxel coral clusters in trench
+  const clusters = [
+    { x: -12, z: 2, mat: 'coralPink', h: 4 },
+    { x: -10, z: 10, mat: 'coralOrange', h: 3 },
+    { x: -5, z: 1, mat: 'coralViolet', h: 5 },
+    { x: 0, z: 11, mat: 'coralMint', h: 4 },
+    { x: 5, z: 2, mat: 'coralPink', h: 3 },
+    { x: 10, z: 10, mat: 'coralOrange', h: 4 },
+    { x: 13, z: 1, mat: 'coralViolet', h: 3 },
+    { x: -14, z: 8, mat: 'coralMint', h: 5 },
+    { x: 7, z: 12, mat: 'coralPink', h: 3 },
+  ];
+  for (const c of clusters) {
+    // main stalk
+    for (let y = 3; y < 3 + c.h; y++) {
+      setVoxel(c.x, y, c.z, c.mat);
+    }
+    // branches
+    setVoxel(c.x + 1, 3 + Math.floor(c.h * 0.5), c.z, c.mat);
+    setVoxel(c.x - 1, 3 + Math.floor(c.h * 0.6), c.z, c.mat);
+    setVoxel(c.x, 3 + Math.floor(c.h * 0.7), c.z + 1, c.mat);
+    setVoxel(c.x, 3 + Math.floor(c.h * 0.8), c.z - 1, c.mat);
+    if (c.h >= 4) {
+      setVoxel(c.x + 1, 3 + c.h - 1, c.z, c.mat);
+      setVoxel(c.x - 1, 3 + c.h - 1, c.z, c.mat);
+    }
+  }
+}
+
+function buildKelp() {
+  // Vertical stacked voxel kelp stalks
+  const kelpSpots = [
+    { x: -13, z: 5 }, { x: -7, z: 12 }, { x: -2, z: 0 },
+    { x: 3, z: 13 }, { x: 8, z: 4 }, { x: 14, z: 7 },
+  ];
+  for (const k of kelpSpots) {
+    const h = 4 + Math.floor(Math.abs(k.x) % 3);
+    for (let y = 3; y < 3 + h; y++) {
+      setVoxel(k.x, y, k.z, 'kelp');
+    }
+    // leaf offsets
+    setVoxel(k.x + 1, 3 + Math.floor(h * 0.4), k.z, 'kelp');
+    setVoxel(k.x - 1, 3 + Math.floor(h * 0.6), k.z, 'kelp');
+  }
+}
+
+/* Bubbles: tiny voxel cubes, rising animation. Built as InstancedMesh later. */
+const BUBBLE_COUNT = 40;
+function buildBubbles() {
+  for (let i = 0; i < BUBBLE_COUNT; i++) {
+    const bx = -14 + Math.random() * 28;
+    const bz = 0 + Math.random() * 12;
+    const speed = 0.3 + Math.random() * 0.5;
+    const phase = Math.random() * 10;
+    S.bubbleData.push({ baseX: bx, baseZ: bz, speed, phase, y: 3 });
+  }
+}
+
+/* ============================================================
+   6. INSTANCED MESH GENERATION
+   ============================================================ */
+const voxelGeo = new THREE.BoxGeometry(1, 1, 1);
+
+function buildInstancedMeshes() {
+  // Deduplicate voxels: last write wins per key
+  const finalMap = new Map();
+  for (const v of S.voxels) {
+    finalMap.set(key(v.x, v.y, v.z), v);
+  }
+  // Group by material
+  const groups = new Map();
+  for (const v of finalMap.values()) {
+    if (!groups.has(v.mat)) groups.set(v.mat, []);
+    groups.get(v.mat).push(v);
+  }
+  // Emit InstancedMesh per material
+  for (const [matKey, list] of groups) {
+    const mat = getMaterial(matKey);
+    if (!mat) continue;
+    const mesh = new THREE.InstancedMesh(voxelGeo, mat, list.length);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    for (let i = 0; i < list.length; i++) {
+      const v = list[i];
+      S.dummy.position.set(v.x, v.y, v.z);
+      S.dummy.rotation.set(0, 0, 0);
+      S.dummy.scale.set(1, 1, 1);
+      S.dummy.updateMatrix();
+      mesh.setMatrixAt(i, S.dummy.matrix);
+      // slight per-voxel color variation for richness
+      const variation = 0.92 + ((v.x * 7 + v.y * 13 + v.z * 5) % 17) / 100;
+      S.tmpColor.setRGB(variation, variation, variation);
+      mesh.setColorAt(i, S.tmpColor);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    scene.add(mesh);
+    // register special meshes for animation
+    if (matKey === 'kelp') {
+      S.kelpMeshes.push({ mesh, count: list.length, list });
+    }
+  }
+}
+
+/* Water mesh: inset translucent box, horizontally inset 0.06 from trench walls,
+   top/bottom strictly between integer Y planes (+0.08 / -0.08). */
+let waterMesh = null;
+function buildWater() {
+  // Trench interior: x=-15..14, z=0..12 (inset 0.06 from walls at x=-16,15 and z=-1,13)
+  const x0 = -15.94, x1 = 14.94;
+  const z0 = -0.94, z1 = 12.94;
+  const yBottom = 3.08, yTop = 4.92; // between y=3 and y=5
+  const w = x1 - x0, d = z1 - z0, h = yTop - yBottom;
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mat = getMaterial('water');
+  waterMesh = new THREE.Mesh(geo, mat);
+  waterMesh.position.set((x0 + x1) / 2, (yBottom + yTop) / 2, (z0 + z1) / 2);
+  waterMesh.renderOrder = 2;
+  scene.add(waterMesh);
+}
+
+/* Glass tunnel panes: recessed translucent cyan voxel glass panes */
+function buildGlassPanes() {
+  const mat = getMaterial('glass');
+  // Pane between ribs at x=10.5, spanning z=-0.94..12.94, y=3.5..9.5
+  const paneGeo = new THREE.BoxGeometry(0.12, 6, 13.88);
+  const pane1 = new THREE.Mesh(paneGeo, mat);
+  pane1.position.set(10.5, 6.5, 6);
+  pane1.renderOrder = 3;
+  scene.add(pane1);
+  const pane2 = new THREE.Mesh(paneGeo, mat);
+  pane2.position.set(13.5, 6.5, 6);
+  pane2.renderOrder = 3;
+  scene.add(pane2);
+}
+
+/* Neon sign panels: non-voxel meshes, offset cleanly from wall (z=-14, wall face at z=-15) */
+function buildNeonSigns() {
+  const signDefs = [
+    { mat: 'neonMETRO', x: -14, y: 12, w: 5, h: 2 },
+    { mat: 'neonCORAL', x: -8,  y: 12, w: 5, h: 2 },
+    { mat: 'neonTIDE',  x: 0,   y: 12, w: 5, h: 2 },
+    { mat: 'neonSUB',   x: 8,   y: 12, w: 5, h: 2 },
+  ];
+  for (const sd of signDefs) {
+    const tex = S.texCache.get(sd.mat);
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: new THREE.Color(MAT_DEFS[sd.mat].emissive),
+      emissiveMap: tex,
+      emissiveIntensity: MAT_DEFS[sd.mat].emissiveIntensity,
+      roughness: 0.3,
+      side: THREE.FrontSide,
+    });
+    S.neonMats.push({ mat, base: MAT_DEFS[sd.mat].emissiveIntensity, seed: Math.random() * 100, speed: 3 + Math.random() * 2 });
+    const geo = new THREE.BoxGeometry(sd.w, sd.h, 0.12);
+    const mesh = new THREE.Mesh(geo, mat);
+    // offset: wall face at z=-15, sign center at z=-14.4 (0.6 units away, > 0.06)
+    mesh.position.set(sd.x, sd.y, -14.4);
+    mesh.castShadow = false;
+    scene.add(mesh);
+  }
+  // Route plaques
+  const plaqueTex = S.texCache.get('route_plaque');
+  const plaqueMat = new THREE.MeshStandardMaterial({
+    map: plaqueTex, emissive: new THREE.Color(0x40e0e0), emissiveMap: plaqueTex,
+    emissiveIntensity: 0.5, roughness: 0.4, side: THREE.FrontSide,
+  });
+  const plaqueGeo = new THREE.BoxGeometry(2.5, 1.2, 0.1);
+  for (const px of [-14, -8, 0, 8]) {
+    const p = new THREE.Mesh(plaqueGeo, plaqueMat);
+    p.position.set(px, 10, -14.4);
+    scene.add(p);
+  }
+}
+
+/* Bubble InstancedMesh */
+function buildBubbleMesh() {
+  const geo = new THREE.BoxGeometry(0.3, 0.3, 0.3);
+  const mat = getMaterial('bubble');
+  const mesh = new THREE.InstancedMesh(geo, mat, BUBBLE_COUNT);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  for (let i = 0; i < BUBBLE_COUNT; i++) {
+    const b = S.bubbleData[i];
+    S.dummy.position.set(b.baseX, 3, b.baseZ);
+    S.dummy.scale.set(1, 1, 1);
+    S.dummy.rotation.set(0, 0, 0);
+    S.dummy.updateMatrix();
+    mesh.setMatrixAt(i, S.dummy.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  scene.add(mesh);
+  S.bubbleMesh = mesh;
+}
+
+/* ============================================================
+   7. ANIMATION
+   ============================================================ */
+const clock = new THREE.Clock();
+
+function updateOrbit(dt) {
+  if (S.paused) return;
+  S.orbitAngle += dt * (Math.PI * 2 / 28); // 28 seconds per revolution
+  const r = S.orbitRadius;
+  const h = S.orbitHeight;
+  camera.position.set(
+    Math.sin(S.orbitAngle) * r,
+    h,
+    Math.cos(S.orbitAngle) * r
+  );
+  camera.lookAt(S.target);
+  controls.target.copy(S.target);
+  controls.update();
+}
+
+function updateFlicker(t) {
+  for (const f of S.flickerMats) {
+    if (S.paused) { f.mat.emissiveIntensity = f.base; continue; }
+    const flicker = 0.7 + 0.3 * Math.sin(t * f.speed + f.seed) + 0.15 * Math.sin(t * f.speed * 2.7 + f.seed * 1.3);
+    f.mat.emissiveIntensity = f.base * Math.max(0.4, flicker);
+  }
+  for (const n of S.neonMats) {
+    if (S.paused) { n.mat.emissiveIntensity = n.base; continue; }
+    const flicker = 0.75 + 0.25 * Math.sin(t * n.speed + n.seed) + 0.1 * Math.sin(t * n.speed * 3.1 + n.seed * 2);
+    n.mat.emissiveIntensity = n.base * Math.max(0.5, flicker);
+  }
+}
+
+function updateBubbles(t) {
+  if (!S.bubbleMesh) return;
+  for (let i = 0; i < BUBBLE_COUNT; i++) {
+    const b = S.bubbleData[i];
+    let y;
+    if (S.paused) {
+      y = 3 + ((b.phase % 2) + 2) % 2 * 1.5;
+    } else {
+      const cycle = ((t * b.speed + b.phase) % 2.5);
+      y = 3 + cycle;
+    }
+    const wobble = S.paused ? 0 : Math.sin(t * 2 + b.phase) * 0.3;
+    S.dummy.position.set(b.baseX + wobble, y, b.baseZ);
+    const s = 0.6 + 0.4 * Math.sin(t * 3 + b.phase);
+    S.dummy.scale.set(s, s, s);
+    S.dummy.rotation.set(0, 0, 0);
+    S.dummy.updateMatrix();
+    S.bubbleMesh.setMatrixAt(i, S.dummy.matrix);
+  }
+  S.bubbleMesh.instanceMatrix.needsUpdate = true;
+}
+
+function updateKelp(t) {
+  if (S.paused) return;
+  for (const k of S.kelpMeshes) {
+    for (let i = 0; i < k.count; i++) {
+      const v = k.list[i];
+      const sway = Math.sin(t * 1.5 + v.x * 0.5 + v.z * 0.3 + v.y * 0.2) * 0.08 * (v.y - 2);
+      S.dummy.position.set(v.x + sway, v.y, v.z);
+      S.dummy.rotation.set(0, 0, 0);
+      S.dummy.scale.set(1, 1, 1);
+      S.dummy.updateMatrix();
+      k.mesh.setMatrixAt(i, S.dummy.matrix);
+    }
+    k.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+function updateWater(t) {
+  if (!waterMesh) return;
+  if (!S.paused) {
+    waterMesh.material.opacity = 0.30 + 0.04 * Math.sin(t * 0.8);
+    waterMesh.position.y = 4.0 + 0.02 * Math.sin(t * 0.6);
+  }
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!S.paused) S.time += dt;
+  updateOrbit(dt);
+  updateFlicker(S.time);
+  updateBubbles(S.time);
+  updateKelp(S.time);
+  updateWater(S.time);
+  renderer.render(scene, camera);
+}
+
+/* ============================================================
+   8. INTERACTION + RESIZE + HARNES
+   ============================================================ */
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+window.addEventListener('resize', onResize);
+
+function setOrbitAngle(rad) {
+  S.orbitAngle = rad;
+  const r = S.orbitRadius;
+  const h = S.orbitHeight;
+  camera.position.set(Math.sin(rad) * r, h, Math.cos(rad) * r);
+  camera.lookAt(S.target);
+  controls.target.copy(S.target);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+function setPaused(paused) {
+  S.paused = !!paused;
+}
+
+window.__VOXEL_HARNESS = {
+  scene, camera, renderer, controls,
+  setOrbitAngle,
+  setPaused,
+};
+
+/* ============================================================
+   9. BOOTSTRAP + INIT
+   ============================================================ */
+function init() {
+  buildPlinth();
+  buildSeabed();
+  buildTrench();
+  buildPlatform();
+  buildTunnel();
+  buildTram();
+  buildCoral();
+  buildKelp();
+  buildBubbles();
+  buildInstancedMeshes();
+  buildWater();
+  buildGlassPanes();
+  buildNeonSigns();
+  buildBubbleMesh();
+  setOrbitAngle(S.orbitAngle);
+  animate();
+}
+
+init();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">The Sunken Coral Metro Station &middot; 1x Apple M5 Ultra (512 GB unified), macOS &middot; <a href="/target/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

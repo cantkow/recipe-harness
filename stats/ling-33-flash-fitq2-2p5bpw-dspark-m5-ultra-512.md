@@ -1,6 +1,78 @@
 # Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE, lossless BF16 backbone/CSA/vision via TF_LING_BACKBONE=bf16, 191.66 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 FITQ2 2.5bpw fq2p5 + BF16 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision). Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra). Rendered from `stats/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512.json` (3 runs); aggregate tok/s, total (a stream).
+Target `ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE, lossless BF16 backbone/CSA/vision via TF_LING_BACKBONE=bf16, 191.66 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 FITQ2 2.5bpw fq2p5 + BF16 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision). Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra). Rendered from `stats/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512.json` (6 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-26 19:41: run `20261226-194147-voxel-demo94`
+
+Plan voxel-demo94, done; served as `Ling-3.3-flash-FITQ2-2.5bpw`.
+
+Serving: engine_commit `7ce16ac88c`; binary_sha256 `1ab79406035c3a7fef6be8a062e01ab2a63ffc263d4fbb52fbd45d06b8d98733`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw", "object": "model", "crea`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw (fq2p5, 191.66 GiB, from inclusionAI/Ling-3.3-flash@dc830a57e4`; chip `Apple M5 Ultra; 549755813888; 491520`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | - | 42.7 |
+
+![Second Voxelity '94 (90s Voxel Demoscene)](voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/second-voxelity-94.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/second-voxelity-94.scene.html) · [local scene html](voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/second-voxelity-94.scene.html).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 0/2 rendered (42.7 tok/s); failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Uncaught); thinking: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile failed: ERROR: 0:274: 'half' : Illegal use of reserved word; ERROR: 0:274: 'half' : syntax error; at compileShader (voxel-second-voxelity-94.thinking.scene.html:127:11); at makeProgram (voxel-second-voxelity-94.t) |
+
+## 2026-12-26 19:00: run `20261226-190027-voxel-coral`
+
+Plan voxel-coral, done; served as `Ling-3.3-flash-FITQ2-2.5bpw`.
+
+Serving: engine_commit `7ce16ac88c`; binary_sha256 `1ab79406035c3a7fef6be8a062e01ab2a63ffc263d4fbb52fbd45d06b8d98733`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw", "object": "model", "crea`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw (fq2p5, 191.66 GiB, from inclusionAI/Ling-3.3-flash@dc830a57e4`; chip `Apple M5 Ultra; 549755813888; 491520`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 9 | 13 | 36 | 29.3 | 45.1 |
+
+![The Sunken Coral Metro Station](voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/sunken-coral-metro.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/sunken-coral-metro.scene.html) · [local scene html](voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/sunken-coral-metro.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean, 2/2 rendered (45.1 tok/s); z-fighting worst=36px, coplanar=13, dup_voxels=9; failed: direct: duplicate/overlapping voxels (9 > 0), coplanar z-fighting face pairs (13 = 13 same-normal + 0 doubleside-opposing > 0); thinking: duplicate/overlapping voxels (4 > 0), coplanar z-fighting face pairs (6 = 6 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 36 px across 2 patches, threshold 32 px) |
+
+## 2026-12-26 18:32: run `20261226-183202-voxel`
+
+Plan voxel, done; served as `Ling-3.3-flash-FITQ2-2.5bpw`.
+
+Serving: engine_commit `7ce16ac88c`; binary_sha256 `1ab79406035c3a7fef6be8a062e01ab2a63ffc263d4fbb52fbd45d06b8d98733`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw", "object": "model", "crea`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw (fq2p5, 191.66 GiB, from inclusionAI/Ling-3.3-flash@dc830a57e4`; chip `Apple M5 Ultra; 549755813888; 491520`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 33 | 90 | 280 | 24.6 | 42.0 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/terraced-aqueduct-glasshouse.turntable.png) · [z-fighting heatmap](voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/terraced-aqueduct-glasshouse.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean, 2/2 rendered (42.0 tok/s); z-fighting worst=280px, coplanar=90, dup_voxels=33; failed: direct: duplicate/overlapping voxels (33 > 0), coplanar z-fighting face pairs (90 = 90 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 34 px across 3 patches, threshold 32 px); thinking: duplicate/overlapping voxels (2 > 0), coplanar z-fighting face pairs (56 = 56 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 280 px across 17 patches, threshold 32 px) |
 
 ## 2026-12-26 17:24: run `20261226-172442-torchlight-depths`
 

@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-26 18:52 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-26 20:59 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -61,10 +61,10 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Ideogram-4.6-Dev](https://github.com/cantkow/ideogram-4.6-dev-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS | 18.23 s (12-step) |  |  | images 9/9 | 2026-12-22 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
 | [Ling-3.2-flash EXL3 3bpw-mcg-sw4](https://github.com/cantkow/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 63/107/80/102 |  | 0.69 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px) | 2026-12-18 |
-| [Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 47.0 (3.09x) |  |  | logic 9/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6, gpu-demos 1/6 | 2026-12-26 |
+| [Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 47.0 (3.09x) |  |  | logic 9/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6, voxel FAIL (53px), gpu-demos 1/6 | 2026-12-26 |
 | [Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 33.0 (2.23x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 51/57, vis 6/6 | 2026-12-26 |
-| [Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark)](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 48.6 (3.47x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 50/57, vis 6/6, gpu-demos 1/6 | 2026-12-26 |
-| [Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark)](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 30.6 (2.22x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6 | 2026-12-26 |
+| [Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark)](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 48.6 (3.47x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/6 | 2026-12-26 |
+| [Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark)](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 30.6 (2.22x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6, gpu-demos 0/5 | 2026-12-26 |
 | Ling-3.3-flash Official Weights (FP8 + DSpark) | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | spec 35.1 (3.55x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 51/57, vis 6/6 | 2026-12-25 |
 | Ling-3.3-flash Official Weights (FP8) | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | logic 9.0 |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-25 |
 | [MOSS-Image-SFT](https://github.com/cantkow/moss-image-base-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS | 46.18 s (50-step) |  |  | images 12/12 | 2026-12-22 |
@@ -2684,34 +2684,34 @@ Serving: engine_commit `b73f0d4996`; binary_sha256 `75831134477f39dcdc9a187da061
 
 ## Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw (mul1 routed MoE, lossless BF16 backbone/CSA/vision via TF_LING_BACKBONE=bf16, 191.86 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 EXL3 2.5bpw mul1 + BF16 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision); served as `Ling-3.3-flash-EXL3-2.5bpw`. Recipe: [github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra). Latest: run `20261226-170254-torchlight-depths` (2026-12-26 17:02, plan torchlight-depths, done).
+Target `ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw (mul1 routed MoE, lossless BF16 backbone/CSA/vision via TF_LING_BACKBONE=bf16, 191.86 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 EXL3 2.5bpw mul1 + BF16 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision); served as `Ling-3.3-flash-EXL3-2.5bpw`. Recipe: [github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra). Latest: run `20261226-190229-voxel-coral` (2026-12-26 19:02, plan voxel-coral, done).
 
 Serving: engine_commit `7ce16ac88c`; binary_sha256 `1ab79406035c3a7fef6be8a062e01ab2a63ffc263d4fbb52fbd45d06b8d98733`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-EXL3-2.5bpw", "object": "model", "creat`; checkpoint `Ling-3.3-flash-EXL3-2.5bpw (mul1, 191.86 GiB, from inclusionAI/Ling-3.3-flash@dc830a57e4d0`; chip `Apple M5 Ultra; 549755813888; 471040`
 
-### 3d game benchmarks
+### voxel
 
-| game | category | mode | status | themes | live fps | hero dist | handover | motion delta | tok/s |
-|---|---|---|---|---:|---:|---:|---|---:|---:|
-| Torchlight Depths: Self-Playing 3D Isometric Dungeon | 3D Isometric Action Game (Three.js) | both | FAIL | 8/8 | 47.5 | 0.0 | OK | 1.0 | 81.2 |
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 88 | 152 | 53 | 21.2 | 45.0 |
 
-![Torchlight Depths: Self-Playing 3D Isometric Dungeon](stats/demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/torchlight-depths.hero.png)
+![The Sunken Coral Metro Station](stats/voxel/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/sunken-coral-metro.hero.png)
 
-Artifacts: [play live game](https://recipes.c21r.com/demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/torchlight-depths.scene.html) · [local game html](stats/demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/torchlight-depths.scene.html) · [8-frame gameplay storyboard](stats/demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/torchlight-depths.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/sunken-coral-metro.scene.html) · [local scene html](stats/voxel/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/sunken-coral-metro.scene.html) · [turntable / storyboard](stats/voxel/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/sunken-coral-metro.turntable.png) · [z-fighting heatmap](stats/voxel/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/sunken-coral-metro.zfight-heatmap.png).
 
-Prompt credit: [@loktar00](https://x.com/loktar00/status/2135188103421657434)
-
-Run yourself: `python3 -m harness run <target> --plan torchlight-depths --no-restart`
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
 
 ### checks
 
 | check | result |
 |---|---|
-| demo-torchlight-depths | FAIL: 0/2 gpu-demo 'torchlight-depths' clean, 1/2 rendered (81.2 tok/s); game live fps=47.5, hero_dist=0.00, motion=1.0; failed: direct: console error: THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false; Program Info Log: Fragment shader is not compiled.; FRAGMENT; ERROR: 0:150: '=' : dimension mismatch; ERROR: 0:150: '=' : cannot convert from 'highp float' to 'highp 2-component vec, repaired on attempt 3/3 (attempt 1: JS exception: TypeError: Cannot read properties of undefined (reading 'set'); at genFloor (demo-torchlight-depths.direct.scene.html:639:1); thinking: JS exception: TypeError: hero.maxHP is not a function; at resetHero (demo-torchlight-depths.thinking.scene.html:976:16); at newRun (demo-torchlight-depths.thinking.scene.html:2221:3); at demo-torchlight-depths.thinking.scene.html:2401:1, missing window.__game with state() and act(name, args), game loop stalled (raf_frames=3), game frames did not animate (max_motion_delta=0.11) |
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean, 2/2 rendered (45.0 tok/s); z-fighting worst=53px, coplanar=152, dup_voxels=88; failed: direct: duplicate/overlapping voxels (88 > 0), coplanar z-fighting face pairs (152 = 152 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 53 px across 4 patches, threshold 32 px); thinking: repetition loop in content |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-26 19:02 | voxel-coral | done |  |  |  |  |
+| 2026-12-26 18:32 | voxel | done |  |  |  |  |
 | 2026-12-26 17:02 | torchlight-depths | done |  |  |  |  |
 | 2026-12-26 13:57 | demo-suite | done |  |  |  |  |
 | 2026-12-26 06:36 | logic | done |  |  |  | 98/107 |
@@ -2719,87 +2719,98 @@ Run yourself: `python3 -m harness run <target> --plan torchlight-depths --no-res
 
 ## Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 177.92 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 FITQ2 2.5bpw fq2p5 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision); served as `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb`. Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks). Latest: run `20261226-115909-logic` (2026-12-26 11:59, plan logic, done).
+Target `ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 177.92 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 FITQ2 2.5bpw fq2p5 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision); served as `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb`. Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks). Latest: run `20261226-135712-demo-suite` (2026-12-26 13:57, plan demo-suite, done).
 
 Serving: engine_commit `b73f0d4996`; binary_sha256 `75831134477f39dcdc9a187da06197e3a7c96b027f49e7b07fae03c97c20ddbb`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw-fp8bb", "object": "model",`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb (fq2p5 routed MoE + verbatim official FP8 backbone, 177.`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
 
-### suite
+### gpu demos
 
-| check | passed |
-|---|---:|
-| mmlu | 50/57 |
-| gsm8k | 48/50 |
+| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---:|
+| Event Horizon: Relativistic Black Hole | Relativistic Raytracing | both | FAIL | 6/6 | 0 | 10.6 | 35.5 |
+| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | FAIL | 6/6 | 0 | 1.6 | 42.3 |
+| Aether Drift: 100K GPU Curl-Noise Particles | GPGPU Particle Simulation | both | FAIL | 6/6 | 0 | 0.4 | 50.9 |
+| Mercuria '94: Liquid Chrome & Prismatic Glass | PBR Raytraced Reflections & Dispersion | both | FAIL | 6/6 | 0 | 36.7 | 48.6 |
+| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | FAIL | 6/6 | 0 | - | 34.5 |
 
-### logic
+![Event Horizon: Relativistic Black Hole](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/black-hole-lensing.hero.png)
 
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 29.5 | 16384 | 701.5 | 0.0 | 23.74 | - |
-| thinking on | 10/10 (100.0%) | 25.7 | 50176 | 806.6 | 1836.0 | 31.41 | - |
+Artifacts: [run live demo](https://recipes.c21r.com/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/black-hole-lensing.scene.html) · [local demo html](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/black-hole-lensing.scene.html) · [8-frame storyboard](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/black-hole-lensing.turntable.png).
 
-### vision
+Run yourself: `python3 -m harness demo <target-or-url> --scene black-hole-lensing --open`
 
-| score | tok/s | avg tok | avg s | missed |
-|---:|---:|---:|---:|---|
-| 6/6 (100.0%) | 21.0 | 51.8 | 2.47 | - |
+![Aurelia: Infinite Fractal Cathedral](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/fractal-golden-cathedral.hero.png)
 
-### speculative
+Artifacts: [run live demo](https://recipes.c21r.com/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/fractal-golden-cathedral.scene.html) · [local demo html](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/fractal-golden-cathedral.scene.html) · [8-frame storyboard](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/fractal-golden-cathedral.turntable.png).
 
-| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
-|---:|---:|---:|---|---|
-| 30.6 | 13.8 | 2.22x | 4/4 | 3.21 tok/rnd (56%) |
+Run yourself: `python3 -m harness demo <target-or-url> --scene fractal-golden-cathedral --open`
+
+![Aether Drift: 100K GPU Curl-Noise Particles](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/gpu-curl-particles.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/gpu-curl-particles.scene.html) · [local demo html](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/gpu-curl-particles.scene.html) · [8-frame storyboard](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/gpu-curl-particles.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene gpu-curl-particles --open`
+
+![Mercuria '94: Liquid Chrome & Prismatic Glass](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/chrome-glass-kinetics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/chrome-glass-kinetics.scene.html) · [local demo html](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/chrome-glass-kinetics.scene.html) · [8-frame storyboard](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/chrome-glass-kinetics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene chrome-glass-kinetics --open`
+
+![Chroma Fluid: GPU Navier-Stokes & Cymatics](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/navier-stokes-cymatics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/navier-stokes-cymatics.scene.html) · [local demo html](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/navier-stokes-cymatics.scene.html).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
 
 ### checks
 
 | check | result |
 |---|---|
-| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1836 chars), 0 leaks |
-| mmlu | measured: mmlu (thinking off): 50/57 (87.7%, 57 subj x 1); 0 errors, 2 cut, 27.6 tok/s (642s) |
-| gsm8k | measured: gsm8k (thinking off): 48/50 (96.0%); 0 errors, 1 cut, 37.1 tok/s (330s) |
-| prefill | pass: 4143 tokens 178.6 tok/s (23.194 s), 16430 tokens 149.2 tok/s (110.146 s), 32813 tokens 157.2 tok/s (208.685 s) |
-| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 24014 tokens; turn1 13165 tok @ 182.9 tok/s (71.983s), warm cache 0.0% (avg ttft 105.18s), 602.4 s |
-| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | pass: 5/5 tool cases right |
-| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 21.0 tok/s |
-| speculative | pass: drafted 30.6 vs plain 13.8 tok/s (2.22x); greedy parity 4/4 exact; engine 3.21 tok/rnd, 56% accept, 104.9 ms/rnd |
+| demo-black-hole-lensing | FAIL: 0/2 gpu-demo 'black-hole-lensing' clean, 1/2 rendered (35.5 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader: ERROR: 0:153: 'constructor' : too many arguments; ERROR: 0:204: 'a' : vector field selection out of range; ERROR: 0:205: 'a' : vector field selection out of range; at compile (demo-black-hole-lensing.direct.scene.html:69:11); thinking: repaired on attempt 2/2 (attempt 1: finish=length) |
+| demo-fractal-golden-cathedral | FAIL: 0/2 gpu-demo 'fractal-golden-cathedral' clean, 1/2 rendered (42.3 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: 0:78: 'constructor' : too many arguments; ERROR: 0:94: 'constructor' : too many arguments; at compile (demo-fractal-golden-cathedral.direct.scene.html:453:11); at program (demo-fractal-golden-cathedral.direct.scene.html:); thinking: demo timeline did not animate (min_orbit_delta=1.56), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader: ERROR: 0:189: 'assign' : l-value required (can't modify a) |
+| demo-gpu-curl-particles | FAIL: 0/2 gpu-demo 'gpu-curl-particles' clean, 1/2 rendered (50.9 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.4), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: shader: ERROR: 0:52: 'sm' : no matching overloaded function found); thinking: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader: ERROR: 0:126: 'outPos' : when EXT_blend_func_extended extension is not enabled, must explicitly specify all locations when using multiple fragment outputs; ERROR: 0:126: 'outVel' : when EXT_blend_func_extended extension is not) |
+| demo-chrome-glass-kinetics | FAIL: 0/2 gpu-demo 'chrome-glass-kinetics' clean, 2/2 rendered (48.6 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: console error: Error: Framebuffer incomplete: 36054; at allocTargets (demo-chrome-glass-kinetics.direct.scene.html:696:11); at resize (demo-chrome-glass-kinetics.direct.scene.html:746:11); at demo-chrome-glass-kinetics.direct.scene.html:1019:1, repaired on attempt 3/3 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile error: ERROR: 0:71: 'half' : Illegal use of reserv); thinking: think-tag leak in content |
+| demo-navier-stokes-cymatics | FAIL: 0/2 gpu-demo 'navier-stokes-cymatics' clean, 0/2 rendered (34.5 tok/s); failed: direct: JS exception: TypeError: Cannot read properties of undefined (reading 'p'); at setStepUniforms (demo-navier-stokes-cymatics.direct.scene.html:448:22); at simStep (demo-navier-stokes-cymatics.direct.scene.html:470:15); at warmup (demo-navier-stokes-cymatics.direct.scene.html:641:5); at Object.setTime (demo-n; thinking: scene did not expose window.__VOXEL_HARNESS within 30s |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-26 13:57 | demo-suite | done |  |  |  |  |
 | 2026-12-26 11:59 | logic | done |  |  |  | 98/107 |
 
 ## Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE, lossless BF16 backbone/CSA/vision via TF_LING_BACKBONE=bf16, 191.66 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 FITQ2 2.5bpw fq2p5 + BF16 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision); served as `Ling-3.3-flash-FITQ2-2.5bpw`. Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra). Latest: run `20261226-172442-torchlight-depths` (2026-12-26 17:24, plan torchlight-depths, done).
+Target `ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE, lossless BF16 backbone/CSA/vision via TF_LING_BACKBONE=bf16, 191.66 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 FITQ2 2.5bpw fq2p5 + BF16 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision); served as `Ling-3.3-flash-FITQ2-2.5bpw`. Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra). Latest: run `20261226-194147-voxel-demo94` (2026-12-26 19:41, plan voxel-demo94, done).
 
 Serving: engine_commit `7ce16ac88c`; binary_sha256 `1ab79406035c3a7fef6be8a062e01ab2a63ffc263d4fbb52fbd45d06b8d98733`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw", "object": "model", "crea`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw (fq2p5, 191.66 GiB, from inclusionAI/Ling-3.3-flash@dc830a57e4`; chip `Apple M5 Ultra; 549755813888; 491520`
 
-### 3d game benchmarks
+### voxel
 
-| game | category | mode | status | themes | live fps | hero dist | handover | motion delta | tok/s |
-|---|---|---|---|---:|---:|---:|---|---:|---:|
-| Torchlight Depths: Self-Playing 3D Isometric Dungeon | 3D Isometric Action Game (Three.js) | both | FAIL | 8/8 | 58.2 | 0.0 | OK | 2.6 | 82.8 |
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | - | 42.7 |
 
-![Torchlight Depths: Self-Playing 3D Isometric Dungeon](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/torchlight-depths.hero.png)
+![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/second-voxelity-94.hero.png)
 
-Artifacts: [play live game](https://recipes.c21r.com/demos/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/torchlight-depths.scene.html) · [local game html](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/torchlight-depths.scene.html) · [8-frame gameplay storyboard](stats/demos/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/torchlight-depths.turntable.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/second-voxelity-94.scene.html) · [local scene html](stats/voxel/ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512/second-voxelity-94.scene.html).
 
-Prompt credit: [@loktar00](https://x.com/loktar00/status/2135188103421657434)
-
-Run yourself: `python3 -m harness run <target> --plan torchlight-depths --no-restart`
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
 
 ### checks
 
 | check | result |
 |---|---|
-| demo-torchlight-depths | FAIL: 0/2 gpu-demo 'torchlight-depths' clean, 2/2 rendered (82.8 tok/s); game live fps=60.2, hero_dist=20.92, motion=2.6; failed: direct: attract AI hero did not move during observation, repaired on attempt 2/2 (attempt 1: JS exception: ReferenceError: Cannot access 'id' before initialization; at spawnEnemy (demo-torchlight-depths.direct.scene.html:662:62); ); thinking: repaired on attempt 3/3 (attempt 1: game did not render a WebGL canvas within 30s (exceptions: SyntaxError: missing ) after argument list)) |
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 0/2 rendered (42.7 tok/s); failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Uncaught); thinking: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile failed: ERROR: 0:274: 'half' : Illegal use of reserved word; ERROR: 0:274: 'half' : syntax error; at compileShader (voxel-second-voxelity-94.thinking.scene.html:127:11); at makeProgram (voxel-second-voxelity-94.t) |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-26 19:41 | voxel-demo94 | done |  |  |  |  |
+| 2026-12-26 19:00 | voxel-coral | done |  |  |  |  |
+| 2026-12-26 18:32 | voxel | done |  |  |  |  |
 | 2026-12-26 17:24 | torchlight-depths | done |  |  |  |  |
 | 2026-12-26 13:57 | demo-suite | done |  |  |  |  |
 | 2026-12-26 11:14 | logic | done |  |  |  | 99/107 |

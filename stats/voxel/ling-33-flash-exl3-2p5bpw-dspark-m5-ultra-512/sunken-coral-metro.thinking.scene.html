@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The Sunken Coral Metro Station</title>
+<style>
+  html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#050014; }
+  canvas { display:block; }
+  #caption {
+    position:fixed; left:14px; top:12px; z-index:10; pointer-events:none;
+    font-family:ui-monospace, Menlo, Consolas, "Courier New", monospace;
+    color:#9ffcff; text-transform:uppercase; letter-spacing:.14em;
+    text-shadow:0 0 8px #00e5ff, 0 0 2px #000;
+  }
+  #caption strong { display:block; font-size:13px; }
+  #caption span { display:block; font-size:10px; opacity:.72; margin-top:3px; letter-spacing:.08em; }
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="caption"><strong>The Sunken Coral Metro Station</strong><span>drag to orbit · scroll to zoom · voxel diorama</span></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ------------------------------------------------------------------
+   Voxel convention: integer voxel (x,y,z) occupies [x,x+1] x [y,y+1] x [z,z+1].
+   Integer planes sit at integer coordinates. "deck y=6" = surface plane y=6
+   (layer y=5). Grid: x[-16,15], z[-16,15], y[0,23]. Plinth top rests at y=0.
+------------------------------------------------------------------- */
+const X_MIN=-16, X_MAX=15, Y_MIN=0, Y_MAX=23, Z_MIN=-16, Z_MAX=15;
+const TX_MIN=-15, TX_MAX=14, TZ_MIN=-1, TZ_MAX=13; // flooded trench footprint
+const voxelMap = new Map();
+
+function setVoxel(x,y,z,matKey,opts={}){
+  x=Math.round(x); y=Math.round(y); z=Math.round(z);
+  if(!Number.isInteger(x)||!Number.isInteger(y)||!Number.isInteger(z)) return false;
+  if(x<X_MIN||x>X_MAX||y<Y_MIN||y>Y_MAX||z<Z_MIN||z>Z_MAX) return false;
+  if(typeof matKey!=='string'||matKey.length===0) return false;
+  const key=x+','+y+','+z;
+  if(voxelMap.has(key) && !opts.replace) return false; // skip duplicates; replace allowed intentionally
+  voxelMap.set(key,{x,y,z,matKey});
+  return true;
+}
+
+function hashString(s){ let h=2166136261>>>0; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619)>>>0; } return h>>>0; }
+function makeRng(seed){ let s=seed>>>0; return function(){ s=(Math.imul(s,1664525)+1013904223)>>>0; return s/4294967296; }; }
+
+/* ------------------------- 16x16 pixel textures ------------------------- */
+const pixelTexCache = new Map();
+function makePixelTexture(key){
+  if(pixelTexCache.has(key)) return pixelTexCache.get(key);
+  const c=document.createElement('canvas'); c.width=16; c.height=16;
+  const ctx=c.getContext('2d'); const r=makeRng(hashString(key));
+  const px=(x,y,col)=>{ ctx.fillStyle=col; ctx.fillRect(x,y,1,1); };
+  const noise=(base,a,b,p)=>{ for(let y=0;y<16;y++)for(let x=0;x<16;x++){ const v=r(); px(x,y, v<p?a:(v>1-p?b:base)); } };
+  switch(key){
+    case 'bedrock': noise('#10141c','#1c2430','#0a0d12',0.18); for(let i=0;i<10;i++) px(Math.floor(r()*16),Math.floor(r()*16),'#2a3442'); break;
+    case 'masonry': for(let y=0;y<16;y++)for(let x=0;x<16;x++){ const v=r(); px(x,y, y%4===0?'#2a363e':(v<0.12?'#465860':(v>0.9?'#2f3c44':'#3a4a52'))); } for(let i=0;i<6;i++) px(Math.floor(r()*16),Math.floor(r()*16),'#5a7078'); break;
+    case 'sand': noise('#c2b280','#d8c898','#a89868',0.22); for(let i=0;i<8;i++) px(Math.floor(r()*16),Math.floor(r()*16),'#e8e0c0'); break;
+    case 'tileDark': for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x,y,(x%4===0||y%4===0)?'#0a2a2a':(r()<0.1?'#1a5a5a':'#0f3a3a')); break;
+    case 'tileCream': for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x,y,(x%4===0||y%4===0)?'#c8bca0':(r()<0.12?'#fff8e0':'#e8dcc0')); break;
+    case 'tileWall': for(let y=0;y<16;y++)for(let x=0;x<16;x++){ const chk=(Math.floor(x/4)+Math.floor(y/4))%2; px(x,y,(x%4===0||y%4===0)?'#0a2020':(chk?'#1a4a4a':'#d8ccb0')); } break;
+    case 'stripeBlack': for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x,y,((x+y)%8)<2?'#ffd21f':'#101010'); break;
+    case 'stripeYellow': for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x,y,((x+y)%8)<2?'#101010':'#ffd21f'); break;
+    case 'steel': noise('#465866','#5a6c7a','#364856',0.16); [[1,1],[14,1],[1,14],[14,14]].forEach(p=>px(p[0],p[1],'#9aaab8')); break;
+    case 'steelDark': for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x,y,(x%8===0)?'#18222a':(r()<0.1?'#5a6a78':'#202c36')); [[2,2],[13,2],[2,13],[13,13]].forEach(p=>px(p[0],p[1],'#6a7a88')); break;
+    case 'brass': noise('#c9971c','#ffd76a','#8a6410',0.2); break;
+    case 'timber': for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x,y,(y%3===0)?'#5a3a20':(r()<0.12?'#9a6a40':'#7a5230')); break;
+    case 'crimson': for(let y=0;y<16;y++)for(let x=0;x<16;x++){ const v=r(); px(x,y, y>11?'#6a1622':(v<0.14?'#7a1a28':(v>0.88?'#b83a4a':'#9a2433'))); } break;
+    case 'cream': noise('#efe3c4','#fff8e0','#d8ccb0',0.16); break;
+    case 'roofTeal': for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x,y,(x%4===0)?'#10323c':(r()<0.1?'#2a6a78':'#16424e')); break;
+    case 'windowGlass': for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x,y,((x+y)%7===0)?'#e8ffff':'#bfe8ff'); break;
+    case 'coralPink': noise('#ff5f9e','#ffd0e8','#c23a78',0.22); break;
+    case 'coralOrange': noise('#ff8c3a','#ffd0a0','#c25a1a',0.22); break;
+    case 'coralViolet': noise('#9b5cff','#d0b0ff','#6a3ac2',0.22); break;
+    case 'coralMint': noise('#5fffc1','#d0ffe8','#2ac28a',0.22); break;
+    case 'kelp': for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x,y,(x===0||x===15)?'#3aaa6a':(r()<0.14?'#165a3a':'#1f7a4a')); break;
+    case 'amberGlow': for(let y=0;y<16;y++)for(let x=0;x<16;x++){ const d=Math.abs(x-7.5)+Math.abs(y-7.5); px(x,y,d<5?'#ffe0a0':(d<11?'#ffb347':'#c27a20')); } break;
+    case 'seat': for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x,y,(y<6&&r()<0.5)?'#ffb347':(r()<0.12?'#a86a38':'#8a5a30')); break;
+    default: noise('#888888','#aaaaaa','#666666',0.2);
+  }
+  const tex=new THREE.CanvasTexture(c);
+  tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter; tex.generateMipmaps=false;
+  tex.colorSpace=THREE.SRGBColorSpace; tex.wrapS=THREE.ClampToEdgeWrapping; tex.wrapT=THREE.ClampToEdgeWrapping;
+  pixelTexCache.set(key,tex); return tex;
+}
+
+function stdMat(key,opts={}){
+  const tex=makePixelTexture(key);
+  return new THREE.MeshStandardMaterial(Object.assign({map:tex, side:THREE.FrontSide, roughness:0.85, metalness:0.05},opts));
+}
+const voxelMats={};
+function buildVoxelMaterials(){
+  voxelMats.bedrock=stdMat('bedrock',{roughness:0.95});
+  voxelMats.masonry=stdMat('masonry',{roughness:0.8});
+  voxelMats.sand=stdMat('sand',{roughness:0.95});
+  voxelMats.tileDark=stdMat('tileDark',{roughness:0.55});
+  voxelMats.tileCream=stdMat('tileCream',{roughness:0.55});
+  voxelMats.tileWall=stdMat('tileWall',{roughness:0.6});
+  voxelMats.stripeBlack=stdMat('stripeBlack',{roughness:0.6});
+  voxelMats.stripeYellow=stdMat('stripeYellow',{roughness:0.6});
+  voxelMats.steel=stdMat('steel',{roughness:0.45,metalness:0.55});
+  voxelMats.steelDark=stdMat('steelDark',{roughness:0.5,metalness:0.5});
+  voxelMats.brass=stdMat('brass',{roughness:0.35,metalness:0.7});
+  voxelMats.timber=stdMat('timber',{roughness:0.85});
+  voxelMats.crimson=stdMat('crimson',{roughness:0.7});
+  voxelMats.cream=stdMat('cream',{roughness:0.6});
+  voxelMats.roofTeal=stdMat('roofTeal',{roughness:0.5,metalness:0.35});
+  voxelMats.windowGlass=stdMat('windowGlass',{transparent:true,opacity:0.38,color:0xcfefff,emissive:0xff9944,emissiveIntensity:0.25,depthWrite:false,roughness:0.2,metalness:0});
+  voxelMats.coralPink=stdMat('coralPink',{emissive:0xff5f9e,emissiveMap:makePixelTexture('coralPink'),emissiveIntensity:0.7,roughness:0.6});
+  voxelMats.coralOrange=stdMat('coralOrange',{emissive:0xff8c3a,emissiveMap:makePixelTexture('coralOrange'),emissiveIntensity:0.7,roughness:0.6});
+  voxelMats.coralViolet=stdMat('coralViolet',{emissive:0x9b5cff,emissiveMap:makePixelTexture('coralViolet'),emissiveIntensity:0.7,roughness:0.6});
+  voxelMats.coralMint=stdMat('coralMint',{emissive:0x5fffc1,emissiveMap:makePixelTexture('coralMint'),emissiveIntensity:0.7,roughness:0.6});
+  voxelMats.kelp=stdMat('kelp',{emissive:0x1f7a4a,emissiveIntensity:0.18,roughness:0.8});
+  voxelMats.amberGlow=stdMat('amberGlow',{emissive:0xffaa33,emissiveMap:makePixelTexture('amberGlow'),emissiveIntensity:1.3,roughness:0.4});
+  voxelMats.seat=stdMat('seat',{emissive:0xff8844,emissiveIntensity:0.35,roughness:0.7});
+}
+buildVoxelMaterials();
+
+const waterMat=new THREE.MeshStandardMaterial({color:0x19e0d0,transparent:true,opacity:0.52,emissive:0x0aa0a0,emissiveIntensity:0.35,roughness:0.15,metalness:0,depthWrite:false,side:THREE.FrontSide});
+const glassCyanMat=new THREE.MeshStandardMaterial({color:0x7fefff,transparent:true,opacity:0.28,emissive:0x22d8ff,emissiveIntensity:0.4,roughness:0.2,metalness:0,depthWrite:false,side:THREE.FrontSide});
+const bubbleMat=new THREE.MeshStandardMaterial({color:0xdfffff,transparent:true,opacity:0.55,emissive:0x88ffff,emissiveIntensity:0.6,roughness:0.1,metalness:0,depthWrite:false,side:THREE.FrontSide});
+const rimMat=new THREE.MeshStandardMaterial({color:0x00e5ff,emissive:0x00e5ff,emissiveIntensity:1.5,roughness:0.3,metalness:0.2,side:THREE.FrontSide});
+const plinthMat=new THREE.MeshStandardMaterial({color:0x0a0e14,roughness:0.7,metalness:0.3,side:THREE.FrontSide});
+
+/* ------------------------------- scene -------------------------------- */
+const scene=new THREE.Scene();
+const skyCanvas=document.createElement('canvas'); skyCanvas.width=2; skyCanvas.height=256;
+const sctx=skyCanvas.getContext('2d');
+const skyGrad=sctx.createLinearGradient(0,0,0,256);
+skyGrad.addColorStop(0,'#02000a'); skyGrad.addColorStop(0.45,'#120a3a'); skyGrad.addColorStop(0.75,'#0a1a3a'); skyGrad.addColorStop(1,'#071018');
+sctx.fillStyle=skyGrad; sctx.fillRect(0,0,2,256);
+const skyTex=new THREE.CanvasTexture(skyCanvas); skyTex.colorSpace=THREE.SRGBColorSpace;
+scene.background=skyTex;
+scene.fog=new THREE.Fog(0x070718,70,180);
+
+const camera=new THREE.PerspectiveCamera(36, window.innerWidth/window.innerHeight, 0.5, 220);
+const renderer=new THREE.WebGLRenderer({antialias:true, alpha:false, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.18;
+document.body.appendChild(renderer.domElement);
+
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,6.5,0);
+controls.enableDamping=true; controls.dampingFactor=0.06;
+controls.enablePan=false;
+controls.minDistance=18; controls.maxDistance=120;
+controls.minPolarAngle=0.15; controls.maxPolarAngle=1.45;
+controls.autoRotate=true; controls.autoRotateSpeed=60/28; // ~28 s / revolution
+
+/* ------------------------------- lights ------------------------------- */
+const hemi=new THREE.HemisphereLight(0x5a6fbf,0x0a1a2a,0.55); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffd9a0,2.4);
+sun.position.set(-26,34,18); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-32; sun.shadow.camera.right=32; sun.shadow.camera.top=32; sun.shadow.camera.bottom=-32;
+sun.shadow.camera.near=1; sun.shadow.camera.far=90;
+sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.03;
+scene.add(sun); scene.add(sun.target); sun.target.position.set(0,6,0);
+const coolFill=new THREE.DirectionalLight(0x4a7aff,0.5); coolFill.position.set(20,18,-16); scene.add(coolFill);
+
+function addPoint(color,intensity,distance,pos){
+  const l=new THREE.PointLight(color,intensity,distance,2); l.position.copy(pos); scene.add(l); return l;
+}
+const underwaterLights=[
+  addPoint(0x22e0ff,26,30,new THREE.Vector3(0,4.2,6.5)),
+  addPoint(0x22e0ff,16,24,new THREE.Vector3(-10,4.2,6.5)),
+  addPoint(0x22e0ff,16,24,new THREE.Vector3(10,4.2,6.5))
+];
+const lightFlickers=[];
+const neonFlickers=[];
+
+/* --------------------- geometry self-check / thin boxes --------------------- */
+const thinBoxes=[];
+function makeBounds(pos,size){ return {min:{x:pos.x-size.x/2,y:pos.y-size.y/2,z:pos.z-size.z/2}, max:{x:pos.x+size.x/2,y:pos.y+size.y/2,z:pos.z+size.z/2}}; }
+function overlapInterval(a0,a1,b0,b1,eps=1e-4){ return a0 < b1-eps && a1 > b0+eps; }
+function overlaps(aMin,aMax,bMin,bMax,eps=1e-4){
+  return overlapInterval(aMin.x,aMax.x,bMin.x,bMax.x,eps) && overlapInterval(aMin.y,aMax.y,bMin.y,bMax.y,eps) && overlapInterval(aMin.z,aMax.z,bMin.z,bMax.z,eps);
+}
+function faceCoplanarConflict(aMin,aMax,bMin,bMax){
+  const eps=0.02;
+  for(const axis of ['x','y','z']){
+    const others=axis==='x'?['y','z']:(axis==='y'?['x','z']:['x','y']);
+    const aP=[aMin[axis],aMax[axis]], bP=[bMin[axis],bMax[axis]];
+    for(const p of aP) for(const q of bP){
+      if(Math.abs(p-q)<eps){
+        if(overlapInterval(aMin[others[0]],aMax[others[0]],bMin[others[0]],bMax[others[0]]) &&
+           overlapInterval(aMin[others[1]],aMax[others[1]],bMin[others[1]],bMax[others[1]])) return true;
+      }
+    }
+  }
+  return false;
+}
+function occupiedRange(min,max){
+  return {
+    x0:Math.max(X_MIN,Math.floor(min.x)-1), x1:Math.min(X_MAX,Math.ceil(max.x)+1),
+    y0:Math.max(Y_MIN,Math.floor(min.y)-1), y1:Math.min(Y_MAX,Math.ceil(max.y)+1),
+    z0:Math.max(Z_MIN,Math.floor(min.z)-1), z1:Math.min(Z_MAX,Math.ceil(max.z)+1)
+  };
+}
+function intersectsOccupied(min,max){
+  const rg=occupiedRange(min,max);
+  for(let x=rg.x0;x<=rg.x1;x++)for(let y=rg.y0;y<=rg.y1;y++)for(let z=rg.z0;z<=rg.z1;z++){
+    if(voxelMap.has(x+','+y+','+z)){
+      const vm={x,y,z}, vx={x:x+1,y:y+1,z:z+1};
+      if(overlaps(min,max,vm,vx)) return true;
+    }
+  }
+  return false;
+}
+function occupiedFaceConflict(min,max){
+  const rg=occupiedRange(min,max);
+  for(let x=rg.x0;x<=rg.x1;x++)for(let y=rg.y0;y<=rg.y1;y++)for(let z=rg.z0;z<=rg.z1;z++){
+    if(voxelMap.has(x+','+y+','+z)){
+      const vm={x,y,z}, vx={x:x+1,y:y+1,z:z+1};
+      if(faceCoplanarConflict(min,max,vm,vx)) return true;
+    }
+  }
+  return false;
+}
+function conflictsWithThin(min,max){
+  for(const tb of thinBoxes){
+    if(overlaps(min,max,tb.min,tb.max)) return true;
+    if(faceCoplanarConflict(min,max,tb.min,tb.max)) return true;
+  }
+  return false;
+}
+function thinFaceConflict(min,max){
+  for(const tb of thinBoxes){ if(faceCoplanarConflict(min,max,tb.min,tb.max)) return true; }
+  return false;
+}
+function registerThin(mesh,size,pos,name){
+  const b=makeBounds(pos,size); thinBoxes.push({min:b.min,max:b.max,name}); return mesh;
+}
+function addThinBox(opts){
+  try{
+    const b=makeBounds(opts.pos,opts.size);
+    if(intersectsOccupied(b.min,b.max)||occupiedFaceConflict(b.min,b.max)||conflictsWithThin(b.min,b.max)) return null;
+    const geo=opts.geometry||new THREE.BoxGeometry(opts.size.x,opts.size.y,opts.size.z);
+    const mesh=new THREE.Mesh(geo,opts.material);
+    mesh.position.set(opts.pos.x,opts.pos.y,opts.pos.z);
+    mesh.castShadow=!!opts.castShadow; mesh.receiveShadow=!!opts.receiveShadow;
+    mesh.renderOrder=opts.renderOrder||0; mesh.name=opts.name||'thin';
+    scene.add(mesh); registerThin(mesh,opts.size,opts.pos,mesh.name); return mesh;
+  }catch(e){ return null; }
+}
+function addPanelMesh(opts){
+  try{
+    const b=makeBounds(opts.pos,opts.size);
+    if(intersectsOccupied(b.min,b.max)||occupiedFaceConflict(b.min,b.max)||conflictsWithThin(b.min,b.max)) return null;
+    const geo=new THREE.BoxGeometry(opts.size.x,opts.size.y,opts.size.z);
+    const mesh=new THREE.Mesh(geo,opts.materials);
+    mesh.position.set(opts.pos.x,opts.pos.y,opts.pos.z);
+    mesh.castShadow=false; mesh.receiveShadow=false; mesh.renderOrder=opts.renderOrder||0; mesh.name=opts.name||'panel';
+    scene.add(mesh); registerThin(mesh,opts.size,opts.pos,mesh.name); return mesh;
+  }catch(e){ return null; }
+}
+
+/* ------------------------------ voxel build ------------------------------ */
+function archTop(z){ const t=(z+1)/14; return 4+Math.floor(4*Math.sin(Math.PI*t)); }
+
+function buildTerrain(){
+  for(let x=X_MIN;x<=X_MAX;x++)for(let z=Z_MIN;z<=Z_MAX;z++){
+    setVoxel(x,0,z,'bedrock'); setVoxel(x,1,z,'bedrock'); setVoxel(x,2,z,'masonry');
+    const inTrench=(x>=TX_MIN&&x<=TX_MAX&&z>=TZ_MIN&&z<=TZ_MAX);
+    if(!inTrench){ setVoxel(x,3,z,'masonry'); setVoxel(x,4,z,'sand'); }
+  }
+}
+function buildPlatform(){
+  for(let x=X_MIN;x<=X_MAX;x++)for(let z=-15;z<=-2;z++){
+    if(z===-2){ const m=(((x%4)+4)%4)<2?'stripeYellow':'stripeBlack'; setVoxel(x,5,z,m); }
+    else { const m=((x+z)&1)===0?'tileDark':'tileCream'; setVoxel(x,5,z,m); }
+  }
+}
+function buildBackWall(){
+  for(let x=X_MIN;x<=X_MAX;x++)for(let y=6;y<=15;y++){
+    const pil=(x===-8||x===0||x===8);
+    setVoxel(x,y,-15,pil?'steelDark':'tileWall');
+  }
+  for(let x=X_MIN;x<=X_MAX;x++) setVoxel(x,16,-15,'steelDark');
+  for(const x of [-8,0,8]) setVoxel(x,17,-15,'steelDark');
+  for(let x=X_MIN;x<=X_MAX;x++) setVoxel(x,16,-10,'steelDark'); // lantern cross-beam
+}
+const platformLanterns=[[-12,-10],[-4,-10],[4,-10],[12,-10]];
+function buildPlatformFurniture(){
+  for(const [x,z] of platformLanterns){
+    setVoxel(x,15,z,'brass'); setVoxel(x,14,z,'brass'); setVoxel(x,13,z,'brass'); setVoxel(x,12,z,'amberGlow');
+  }
+  for(const x of [-14,-10,-6,-2,2,6,10,14]){ setVoxel(x,6,-3,'brass'); setVoxel(x,7,-3,'brass'); }
+  // timber bench
+  for(const x of [-4,0]) for(const z of [-8,-7]) setVoxel(x,6,z,'timber');
+  for(let x=-4;x<=0;x++)for(let z=-8;z<=-7;z++) setVoxel(x,7,z,'timber');
+  for(let x=-4;x<=0;x++) setVoxel(x,8,-9,'timber');
+}
+function growCoral(cx,cz,matKey,seed){
+  const r=makeRng(seed); const h=4+Math.floor(r()*4); let x=cx,z=cz;
+  for(let i=0;i<h;i++){
+    const y=3+i; setVoxel(x,y,z,matKey);
+    if(r()<0.65){ const dx=Math.floor(r()*3)-1,dz=Math.floor(r()*3)-1; setVoxel(x+dx,y,z+dz,matKey); if(r()<0.35) setVoxel(x+dx,y+1,z+dz,matKey); }
+    if(r()<0.35){ x+=Math.floor(r()*3)-1; z+=Math.floor(r()*3)-1; }
+  }
+}
+function growKelp(cx,cz,seed){
+  const r=makeRng(seed); const h=5+Math.floor(r()*4);
+  for(let y=3;y<3+h;y++){ const sway=Math.round(Math.sin(y*0.9+seed)); setVoxel(cx+sway,y,cz,'kelp'); if(r()<0.3) setVoxel(cx+sway+1,y,cz,'kelp'); }
+}
+function buildTrenchLife(){
+  const coralSpots=[[-13,0,'coralPink',11],[-10,10,'coralOrange',22],[-5,12,'coralViolet',33],[0,0,'coralMint',44],[5,11,'coralPink',55],[10,12,'coralOrange',66],[13,10,'coralViolet',77],[-13,12,'coralMint',88]];
+  for(const [x,z,m,s] of coralSpots) growCoral(x,z,m,s);
+  const kelpSpots=[[-12,12,101],[-6,12,202],[0,12,303],[6,12,404],[12,12,505],[-12,0,606],[12,0,707]];
+  for(const [x,z,s] of kelpSpots) growKelp(x,z,s);
+}
+function buildTunnelRibs(){
+  for(const x of [8,10,12,14]){
+    for(let z=TZ_MIN;z<=TZ_MAX;z++){
+      const yt=archTop(z);
+      setVoxel(x,yt,z,'steelDark'); if(yt-1>=3) setVoxel(x,yt-1,z,'steelDark');
+      if(z===TZ_MIN||z===TZ_MAX){ for(let y=3;y<=yt;y++) setVoxel(x,y,z,'steelDark'); }
+    }
+  }
+}
+function buildTram(){
+  const X0=-8,X1=6,Z0=1,Z1=8;
+  for(let x=X0;x<=X1;x++)for(let z=Z0;z<=Z1;z++){ setVoxel(x,4,z,'crimson'); setVoxel(x,5,z,'crimson'); }
+  const winX=[-6,-4,-2,0,2,4];
+  for(let y=6;y<=8;y++)for(let x=X0;x<=X1;x++)for(let z=Z0;z<=Z1;z++){
+    const per=(x===X0||x===X1||z===Z0||z===Z1); if(!per) continue;
+    let m='cream';
+    if(y===7){
+      if(x===X0||x===X1){ if(z>=3&&z<=6) m='windowGlass'; }
+      else if(z===Z0||z===Z1){ if(winX.includes(x)) m='windowGlass'; }
+    }
+    setVoxel(x,y,z,m);
+  }
+  for(const x of winX) for(const z of [3,6]) setVoxel(x,6,z,'seat');
+  for(const x of [-4,0,4]) setVoxel(x,8,4,'amberGlow');
+  for(let x=X0;x<=X1;x++)for(let z=Z0;z<=Z1;z++) setVoxel(x,9,z,'roofTeal');
+  for(const x of [-6,-2,2]) for(const z of [3,6]) setVoxel(x,10,z,'steelDark');
+}
+buildTerrain(); buildPlatform(); buildBackWall(); buildPlatformFurniture(); buildTrenchLife(); buildTunnelRibs(); buildTram();
+
+/* --------------------------- instanced voxel batches --------------------------- */
+const voxelMeshes=[];
+function emitVoxelBatches(){
+  const batches=new Map();
+  for(const v of voxelMap.values()){ if(!batches.has(v.matKey)) batches.set(v.matKey,[]); batches.get(v.matKey).push(v); }
+  const geo=new THREE.BoxGeometry(1,1,1); const dummy=new THREE.Object3D();
+  for(const [matKey,arr] of batches){
+    const mat=voxelMats[matKey]||new THREE.MeshStandardMaterial({color:0xff00ff,side:THREE.FrontSide});
+    const mesh=new THREE.InstancedMesh(geo,mat,arr.length);
+    for(let i=0;i<arr.length;i++){ const v=arr[i]; dummy.position.set(v.x+0.5,v.y+0.5,v.z+0.5); dummy.rotation.set(0,0,0); dummy.scale.set(1,1,1); dummy.updateMatrix(); mesh.setMatrixAt(i,dummy.matrix); }
+    mesh.instanceMatrix.needsUpdate=true;
+    mesh.castShadow=!mat.transparent; mesh.receiveShadow=true; mesh.renderOrder=mat.transparent?5:0;
+    mesh.name='voxels_'+matKey; scene.add(mesh); voxelMeshes.push(mesh);
+  }
+}
+emitVoxelBatches();
+
+/* ------------------------- plinth, rails, signs, glass ------------------------- */
+function buildPlinth(){
+  const top=new THREE.Mesh(new THREE.BoxGeometry(33,0.6,33),plinthMat); top.position.set(0,-0.3,0); top.receiveShadow=true; scene.add(top);
+  const bot=new THREE.Mesh(new THREE.BoxGeometry(34,0.4,34),plinthMat); bot.position.set(0,-0.8,0); bot.receiveShadow=true; scene.add(bot);
+}
+buildPlinth();
+
+function makeSignTexture(text,color){
+  const c=document.createElement('canvas'); c.width=192; c.height=64; const ctx=c.getContext('2d');
+  ctx.fillStyle='#071018'; ctx.fillRect(0,0,192,64);
+  ctx.strokeStyle=color; ctx.lineWidth=4; ctx.strokeRect(4,4,184,56);
+  ctx.fillStyle=color; ctx.font='bold 30px "Courier New", monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(text,96,34);
+  ctx.fillStyle='rgba(0,0,0,0.28)'; for(let y=0;y<64;y+=4) ctx.fillRect(0,y,192,1);
+  const tex=new THREE.CanvasTexture(c); tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter; tex.generateMipmaps=false; tex.colorSpace=THREE.SRGBColorSpace; return tex;
+}
+function makePlaqueTexture(seed){
+  const c=document.createElement('canvas'); c.width=96; c.height=48; const ctx=c.getContext('2d'); const r=makeRng(seed);
+  ctx.fillStyle='#071018'; ctx.fillRect(0,0,96,48);
+  ctx.strokeStyle='#22d8ff'; ctx.lineWidth=3; ctx.strokeRect(3,3,90,42);
+  ctx.fillStyle='#ffd21f'; ctx.fillRect(8,22,80,4);
+  for(let i=0;i<5;i++){ const x=12+i*18; ctx.fillStyle=i%2?'#ff5f9e':'#5fffc1'; ctx.fillRect(x-3,19,6,10); }
+  ctx.fillStyle='#9ffcff'; ctx.font='bold 10px monospace'; ctx.textAlign='left'; ctx.fillText('TIDE LINE',8,12);
+  const tex=new THREE.CanvasTexture(c); tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter; tex.generateMipmaps=false; tex.colorSpace=THREE.SRGBColorSpace; return tex;
+}
+const signSideMat=new THREE.MeshStandardMaterial({color:0x101820,roughness:0.6,metalness:0.2,side:THREE.FrontSide});
+function buildSigns(){
+  const signs=[['METRO 04','#22d8ff',-12],['CORAL BAY','#ff5f9e',-4],['TIDE LINE','#ff8c3a',4],['SUB-04','#9b5cff',12]];
+  let i=0;
+  for(const [text,color,cx] of signs){
+    const tex=makeSignTexture(text,color);
+    const front=new THREE.MeshStandardMaterial({map:tex,emissiveMap:tex,emissive:0xffffff,emissiveIntensity:1.6,color:0xffffff,roughness:0.4,metalness:0,side:THREE.FrontSide});
+    addPanelMesh({name:'neon_'+text,size:{x:6,y:2,z:0.1},pos:{x:cx,y:10,z:-13.87},materials:[signSideMat,signSideMat,signSideMat,signSideMat,front,signSideMat]});
+    neonFlickers.push({mat:front,base:1.6,phase:i*1.7,speed:12+i});
+    const ptex=makePlaqueTexture(100+i);
+    const pfront=new THREE.MeshStandardMaterial({map:ptex,emissiveMap:ptex,emissive:0xffffff,emissiveIntensity:0.55,color:0xffffff,roughness:0.5,metalness:0,side:THREE.FrontSide});
+    addPanelMesh({name:'plaque_'+text,size:{x:3,y:1.2,z:0.08},pos:{x:cx,y:7.8,z:-13.87},materials:[signSideMat,signSideMat,signSideMat,signSideMat,pfront,signSideMat]});
+    neonFlickers.push({mat:pfront,base:0.55,phase:i*2.3+1,speed:3});
+    i++;
+  }
+}
+function buildThinElements(){
+  const railGeo=new THREE.BoxGeometry(29,0.12,0.18);
+  addThinBox({name:'railA',size:{x:29,y:0.12,z:0.18},pos:{x:0,y:3.18,z:2.5},material:voxelMats.steel,geometry:railGeo,castShadow:true});
+  addThinBox({name:'railB',size:{x:29,y:0.12,z:0.18},pos:{x:0,y:3.18,z:6.5},material:voxelMats.steel,geometry:railGeo,castShadow:true});
+  const bogieGeo=new THREE.BoxGeometry(10,0.6,1.2);
+  addThinBox({name:'bogieA',size:{x:10,y:0.6,z:1.2},pos:{x:-1,y:3.60,z:2.5},material:voxelMats.steelDark,geometry:bogieGeo,castShadow:true});
+  addThinBox({name:'bogieB',size:{x:10,y:0.6,z:1.2},pos:{x:-1,y:3.60,z:6.5},material:voxelMats.steelDark,geometry:bogieGeo,castShadow:true});
+  // brass roof pantograph (offset >=0.06 from roof plane y=10)
+  addThinBox({name:'pantoBase',size:{x:3,y:0.12,z:0.12},pos:{x:-1,y:10.12,z:4.5},material:voxelMats.brass,castShadow:true});
+  addThinBox({name:'pantoPostL',size:{x:0.12,y:1.2,z:0.12},pos:{x:-2.2,y:10.84,z:4.5},material:voxelMats.brass,castShadow:true});
+  addThinBox({name:'pantoPostR',size:{x:0.12,y:1.2,z:0.12},pos:{x:0.2,y:10.84,z:4.5},material:voxelMats.brass,castShadow:true});
+  addThinBox({name:'pantoTop',size:{x:2.8,y:0.12,z:0.12},pos:{x:-1,y:11.56,z:4.5},material:voxelMats.brass,castShadow:true});
+  addThinBox({name:'pantoHead',size:{x:1.6,y:0.08,z:0.2},pos:{x:-1,y:11.72,z:4.5},material:voxelMats.brass,castShadow:true});
+  // recessed cyan glass segments between steel ribs (offset in x from rib faces)
+  const glassGeo=new THREE.BoxGeometry(0.12,0.76,0.76);
+  for(const gx of [9.5,11.5,13.5]){
+    for(let z=TZ_MIN;z<=TZ_MAX;z++){
+      const yt=archTop(z);
+      addThinBox({name:'glassU',size:{x:0.12,y:0.76,z:0.76},pos:{x:gx,y:yt+0.5,z:z+0.5},material:glassCyanMat,geometry:glassGeo,renderOrder:11});
+      addThinBox({name:'glassL',size:{x:0.12,y:0.76,z:0.76},pos:{x:gx,y:yt-0.5,z:z+0.5},material:glassCyanMat,geometry:glassGeo,renderOrder:11});
+    }
+  }
+  // glowing cyan plinth rim, offset 0.06 outward from plinth faces
+  addThinBox({name:'rimF',size:{x:32.8,y:0.08,z:0.08},pos:{x:0,y:-0.25,z:16.60},material:rimMat});
+  addThinBox({name:'rimB',size:{x:32.8,y:0.08,z:0.08},pos:{x:0,y:-0.25,z:-16.60},material:rimMat});
+  addThinBox({name:'rimR',size:{x:0.08,y:0.08,z:32.8},pos:{x:16.60,y:-0.25,z:0},material:rimMat});
+  addThinBox({name:'rimL',size:{x:0.08,y:0.08,z:32.8},pos:{x:-16.60,y:-0.25,z:0},material:rimMat});
+}
+buildSigns(); buildThinElements();
+
+/* ------------------------- continuous water envelope ------------------------- */
+let waterMesh=null;
+function addWater(){
+  try{
+    const minX=-14.94,maxX=14.94,minZ=-0.94,maxZ=13.94,bottom=3.08,top=4.92;
+    const size={x:maxX-minX,y:top-bottom,z:maxZ-minZ};
+    const pos={x:(minX+maxX)/2,y:(bottom+top)/2,z:(minZ+maxZ)/2};
+    const b=makeBounds(pos,size);
+    // Water is a continuous volume envelope: submerged voxels intentionally occupy its
+    // interior, so the envelope audits face-coplanarity (never touches concrete/tram faces).
+    if(occupiedFaceConflict(b.min,b.max)||thinFaceConflict(b.min,b.max)) return;
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(size.x,size.y,size.z),waterMat);
+    mesh.position.set(pos.x,pos.y,pos.z); mesh.renderOrder=10; mesh.castShadow=false; mesh.receiveShadow=false; mesh.name='water';
+    scene.add(mesh); waterMesh=mesh;
+  }catch(e){ /* never fatal */ }
+}
+addWater();
+
+/* ------------------------------ rising bubbles ------------------------------ */
+let bubbleMesh=null; const bubbleData=[]; const bubbleDummy=new THREE.Object3D();
+function addBubbles(){
+  const count=90; const geo=new THREE.BoxGeometry(0.14,0.14,0.14);
+  bubbleMesh=new THREE.InstancedMesh(geo,bubbleMat,count); bubbleMesh.renderOrder=12; bubbleMesh.castShadow=false; bubbleMesh.frustumCulled=false; bubbleMesh.name='bubbles';
+  const r=makeRng(4242);
+  for(let i=0;i<count;i++){
+    let x,z,guard=0;
+    do{ x=-14+r()*28; z=-0.5+r()*14; guard++; }while(x>-8.5&&x<7.5&&z>0.5&&z<9.5&&guard<20);
+    const y=3.2+r()*1.6;
+    bubbleData.push({x,z,y,speed:0.25+r()*0.35,phase:r()*Math.PI*2});
+    bubbleDummy.position.set(x,y,z); bubbleDummy.updateMatrix(); bubbleMesh.setMatrixAt(i,bubbleDummy.matrix);
+  }
+  bubbleMesh.instanceMatrix.needsUpdate=true; scene.add(bubbleMesh);
+}
+addBubbles();
+function updateBubbles(delta,t){
+  if(!bubbleMesh) return;
+  for(let i=0;i<bubbleData.length;i++){
+    const b=bubbleData[i]; b.y+=b.speed*delta; if(b.y>4.8) b.y=3.2;
+    const x=b.x+Math.sin(t*2+b.phase)*0.08, z=b.z+Math.cos(t*1.7+b.phase)*0.08;
+    bubbleDummy.position.set(x,b.y,z); bubbleDummy.updateMatrix(); bubbleMesh.setMatrixAt(i,bubbleDummy.matrix);
+  }
+  bubbleMesh.instanceMatrix.needsUpdate=true;
+}
+
+/* --------------------------- lantern / cabin lights --------------------------- */
+for(let i=0;i<platformLanterns.length;i++){
+  const [x,z]=platformLanterns[i];
+  const l=addPoint(0xffb347,16,16,new THREE.Vector3(x+0.5,12.5,z+0.5));
+  lightFlickers.push({light:l,base:16,phase:i*1.3});
+}
+const tramLightA=addPoint(0xffb347,12,12,new THREE.Vector3(-3.5,7.5,4.5));
+const tramLightB=addPoint(0xffb347,12,12,new THREE.Vector3(1.5,7.5,4.5));
+lightFlickers.push({light:tramLightA,base:12,phase:0.4},{light:tramLightB,base:12,phase:2.1});
+
+/* ------------------------------ animation/harness ------------------------------ */
+const clock=new THREE.Clock(); let paused=false; let elapsed=0;
+function updateFlicker(t){
+  for(const f of neonFlickers){
+    let v=f.base*(0.72+0.28*Math.sin(t*f.speed+f.phase));
+    if(Math.sin(t*0.9+f.phase)>0.965) v*=0.3;
+    f.mat.emissiveIntensity=v;
+  }
+  for(const l of lightFlickers){ l.light.intensity=l.base*(0.9+0.1*Math.sin(t*3+l.phase)); }
+}
+function animate(){
+  const delta=Math.min(clock.getDelta(),0.05);
+  if(!paused){ elapsed+=delta; updateFlicker(elapsed); updateBubbles(delta,elapsed); controls.autoRotate=true; }
+  else { controls.autoRotate=false; }
+  controls.update(delta);
+  renderer.render(scene,camera);
+}
+function setOrbitAngle(rad){
+  const target=new THREE.Vector3(0,6.5,0);
+  const dy=26-6.5; const horiz=Math.sqrt(Math.max(1,44*44-dy*dy));
+  camera.position.set(horiz*Math.sin(rad),26,horiz*Math.cos(rad));
+  camera.lookAt(target); controls.target.copy(target);
+  const damp=controls.enableDamping, ar=controls.autoRotate;
+  controls.enableDamping=false; controls.autoRotate=false; controls.update();
+  controls.enableDamping=damp; controls.autoRotate=ar;
+  renderer.render(scene,camera);
+}
+function setPaused(p){ paused=!!p; controls.autoRotate=!paused; clock.getDelta(); }
+window.__VOXEL_HARNESS={scene,camera,renderer,controls,setOrbitAngle,setPaused};
+
+window.addEventListener('resize',()=>{ camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth,window.innerHeight); });
+setOrbitAngle(0.65);
+renderer.setAnimationLoop(animate);
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">The Sunken Coral Metro Station &middot; 1x Apple M5 Ultra (512 GB unified), macOS &middot; <a href="/target/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>
