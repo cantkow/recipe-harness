@@ -1,6 +1,80 @@
 # Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 177.92 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 FITQ2 2.5bpw fq2p5 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision). Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks). Rendered from `stats/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce.json` (2 runs); aggregate tok/s, total (a stream).
+Target `ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 177.92 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 FITQ2 2.5bpw fq2p5 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision). Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks). Rendered from `stats/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-26 22:01: run `20261226-220126-voxel-coral`
+
+Plan voxel-coral, done; served as `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb`.
+
+Serving: engine_commit `b73f0d4996`; binary_sha256 `75831134477f39dcdc9a187da06197e3a7c96b027f49e7b07fae03c97c20ddbb`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw-fp8bb", "object": "model",`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb (fq2p5 routed MoE + verbatim official FP8 backbone, 177.`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 20 | 80 | 444 | 24.5 | 29.1 |
+
+![The Sunken Coral Metro Station](voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/sunken-coral-metro.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/sunken-coral-metro.scene.html) · [local scene html](voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/sunken-coral-metro.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean, 1/2 rendered (29.1 tok/s); z-fighting worst=444px, coplanar=80, dup_voxels=20; failed: direct: timed out; thinking: duplicate/overlapping voxels (20 > 0), coplanar z-fighting face pairs (80 = 80 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 444 px across 11 patches, threshold 32 px) |
+
+## 2026-12-26 21:24: run `20261226-212417-voxel`
+
+Plan voxel, done; served as `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb`.
+
+Serving: engine_commit `b73f0d4996`; binary_sha256 `75831134477f39dcdc9a187da06197e3a7c96b027f49e7b07fae03c97c20ddbb`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw-fp8bb", "object": "model",`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb (fq2p5 routed MoE + verbatim official FP8 backbone, 177.`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 2 | 88 | 0 | 29.5 | 31.3 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/terraced-aqueduct-glasshouse.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean, 2/2 rendered (31.3 tok/s); z-fighting worst=0px, coplanar=88, dup_voxels=2; failed: direct: coplanar z-fighting face pairs (88 = 88 same-normal + 0 doubleside-opposing > 0); thinking: duplicate/overlapping voxels (2 > 0), coplanar z-fighting face pairs (57 = 57 same-normal + 0 doubleside-opposing > 0) |
+
+## 2026-12-26 19:30: run `20261226-193050-torchlight-depths`
+
+Plan torchlight-depths, done; served as `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb`.
+
+Serving: engine_commit `b73f0d4996`; binary_sha256 `75831134477f39dcdc9a187da06197e3a7c96b027f49e7b07fae03c97c20ddbb`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw-fp8bb", "object": "model",`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb (fq2p5 routed MoE + verbatim official FP8 backbone, 177.`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
+
+### 3d game benchmarks
+
+| game | category | mode | status | themes | live fps | hero dist | handover | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---|---:|---:|
+| Torchlight Depths: Self-Playing 3D Isometric Dungeon | 3D Isometric Action Game (Three.js) | both | FAIL | 8/8 | 53.2 | 21.2 | OK | 2.2 | 51.9 |
+
+![Torchlight Depths: Self-Playing 3D Isometric Dungeon](demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/torchlight-depths.hero.png)
+
+Artifacts: [play live game](https://recipes.c21r.com/demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/torchlight-depths.scene.html) · [local game html](demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/torchlight-depths.scene.html) · [8-frame gameplay storyboard](demos/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/torchlight-depths.turntable.png).
+
+Prompt credit: [@loktar00](https://x.com/loktar00/status/2135188103421657434)
+
+Run yourself: `python3 -m harness run <target> --plan torchlight-depths --no-restart`
+
+### checks
+
+| check | result |
+|---|---|
+| demo-torchlight-depths | FAIL: 0/2 gpu-demo 'torchlight-depths' clean, 2/2 rendered (51.9 tok/s); game live fps=60.3, hero_dist=46.39, motion=2.2; failed: direct: repaired on attempt 2/2 (attempt 1: JS exception: TypeError: Cannot read properties of undefined (reading 'locked'); at aiThink (demo-torchlight-depths.direct.scene.html:805); thinking: console error: THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false; Program Info Log: Fragment shader is not compiled.; FRAGMENT; ERROR: 0:146: 'mod' : no matching overloaded function found; ERROR: 0:146: 'mod' : no matching overloaded function foun, repaired on attempt 2/3 (attempt 1: finish=length) |
 
 ## 2026-12-26 13:57: run `20261226-135712-demo-suite`
 
