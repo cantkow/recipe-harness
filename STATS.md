@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-26 07:01 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-26 08:59 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -62,6 +62,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
 | [Ling-3.2-flash EXL3 3bpw-mcg-sw4](https://github.com/cantkow/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 63/107/80/102 |  | 0.69 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px) | 2026-12-18 |
 | Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 47.0 (3.09x) |  |  | logic 9/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6 | 2026-12-26 |
+| Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 33.0 (2.23x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 51/57, vis 6/6 | 2026-12-26 |
 | Ling-3.3-flash Official Weights (FP8 + DSpark) | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | spec 35.1 (3.55x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 51/57, vis 6/6 | 2026-12-25 |
 | Ling-3.3-flash Official Weights (FP8) | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | logic 9.0 |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-25 |
 | [MOSS-Image-SFT](https://github.com/cantkow/moss-image-base-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS | 46.18 s (50-step) |  |  | images 12/12 | 2026-12-22 |
@@ -2624,6 +2625,60 @@ Engine rounds (ruler-after):
 | 2026-12-17 02:11 | voxel-coral | done |  |  |  |  |
 | 2026-12-17 01:40 | voxel | done |  |  |  |  |
 | 2026-12-17 00:36 | quick | done | 100.7 |  |  |  |
+
+## Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
+
+Target `ling-33-flash-exl3-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw (mul1 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 178.08 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 EXL3 2.5bpw mul1 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision); served as `Ling-3.3-flash-EXL3-2.5bpw-fp8bb`. Latest: run `20261226-082329-logic` (2026-12-26 08:23, plan logic, done).
+
+Serving: engine_commit `b73f0d4996`; binary_sha256 `75831134477f39dcdc9a187da06197e3a7c96b027f49e7b07fae03c97c20ddbb`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-EXL3-2.5bpw-fp8bb", "object": "model", `; checkpoint `Ling-3.3-flash-EXL3-2.5bpw-fp8bb (mul1 routed MoE + verbatim official FP8 backbone, 178.08`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 51/57 |
+| gsm8k | 48/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 38.4 | 16384 | 703.1 | 0.0 | 18.29 | - |
+| thinking on | 10/10 (100.0%) | 30.0 | 50176 | 1306.9 | 3654.1 | 43.57 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 26.7 | 44.5 | 1.67 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 33.0 | 14.8 | 2.23x | 4/4 | 3.18 tok/rnd (56%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 3654 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 51/57 (89.5%, 57 subj x 1); 0 errors, 2 cut, 31.0 tok/s (530s) |
+| gsm8k | measured: gsm8k (thinking off): 48/50 (96.0%); 0 errors, 0 cut, 39.1 tok/s (280s) |
+| prefill | pass: 4140 tokens 550.3 tok/s (7.523 s), 16428 tokens 411.7 tok/s (39.898 s), 32814 tokens 335.7 tok/s (97.735 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 24047 tokens; turn1 13198 tok @ 347.1 tok/s (38.027s), warm cache 0.0% (avg ttft 55.27s), 314.4 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 26.7 tok/s |
+| speculative | pass: drafted 33.0 vs plain 14.8 tok/s (2.23x); greedy parity 4/4 exact; engine 3.18 tok/rnd, 56% accept, 96.4 ms/rnd |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-26 08:23 | logic | done |  |  |  | 99/107 |
+| 2026-12-26 07:29 | logic | done |  |  |  | 99/107 |
 
 ## Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
