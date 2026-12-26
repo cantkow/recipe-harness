@@ -1,6 +1,88 @@
 # Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw (mul1 routed MoE, lossless BF16 backbone/CSA/vision via TF_LING_BACKBONE=bf16, 191.86 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 EXL3 2.5bpw mul1 + BF16 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision). Recipe: [github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra). Rendered from `stats/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512.json` (2 runs); aggregate tok/s, total (a stream).
+Target `ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw (mul1 routed MoE, lossless BF16 backbone/CSA/vision via TF_LING_BACKBONE=bf16, 191.86 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 EXL3 2.5bpw mul1 + BF16 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision). Recipe: [github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra). Rendered from `stats/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512.json` (4 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-26 17:02: run `20261226-170254-torchlight-depths`
+
+Plan torchlight-depths, done; served as `Ling-3.3-flash-EXL3-2.5bpw`.
+
+Serving: engine_commit `7ce16ac88c`; binary_sha256 `1ab79406035c3a7fef6be8a062e01ab2a63ffc263d4fbb52fbd45d06b8d98733`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-EXL3-2.5bpw", "object": "model", "creat`; checkpoint `Ling-3.3-flash-EXL3-2.5bpw (mul1, 191.86 GiB, from inclusionAI/Ling-3.3-flash@dc830a57e4d0`; chip `Apple M5 Ultra; 549755813888; 471040`
+
+### 3d game benchmarks
+
+| game | category | mode | status | themes | live fps | hero dist | handover | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---|---:|---:|
+| Torchlight Depths: Self-Playing 3D Isometric Dungeon | 3D Isometric Action Game (Three.js) | both | FAIL | 8/8 | 47.5 | 0.0 | OK | 1.0 | 81.2 |
+
+![Torchlight Depths: Self-Playing 3D Isometric Dungeon](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/torchlight-depths.hero.png)
+
+Artifacts: [play live game](https://recipes.c21r.com/demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/torchlight-depths.scene.html) · [local game html](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/torchlight-depths.scene.html) · [8-frame gameplay storyboard](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/torchlight-depths.turntable.png).
+
+Prompt credit: [@loktar00](https://x.com/loktar00/status/2135188103421657434)
+
+Run yourself: `python3 -m harness run <target> --plan torchlight-depths --no-restart`
+
+### checks
+
+| check | result |
+|---|---|
+| demo-torchlight-depths | FAIL: 0/2 gpu-demo 'torchlight-depths' clean, 1/2 rendered (81.2 tok/s); game live fps=47.5, hero_dist=0.00, motion=1.0; failed: direct: console error: THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false; Program Info Log: Fragment shader is not compiled.; FRAGMENT; ERROR: 0:150: '=' : dimension mismatch; ERROR: 0:150: '=' : cannot convert from 'highp float' to 'highp 2-component vec, repaired on attempt 3/3 (attempt 1: JS exception: TypeError: Cannot read properties of undefined (reading 'set'); at genFloor (demo-torchlight-depths.direct.scene.html:639:1); thinking: JS exception: TypeError: hero.maxHP is not a function; at resetHero (demo-torchlight-depths.thinking.scene.html:976:16); at newRun (demo-torchlight-depths.thinking.scene.html:2221:3); at demo-torchlight-depths.thinking.scene.html:2401:1, missing window.__game with state() and act(name, args), game loop stalled (raf_frames=3), game frames did not animate (max_motion_delta=0.11) |
+
+## 2026-12-26 13:57: run `20261226-135711-demo-suite`
+
+Plan demo-suite, done; served as `Ling-3.3-flash-EXL3-2.5bpw`.
+
+Serving: engine_commit `7ce16ac88c`; binary_sha256 `1ab79406035c3a7fef6be8a062e01ab2a63ffc263d4fbb52fbd45d06b8d98733`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-EXL3-2.5bpw", "object": "model", "creat`; checkpoint `Ling-3.3-flash-EXL3-2.5bpw (mul1, 191.86 GiB, from inclusionAI/Ling-3.3-flash@dc830a57e4d0`; chip `Apple M5 Ultra; 549755813888; 471040`
+
+### gpu demos
+
+| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---:|
+| Event Horizon: Relativistic Black Hole | Relativistic Raytracing | both | PASS | 6/6 | 0 | 5.6 | 46.3 |
+| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | FAIL | 5/6 | 0 | 2.5 | 44.3 |
+| Aether Drift: 100K GPU Curl-Noise Particles | GPGPU Particle Simulation | both | FAIL | 6/6 | 0 | 15.7 | 53.2 |
+| Mercuria '94: Liquid Chrome & Prismatic Glass | PBR Raytraced Reflections & Dispersion | both | FAIL | 6/6 | 0 | 92.1 | 42.5 |
+| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | FAIL | 6/6 | 0 | 6.4 | 45.8 |
+
+![Event Horizon: Relativistic Black Hole](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/black-hole-lensing.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/black-hole-lensing.scene.html) · [local demo html](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/black-hole-lensing.scene.html) · [8-frame storyboard](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/black-hole-lensing.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene black-hole-lensing --open`
+
+![Aurelia: Infinite Fractal Cathedral](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/fractal-golden-cathedral.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/fractal-golden-cathedral.scene.html) · [local demo html](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/fractal-golden-cathedral.scene.html) · [8-frame storyboard](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/fractal-golden-cathedral.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene fractal-golden-cathedral --open`
+
+![Aether Drift: 100K GPU Curl-Noise Particles](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/gpu-curl-particles.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/gpu-curl-particles.scene.html) · [local demo html](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/gpu-curl-particles.scene.html) · [8-frame storyboard](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/gpu-curl-particles.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene gpu-curl-particles --open`
+
+![Mercuria '94: Liquid Chrome & Prismatic Glass](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/chrome-glass-kinetics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/chrome-glass-kinetics.scene.html) · [local demo html](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/chrome-glass-kinetics.scene.html) · [8-frame storyboard](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/chrome-glass-kinetics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene chrome-glass-kinetics --open`
+
+![Chroma Fluid: GPU Navier-Stokes & Cymatics](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/navier-stokes-cymatics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/navier-stokes-cymatics.scene.html) · [local demo html](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/navier-stokes-cymatics.scene.html) · [8-frame storyboard](demos/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/navier-stokes-cymatics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
+
+### checks
+
+| check | result |
+|---|---|
+| demo-black-hole-lensing | pass: 2/2 gpu-demo 'black-hole-lensing' clean, 2/2 rendered (46.3 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0 |
+| demo-fractal-golden-cathedral | FAIL: 1/2 gpu-demo 'fractal-golden-cathedral' clean, 2/2 rendered (44.3 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.0) |
+| demo-gpu-curl-particles | FAIL: 0/2 gpu-demo 'gpu-curl-particles' clean, 1/2 rendered (53.2 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Uncaught); thinking: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: shader: ERROR: 0:103: '-' : wrong operand types - no operation '-) |
+| demo-chrome-glass-kinetics | FAIL: 1/2 gpu-demo 'chrome-glass-kinetics' clean, 1/2 rendered (42.5 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile: ERROR: 0:47: 'half' : Illegal use of reserved word; ERROR: 0:47: 'half' : syntax error; at compile (demo-chrome-glass-kinetics.direct.scene.html:598:11); at demo-chrome-glass-kinetics.direct.scene.html:604:23) |
+| demo-navier-stokes-cymatics | FAIL: 1/2 gpu-demo 'navier-stokes-cymatics' clean, 2/2 rendered (45.8 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.0) |
 
 ## 2026-12-26 06:36: run `20261226-063631-logic`
 
