@@ -1,6 +1,30 @@
 # Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw (mul1 routed MoE, lossless BF16 backbone/CSA/vision via TF_LING_BACKBONE=bf16, 191.86 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 EXL3 2.5bpw mul1 + BF16 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision). Recipe: [github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra). Rendered from `stats/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512.json` (6 runs); aggregate tok/s, total (a stream).
+Target `ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw (mul1 routed MoE, lossless BF16 backbone/CSA/vision via TF_LING_BACKBONE=bf16, 191.86 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 EXL3 2.5bpw mul1 + BF16 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision). Recipe: [github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra). Rendered from `stats/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512.json` (7 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-26 20:04: run `20261226-200431-voxel-demo94`
+
+Plan voxel-demo94, done; served as `Ling-3.3-flash-EXL3-2.5bpw`.
+
+Serving: engine_commit `7ce16ac88c`; binary_sha256 `1ab79406035c3a7fef6be8a062e01ab2a63ffc263d4fbb52fbd45d06b8d98733`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-EXL3-2.5bpw", "object": "model", "creat`; checkpoint `Ling-3.3-flash-EXL3-2.5bpw (mul1, 191.86 GiB, from inclusionAI/Ling-3.3-flash@dc830a57e4d0`; chip `Apple M5 Ultra; 549755813888; 471040`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | - | 44.4 |
+
+![Second Voxelity '94 (90s Voxel Demoscene)](voxel/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/second-voxelity-94.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/second-voxelity-94.scene.html) · [local scene html](voxel/ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512/second-voxelity-94.scene.html).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 0/2 rendered (44.4 tok/s); failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: -1:-1: '' : Missing main(); #version 300 es; precision highp float;precision highp int;precision highp sampler2D;; layout(location=0) in vec2 p;; at sh (voxel-second-voxelity-94.direct.scene.html:77:56); at pr (voxel-seco); thinking: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: 0:263: 'half' : Illegal use of reserved word; ERROR: 0:263: 'half' : syntax error; at compile (voxel-second-voxelity-94.thinking.scene.html:844:11); at program (voxel-second-voxelity-94.thinking.scene.html:851:21); at) |
 
 ## 2026-12-26 19:02: run `20261226-190229-voxel-coral`
 
