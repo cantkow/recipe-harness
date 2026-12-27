@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-26 23:20 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-27 02:10 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -64,7 +64,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 47.0 (3.09x) |  |  | logic 9/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/6 | 2026-12-26 |
 | [Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 33.0 (2.23x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 51/57, vis 6/6 | 2026-12-26 |
 | [Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark)](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 48.6 (3.47x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/6 | 2026-12-26 |
-| [Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark)](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 30.6 (2.22x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6, voxel FAIL (444px), gpu-demos 0/6 | 2026-12-26 |
+| [Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark)](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 30.6 (2.22x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/6 | 2026-12-26 |
 | Ling-3.3-flash Official Weights (FP8 + DSpark) | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | spec 35.1 (3.55x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 51/57, vis 6/6 | 2026-12-25 |
 | Ling-3.3-flash Official Weights (FP8) | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | logic 9.0 |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-25 |
 | [MOSS-Image-SFT](https://github.com/cantkow/moss-image-base-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS | 46.18 s (50-step) |  |  | images 12/12 | 2026-12-22 |
@@ -2721,7 +2721,7 @@ Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-
 
 ## Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 177.92 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 FITQ2 2.5bpw fq2p5 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision); served as `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb`. Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks). Latest: run `20261226-220126-voxel-coral` (2026-12-26 22:01, plan voxel-coral, done).
+Target `ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 177.92 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 FITQ2 2.5bpw fq2p5 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision); served as `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb`. Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks). Latest: run `20261226-235215-voxel-demo94` (2026-12-26 23:52, plan voxel-demo94, done).
 
 Serving: engine_commit `b73f0d4996`; binary_sha256 `75831134477f39dcdc9a187da06197e3a7c96b027f49e7b07fae03c97c20ddbb`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw-fp8bb", "object": "model",`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb (fq2p5 routed MoE + verbatim official FP8 backbone, 177.`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
 
@@ -2729,24 +2729,25 @@ Serving: engine_commit `b73f0d4996`; binary_sha256 `75831134477f39dcdc9a187da061
 
 | scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| The Sunken Coral Metro Station | both | FAIL | 6/6 | 20 | 80 | 444 | 24.5 | 29.1 |
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | - | 27.6 |
 
-![The Sunken Coral Metro Station](stats/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/sunken-coral-metro.hero.png)
+![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/second-voxelity-94.hero.png)
 
-Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/sunken-coral-metro.scene.html) · [local scene html](stats/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/sunken-coral-metro.scene.html) · [turntable / storyboard](stats/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/sunken-coral-metro.turntable.png) · [z-fighting heatmap](stats/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/sunken-coral-metro.zfight-heatmap.png).
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/second-voxelity-94.scene.html) · [local scene html](stats/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/second-voxelity-94.scene.html).
 
-Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
 
 ### checks
 
 | check | result |
 |---|---|
-| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean, 1/2 rendered (29.1 tok/s); z-fighting worst=444px, coplanar=80, dup_voxels=20; failed: direct: timed out; thinking: duplicate/overlapping voxels (20 > 0), coplanar z-fighting face pairs (80 = 80 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 444 px across 11 patches, threshold 32 px) |
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 0/2 rendered (27.6 tok/s); failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: 0:34: '>' : comparison operator only defined for scalars; ERROR: 0:34: '>' : wrong operand types - no operation '>' exists that takes a left-hand operand of type 'highp 3-component vector of float' and a right operand of type '); thinking: think-tag leak in content, scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: SHADER: ERROR: 0:156: '=' : dimension mismatch; ERROR: 0:156: '=' : cannot convert from 'highp 3-component vector of float' to 'highp float'; ERROR: 0:157: 'hash13' : no matching overloaded function found; ERROR: 0:413: 'ACT_LEN' : unde), repaired on attempt 3/3 (attempt 1: finish=length) |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-26 23:52 | voxel-demo94 | done |  |  |  |  |
 | 2026-12-26 22:01 | voxel-coral | done |  |  |  |  |
 | 2026-12-26 21:24 | voxel | done |  |  |  |  |
 | 2026-12-26 19:30 | torchlight-depths | done |  |  |  |  |
