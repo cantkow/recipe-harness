@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Event Horizon: Relativistic Black Hole</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}
+  #gl{display:block;width:100vw;height:100vh;cursor:grab;}
+  #gl:active{cursor:grabbing;}
+  #hud{
+    position:fixed;left:12px;bottom:12px;z-index:10;pointer-events:none;
+    font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    color:#9fb4c7;background:rgba(4,8,14,.55);border:1px solid rgba(90,140,190,.25);
+    border-radius:8px;padding:8px 11px;letter-spacing:.04em;
+    text-shadow:0 1px 2px #000;backdrop-filter:blur(3px);
+    transition:opacity .25s ease;
+  }
+  #hud b{color:#e8f2ff;font-weight:600;}
+  #hud .dim{color:#5d7285;}
+  #hud.hidden{opacity:0;}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud">
+  <b>EVENT HORIZON</b> <span class="dim">// relativistic black hole</span><br>
+  <span class="dim">drag</span> orbit &nbsp;·&nbsp; <span class="dim">scroll</span> zoom &nbsp;·&nbsp; <span class="dim">space</span> pause<br>
+  <span id="hudTime" class="dim">t = 0.00 s</span>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Event Horizon: Relativistic Black Hole
+   Single-file WebGL2 demo. Zero external dependencies.
+   ============================================================ */
+
+const canvas = document.getElementById('gl');
+const hudEl  = document.getElementById('hud');
+const hudTimeEl = document.getElementById('hudTime');
+
+const gl = canvas.getContext('webgl2', {
+  antialias:false, alpha:false, depth:false, stencil:false,
+  preserveDrawingBuffer:false, powerPreference:'high-performance'
+});
+if(!gl){
+  document.body.innerHTML = '<div style="color:#ccc;font:14px monospace;padding:40px">WebGL2 is required.</div>';
+  throw new Error('WebGL2 unavailable');
+}
+
+/* ---------- capability detection ---------- */
+const extFloat = gl.getExtension('EXT_color_buffer_float');
+const extLin   = gl.getExtension('OES_texture_float_linear');
+const HAS_FLOAT = !!extFloat;
+const FLOAT_LIN_OK = HAS_FLOAT && !!extLin;
+const TEX_TYPE = HAS_FLOAT ? gl.FLOAT : gl.UNSIGNED_BYTE;
+const TEX_FMT  = gl.RGBA16F;      // used only when HAS_FLOAT
+const INTERNAL = HAS_FLOAT ? gl.RGBA16F : gl.RGBA8;
+
+/* ============================================================
+   SHADER SOURCES
+   ============================================================ */
+
+const VS_QUAD = `#version 300 es
+precision highp float;
+out vec2 vUv;
+void main(){
+  vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2));
+  vUv = p;
+  gl_Position = vec4(p*2.0-1.0, 0.0, 1.0);
+}`;
+
+/* ---------- SCENE : geodesic integrator + disk + stars ---------- */
+const FS_SCENE = `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform vec2  uResolution;
+uniform float uTime;
+uniform vec3  uCamPos;
+uniform vec3  uCamTarget;
+uniform float uExposure;
+
+layout(location=0) out vec4 outColor;
+
+#define PI  3.14159265359
+#define TAU 6.28318530718
+
+/* ---- hash / noise ---- */
+float hash11(float p){ p=fract(p*0.1031); p*=p+33.33; p*=p+p; return fract(p); }
+float hash12(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float hash13(vec3 p3){ p3=fract(p3*0.1031); p3+=dot(p3,p3.zyx+31.32); return fract((p3.x+p3.y)*p3.z); }
+
+float vnoise(vec3 x){
+  vec3 i=floor(x), f=fract(x);
+  f=f*f*(3.0-2.0*f);
+  float n000=hash13(i+vec3(0,0,0)), n100=hash13(i+vec3(1,0,0));
+  float n010=hash13(i+vec3(0,1,0)), n101=hash13(i+vec3(1,1,0));
+  float n001=hash13(i+vec3(0,0,1)), n101b=hash13(i+vec3(1,0,1));
+  float n011=hash13(i+vec3(0,1,1)), n111=hash13(i+vec3(1,1,1));
+  return mix(mix(mix(n000,n100,f.x),mix(n010,n101,f.x),f.y),
+             mix(mix(n001,n101b,f.x),mix(n011,n111,f.x),f.y),f.z);
+}
+float fbm(vec3 p){
+  float a=0.5, s=0.0;
+  mat3 R = mat3(0.00  ,0.80  ,0.60  ,
+               -0.80  ,0.36  ,-0.48  ,
+               -0.60  ,-0.48  ,0.64  );
+  for(int i=0;i<5;i++){ s+=a*vnoise(p); p=R*p*2.02+11.7; a*=0.5; }
+  return s;
+}
+float fbm3(vec3 p){
+  float a=0.5, s=0.0;
+  for(int i=0;i<3;i++){ s+=a*vnoise(p); p*=2.03; a*=0.5; }
+  return s;
+}
+
+/* ---- starfield (cell hash, sharp points) ---- */
+vec3 starLayer(vec3 rd, float scale, float thresh, float gain){
+  vec3 p = rd*scale;
+  vec3 id = floor(p);
+  vec3 f  = fract(p)-0.5;
+  float h = hash13(id);
+  if(h < thresh) return vec3(0.0);
+  vec3 jitter = vec3(hash13(id+7.1), hash13(id+3.7), hash13(id+9.3))-0.5;
+  float d = length(f-jitter*0.7);
+  float m = smoothstep(0.16,0.0,d);
+  m = pow(m, 6.0)*gain;
+  float tint = hash13(id+1.3);
+  vec3 col = mix(vec3(0.65,0.78,1.0), vec3(1.0,0.82,0.62), tint);
+  col = mix(col, vec3(1.0), hash13(id+5.5)*0.4);
+  return col*m*m;
+}
+
+/* ---- milky way band + nebula ---- */
+vec3 milkyWay(vec3 rd){
+  vec3 n = normalize(vec3(0.42, 0.86, -0.28));
+  float band = exp(-pow(abs(dot(rd,n))*3.4, 2.0));
+  float dust = fbm(rd*7.0 + vec3(2.0));
+  float dust2 = fbm(rd*17.0 + vec3(9.0));
+  vec3 col = vec3(0.10,0.11,0.16)*band*(0.6+0.8*dust);
+  col += vec3(0.16,0.10,0.07)*band*pow(dust2,2.0)*0.9;
+  col *= (0.55+0.45*smoothstep(0.2,0.9,dust));
+  return col;
+}
+
+/* ---- distant galaxies ---- */
+vec3 galaxies(vec3 rd){
+  vec3 acc=vec3(0.0);
+  for(int i=0;i<3;i++){
+    float fi=float(i);
+    vec3 c = normalize(vec3(sin(fi*2.3+1.0), 0.35+0.25*fi, cos(fi*1.7+2.0)));
+    float d = length(rd-c);
+    float core = exp(-d*d*900.0);
+    float halo = exp(-d*d*90.0)*0.25;
+    vec3 tint = mix(vec3(0.7,0.8,1.0), vec3(1.0,0.78,0.55), fi*0.4);
+    acc += tint*(core*2.2+halo);
+  }
+  return acc;
+}
+
+/* ---- background composite ---- */
+vec3 background(vec3 rd){
+  vec3 col = vec3(0.004,0.006,0.014);            // deep space floor
+  col += milkyWay(rd);
+  col += starLayer(rd,  90.0, 0.982, 1.6);
+  col += starLayer(rd, 180.0, 0.992, 2.4)*0.7;
+  col += starLayer(rd, 320.0, 0.997, 3.2)*0.45;
+  col += galaxies(rd);
+  return col;
+}
+
+/* ---- blackbody-ish emission palette ---- */
+vec3 blackbody(float t){
+  t = clamp(t,0.0,1.6);
+  vec3 c;
+  if(t < 0.55){
+    float k=t/0.55;
+    c = mix(vec3(0.55,0.05,0.012), vec3(1.0,0.30,0.05), k);
+  } else if(t < 1.0){
+    float k=(t-0.55)/0.45;
+    c = mix(vec3(1.0,0.30,0.05), vec3(1.0,0.86,0.55), k);
+  } else {
+    float k=clamp((t-1.0)/0.6,0.0,1.0);
+    c = mix(vec3(1.0,0.86,0.55), vec3(0.72,0.84,1.0), k);
+  }
+  return c;
+}
+
+/* ---- accretion disk emission ---- */
+vec3 diskColor(vec3 p, float r, float phi){
+  // differential rotation (Keplerian-ish): inner spins faster
+  float omega = 1.6 / pow(max(r,1.2), 1.5);
+  float ang = phi + uTime*omega;
+
+  float rn = (r-3.0)/9.0;                     // 0 at ISCO, ~1 at outer
+  float innerHeat = exp(-max(r-3.0,0.0)*0.55);
+  float radial = smoothstep(0.0,0.18,rn)*(1.0-smoothstep(0.55,1.0,rn));
+
+  // polar FBM filaments, advected tangentially
+  vec3 np = vec3(cos(ang)*r*0.55, sin(ang)*r*0.55, r*0.35);
+  np.x += uTime*0.05;
+  float fil  = fbm(np*1.4);
+  float fil2 = fbm(np*4.2 + fil*1.7);
+  float lanes = smoothstep(0.35,0.75, fil2);
+  float density = radial*(0.35+0.9*fil)*(0.55+0.7*lanes);
+
+  // hot inner edge glow
+  float isco = exp(-pow((r-3.05)*2.4,2.0))*1.6;
+
+  float temp = 0.35 + innerHeat*1.5 + isco*0.9 + fil*0.25;
+  vec3 emit = blackbody(temp)*density*3.2;
+  emit += blackbody(1.4)*isco*0.9;
+
+  // dust lane darkening on cooler outer regions
+  emit *= (1.0 - 0.55*smoothstep(0.6,1.0,rn)*smoothstep(0.4,0.8,fil2));
+  return emit;
+}
+
+/* ---- disk intersection (y=0 plane) ---- */
+float diskHit(vec3 ro, vec3 rd, out vec3 hitP){
+  if(abs(rd.y) < 1e-5){ hitP=vec3(0.0); return -1.0; }
+  float t = -ro.y/rd.y;
+  if(t <= 0.0){ hitP=vec3(0.0); return -1.0; }
+  hitP = ro + rd*t;
+  float r = length(hitP.xz);
+  if(r < 3.0 || r > 12.5){ return -1.0; }
+  return t;
+}
+
+/* ---- geodesic integration ---- */
+const int STEPS = 110;
+vec3 trace(vec3 ro, vec3 rd, out float capture, out float graze){
+  const float dt = 0.055;
+  const float h2 = dt*dt*0.5;
+  const float rs = 1.0;
+  vec3 p = ro;
+  vec3 v = rd;
+  capture = 0.0; graze = 0.0;
+  float minR = 1e9;
+
+  for(int i=0;i<STEPS;i++){
+    float r2 = dot(p,p);
+    float r  = sqrt(r2);
+    minR = min(minR, r);
+    if(r < 0.55){ capture = 1.0; return vec3(0.0); }
+    if(r > 46.0 && dot(p,v) > 0.0) break;
+
+    float invr3 = 1.0/(r2*r);
+    float invr5 = invr3/(r2);
+    vec3 h = cross(p,v);
+    float h2v = dot(h,h);
+    // Schwarzschild null-geodesic: d2p/ds2 = -1.5 * rs * h2 * p / r^5
+    vec3 a = -1.5 * rs * h2v * invr5 * p;
+    // tiny Kerr-inspired frame-dragging perturbation (azimuthal)
+    vec3 axis = vec3(0.0,1.0,0.0);
+    a += 0.012 * rs * invr3 * cross(axis, p) * (1.0/(1.0+r2));
+
+    vec3 vn = v + a*dt;
+    vec3 pn = p + vn*dt + a*h2;
+    // symplectic-ish correction keeps rays stable at high curvature
+    v = normalize(vn)*length(v);   // preserve speed (null ray)
+    p = pn;
+
+    if(minR < 3.2 && minR > 1.4) graze = max(graze, 1.0 - abs(minR-2.6)/1.6);
+  }
+  return normalize(v);
+}
+
+/* ---- main ---- */
+void main(){
+  vec2 uv = (gl_FragCoord.xy*2.0 - uResolution) / uResolution.y;
+
+  // camera basis
+  vec3 fw = normalize(uCamTarget - uCamPos);
+  vec3 rt = normalize(cross(fw, vec3(0.0,1.0,0.0)));
+  vec3 up = cross(rt, fw);
+  float fov = 1.05;
+  vec3 rd = normalize(fw*fov + uv.x*rt + uv.y*up);
+  vec3 ro = uCamPos;
+
+  float capture, graze;
+  vec3 endDir = trace(ro, rd, capture, graze);
+
+  vec3 col = vec3(0.0);
+
+  if(capture > 0.5){
+    // event horizon shadow: ink black
+    col = vec3(0.0);
+  } else {
+    // background (warped by geodesic)
+    col = background(endDir);
+
+    // Einstein-ring boost: background compressed near photon sphere
+    float ring = exp(-pow((length(ro*0.0+vec3(0.0)) ,1.0),2.0)); // placeholder removed below
+    // actual ring: rays that grazed get background squeezed -> brighten slightly
+    col *= (1.0 + graze*0.35);
+
+    // accretion disk: integrate along geodesic, sample plane crossings
+    vec3 p = ro;
+    vec3 v = rd;
+    const float dt = 0.055;
+    const float h2 = dt*dt*0.5;
+    float diskGlow = 0.0;
+    vec3 diskAccum = vec3(0.0);
+    int crossings = 0;
+
+    for(int i=0;i<STEPS;i++){
+      float r2=dot(p,p); float r=sqrt(r2);
+      if(r<0.55) break;
+      if(r>46.0 && dot(p,v)>0.0) break;
+      float invr3=1.0/(r2*r); float invr5=invr3/(r2);
+      vec3 h=cross(p,v); float h2v=dot(h,h);
+      vec3 a=-1.5*h2v*invr5*p;
+      a += 0.012*invr3*cross(vec3(0,1,0),p)*(1.0/(1.0+r2));
+      vec3 vn=v+a*dt; vec3 pn=p+vn*dt+a*h2;
+
+      // plane crossing between p and pn (y sign change)
+      if(p.y*pn.y < 0.0 && crossings < 4){
+        float tt = p.y/(p.y-pn.y);
+        vec3 hp = mix(p,pn,tt);
+        float rr = length(hp.xz);
+        if(rr>3.0 && rr<12.5){
+          float phi = atan(hp.z, hp.x);
+          vec3 emit = diskColor(hp, rr, phi);
+
+          // relativistic Doppler beaming: disk orbital velocity at radius
+          float vOrb = 1.0/sqrt(max(rr,2.0))*0.55;   // beta
+          vec3 orbDir = normalize(vec3(-hp.z,0.0,hp.x));
+          // approaching side: orbDir points toward observer component
+          float mu = dot(orbDir, -rd);              // line-of-sight
+          float doppler = sqrt(max(1.0-vOrb*vOrb,0.0))/(1.0 - vOrb*mu);
+          float boost = pow(doppler, 3.0);          // beaming exponent
+          // hue shift: approaching -> blue-white, receding -> ember
+          float shift = clamp((doppler-1.0)*1.6, -1.0, 1.0);
+          vec3 tinted = emit * blackbody(1.0+shift*0.9)/max(blackbody(1.0),vec3(0.001));
+          tinted = mix(emit, tinted, 0.6);
+          diskAccum += tinted * boost;
+          crossings++;
+        }
+      }
+      v = normalize(vn)*length(v);
+      p = pn;
+    }
+
+    // photon ring: razor-thin bright ring at shadow edge
+    // detect via minimum approach radius stored implicitly through graze
+    float photonRing = smoothstep(0.55,1.0,graze)*(1.0-smoothstep(0.9,1.0,graze));
+    diskAccum += blackbody(1.5)*photonRing*6.0;
+
+    col += diskAccum;
+
+    // subtle anamorphic horizontal streak seed (done in post too)
+  }
+
+  // exposure (HDR, pre-tonemap done in final pass; here just scale)
+  col *= uExposure;
+
+  outColor = vec4(col, 1.0);
+}`;
+
+/* ---------- COPY (with optional anamorphic streak) ---------- */
+const FS_COPY = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uTexel;
+uniform float uStreak;
+layout(location=0) out vec4 outColor;
+void main(){
+  vec2 uv = gl_FragCoord.xy * uTexel;
+  vec3 c = texture(uTex, uv).rgb;
+  // horizontal anamorphic streak: wide low-weight horizontal blur of bright pixels
+  vec3 s = vec3(0.0);
+  float wsum = 0.0;
+  for(int i=-8;i<=8;i++){
+    float fi = float(i);
+    float w = exp(-fi*fi/28.0);
+    vec3 t = texture(uTex, uv + vec2(fi*uTexel.x*6.0, 0.0)).rgb;
+    t = max(t - 0.7, vec3(0.0));      // only brightest highlights streak
+    s += t*w; wsum += w;
+  }
+  s /= wsum;
+  c += s * uStreak;
+  outColor = vec4(c, 1.0);
+}`;
+
+/* ---------- BRIGHT PASS ---------- */
+const FS_BRIGHT = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uTexel;
+uniform float uThresh;
+layout(location=0) out vec4 outColor;
+void main(){
+  vec2 uv = gl_FragCoord.xy*uTexel;
+  vec3 c = texture(uTex, uv).rgb;
+  float l = max(max(c.r,c.g),c.b);
+  float k = max(l-uThresh,0.0)/max(l,1e-4);
+  outColor = vec4(c*k, 1.0);
+}`;
+
+/* ---------- BLUR (separable, 9-tap gaussian) ---------- */
+const FS_BLUR = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uDir;     // texel-sized direction
+layout(location=0) out vec4 outColor;
+void main(){
+  vec2 uv = gl_FragCoord.xy*uDir; // uDir carries texel when used as coord step? no
+  // proper: uv from fragcoord * texel passed via uDir? we pass texel separately
+  outColor = vec4(0.0);
+}`;
+// We'll use a dedicated blur with explicit texel + direction uniforms.
+const FS_BLUR2 = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uTexel;
+uniform vec2 uAxis;    // (1,0) horizontal or (0,1) vertical
+layout(location=0) out vec4 outColor;
+void main(){
+  vec2 uv = gl_FragCoord.xy*uTexel;
+  vec2 d = uAxis*uTexel;
+  vec3 c = texture(uTex, uv).rgb*0.227027;
+  c += (texture(uTex, uv+d*1.3846).rgb + texture(uTex, uv-d*1.3846).rgb)*0.3162162;
+  c += (texture(uTex, uv+d*3.2308).rgb + texture(uTex, uv-d*3.2308).rgb)*0.0702703;
+  outColor = vec4(c,1.0);
+}`;
+
+/* ---------- COMPOSITE + ACES ---------- */
+const FS_COMPOSITE = `#version 300 es
+precision highp float;
+uniform sampler2D uScene;
+uniform sampler2D uBloom0;
+uniform sampler2D uBloom1;
+uniform sampler2D uBloom2;
+uniform float uBloomAmt;
+uniform float uExposure;
+uniform float uTime;
+layout(location=0) out vec4 outColor;
+
+vec3 aces(vec3 x){
+  const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14;
+  return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0);
+}
+vec3 toSRGB(vec3 c){
+  vec3 lo = c*12.92;
+  vec3 hi = 1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055;
+  return mix(lo,hi,step(vec3(0.0031308),c));
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy/vec2(textureSize(uScene,0));
+  vec3 scene = texture(uScene, uv).rgb;
+  vec3 bloom = texture(uBloom0,uv).rgb
+             + texture(uBloom1,uv).rgb*1.4
+             + texture(uBloom2,uv).rgb*1.9;
+  vec3 hdr = scene + bloom*uBloomAmt;
+  hdr *= uExposure;
+  vec3 mapped = aces(hdr);
+  // gentle film grain to kill banding in deep blacks
+  float g = fract(sin(dot(gl_FragCoord.xy+uTime*60.0, vec2(12.9898,78.233)))*43758.5453);
+  mapped += (g-0.5)*0.006;
+  mapped = max(mapped, vec3(0.0));
+  outColor = vec4(toSRGB(mapped), 1.0);
+}`;
+
+/* ============================================================
+   GL HELPERS
+   ============================================================ */
+
+function compile(type, src){
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){
+    const log = gl.getShaderInfoLog(s);
+    console.error('Shader compile error:', log, '\n', src.split('\n').map((l,i)=>(i+1)+': '+l).join('\n'));
+    throw new Error('Shader compile: '+log);
+  }
+  return s;
+}
+function program(vs, fs){
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)){
+    throw new Error('Link: '+gl.getProgramInfoLog(p));
+  }
+  return p;
+}
+function U(prog, name){ return gl.getUniformLocation(prog, name); }
+
+const progScene    = program(VS_QUAD, FS_SCENE);
+const progCopy     = program(VS_QUAD, FS_COPY);
+const progBright   = program(VS_QUAD, FS_BRIGHT);
+const progBlur     = program(VS_QUAD, FS_BLUR2);
+const progComposite= program(VS_QUAD, FS_COMPOSITE);
+
+const uScene = {
+  res:U(progScene,'uResolution'), time:U(progScene,'uTime'),
+  camPos:U(progScene,'uCamPos'), camTarget:U(progScene,'uCamTarget'),
+  exposure:U(progScene,'uExposure')
+};
+const uCopy = { tex:U(progCopy,'uTex'), texel:U(progCopy,'uTexel'), streak:U(progCopy,'uStreak') };
+const uBright={ tex:U(progBright,'uTex'), texel:U(progBright,'uTexel'), thresh:U(progBright,'uThresh') };
+const uBlur = { tex:U(progBlur,'uTex'), texel:U(progBlur,'uTexel'), axis:U(progBlur,'uAxis') };
+const uComp = {
+  scene:U(progComposite,'uScene'), b0:U(progComposite,'uBloom0'),
+  b1:U(progComposite,'uBloom1'), b2:U(progComposite,'uBloom2'),
+  amt:U(progComposite,'uBloomAmt'), exp:U(progComposite,'uExposure'),
+  time:U(progComposite,'uTime')
+};
+
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+
+/* ============================================================
+   FRAMEBUFFER / TEXTURE HELPERS
+   ============================================================ */
+function makeTarget(w,h){
+  w=Math.max(2,w|0); h=Math.max(2,h|0);
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,INTERNAL,w,h,0,gl.RGBA,TEX_TYPE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER, FLOAT_LIN_OK?gl.LINEAR:gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER, FLOAT_LIN_OK?gl.LINEAR:gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  return {tex,fb,w,h};
+}
+function deleteTarget(t){ if(!t)return; gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+function bindTarget(t){ gl.bindFramebuffer(gl.FRAMEBUFFER, t?t.fb:null); }
+
+let W=2,H=2;
+let sceneT, pingA, pingB, blurT, bloomT=[null,null,null];
+
+function allocTargets(w,h){
+  deleteTarget(sceneT); deleteTarget(pingA); deleteTarget(pingB); deleteTarget(blurT);
+  bloomT.forEach(deleteTarget);
+  sceneT = makeTarget(w,h);
+  pingA  = makeTarget(w,h);
+  pingB  = makeTarget(w,h);
+  blurT  = makeTarget(w,h);
+  const bw=[Math.max(2,(w/2)|0), Math.max(2,(w/4)|0), Math.max(2,(w/8)|0)];
+  const bh=[Math.max(2,(h/2)|0), Math.max(2,(h/4)|0), Math.max(2,(h/8)|0)];
+  bloomT = [makeTarget(bw[0],bh[0]), makeTarget(bw[1],bh[1]), makeTarget(bw[2],bh[2])];
+}
+
+/* ============================================================
+   RENDER PASSES
+   ============================================================ */
+function drawFullscreen(prog){
+  gl.useProgram(prog);
+  gl.bindVertexArray(vao);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function setTex(unit, tex, loc){
+  gl.activeTexture(gl.TEXTURE0+unit);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(loc, unit);
+}
+
+/* ============================================================
+   STATE / CAMERA
+   ============================================================ */
+const state = {
+  time:0.0,
+  paused:false,
+  orbitAngle:0.35,     // azimuth
+  incl:0.0,            // extra inclination offset from drag
+  dist:16.0,           // camera distance
+  hudVisible:true
+};
+const LOOP = 32.0;
+
+function cinematicCamera(t){
+  // 32-second loop: azimuth sweeps, inclination rises then falls, distance breathes
+  const ph = (t/LOOP)*Math.PI*2.0;
+  const az = 0.35 + 0.55*Math.sin(ph*0.5) + 0.10*Math.sin(ph);
+  const incBase = 0.16 + 0.10*Math.sin(ph*0.5 + 1.2);   // rising over disk
+  const dist = 15.0 + 2.6*Math.sin(ph*0.5 + 0.6) - 1.2*Math.sin(ph);
+  return { az, inc:incBase, dist };
+}
+
+function getCamera(){
+  const cin = cinematicCamera(state.time);
+  // blend cinematic with user orbit offset
+  const az  = state.orbitAngle + (cin.az - 0.35);
+  const inc = Math.max(-0.05, Math.min(1.25, cin.inc + state.incl));
+  const dist= Math.max(7.0, Math.min(30.0, cin.dist + (state.dist-16.0)*0.6));
+  const cp = Math.cos(inc), sp = Math.sin(inc);
+  const ca = Math.cos(az),  sa = Math.sin(az);
+  const pos = [dist*cp*sa, dist*sp, dist*cp*ca];
+  return { pos, target:[0,0,0], inc };
+}
+
+/* ============================================================
+   FRAME
+   ============================================================ */
+function render(){
+  const cam = getCamera();
+  const exposure = 1.15;
+
+  /* ---- pass 1: scene -> sceneT ---- */
+  bindTarget(sceneT);
+  gl.viewport(0,0,W,H);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(progScene);
+  gl.uniform2f(uScene.res, W, H);
+  gl.uniform1f(uScene.time, state.time);
+  gl.uniform3f(uScene.camPos, cam.pos[0],cam.pos[1],cam.pos[2]);
+  gl.uniform3f(uScene.camTarget, 0,0,0);
+  gl.uniform1f(uScene.exposure, exposure);
+  drawFullscreen(progScene);
+
+  /* ---- pass 2: copy + anamorphic streak -> pingA ---- */
+  bindTarget(pingA);
+  gl.viewport(0,0,W,H);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(progCopy);
+  setTex(0, sceneT.tex, uCopy.tex);
+  gl.uniform2f(uCopy.texel, 1.0/W, 1.0/H);
+  gl.uniform1f(uCopy.streak, 0.55);
+  drawFullscreen(progCopy);
+
+  /* ---- bloom: bright -> blur chain at 3 scales ---- */
+  gl.useProgram(progBright);
+  gl.uniform1f(uBright.thresh, 0.85);
+
+  let src = pingA;
+  for(let i=0;i<3;i++){
+    const bt = bloomT[i];
+    // bright pass from current src into bt
+    bindTarget(bt);
+    gl.viewport(0,0,bt.w,bt.h);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(progBright);
+    setTex(0, src.tex, uBright.tex);
+    gl.uniform2f(uBright.texel, 1.0/src.w, 1.0/src.h);
+    drawFullscreen(progBright);
+
+    // separable blur: bt -> pingB (H), pingB -> pingA region reused? use blurT
+    // horizontal
+    gl.useProgram(progBlur);
+    bindTarget(blurT);
+    gl.viewport(0,0,bt.w,bt.h);
+    setTex(0, bt.tex, uBlur.tex);
+    gl.uniform2f(uBlur.texel, 1.0/bt.w, 1.0/bt.h);
+    gl.uniform2f(uBlur.axis, 1,0);
+    drawFullscreen(progBlur);
+    // vertical
+    bindTarget(bt);
+    gl.viewport(0,0,bt.w,bt.h);
+    setTex(0, blurT.tex, uBlur.tex);
+    gl.uniform2f(uBlur.texel, 1.0/bt.w, 1.0/bt.h);
+    gl.uniform2f(uBlur.axis, 0,1);
+    drawFullscreen(progBlur);
+
+    src = bt; // next bright level downsamples from this blurred level
+  }
+
+  /* ---- composite + ACES -> screen ---- */
+  bindTarget(null);
+  gl.viewport(0,0,W,H);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(progComposite);
+  setTex(0, pingA.tex, uComp.scene);
+  setTex(1, bloomT[0].tex, uComp.b0);
+  setTex(2, bloomT[1].tex, uComp.b1);
+  setTex(3, bloomT[2].tex, uComp.b2);
+  gl.uniform1f(uComp.amt, 0.85);
+  gl.uniform1f(uComp.exp, 1.0);
+  gl.uniform1f(uComp.time, state.time);
+  drawFullscreen(progComposite);
+}
+
+/* ============================================================
+   RESIZE
+   ============================================================ */
+function resize(w,h){
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  W = Math.max(2, Math.floor(w*dpr));
+  H = Math.max(2, Math.floor(h*dpr));
+  canvas.width = W; canvas.height = H;
+  allocTargets(W,H);
+}
+window.addEventListener('resize', ()=>resize(window.innerWidth, window.innerHeight));
+resize(window.innerWidth, window.innerHeight);
+
+/* ============================================================
+   INPUT
+   ============================================================ */
+let dragging=false, lastX=0, lastY=0;
+canvas.addEventListener('pointerdown', e=>{ dragging=true; lastX=e.clientX; lastY=e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerup',   e=>{ dragging=false; try{canvas.releasePointerCapture(e.pointerId);}catch(_){} });
+canvas.addEventListener('pointermove', e=>{
+  if(!dragging) return;
+  const dx=e.clientX-lastX, dy=e.clientY-lastY;
+  lastX=e.clientX; lastY=e.clientY;
+  state.orbitAngle -= dx*0.005;
+  state.incl = Math.max(-0.05, Math.min(1.25, state.incl + dy*0.004));
+});
+canvas.addEventListener('wheel', e=>{
+  e.preventDefault();
+  state.dist = Math.max(7, Math.min(30, state.dist + e.deltaY*0.01));
+},{passive:false});
+window.addEventListener('keydown', e=>{
+  if(e.code==='Space'){ e.preventDefault(); state.paused=!state.paused; }
+});
+
+/* ============================================================
+   MAIN LOOP
+   ============================================================ */
+let lastT = performance.now();
+let metrics = { fps:0, frameMs:0, drawCalls:0, triangles:0, width:W, height:H,
+                floatHDR:HAS_FLOAT, linearFiltering:FLOAT_LIN_OK };
+let fpsAcc=0, fpsN=0, fpsLast=performance.now();
+
+function frame(now){
+  const dt = Math.min(0.1,(now-lastT)/1000); lastT=now;
+  if(!state.paused){
+    state.time += dt;
+    if(state.time > LOOP*4) state.time -= LOOP*4; // keep bounded
+  }
+  const t0=performance.now();
+  render();
+  gl.finish();
+  const ms = performance.now()-t0;
+  metrics.frameMs = ms;
+  metrics.drawCalls = 1 + 1 + 3*(1+2) + 1; // scene+copy+(bright+2blur)*3+composite
+  metrics.triangles = 3*metrics.drawCalls;
+  metrics.width=W; metrics.height=H;
+  fpsAcc+=dt; fpsN++;
+  if(now-fpsLast>500){ metrics.fps = fpsN/fpsAcc; fpsAcc=0; fpsN=0; fpsLast=now; }
+  if(state.hudVisible){
+    hudTimeEl.textContent = 't = '+state.time.toFixed(2)+' s  ·  '+metrics.fps.toFixed(0)+' fps'+(state.paused?'  ·  PAUSED':'');
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ============================================================
+   HARNESS API
+   ============================================================ */
+window.__VOXEL_HARNESS = {
+  kind:'demoscene',
+  engine:'webgl2-blackhole',
+  canvas, gl,
+  duration: LOOP,
+  setTime(sec){ state.time = Math.max(0, +sec||0); },
+  setPaused(p){ state.paused = !!p; },
+  setOrbitAngle(rad){ state.orbitAngle = +rad||0; },
+  setHudVisible(v){
+    state.hudVisible = !!v;
+    hudEl.classList.toggle('hidden', !v);
+  },
+  setSize(w,h){ resize(w|0,h|0); },
+  getMetrics(){ return Object.assign({}, metrics); }
+};
+
+/* keep top-left corner uncluttered: HUD is bottom-left by design. */
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking Off</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Event Horizon: Relativistic Black Hole &middot; 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux &middot; <a href="/target/ling-33-flash-exl3-2p5bpw-dspark-2x-dgx-spark-roce/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>
