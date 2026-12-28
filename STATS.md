@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-28 09:02 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-28 18:14 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -59,6 +59,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Hy4-flash (EXL3 3.5bpw mul1 + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 89.3 (1.78x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
 | Hy4-flash (EXL3 4.0bpw MoE + 4bpw dense + DFly2) | 1x Apple M5 Ultra (256 GB unified), macOS | spec 101.3 (1.73x) |  |  | logic 8/10 -> 10/10, gsm8k 50/50, mmlu 48/57 | 2026-12-16 |
 | Hy4.1-flash FITQ 2.0 3.0bpw (fq3 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 56.7 (1.52x) |  |  | logic 8/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/6 | 2026-12-28 |
+| Hy4.1-flash FITQ 2.0 3.0bpw (fq3) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | logic 21.6 |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/6 | 2026-12-28 |
 | Hy4.1-flash Official Weights (BF16 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 37.5 (2.68x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/6 | 2026-12-27 |
 | Hy4.1-flash Official Weights (BF16) | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | logic 23.5 |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/6 | 2026-12-27 |
 | [Ideogram-4.6-Dev](https://github.com/cantkow/ideogram-4.6-dev-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS | 18.23 s (12-step) |  |  | images 9/9 | 2026-12-22 |
@@ -2568,6 +2569,72 @@ Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cym
 | 2026-12-27 21:45 | voxel-demo94 | done |  |  |  |  |
 | 2026-12-27 21:22 | voxel | done |  |  |  |  |
 | 2026-12-27 17:58 | logic | done |  |  |  | 100/107 |
+
+## Hy4.1-flash FITQ 2.0 3.0bpw (fq3) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
+
+Target `hy41-flash-fitq2-3bpw-2x-dgx-spark-roce`: tencent/Hy4.1-flash FITQ 2.0 fq3 (3.0 bpw routed experts, lossless BF16 backbone + 4x BF16 Engram O_DIRECT + 27L SigLIP2 ViT, from official BF16 rev e08355106a42), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 131072 --parallel 1 --vision) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (hy4_flash FITQ 2.0 fq3 expert-parallel + BF16 backbone + O_DIRECT Engram + TP=2 dual-rail RoCE RDMA + vision); served as `Hy4.1-flash-FITQ2-3.0bpw`. Latest: run `20261228-154306-demo-suite` (2026-12-28 15:43, plan demo-suite, done).
+
+Serving: engine_commit `25f2142880`; binary_sha256 `40b145cb4f0d4f1848501d26550ae8f21a440d3013e72063d0f14aaa255ecbb9`; served_model `{"object": "list", "data": [{"id": "Hy4.1-flash-FITQ2-3.0bpw", "object": "model", "created`; checkpoint `Hy4.1-flash-FITQ2-3.0bpw (fq3 routed experts from tencent/Hy4.1-flash@e08355106a4203e212bc`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
+
+### gpu demos
+
+| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---:|
+| Event Horizon: Relativistic Black Hole | Relativistic Raytracing | both | PASS | 6/6 | 0 | 17.0 | 24.4 |
+| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | FAIL | 6/6 | 0 | 28.4 | 25.5 |
+| Aether Drift: 100K GPU Curl-Noise Particles | GPGPU Particle Simulation | both | FAIL | 6/6 | 0 | 9.9 | 26.2 |
+| Mercuria '94: Liquid Chrome & Prismatic Glass | PBR Raytraced Reflections & Dispersion | both | FAIL | 6/6 | 0 | 37.2 | 47.5 |
+| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | FAIL | 6/6 | 0 | 0.0 | 47.7 |
+
+![Event Horizon: Relativistic Black Hole](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/black-hole-lensing.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/black-hole-lensing.scene.html) · [local demo html](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/black-hole-lensing.scene.html) · [8-frame storyboard](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/black-hole-lensing.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene black-hole-lensing --open`
+
+![Aurelia: Infinite Fractal Cathedral](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/fractal-golden-cathedral.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/fractal-golden-cathedral.scene.html) · [local demo html](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/fractal-golden-cathedral.scene.html) · [8-frame storyboard](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/fractal-golden-cathedral.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene fractal-golden-cathedral --open`
+
+![Aether Drift: 100K GPU Curl-Noise Particles](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/gpu-curl-particles.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/gpu-curl-particles.scene.html) · [local demo html](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/gpu-curl-particles.scene.html) · [8-frame storyboard](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/gpu-curl-particles.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene gpu-curl-particles --open`
+
+![Mercuria '94: Liquid Chrome & Prismatic Glass](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/chrome-glass-kinetics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/chrome-glass-kinetics.scene.html) · [local demo html](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/chrome-glass-kinetics.scene.html) · [8-frame storyboard](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/chrome-glass-kinetics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene chrome-glass-kinetics --open`
+
+![Chroma Fluid: GPU Navier-Stokes & Cymatics](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/navier-stokes-cymatics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/navier-stokes-cymatics.scene.html) · [local demo html](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/navier-stokes-cymatics.scene.html) · [8-frame storyboard](stats/demos/hy41-flash-fitq2-3bpw-2x-dgx-spark-roce/navier-stokes-cymatics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
+
+### checks
+
+| check | result |
+|---|---|
+| demo-black-hole-lensing | pass: 2/2 gpu-demo 'black-hole-lensing' clean, 2/2 rendered (24.4 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0 |
+| demo-fractal-golden-cathedral | FAIL: 1/2 gpu-demo 'fractal-golden-cathedral' clean, 1/2 rendered (25.5 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: 0:70: 'constructor' : too many arguments; ERROR: 0:89: '*' : wrong operand types - no operation '*' exists that takes a left-hand operand of type 'highp 2X2 matrix of float' and a right operand of type 'highp 3-component vector) |
+| demo-gpu-curl-particles | FAIL: 1/2 gpu-demo 'gpu-curl-particles' clean, 1/2 rendered (26.2 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: shader compile; at compile (demo-gpu-curl-particles.direct.scene.html:51:11); at program (demo-gpu-curl-particles.direct.scene.html:57:22); at demo-gpu-curl-particles.direct.scene.html:422:15; at demo-gpu-curl-particles.d) |
+| demo-chrome-glass-kinetics | FAIL: 1/2 gpu-demo 'chrome-glass-kinetics' clean, 2/2 rendered (47.5 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile failed: ERROR: 0:450: '*' : wrong operand types - ) |
+| demo-navier-stokes-cymatics | FAIL: 0/2 gpu-demo 'navier-stokes-cymatics' clean, 2/2 rendered (47.7 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 2/2 (attempt 1: JS exception: TypeError: Failed to execute 'deleteTexture' on 'WebGL2RenderingContext': parameter 1 is not of type 'WebGLTexture'.; at al); thinking: demo timeline did not animate (min_orbit_delta=0.0) |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-28 15:43 | demo-suite | done |  |  |  |  |
+| 2026-12-28 14:47 | torchlight-depths | done |  |  |  |  |
+| 2026-12-28 13:53 | voxel-demo94 | done |  |  |  |  |
+| 2026-12-28 13:17 | voxel | done |  |  |  |  |
+| 2026-12-28 12:34 | logic | done |  |  |  | 100/107 |
 
 ## Hy4.1-flash FITQ 2.0 3.0bpw (fq3 + DFly2.1) on 1x Apple M5 Ultra (512 GB unified), macOS
 
