@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mercuria '94: Liquid Chrome & Prismatic Glass</title>
+<style>
+    html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #020308;
+    }
+    canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        touch-action: none;
+    }
+    #hud {
+        position: absolute;
+        bottom: 18px;
+        right: 22px;
+        font-family: 'Courier New', Courier, monospace;
+        font-size: 11px;
+        letter-spacing: 1.5px;
+        color: rgba(180, 220, 255, 0.65);
+        text-align: right;
+        pointer-events: none;
+        text-shadow: 0 0 8px rgba(0, 180, 255, 0.4);
+        user-select: none;
+    }
+    #hud .title {
+        color: rgba(255, 190, 120, 0.85);
+        text-shadow: 0 0 10px rgba(255, 140, 40, 0.5);
+        font-weight: bold;
+        margin-bottom: 4px;
+    }
+</style>
+</head>
+<body>
+<canvas id="glcanvas"></canvas>
+<div id="hud">
+    <div class="title">MERCURIA '94 // LIQUID CHROME &amp; PRISMATIC GLASS</div>
+    <div>DRAG: ORBIT &nbsp;|&nbsp; SCROLL: ZOOM &nbsp;|&nbsp; SPACE: PAUSE</div>
+</div>
+
+<script>
+(() => {
+    'use strict';
+
+    const canvas = document.getElementById('glcanvas');
+    const hud = document.getElementById('hud');
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+
+    if (!gl) {
+        document.body.innerHTML = '<div style="color:white;font-family:monospace;padding:20px;">WebGL2 is required.</div>';
+        return;
+    }
+
+    const extFloat = gl.getExtension('EXT_color_buffer_float');
+    const hdrInternal = extFloat ? gl.RGBA16F : gl.RGBA8;
+    const hdrType = extFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+    const bloomThreshold = extFloat ? 1.0 : 0.8;
+
+    // --- SHADERS ---
+
+    const vsSource = `#version 300 es
+    in vec2 a_pos;
+    out vec2 v_uv;
+    void main() {
+        v_uv = a_pos * 0.5 + 0.5;
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+    }`;
+
+    const fsRaytrace = `#version 300 es
+    precision highp float;
+    
+    in vec2 v_uv;
+    layout(location = 0) out vec4 fragColor;
+    
+    uniform vec2 u_resolution;
+    uniform float u_time;
+    uniform vec3 u_camPos;
+    uniform vec3 u_camTarget;
+    
+    const float MAX_DIST = 60.0;
+    
+    mat2 rot2(float a) {
+        float c = cos(a), s = sin(a);
+        return mat2(c, -s, s, c);
+    }
+    
+    float smin(float a, float b, float k) {
+        float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+        return mix(b, a, h) - k * h * (1.0 - h);
+    }
+    
+    float sdBox(vec3 p, vec3 b) {
+        vec3 q = abs(p) - b;
+        return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+    }
+    
+    float sdHexagon(vec2 p, float r) {
+        const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
+        p = abs(p);
+        p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy;
+        p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
+        return length(p) * sign(p.y);
+    }
+    
+    vec2 opU(vec2 a, vec2 b) {
+        return (a.x < b.x) ? a : b;
+    }
+    
+    // --- SDF GEOMETRY ---
+    
+    float mapChrome(vec3 p) {
+        float t = u_time * 0.85;
+        float d = 1e5;
+        for (int i = 0; i < 5; i++) {
+            float fi = float(i);
+            vec3 c = vec3(
+                sin(t * (0.7 + fi * 0.11) + fi * 2.1) * 1.15,
+                cos(t * (0.5 + fi * 0.14) + fi * 1.3) * 0.75,
+                sin(t * (0.6 + fi * 0.12) + fi * 3.7) * 1.15
+            );
+            float r = 0.42 + 0.14 * sin(t * 1.2 + fi * 1.7);
+            d = smin(d, length(p - c) - r, 0.48);
+        }
+        return d;
+    }
+    
+    float mapGlass(vec3 p) {
+        p.xz *= rot2(u_time * 0.25);
+        p.xy *= rot2(0.5 + sin(u_time * 0.4) * 0.35);
+        
+        float R = 1.65;
+        float ang = atan(p.z, p.x);
+        vec2 q = vec2(length(p.xz) - R, p.y);
+        q *= rot2(ang * 3.0 + u_time * 0.8);
+        
+        return sdHexagon(q, 0.42) * 0.65; // conservative Lipschitz factor
+    }
+    
+    float mapFloor(vec3 p) {
+        float r = length(p.xz);
+        float ripple = sin(r * 6.0 - u_time * 2.5) * 0.014 * exp(-r * 0.15);
+        ripple += sin(r * 12.0 - u_time * 4.0) * 0.005 * exp(-r * 0.2);
+        return p.y + 1.55 + ripple;
+    }
+    
+    vec2 mapSolid(vec3 p) {
+        vec2 res = vec2(mapFloor(p), 3.0);
+        res = opU(res, vec2(mapChrome(p), 1.0));
+        
+        // Softbox 1: Warm Amber-Gold
+        vec3 p1 = p - vec3(-4.5, 3.5, -1.0);
+        p1.yz *= rot2(-0.6); p1.xy *= rot2(0.3);
+        res = opU(res, vec2(sdBox(p1, vec3(0.05, 2.5, 4.0)), 10.0));
+        
+        // Softbox 2: Electric-Cyan
+        vec3 p2 = p - vec3(4.5, 2.5, 1.5);
+        p2.yz *= rot2(0.7); p2.xy *= rot2(-0.4);
+        res = opU(res, vec2(sdBox(p2, vec3(0.05, 2.0, 3.5)), 11.0));
+        
+        // Softbox 3: Magenta Rim Strip
+        vec3 p3 = p - vec3(0.0, 1.0, -5.5);
+        p3.xz *= rot2(0.2);
+        res = opU(res, vec2(sdBox(p3, vec3(5.0, 0.35, 0.05)), 12.0));
+        
+        return res;
+    }
+    
+    vec2 mapScene(vec3 p) {
+        return opU(mapSolid(p), vec2(mapGlass(p), 2.0));
+    }
+    
+    // --- NORMALS ---
+    
+    vec3 calcNormalGlass(vec3 p) {
+        const vec2 e = vec2(1.0, -1.0) * 0.0012;
+        return normalize(
+            e.xyy * mapGlass(p + e.xyy) +
+            e.yyx * mapGlass(p + e.yyx) +
+            e.yxy * mapGlass(p + e.yxy) +
+            e.xxx * mapGlass(p + e.xxx)
+        );
+    }
+    
+    vec3 calcNormalSolid(vec3 p) {
+        const vec2 e = vec2(1.0, -1.0) * 0.0012;
+        return normalize(
+            e.xyy * mapSolid(p + e.xyy).x +
+            e.yyx * mapSolid(p + e.yyx).x +
+            e.yxy * mapSolid(p + e.yxy).x +
+            e.xxx * mapSolid(p + e.xxx).x
+        );
+    }
+    
+    vec3 calcNormalScene(vec3 p) {
+        const vec2 e = vec2(1.0, -1.0) * 0.0012;
+        return normalize(
+            e.xyy * mapScene(p + e.xyy).x +
+            e.yyx * mapScene(p + e.yyx).x +
+            e.yxy * mapScene(p + e.yxy).x +
+            e.xxx * mapScene(p + e.xxx).x
+        );
+    }
+    
+    // --- MATERIALS & LIGHTING ---
+    
+    vec3 getFloorAlbedo(vec3 p) {
+        vec2 uv = p.xz * 0.8;
+        vec2 id = floor(uv);
+        vec2 f = fract(uv);
+        
+        float checker = mod(id.x + id.y, 2.0);
+        float gx = smoothstep(0.0, 0.035, f.x) * smoothstep(0.0, 0.035, 1.0 - f.x);
+        float gz = smoothstep(0.0, 0.035, f.y) * smoothstep(0.0, 0.035, 1.0 - f.y);
+        float groove = gx * gz;
+        
+        vec3 obsidian = vec3(0.012, 0.015, 0.022);
+        vec3 silver = vec3(0.32, 0.36, 0.42);
+        
+        return mix(obsidian, silver, checker) * mix(0.15, 1.0, groove);
+    }
+    
+    vec3 getCaustics(vec3 p) {
+        vec3 c = vec3(0.0);
+        vec3 l1 = normalize(vec3(-4.5, 3.5, -1.0) - p);
+        vec3 l2 = normalize(vec3(4.5, 2.5, 1.5) - p);
+        
+        float t1 = (0.0 - p.y) / max(l1.y, 0.05);
+        vec3 q1 = p + l1 * t1;
+        float d1R = mapGlass(q1 + l1 * 0.09);
+        float d1G = mapGlass(q1);
+        float d1B = mapGlass(q1 - l1 * 0.09);
+        
+        float shimmer = 0.6 + 0.4 * sin(q1.x * 18.0 + q1.z * 14.0 - u_time * 3.5);
+        c.r += exp(-abs(d1R) * 11.0) * 1.6 * shimmer;
+        c.g += exp(-abs(d1G) * 11.0) * 0.9 * shimmer;
+        c.b += exp(-abs(d1B) * 11.0) * 1.9 * shimmer;
+        
+        float t2 = (0.0 - p.y) / max(l2.y, 0.05);
+        vec3 q2 = p + l2 * t2;
+        float d2 = mapGlass(q2);
+        float caust2 = exp(-abs(d2) * 9.0) * (0.5 + 0.5 * sin(q2.x * 16.0 - q2.z * 20.0 + u_time * 2.5));
+        c += vec3(0.1, 0.85, 1.0) * caust2 * 0.9;
+        
+        return c * exp(-length(p.xz) * 0.14) * 0.65;
+    }
+    
+    vec3 getLightColor(float matId) {
+        if (matId == 10.0) return vec3(1.0, 0.55, 0.15) * 15.0;
+        if (matId == 11.0) return vec3(0.1, 0.85, 1.0) * 15.0;
+        if (matId == 12.0) return vec3(1.0, 0.15, 0.6) * 10.0;
+        return vec3(0.0);
+    }
+    
+    vec3 getBackground(vec3 rd) {
+        float y = rd.y * 0.5 + 0.5;
+        vec3 base = mix(vec3(0.008, 0.012, 0.025), vec3(0.035, 0.055, 0.095), y);
+        float horizon = exp(-abs(rd.y) * 7.0);
+        base += vec3(0.07, 0.09, 0.14) * horizon;
+        return base;
+    }
+    
+    // --- TRACERS ---
+    
+    vec2 traceScene(vec3 ro, vec3 rd, float maxT) {
+        float t = 0.0;
+        for (int i = 0; i < 96; i++) {
+            vec2 h = mapScene(ro + rd * t);
+            if (h.x < 0.001) return vec2(t, h.y);
+            t += h.x;
+            if (t > maxT) break;
+        }
+        return vec2(maxT, -1.0);
+    }
+    
+    vec2 traceSolid(vec3 ro, vec3 rd, float maxT) {
+        float t = 0.0;
+        for (int i = 0; i < 80; i++) {
+            vec2 h = mapSolid(ro + rd * t);
+            if (h.x < 0.001) return vec2(t, h.y);
+            t += h.x;
+            if (t > maxT) break;
+        }
+        return vec2(maxT, -1.0);
+    }
+    
+    float traceInsideGlass(vec3 ro, vec3 rd) {
+        float t = 0.0;
+        for (int i = 0; i < 48; i++) {
+            float d = mapGlass(ro + rd * t);
+            if (d > -0.001) return t;
+            t += max(-d, 0.005);
+            if (t > 8.0) break;
+        }
+        return -1.0;
+    }
+    
+    vec3 traceDispersion(vec3 p, vec3 rd, float ior, vec3 n) {
+        vec3 rdIn = refract(rd, n, 1.0 / ior);
+        if (dot(rdIn, rdIn) < 0.001) return vec3(0.0);
+        
+        vec3 pIn = p - n * 0.006;
+        float t = traceInsideGlass(pIn, rdIn);
+        if (t < 0.0) return vec3(0.0);
+        
+        vec3 exitP = pIn + rdIn * t;
+        vec3 exitN = calcNormalGlass(exitP);
+        
+        vec3 rdOut = refract(rdIn, -exitN, ior);
+        if (dot(rdOut, rdOut) < 0.001) {
+            // Total Internal Reflection bounce
+            rdIn = reflect(rdIn, -exitN);
+            pIn = exitP - exitN * 0.006;
+            t = traceInsideGlass(pIn, rdIn);
+            if (t < 0.0) return vec3(0.0);
+            exitP = pIn + rdIn * t;
+            exitN = calcNormalGlass(exitP);
+            rdOut = refract(rdIn, -exitN, ior);
+            if (dot(rdOut, rdOut) < 0.001) return vec3(0.0);
+        }
+        
+        vec2 h = traceSolid(exitP + exitN * 0.006, rdOut, 40.0);
+        if (h.y < 0.0) return getBackground(rdOut);
+        if (h.y >= 10.0) return getLightColor(h.y);
+        
+        vec3 hitP = exitP + exitN * 0.006 + rdOut * h.x;
+        vec3 hitN = calcNormalSolid(hitP);
+        
+        if (h.y == 1.0) {
+            vec3 r2 = reflect(rdOut, hitN);
+            vec2 h2 = traceSolid(hitP + hitN * 0.003, r2, 40.0);
+            if (h2.y < 0.0) return getBackground(r2) * 0.9;
+            if (h2.y >= 10.0) return getLightColor(h2.y) * 0.9;
+            return vec3(0.04);
+        }
+        if (h.y == 3.0) {
+            vec3 col = getFloorAlbedo(hitP) * (0.04 + getCaustics(hitP));
+            vec3 r2 = reflect(rdOut, hitN);
+            vec2 h2 = traceSolid(hitP + hitN * 0.003, r2, 40.0);
+            if (h2.y >= 10.0) col += getLightColor(h2.y) * 0.45;
+            return col;
+        }
+        return vec3(0.02);
+    }
+    
+    vec3 render(vec3 ro, vec3 rd) {
+        vec3 acc = vec3(0.0);
+        vec3 thr = vec3(1.0);
+        
+        for (int bounce = 0; bounce < 4; bounce++) {
+            vec2 h = traceScene(ro, rd, MAX_DIST);
+            if (h.y < 0.0) {
+                acc += thr * getBackground(rd);
+                break;
+            }
+            vec3 p = ro + rd * h.x;
+            
+            if (h.y >= 10.0) {
+                acc += thr * getLightColor(h.y);
+                break;
+            }
+            
+            vec3 n = (h.y == 2.0) ? calcNormalGlass(p) : calcNormalScene(p);
+            
+            if (h.y == 2.0) {
+                vec3 cR = traceDispersion(p, rd, 1.46, n);
+                vec3 cG = traceDispersion(p, rd, 1.51, n);
+                vec3 cB = traceDispersion(p, rd, 1.56, n);
+                
+                float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+                vec3 reflCol = vec3(0.0);
+                vec3 rDir = reflect(rd, n);
+                vec2 hr = traceSolid(p + n * 0.01, rDir, 40.0);
+                if (hr.y >= 10.0) reflCol = getLightColor(hr.y);
+                else if (hr.y < 0.0) reflCol = getBackground(rDir);
+                
+                acc += thr * mix(vec3(cR.r, cG.g, cB.b), reflCol, fres);
+                break;
+            }
+            
+            if (h.y == 1.0) {
+                thr *= vec3(0.88, 0.91, 0.95);
+                rd = reflect(rd, n);
+                ro = p + n * 0.002;
+                continue;
+            }
+            
+            if (h.y == 3.0) {
+                vec3 alb = getFloorAlbedo(p);
+                vec3 caust = getCaustics(p);
+                float fres = 0.1 + 0.9 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+                
+                acc += thr * alb * (0.03 + caust * 1.6);
+                thr *= fres;
+                rd = reflect(rd, n);
+                ro = p + n * 0.002;
+                continue;
+            }
+        }
+        return acc;
+    }
+    
+    vec3 getRay(vec2 uv, vec3 ro, vec3 ta) {
+        vec3 f = normalize(ta - ro);
+        vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), f));
+        vec3 u = cross(f, r);
+        vec2 p = uv * 2.0 - 1.0;
+        p.x *= u_resolution.x / u_resolution.y;
+        return normalize(p.x * r + p.y * u + 1.65 * f);
+    }
+    
+    void main() {
+        vec3 ta = vec3(0.0, 0.0, 0.0);
+        vec3 col = vec3(0.0);
+        
+        // 2-sample diagonal SSAA
+        vec2 uv1 = v_uv + vec2(0.25, 0.25) / u_resolution;
+        vec2 uv2 = v_uv - vec2(0.25, 0.25) / u_resolution;
+        
+        col += render(u_camPos, getRay(uv1, u_camPos, ta));
+        col += render(u_camPos, getRay(uv2, u_camPos, ta));
+        col *= 0.5;
+        
+        fragColor = vec4(col, 1.0);
+    }`;
+
+    const fsBright = `#version 300 es
+    precision highp float;
+    in vec2 v_uv;
+    layout(location = 0) out vec4 fragColor;
+    uniform sampler2D u_tex;
+    uniform float u_threshold;
+    void main() {
+        vec3 c = texture(u_tex, v_uv).rgb;
+        float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        float contrib = max(0.0, lum - u_threshold) / max(lum, 0.0001);
+        fragColor = vec4(c * contrib, 1.0);
+    }`;
+
+    const fsBlur = `#version 300 es
+    precision highp float;
+    in vec2 v_uv;
+    layout(location = 0) out vec4 fragColor;
+    uniform sampler2D u_tex;
+    uniform vec2 u_dir;
+    void main() {
+        vec3 c = texture(u_tex, v_uv).rgb * 0.227027;
+        c += texture(u_tex, v_uv + u_dir * 1.384615).rgb * 0.316216;
+        c += texture(u_tex, v_uv - u_dir * 1.384615).rgb * 0.316216;
+        c += texture(u_tex, v_uv + u_dir * 3.230769).rgb * 0.070270;
+        c += texture(u_tex, v_uv - u_dir * 3.230769).rgb * 0.070270;
+        fragColor = vec4(c, 1.0);
+    }`;
+
+    const fsComposite = `#version 300 es
+    precision highp float;
+    in vec2 v_uv;
+    layout(location = 0) out vec4 fragColor;
+    uniform sampler2D u_scene;
+    uniform sampler2D u_bloom;
+    uniform float u_bloomStr;
+    
+    vec3 aces(vec3 x) {
+        const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+    }
+    
+    void main() {
+        vec3 col = texture(u_scene, v_uv).rgb + texture(u_bloom, v_uv).rgb * u_bloomStr;
+        col = aces(col * 0.75);
+        col = pow(col, vec3(1.0 / 2.2));
+        
+        vec2 q = v_uv - 0.5;
+        float vig = 1.0 - dot(q, q) * 0.45;
+        col *= vig;
+        
+        fragColor = vec4(col, 1.0);
+    }`;
+
+    // --- GL HELPERS ---
+
+    function compileShader(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+            console.error(gl.getShaderInfoLog(s));
+            throw new Error('Shader compilation failed');
+        }
+        return s;
+    }
+
+    function createProgram(vsSrc, fsSrc) {
+        const p = gl.createProgram();
+        gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+        gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+            console.error(gl.getProgramInfoLog(p));
+            throw new Error('Program link failed');
+        }
+        return p;
+    }
+
+    const progRay = createProgram(vsSource, fsRaytrace);
+    const progBright = createProgram(vsSource, fsBright);
+    const progBlur = createProgram(vsSource, fsBlur);
+    const progComposite = createProgram(vsSource, fsComposite);
+
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    function createFBO(w, h, internalFormat, type) {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, w, h, 0, gl.RGBA, type, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        return { fbo, tex, w, h };
+    }
+
+    let fboScene = null, fboBloomA = null, fboBloomB = null;
+    let explicitSize = false;
+
+    function resize(w, h) {
+        if (w !== undefined) explicitSize = true;
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+        const cw = Math.max(1, explicitSize ? Math.floor(w) : Math.floor(window.innerWidth * dpr));
+        const ch = Math.max(1, explicitSize ? Math.floor(h) : Math.floor(window.innerHeight * dpr));
+        
+        if (canvas.width === cw && canvas.height === ch && fboScene) return;
+        
+        canvas.width = cw;
+        canvas.height = ch;
+        if (explicitSize) {
+            canvas.style.width = cw + 'px';
+            canvas.style.height = ch + 'px';
+        } else {
+            canvas.style.width = '100vw';
+            canvas.style.height = '100vh';
+        }
+
+        [fboScene, fboBloomA, fboBloomB].forEach(f => {
+            if (f) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
+        });
+
+        fboScene = createFBO(cw, ch, hdrInternal, hdrType);
+        const bw = Math.max(1, Math.floor(cw / 2));
+        const bh = Math.max(1, Math.floor(ch / 2));
+        fboBloomA = createFBO(bw, bh, hdrInternal, hdrType);
+        fboBloomB = createFBO(bw, bh, hdrInternal, hdrType);
+    }
+
+    function drawPass(prog, target, uniforms) {
+        gl.useProgram(prog);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.fbo : null);
+        const w = target ? target.w : canvas.width;
+        const h = target ? target.h : canvas.height;
+        gl.viewport(0, 0, w, h);
+        
+        let texUnit = 0;
+        for (const key in uniforms) {
+            const loc = gl.getUniformLocation(prog, key);
+            const val = uniforms[key];
+            if (loc === null || val === undefined) continue;
+            if (val && val.tex !== undefined) {
+                gl.activeTexture(gl.TEXTURE0 + texUnit);
+                gl.bindTexture(gl.TEXTURE_2D, val.tex);
+                gl.uniform1i(loc, texUnit++);
+            } else if (typeof val === 'number') {
+                gl.uniform1f(loc, val);
+            } else if (val.length === 2) {
+                gl.uniform2f(loc, val[0], val[1]);
+            } else if (val.length === 3) {
+                gl.uniform3f(loc, val[0], val[1], val[2]);
+            }
+        }
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    // --- STATE & INTERACTION ---
+
+    const state = {
+        time: 0,
+        paused: false,
+        orbitOffset: 0,
+        forcedAngle: null,
+        zoom: 1.0,
+        lastFrame: performance.now(),
+        fps: 60
+    };
+
+    let dragging = false, lastX = 0;
+    canvas.addEventListener('pointerdown', e => {
+        dragging = true; lastX = e.clientX;
+        state.forcedAngle = null;
+        canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointerup', e => {
+        dragging = false;
+        canvas.releasePointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+        if (dragging) {
+            state.orbitOffset += (e.clientX - lastX) * 0.008;
+            lastX = e.clientX;
+        }
+    });
+    canvas.addEventListener('wheel', e => {
+        state.zoom = Math.max(0.45, Math.min(2.5, state.zoom + e.deltaY * 0.001));
+        e.preventDefault();
+    }, { passive: false });
+    window.addEventListener('keydown', e => {
+        if (e.code === 'Space') { state.paused = !state.paused; e.preventDefault(); }
+    });
+    window.addEventListener('resize', () => { if (!explicitSize) resize(); });
+
+    function render() {
+        if (!fboScene) return;
+        
+        const autoAngle = (state.time / 32.0) * Math.PI * 2.0;
+        const angle = state.forcedAngle !== null ? state.forcedAngle : (autoAngle + state.orbitOffset);
+        const radius = 7.6 * state.zoom;
+        const camPos = [
+            Math.sin(angle) * radius,
+            2.1 + Math.sin(state.time * 0.25) * 0.55,
+            Math.cos(angle) * radius
+        ];
+
+        // Pass 1: Raytrace
+        drawPass(progRay, fboScene, {
+            u_resolution: [canvas.width, canvas.height],
+            u_time: state.time,
+            u_camPos: camPos,
+            u_camTarget: [0.0, 0.0, 0.0]
+        });
+
+        // Pass 2: Bright Extract
+        drawPass(progBright, fboBloomA, {
+            u_tex: fboScene,
+            u_threshold: bloomThreshold
+        });
+
+        // Pass 3: Blur H
+        drawPass(progBlur, fboBloomB, {
+            u_tex: fboBloomA,
+            u_dir: [1.0 / fboBloomA.w, 0.0]
+        });
+
+        // Pass 4: Blur V
+        drawPass(progBlur, fboBloomA, {
+            u_tex: fboBloomB,
+            u_dir: [0.0, 1.0 / fboBloomA.h]
+        });
+
+        // Pass 5: Composite + ACES
+        drawPass(progComposite, null, {
+            u_scene: fboScene,
+            u_bloom: fboBloomA,
+            u_bloomStr: 0.85
+        });
+    }
+
+    function frame(now) {
+        const dt = Math.min((now - state.lastFrame) / 1000.0, 0.1);
+        state.lastFrame = now;
+        state.fps = state.fps * 0.9 + (1.0 / Math.max(dt, 0.001)) * 0.1;
+        if (!state.paused) state.time += dt;
+        render();
+        requestAnimationFrame(frame);
+    }
+
+    // --- HARNESS API ---
+
+    window.__VOXEL_HARNESS = {
+        kind: 'demoscene',
+        engine: 'webgl2-chrome-glass',
+        canvas: canvas,
+        gl: gl,
+        duration: 32.0,
+        setTime: (sec) => { state.time = sec; render(); },
+        setPaused: (paused) => { state.paused = !!paused; },
+        setOrbitAngle: (rad) => { state.forcedAngle = rad; render(); },
+        setHudVisible: (visible) => { hud.style.display = visible ? 'block' : 'none'; },
+        setSize: (w, h) => { resize(w, h); render(); },
+        getMetrics: () => ({ fps: Math.round(state.fps), drawCalls: 5, triangles: 2 })
+    };
+
+    resize();
+    requestAnimationFrame(frame);
+
+})();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Hy4.1-flash Official Weights (BF16)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Mercuria &#x27;94: Liquid Chrome &amp; Prismatic Glass &middot; 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux &middot; <a href="/target/hy41-flash-bf16-4x-dgx-spark-roce/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

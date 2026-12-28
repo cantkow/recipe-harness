@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>TORCHLIGHT DEPTHS</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0c10; font-family: monospace; }
+  canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  #ui { position: absolute; inset: 0; pointer-events: none; color: #e8dcc8; text-shadow: 2px 2px 0 #000; }
+  .hud-tl { position: absolute; top: 18px; left: 20px; font-size: 13px; line-height: 1.8; }
+  .hud-tr { position: absolute; top: 18px; right: 20px; font-size: 13px; line-height: 1.8; text-align: right; }
+  .hearts { color: #ff5544; letter-spacing: 2px; }
+  .gold { color: #ffcc44; }
+  .status { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #ffdd99; opacity: 0; transition: opacity 0.25s; white-space: nowrap; }
+  .status.show { opacity: 1; }
+  #title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(8,10,14,0.85); font-size: 28px; color: #ffbb66; letter-spacing: 2px; animation: fadeTitle 2.6s forwards; }
+  #title small { margin-top: 18px; font-size: 10px; color: #8899aa; letter-spacing: 1px; }
+  @keyframes fadeTitle { 0%,60% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+  #death { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; background: rgba(10,4,4,0.82); font-size: 22px; color: #ff6655; }
+  #death small { margin-top: 20px; font-size: 11px; color: #ccaa88; }
+  #sound-btn { position: absolute; bottom: 14px; right: 16px; pointer-events: auto; cursor: pointer; background: rgba(20,24,30,0.7); border: 1px solid #556; color: #aab; font-family: inherit; font-size: 9px; padding: 8px 10px; border-radius: 2px; }
+  #sound-btn:hover { color: #ffcc77; border-color: #aa7744; }
+  #boss-bar { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: 220px; height: 10px; background: #221; border: 2px solid #664; display: none; }
+  #boss-fill { height: 100%; width: 100%; background: #d33; transition: width 0.1s; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <div class="hud-tl"><div id="hearts" class="hearts"></div><div id="gold" class="gold"></div></div>
+  <div class="hud-tr"><div id="depth"></div><div id="slain"></div></div>
+  <div id="boss-bar"><div id="boss-fill"></div></div>
+  <div id="status" class="status"></div>
+  <div id="title">TORCHLIGHT DEPTHS<small>SELF-PLAYING DUNGEON</small></div>
+  <div id="death">YOU DIED<small id="death-stats"></small></div>
+  <button id="sound-btn">♪ CLICK FOR SOUND</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+
+// ============================================================
+// 1. UTILS & SEEDED RNG
+// ============================================================
+let seed = 1337;
+function srand(s) { seed = s >>> 0; }
+function rand() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+function rrange(a, b) { return a + rand() * (b - a); }
+function rint(a, b) { return Math.floor(rrange(a, b + 1)); }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function dist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
+function norm(x, z) { const d = Math.hypot(x, z) || 1; return { x: x / d, z: z / d }; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+const G = 18, T = 1.5, HALF = G * T / 2, WALL_H = 3.0;
+const toGrid = (x, z) => ({ gx: Math.floor(x / T + G / 2), gz: Math.floor(z / T + G / 2) });
+const toWorld = (gx, gz) => ({ x: (gx - G / 2 + 0.5) * T, z: (gz - G / 2 + 0.5) * T });
+const clampG = v => clamp(Math.floor(v), 1, G - 2);
+
+// ============================================================
+// 2. SYNTH AUDIO
+// ============================================================
+const Audio = {
+  ctx: null, on: false,
+  init() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.on = true;
+      document.getElementById('sound-btn').style.display = 'none';
+      this.drone();
+    } catch (e) {}
+  },
+  noise(dur, freq, vol, type = 'bandpass') {
+    if (!this.on) return;
+    const b = this.ctx.createBuffer(1, Math.max(1, Math.floor(this.ctx.sampleRate * dur)), this.ctx.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const s = this.ctx.createBufferSource(); s.buffer = b;
+    const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, this.ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+    s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start();
+  },
+  tone(freq, dur, vol, type = 'sine', slide = 0) {
+    if (!this.on) return;
+    const o = this.ctx.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(freq, this.ctx.currentTime);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), this.ctx.currentTime + dur);
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, this.ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+    o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + dur);
+  },
+  swing() { this.noise(0.14, 900, 0.12, 'highpass'); },
+  hit() { this.noise(0.09, 320, 0.28); this.tone(160, 0.09, 0.18, 'square', 60); },
+  hurt() { this.tone(220, 0.18, 0.2, 'sawtooth', 80); },
+  coin() { this.tone(1100, 0.07, 0.08); setTimeout(() => this.tone(1550, 0.09, 0.08), 55); },
+  step() { this.noise(0.045, 180, 0.045, 'lowpass'); },
+  crackle() { this.noise(0.06, 1600, 0.015, 'bandpass'); },
+  door() { this.tone(90, 0.45, 0.18, 'sawtooth', 45); this.noise(0.35, 350, 0.1, 'lowpass'); },
+  stairs() { this.tone(140, 0.3, 0.12, 'triangle', 70); },
+  potion() { this.tone(400, 0.2, 0.12, 'sine', 800); },
+  drone() {
+    const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 52;
+    const o2 = this.ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = 78;
+    const g = this.ctx.createGain(); g.gain.value = 0.035;
+    o.connect(g); o2.connect(g); g.connect(this.ctx.destination); o.start(); o2.start();
+  }
+};
+document.getElementById('sound-btn').addEventListener('pointerdown', e => { e.stopPropagation(); Audio.init(); });
+
+// ============================================================
+// 3. PROCEDURAL TEXTURES
+// ============================================================
+function makeTex(base, dark, isFloor = false) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = dark; x.fillRect(0, 0, 128, 128);
+  const sz = 32;
+  for (let y = 0; y < 128; y += sz) {
+    const off = ((y / sz) % 2) ? sz / 2 : 0;
+    for (let i = -sz; i < 128; i += sz) {
+      x.fillStyle = base; x.globalAlpha = 0.65 + Math.random() * 0.35;
+      x.fillRect(i + off + 2, y + 2, sz - 4, sz - 4);
+      x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = 1;
+      x.strokeRect(i + off + 2.5, y + 2.5, sz - 5, sz - 5);
+    }
+  }
+  x.globalAlpha = 1;
+  for (let i = 0; i < 2600; i++) {
+    x.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.045)';
+    x.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+  if (isFloor) {
+    for (let i = 0; i < 14; i++) {
+      x.fillStyle = 'rgba(40,65,35,0.22)';
+      x.beginPath(); x.arc(Math.random() * 128, Math.random() * 128, rrange(3, 10), 0, 7); x.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+
+// ============================================================
+// 4. THREE.JS + POST PROCESS
+// ============================================================
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const FRUSTUM = 7.0;
+const camera = new THREE.OrthographicCamera(-10, 10, FRUSTUM, -FRUSTUM, 0.1, 100);
+const CAM_OFF = new THREE.Vector3(11, 13.45, 11);
+
+let rt = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+const postScene = new THREE.Scene();
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const postMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tDiffuse: { value: rt.texture },
+    uRes: { value: new THREE.Vector2(1, 1) },
+    uFocus: { value: 0.5 },
+    uTime: { value: 0 }
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFocus; uniform float uTime;
+    varying vec2 vUv;
+    float bayer(vec2 p) {
+      float x = mod(floor(p.x), 4.0), y = mod(floor(p.y), 4.0), v = 0.0;
+      if(y < 1.0) { v = (x<1.0)?0.0:(x<2.0)?8.0:(x<3.0)?2.0:10.0; }
+      else if(y < 2.0) { v = (x<1.0)?12.0:(x<2.0)?4.0:(x<3.0)?14.0:6.0; }
+      else if(y < 3.0) { v = (x<1.0)?3.0:(x<2.0)?11.0:(x<3.0)?1.0:9.0; }
+      else { v = (x<1.0)?15.0:(x<2.0)?7.0:(x<3.0)?13.0:5.0; }
+      return (v + 0.5) / 16.0;
+    }
+    void main() {
+      float d = abs(vUv.y - uFocus);
+      float bAmt = smoothstep(0.14, 0.44, d) * 2.2;
+      vec2 px = 1.0 / uRes;
+      vec3 col = texture2D(tDiffuse, vUv).rgb * 0.36;
+      col += texture2D(tDiffuse, vUv + vec2(bAmt, 0.0) * px).rgb * 0.16;
+      col += texture2D(tDiffuse, vUv - vec2(bAmt, 0.0) * px).rgb * 0.16;
+      col += texture2D(tDiffuse, vUv + vec2(0.0, bAmt) * px).rgb * 0.16;
+      col += texture2D(tDiffuse, vUv - vec2(0.0, bAmt) * px).rgb * 0.16;
+      float b = bayer(gl_FragCoord.xy);
+      col = floor(col * 26.0 + b) / 26.0;
+      float vig = 1.0 - dot(vUv - 0.5, vUv - 0.5) * 1.15;
+      col *= clamp(vig, 0.0, 1.0);
+      float g = fract(sin(dot(gl_FragCoord.xy + uTime * 37.0, vec2(12.9898, 78.233))) * 43758.5453);
+      col += (g - 0.5) * 0.025;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  const rw = Math.max(2, Math.floor(w / 2)), rh = Math.max(2, Math.floor(h / 2));
+  rt.setSize(rw, rh);
+  postMat.uniforms.uRes.value.set(rw, rh);
+  const aspect = w / h;
+  camera.left = -FRUSTUM * aspect; camera.right = FRUSTUM * aspect;
+  camera.top = FRUSTUM; camera.bottom = -FRUSTUM;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+
+// ============================================================
+// 5. GAME STATE & THEMES
+// ============================================================
+const THEMES = [
+  { stone: '#4a4d55', dark: '#25272c', amb: 0x243344, fire: 0xff9944, accent: 0x3388ff },
+  { stone: '#3c4c58', dark: '#1c2730', amb: 0x1a3348, fire: 0xffaa55, accent: 0x22ccff },
+  { stone: '#57534a', dark: '#2c2923', amb: 0x2a2438, fire: 0xffbb66, accent: 0x9966ff },
+  { stone: '#3e302c', dark: '#1d1513', amb: 0x331a11, fire: 0xff6622, accent: 0xff3300 }
+];
+
+const game = {
+  mode: 'attract',
+  lastInput: 0, time: 0, hitPause: 0, shake: 0,
+  depth: 1, gold: 0, slain: 0, potions: 1, hasKey: false,
+  upgrades: 0, boughtThisFloor: false,
+  statusTimer: 0, deathTimer: 0,
+  root: new THREE.Group(),
+  blocked: [], colliders: [], enemies: [], pickups: [], particles: [], embers: [], flames: [], traps: [],
+  chest: null, shrine: null, exitDoor: null, stairs: null,
+  eastWall: null, southWall: null, ambLight: null, accentLight: null, dust: null
+};
+scene.add(game.root);
+
+const ambient = new THREE.AmbientLight(0x243344, 0.55);
+scene.add(ambient);
+const moon = new THREE.DirectionalLight(0x6688aa, 0.22);
+moon.position.set(-5, 12, -5);
+scene.add(moon);
+
+function status(msg) {
+  const el = document.getElementById('status');
+  el.textContent = msg; el.classList.add('show');
+  game.statusTimer = 2.2;
+}
+function updateHUD() {
+  let h = '';
+  for (let i = 0; i < player.maxHp; i++) h += i < player.hp ? '♥' : '♡';
+  document.getElementById('hearts').textContent = h;
+  document.getElementById('gold').textContent = '🪙 ' + game.gold + (game.potions ? '  🧪' + game.potions : '');
+  document.getElementById('depth').textContent = 'DEPTH ' + game.depth;
+  document.getElementById('slain').textContent = '☠ ' + game.slain;
+}
+
+// ============================================================
+// 6. MATERIAL HELPERS & CLONE-FLASH
+// ============================================================
+function prepFlash(group) {
+  group.traverse(o => {
+    if (o.isMesh) {
+      o.material = o.material.clone();
+      o.userData.baseEm = o.material.emissive ? o.material.emissive.getHex() : 0x000000;
+    }
+  });
+}
+function setFlash(group, on) {
+  group.traverse(o => {
+    if (o.isMesh && o.material.emissive) o.material.emissive.setHex(on ? 0xcccccc : o.userData.baseEm);
+  });
+}
+
+// ============================================================
+// 7. PLAYER
+// ============================================================
+const player = {
+  group: new THREE.Group(), pos: { x: 0, z: 8 }, vel: { x: 0, z: 0 },
+  r: 0.36, hp: 5, maxHp: 5, speed: 4.2, faceAng: Math.PI,
+  state: 'idle', timer: 0, combo: 0, hitDone: false, dodgeDir: { x: 0, z: 1 },
+  invuln: 0, flash: 0, walkPhase: 0, dmg: 1, torchRange: 12, torchPower: 2.6,
+  input: { move: { x: 0, z: 0 }, attack: false, dodge: false },
+  parts: {}
+};
+
+function buildPlayer() {
+  const g = player.group;
+  const cloak = new THREE.MeshStandardMaterial({ color: 0x272b33, roughness: 0.96 });
+  const armor = new THREE.MeshStandardMaterial({ color: 0x5a606c, roughness: 0.55, metalness: 0.45 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xc8a684, roughness: 0.9 });
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.68, 8), cloak);
+  body.position.y = 0.44; body.castShadow = true; g.add(body);
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.22), armor);
+  chest.position.set(0, 0.6, 0.04); chest.castShadow = true; g.add(chest);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), skin);
+  head.position.y = 0.9; head.castShadow = true; g.add(head);
+  const hood = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.3, 8), cloak);
+  hood.position.y = 1.0; hood.castShadow = true; g.add(hood);
+
+  const legGeo = new THREE.BoxGeometry(0.11, 0.3, 0.11);
+  const legL = new THREE.Mesh(legGeo, armor); legL.position.set(-0.11, 0.15, 0); legL.castShadow = true;
+  const legR = new THREE.Mesh(legGeo, armor); legR.position.set(0.11, 0.15, 0); legR.castShadow = true;
+  g.add(legL, legR);
+
+  const armL = new THREE.Group(); armL.position.set(-0.24, 0.72, 0);
+  const aL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 0.1), cloak); aL.position.y = -0.15; aL.castShadow = true; armL.add(aL);
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 6), new THREE.MeshStandardMaterial({ color: 0x4a3018, roughness: 1 }));
+  stick.position.set(0, -0.28, 0.12); stick.rotation.x = 0.35; armL.add(stick);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.2, 6), new THREE.MeshBasicMaterial({ color: 0xffbb44 }));
+  flame.position.set(0, -0.05, 0.2); armL.add(flame);
+  const torchLight = new THREE.PointLight(0xff9944, 2.6, 12, 1.5);
+  torchLight.position.set(0, -0.03, 0.2); torchLight.castShadow = true;
+  torchLight.shadow.mapSize.set(512, 512); torchLight.shadow.bias = -0.004; torchLight.shadow.camera.near = 0.1;
+  armL.add(torchLight);
+  g.add(armL);
+
+  const armR = new THREE.Group(); armR.position.set(0.24, 0.72, 0);
+  const aR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 0.1), cloak); aR.position.y = -0.15; aR.castShadow = true; armR.add(aR);
+  const sword = new THREE.Group(); sword.position.set(0, -0.3, 0.1);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.62, 0.02), new THREE.MeshStandardMaterial({ color: 0xd0d4dc, metalness: 0.8, roughness: 0.3 }));
+  blade.position.y = 0.31; blade.castShadow = true; sword.add(blade);
+  const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.04), armor); sword.add(hilt);
+  sword.rotation.x = Math.PI / 2;
+  armR.add(sword); g.add(armR);
+
+  const arc = new THREE.Mesh(
+    new THREE.RingGeometry(0.45, 1.55, 14, 1, -Math.PI / 3, Math.PI * 2 / 3),
+    new THREE.MeshBasicMaterial({ color: 0xffeedd, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+  );
+  arc.rotation.x = -Math.PI / 2; arc.position.y = 0.65; g.add(arc);
+
+  prepFlash(g);
+  Object.assign(player.parts, { legL, legR, armL, armR, flame, torchLight, sword, arc });
+  scene.add(g);
+}
+buildPlayer();
+
+const dustGeo = new THREE.BufferGeometry();
+const dustPos = new Float32Array(70 * 3);
+for (let i = 0; i < 70; i++) { dustPos[i*3] = rrange(-3,3); dustPos[i*3+1] = rrange(0.2,2.5); dustPos[i*3+2] = rrange(-3,3); }
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffddaa, size: 0.045, transparent: true, opacity: 0.32, depthWrite: false }));
+scene.add(dust);
+
+function playerFace(x, z) {
+  const dx = x - player.pos.x, dz = z - player.pos.z;
+  if (Math.hypot(dx, dz) > 0.01) player.faceAng = Math.atan2(dx, dz);
+}
+function playerAttack() {
+  if (player.state !== 'idle' && player.state !== 'move') return;
+  player.state = 'attack'; player.timer = 0; player.combo = (player.combo + 1) % 3; player.hitDone = false;
+  Audio.swing();
+}
+function playerDodge(dx, dz) {
+  if (player.state !== 'idle' && player.state !== 'move') return;
+  const d = norm(dx || player.input.move.x, dz || player.input.move.z);
+  player.dodgeDir = (Math.abs(d.x) + Math.abs(d.z) < 0.1) ? { x: Math.sin(player.faceAng), z: Math.cos(player.faceAng) } : d;
+  player.state = 'dodge'; player.timer = 0; player.invuln = 0.32;
+  Audio.noise(0.12, 400, 0.08, 'lowpass');
+}
+function playerHurt(n, from) {
+  if (player.invuln > 0 || player.state === 'dodge' || game.mode === 'dead') return;
+  player.hp -= n; player.invuln = 0.7; player.flash = 0.09;
+  game.shake = Math.max(game.shake, 0.25); game.hitPause = 0.05;
+  Audio.hurt();
+  const d = norm(player.pos.x - from.x, player.pos.z - from.z);
+  player.vel.x += d.x * 5; player.vel.z += d.z * 5;
+  spawnParticles(player.pos, 0xff4444, 6, 2.5);
+  if (player.hp <= 0) {
+    player.hp = 0; game.mode = 'dead'; game.deathTimer = 3.6;
+    document.getElementById('death-stats').textContent = `DEPTH ${game.depth}  •  ${game.slain} SLAIN`;
+    document.getElementById('death').style.display = 'flex';
+  }
+  updateHUD();
+}
+
+// ============================================================
+// 8. PARTICLES & PICKUPS
+// ============================================================
+const partGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
+function spawnParticles(pos, color, count, spd = 3, y = 0.6) {
+  for (let i = 0; i < count; i++) {
+    if (game.particles.length > 140) break;
+    const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color }));
+    m.position.set(pos.x, y, pos.z);
+    const a = Math.random() * 7, s = rrange(spd * 0.4, spd);
+    game.root.add(m);
+    game.particles.push({ m, vx: Math.cos(a) * s, vy: rrange(1.5, 4), vz: Math.sin(a) * s, life: rrange(0.35, 0.75) });
+  }
+}
+function spawnEmber(pos) {
+  if (game.embers.length > 90) return;
+  const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color: 0xffaa33 }));
+  m.scale.setScalar(0.5); m.position.set(pos.x + rrange(-0.1,0.1), pos.y, pos.z + rrange(-0.1,0.1));
+  game.root.add(m);
+  game.embers.push({ m, vy: rrange(0.6, 1.4), life: rrange(0.8, 1.8) });
+}
+function spawnPickup(x, z, type) {
+  let mesh, color = 0xffcc44;
+  if (type === 'gold') {
+    mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 8), new THREE.MeshStandardMaterial({ color, metalness: 0.7, roughness: 0.3, emissive: 0x443300 }));
+    mesh.rotation.x = Math.PI / 2;
+  } else if (type === 'potion') {
+    color = 0xff3344;
+    mesh = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), new THREE.MeshStandardMaterial({ color, emissive: 0x550011, roughness: 0.4 }));
+  } else {
+    color = 0xffeecc;
+    mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshStandardMaterial({ color, emissive: 0x886600 }));
+  }
+  mesh.position.set(x, 0.35, z);
+  game.root.add(mesh);
+  game.pickups.push({ mesh, pos: { x, z }, type, life: 30, phase: Math.random() * 7 });
+}
+function addGold(n) {
+  game.gold += n; Audio.coin(); updateHUD();
+}
+
+// ============================================================
+// 9. ENEMIES
+// ============================================================
+function makeEnemy(type, x, z, scale = 1) {
+  const g = new THREE.Group();
+  let hp = 2, speed = 2.2, r = 0.34, dmg = 1, eyeColor = 0xff3333;
+  const bone = new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: 0.9 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.95 });
+
+  if (type === 'skeleton' || type === 'boss') {
+    const isBoss = type === 'boss';
+    if (isBoss) { hp = 14 + game.depth * 2; speed = 1.7; r = 0.65; dmg = 2; scale = 1.7; eyeColor = 0xff2200; }
+    else { hp = 2 + Math.floor(game.depth / 3); }
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 0.18), isBoss ? dark : bone);
+    torso.position.y = 0.55; torso.castShadow = true; g.add(torso);
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.24), bone);
+    skull.position.y = 0.92; skull.castShadow = true; g.add(skull);
+    const eL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: eyeColor })); eL.position.set(-0.06, 0.94, 0.125);
+    const eR = eL.clone(); eR.position.x = 0.06; g.add(eL, eR);
+    const lg = new THREE.BoxGeometry(0.08, 0.34, 0.08);
+    const l1 = new THREE.Mesh(lg, bone); l1.position.set(-0.1, 0.17, 0); l1.castShadow = true;
+    const l2 = new THREE.Mesh(lg, bone); l2.position.set(0.1, 0.17, 0); l2.castShadow = true;
+    const arm = new THREE.BoxGeometry(0.08, 0.38, 0.08);
+    const a1 = new THREE.Mesh(arm, bone); a1.position.set(-0.23, 0.55, 0.05); a1.castShadow = true;
+    const a2 = new THREE.Mesh(arm, bone); a2.position.set(0.23, 0.55, 0.05); a2.castShadow = true;
+    g.add(l1, l2, a1, a2);
+    if (isBoss) {
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.25, 5), new THREE.MeshStandardMaterial({ color: 0x663322, metalness: 0.5, roughness: 0.6 }));
+      crown.position.y = 1.15; g.add(crown);
+    }
+    g.userData.arms = [a1, a2];
+  } else if (type === 'rat') {
+    hp = 1; speed = 3.8; r = 0.25; dmg = 1; eyeColor = 0xffcc33;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.42), new THREE.MeshStandardMaterial({ color: 0x3b332d, roughness: 1 }));
+    body.position.y = 0.12; body.castShadow = true; g.add(body);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), body.material);
+    head.position.set(0, 0.12, 0.26); g.add(head);
+    const eL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: eyeColor })); eL.position.set(-0.05, 0.15, 0.34);
+    const eR = eL.clone(); eR.position.x = 0.05; g.add(eL, eR);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.005, 0.4, 5), new THREE.MeshStandardMaterial({ color: 0xaa6677 }));
+    tail.rotation.x = Math.PI / 2; tail.position.set(0, 0.1, -0.38); g.add(tail);
+  } else if (type === 'slime') {
+    hp = 3; speed = 1.35; r = 0.34 * scale; dmg = 1; eyeColor = 0x88ffcc;
+    const mat = new THREE.MeshStandardMaterial({ color: 0x226644, transparent: true, opacity: 0.82, roughness: 0.4, emissive: 0x0a2211 });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+    dome.castShadow = true; g.add(dome);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshBasicMaterial({ color: eyeColor }));
+    core.position.y = 0.16; g.add(core);
+  }
+
+  const rim = new THREE.PointLight(eyeColor, 0.35, 2.2, 2);
+  rim.position.y = 0.8; g.add(rim);
+
+  const tele = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 1.3, 16),
+    new THREE.MeshBasicMaterial({ color: 0xff2222, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+  );
+  tele.rotation.x = -Math.PI / 2; tele.position.y = 0.03; g.add(tele);
+
+  g.scale.setScalar(scale);
+  g.position.set(x, 0, z);
+  prepFlash(g);
+  game.root.add(g);
+
+  const e = {
+    type, group: g, pos: { x, z }, vel: { x: 0, z: 0 }, r, hp, maxHp: hp, speed, dmg, scale,
+    state: 'idle', timer: 0, flash: 0, stun: 0, dead: false, phase: Math.random() * 7,
+    tele, atkDone: false, bossAtk: 0
+  };
+  game.enemies.push(e);
+  return e;
+}
+
+function enemyHurt(e, n, from, isTorch = false) {
+  if (e.dead) return;
+  if (e.type === 'skeleton' && (e.state === 'windup' || e.state === 'strike')) {
+    const d = norm(from.x - e.pos.x, from.z - e.pos.z);
+    const f = { x: Math.sin(e.group.rotation.y), z: Math.cos(e.group.rotation.y) };
+    if (d.x * f.x + d.z * f.z > 0.3) { n = Math.max(0.5, n * 0.4); spawnParticles(e.pos, 0xffeedd, 5, 2); }
+  }
+  e.hp -= n; e.flash = 0.09; e.stun = isTorch ? 0.35 : 0.18;
+  const d = norm(e.pos.x - from.x, e.pos.z - from.z);
+  e.vel.x += d.x * (isTorch ? 6 : 4.5); e.vel.z += d.z * (isTorch ? 6 : 4.5);
+  game.hitPause = 0.045; game.shake = Math.max(game.shake, 0.18);
+  Audio.hit();
+  spawnParticles(e.pos, e.type === 'slime' ? 0x55ff99 : 0xe8e0cc, 7, 3);
+
+  if (e.hp <= 0) {
+    e.dead = true; game.root.remove(e.group); game.slain++;
+    spawnParticles(e.pos, e.type === 'slime' ? 0x33aa66 : 0xded8c4, 14, 4);
+    const gore = new THREE.Mesh(new THREE.CircleGeometry(rrange(0.25, 0.45), 8),
+      new THREE.MeshBasicMaterial({ color: e.type === 'slime' ? 0x1a5533 : 0x332b22, transparent: true, opacity: 0.7, depthWrite: false }));
+    gore.rotation.x = -Math.PI / 2; gore.position.set(e.pos.x, 0.015, e.pos.z);
+    game.root.add(gore);
+    if (e.type === 'slime' && e.scale > 0.55) {
+      for (let i = 0; i < 2; i++) {
+        const c = makeEnemy('slime', e.pos.x + (i ? 0.4 : -0.4), e.pos.z + rrange(-0.3, 0.3), e.scale * 0.62);
+        c.hp = c.maxHp = Math.max(1, Math.ceil(e.maxHp * 0.4));
+      }
+    }
+    const coins = e.type === 'boss' ? 12 : rint(1, 3);
+    for (let i = 0; i < coins; i++) spawnPickup(e.pos.x + rrange(-0.3,0.3), e.pos.z + rrange(-0.3,0.3), 'gold');
+    if (rand() < (e.type === 'boss' ? 1 : 0.12)) spawnPickup(e.pos.x, e.pos.z, 'potion');
+    if (e.type === 'boss') document.getElementById('boss-bar').style.display = 'none';
+    updateHUD();
+  }
+}
+
+// ============================================================
+// 10. DUNGEON GENERATION
+// ============================================================
+function clearFloor() {
+  while (game.root.children.length) game.root.remove(game.root.children[0]);
+  game.blocked = Array.from({ length: G }, () => Array(G).fill(false));
+  game.colliders = []; game.enemies = []; game.pickups = [];
+  game.particles = []; game.embers = []; game.flames = []; game.traps = [];
+  game.chest = game.shrine = game.exitDoor = game.stairs = null;
+  for (let i = 1; i < G - 1; i++) { game.blocked[i][0] = game.blocked[i][G-1] = true; game.blocked[0][i] = game.blocked[G-1][i] = true; }
+}
+
+function buildFloor() {
+  clearFloor();
+  document.getElementById('boss-bar').style.display = 'none';
+  const theme = THEMES[Math.floor((game.depth - 1) / 2) % THEMES.length];
+  const darkFactor = Math.max(0.72, 1 - (game.depth - 1) * 0.035);
+  ambient.color.setHex(theme.amb); ambient.intensity = 0.55 * darkFactor;
+
+  const floorTex = makeTex(theme.stone, theme.dark, true); floorTex.repeat.set(6, 6);
+  const wallTex = makeTex(theme.stone, theme.dark, false); wallTex.repeat.set(6, 1);
+  const matFloor = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.95 });
+  const matWall = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.92 });
+  const matWood = new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.95 });
+  const matIron = new THREE.MeshStandardMaterial({ color: 0x33363c, roughness: 0.6, metalness: 0.7 });
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(G * T, G * T), matFloor);
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; game.root.add(floor);
+
+  const puddleMat = new THREE.MeshStandardMaterial({ color: 0x0e161e, roughness: 0.08, metalness: 0.65 });
+  for (let i = 0; i < (theme === THEMES[1] ? 9 : 4); i++) {
+    const p = new THREE.Mesh(new THREE.CircleGeometry(rrange(0.6, 1.4), 10), puddleMat);
+    p.rotation.x = -Math.PI / 2; p.position.set(rrange(-HALF+2, HALF-2), 0.012, rrange(-HALF+2, HALF-2));
+    p.scale.set(1, rrange(0.5, 1), 1); game.root.add(p);
+  }
+
+  const wLen = G * T;
+  const mkWall = (w, d, x, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, WALL_H, d), matWall);
+    m.position.set(x, WALL_H / 2, z); m.castShadow = true; m.receiveShadow = true;
+    game.root.add(m); return m;
+  };
+  mkWall(wLen, 0.6, 0, -HALF - 0.3);
+  mkWall(0.6, wLen, -HALF - 0.3, 0);
+  game.eastWall = mkWall(0.6, wLen, HALF + 0.3, 0);
+  game.southWall = mkWall(wLen, 0.6, 0, HALF + 0.3);
+
+  const brazierSpots = [[-HALF+2.5, -HALF+2.5], [HALF-2.5, -HALF+2.5], [-HALF+2.5, HALF-2.5], [HALF-2.5, HALF-2.5]];
+  for (const [bx, bz] of brazierSpots) {
+    const grp = new THREE.Group(); grp.position.set(bx, 0, bz);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 0.8, 8), matIron);
+    base.position.y = 0.4; base.castShadow = true; grp.add(base);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.25, 0.22, 8), matIron);
+    bowl.position.y = 0.85; grp.add(bowl);
+    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 7), new THREE.MeshBasicMaterial({ color: theme.fire }));
+    fl.position.y = 1.18; grp.add(fl);
+    const lt = new THREE.PointLight(theme.fire, 1.7 * darkFactor, 9, 1.8);
+    lt.position.y = 1.3; grp.add(lt);
+    game.root.add(grp);
+    game.flames.push({ mesh: fl, light: lt, base: 1.7 * darkFactor, pos: { x: bx, y: 1.35, z: bz } });
+    game.colliders.push({ x: bx, z: bz, r: 0.45 });
+    const g = toGrid(bx, bz); game.blocked[g.gx][g.gz] = true;
+  }
+
+  const ax = rrange(-5, 5), az = rrange(-5, 5);
+  const rune = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.65, 6), new THREE.MeshBasicMaterial({ color: theme.accent, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
+  rune.rotation.x = -Math.PI / 2; rune.position.set(ax, 0.02, az); game.root.add(rune);
+  const accLt = new THREE.PointLight(theme.accent, 1.1, 6, 2); accLt.position.set(ax, 0.6, az); game.root.add(accLt);
+
+  const used = new Set();
+  const mark = (gx, gz, rad = 0, block = true) => {
+    for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+      const x = clampG(gx + dx), z = clampG(gz + dz);
+      if (block) game.blocked[x][z] = true;
+      used.add(x + ',' + z);
+    }
+  };
+  brazierSpots.forEach(([x, z]) => { const g = toGrid(x, z); mark(g.gx, g.gz, 1); });
+
+  const freeTile = (minDistFromCenter = 0) => {
+    for (let tries = 0; tries < 200; tries++) {
+      const gx = rint(2, G - 3), gz = rint(2, G - 3);
+      if (used.has(gx + ',' + gz)) continue;
+      const w = toWorld(gx, gz);
+      if (Math.hypot(w.x, w.z) < minDistFromCenter) continue;
+      return { gx, gz, ...w };
+    }
+    return { gx: 9, gz: 9, ...toWorld(9, 9) };
+  };
+
+  const nPillars = 4 + Math.min(4, Math.floor(game.depth / 2));
+  for (let i = 0; i < nPillars; i++) {
+    const t = freeTile(2.5); mark(t.gx, t.gz);
+    const p = new THREE.Mesh(new THREE.BoxGeometry(1.1, WALL_H, 1.1), matWall);
+    p.position.set(t.x, WALL_H / 2, t.z); p.castShadow = true; p.receiveShadow = true; game.root.add(p);
+    game.colliders.push({ x: t.x, z: t.z, r: 0.78 });
+  }
+
+  for (let i = 0; i < 8 + game.depth; i++) {
+    const t = freeTile(1.5); mark(t.gx, t.gz);
+    const isBarrel = rand() > 0.5;
+    const m = isBarrel
+      ? new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.7, 8), matWood)
+      : new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), matWood);
+    m.position.set(t.x, 0.35, t.z); m.castShadow = true; m.receiveShadow = true;
+    m.rotation.y = rrange(0, 3); game.root.add(m);
+    game.colliders.push({ x: t.x, z: t.z, r: 0.45 });
+  }
+
+  const boneMat = new THREE.MeshStandardMaterial({ color: 0xbcb6a4, roughness: 1 });
+  for (let i = 0; i < 12; i++) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, rrange(0.2, 0.5), 5), boneMat);
+    b.rotation.set(Math.PI / 2, 0, rrange(0, 6));
+    b.position.set(rrange(-HALF+1, HALF-1), 0.03, rrange(-HALF+1, HALF-1));
+    game.root.add(b);
+  }
+
+  const st = freeTile(3); mark(st.gx, st.gz, 1, false); game.blocked[st.gx][st.gz] = true;
+  const shrine = new THREE.Group(); shrine.position.set(st.x, 0, st.z);
+  const altar = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.8, 0.8), matWall); altar.position.y = 0.4; altar.castShadow = true; shrine.add(altar);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshStandardMaterial({ color: 0x66ccff, emissive: 0x2288ff, emissiveIntensity: 1.5 }));
+  gem.position.y = 1.05; shrine.add(gem);
+  const sLt = new THREE.PointLight(0x55aaff, 1.2, 5, 2); sLt.position.y = 1.1; shrine.add(sLt);
+  game.root.add(shrine);
+  game.shrine = { pos: { x: st.x, z: st.z }, mesh: shrine, gem };
+  game.colliders.push({ x: st.x, z: st.z, r: 0.6 });
+
+  const ct = freeTile(4); mark(ct.gx, ct.gz, 1, false); game.blocked[ct.gx][ct.gz] = true;
+  const chest = new THREE.Group(); chest.position.set(ct.x, 0, ct.z);
+  const cBox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.65), matWood); cBox.position.y = 0.28; cBox.castShadow = true; chest.add(cBox);
+  const cLid = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.18, 0.69), new THREE.MeshStandardMaterial({ color: 0x6b4a28, roughness: 0.8, metalness: 0.3 }));
+  cLid.position.y = 0.62; chest.add(cLid);
+  game.root.add(chest);
+  game.chest = { pos: { x: ct.x, z: ct.z }, mesh: chest, lid: cLid, opened: false };
+  game.colliders.push({ x: ct.x, z: ct.z, r: 0.55 });
+
+  const door = new THREE.Group(); door.position.set(0, 0, -HALF + 0.35);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.6, 0.4), matIron); frame.position.y = 1.3; door.add(frame);
+  const bars = new THREE.Group();
+  for (let i = -2; i <= 2; i++) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), matIron);
+    b.position.set(i * 0.36, 1.1, 0.22); bars.add(b);
+  }
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.15), new THREE.MeshStandardMaterial({ color: 0xffcc44, emissive: 0x664400 }));
+  lock.position.set(0, 1.1, 0.3); bars.add(lock);
+  door.add(bars); game.root.add(door);
+  game.exitDoor = { pos: { x: 0, z: -HALF + 1.4 }, mesh: door, bars, unlocked: false };
+
+  const stairs = new THREE.Group(); stairs.position.set(0, 0, -HALF - 1.2); stairs.visible = false;
+  for (let i = 0; i < 5; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.2, 0.4), matWall);
+    s.position.set(0, -0.1 - i * 0.2, i * 0.4); stairs.add(s);
+  }
+  game.root.add(stairs); game.stairs = stairs;
+
+  const nTraps = 1 + Math.floor(game.depth / 3);
+  for (let i = 0; i < nTraps; i++) {
+    const t = freeTile(2); mark(t.gx, t.gz);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 1.1), matIron);
+    plate.position.set(t.x, 0.025, t.z); game.root.add(plate);
+    const spikes = new THREE.Group(); spikes.position.set(t.x, 0, t.z);
+    for (let sx = -1; sx <= 1; sx++) for (let sz = -1; sz <= 1; sz++) {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.45, 4), new THREE.MeshStandardMaterial({ color: 0x888c94, metalness: 0.8, roughness: 0.3 }));
+      sp.position.set(sx * 0.3, 0.22, sz * 0.3); spikes.add(sp);
+    }
+    spikes.scale.y = 0.01; game.root.add(spikes);
+    game.traps.push({ x: t.x, z: t.z, spikes, state: 'idle', timer: 0 });
+  }
+
+  const count = 4 + game.depth;
+  const types = game.depth < 2 ? ['rat', 'rat', 'skeleton'] : game.depth < 4 ? ['rat', 'skeleton', 'slime'] : ['skeleton', 'slime', 'rat', 'skeleton'];
+  for (let i = 0; i < count; i++) {
+    let ex, ez;
+    if (i < 2) { ex = rrange(-4, 4); ez = rrange(1, 5); }
+    else { const t = freeTile(0); ex = t.x; ez = t.z; }
+    makeEnemy(types[rint(0, types.length - 1)], ex, ez);
+  }
+  if (game.depth % 3 === 0) {
+    makeEnemy('boss', 0, -4);
+    document.getElementById('boss-bar').style.display = 'block';
+    document.getElementById('boss-fill').style.width = '100%';
+  }
+
+  player.pos.x = 0; player.pos.z = HALF - 2.5;
+  player.vel.x = player.vel.z = 0; player.state = 'idle'; player.invuln = 1.0;
+  player.group.position.set(player.pos.x, 0, player.pos.z);
+  game.boughtThisFloor = false; game.hasKey = false;
+  updateHUD();
+  status(theme === THEMES[1] ? 'FLOODED CELLS' : theme === THEMES[2] ? 'BONE CRYPT' : theme === THEMES[3] ? 'EMBER FORGE' : 'OLD HALLS');
+}
+
+// ============================================================
+// 11. A* PATHFINDING
+// ============================================================
+function astar(start, end) {
+  const s = { x: clampG(toGrid(start.x, start.z).gx), z: clampG(toGrid(start.x, start.z).gz) };
+  const e = { x: clampG(toGrid(end.x, end.z).gx), z: clampG(toGrid(end.x, end.z).gz) };
+  if (game.blocked[e.x][e.z]) {
+    outer: for (let r = 1; r < 4; r++) for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+      const nx = clampG(e.x + dx), nz = clampG(e.z + dz);
+      if (!game.blocked[nx][nz]) { e.x = nx; e.z = nz; break outer; }
+    }
+  }
+  const key = (x, z) => x + ',' + z;
+  const open = [{ x: s.x, z: s.z, f: 0 }], came = {}, gs = {}, closed = {};
+  gs[key(s.x, s.z)] = 0;
+  while (open.length) {
+    open.sort((a, b) => a.f - b.f);
+    const c = open.shift(), ck = key(c.x, c.z);
+    if (closed[ck]) continue; closed[ck] = true;
+    if (c.x === e.x && c.z === e.z) {
+      const path = []; let k = ck;
+      while (k) { const [x, z] = k.split(',').map(Number); path.unshift(toWorld(x, z)); k = came[k]; }
+      return path;
+    }
+    for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nx = c.x + dx, nz = c.z + dz, nk = key(nx, nz);
+      if (nx < 1 || nx >= G - 1 || nz < 1 || nz >= G - 1 || game.blocked[nx][nz] || closed[nk]) continue;
+      const ng = gs[ck] + 1;
+      if (gs[nk] === undefined || ng < gs[nk]) {
+        gs[nk] = ng; came[nk] = ck;
+        open.push({ x: nx, z: nz, f: ng + Math.abs(nx - e.x) + Math.abs(nz - e.z) });
+      }
+    }
+  }
+  return [end];
+}
+
+// ============================================================
+// 12. PHYSICS & INTERACTIONS
+// ============================================================
+function resolvePhysics(e) {
+  e.pos.x += e.vel.x * 0.016; e.pos.z += e.vel.z * 0.016;
+  e.vel.x *= 0.82; e.vel.z *= 0.82;
+  e.pos.x = clamp(e.pos.x, -HALF + e.r, HALF - e.r);
+  e.pos.z = clamp(e.pos.z, -HALF + e.r, HALF - e.r);
+  for (const c of game.colliders) {
+    const dx = e.pos.x - c.x, dz = e.pos.z - c.z, d = Math.hypot(dx, dz), md = e.r + c.r;
+    if (d < md && d > 0.001) { e.pos.x += (dx / d) * (md - d); e.pos.z += (dz / d) * (md - d); }
+  }
+  const others = e === player ? game.enemies : [player, ...game.enemies];
+  for (const o of others) {
+    if (o.dead || o === e) continue;
+    const dx = e.pos.x - o.pos.x, dz = e.pos.z - o.pos.z, d = Math.hypot(dx, dz), md = e.r + o.r;
+    if (d < md && d > 0.001) {
+      const push = (md - d) * (e === player ? 1.0 : 0.5);
+      e.pos.x += (dx / d) * push; e.pos.z += (dz / d) * push;
+    }
+  }
+}
+
+function interact(obj) {
+  if (!obj) return;
+  if (obj === game.chest && !obj.opened) {
+    obj.opened = true; obj.lid.rotation.x = -1.2;
+    game.hasKey = true; addGold(5 + game.depth * 2);
+    spawnPickup(obj.pos.x, obj.pos.z, 'key');
+    spawnParticles(obj.pos, 0xffcc44, 12, 3, 0.8);
+    status('KEY FOUND!'); Audio.door();
+  } else if (obj === game.shrine && !game.boughtThisFloor) {
+    const cost = 8 + game.upgrades * 5;
+    if (game.gold >= cost) {
+      game.gold -= cost; game.upgrades++; game.boughtThisFloor = true;
+      const pick = game.upgrades % 3;
+      if (pick === 1) { player.maxHp++; player.hp = Math.min(player.maxHp, player.hp + 2); status('+1 MAX HEART'); }
+      else if (pick === 2) { player.dmg += 0.8; status('SWORD UPGRADED'); }
+      else { player.torchRange += 2.5; player.torchPower += 0.6; status('TORCH BRIGHTER'); }
+      Audio.potion(); spawnParticles(obj.pos, 0x66ccff, 16, 3, 1.0); updateHUD();
+    }
+  } else if (obj === game.exitDoor && !obj.unlocked && game.hasKey) {
+    obj.unlocked = true; game.hasKey = false;
+    obj.bars.position.y = 3.0; game.stairs.visible = true;
+    status('DOOR UNLOCKED!'); Audio.door(); updateHUD();
+  }
+}
+function canUpgrade() { return game.shrine && !game.boughtThisFloor && game.gold >= 8 + game.upgrades * 5; }
+
+// ============================================================
+// 13. UPDATE LOOP LOGIC
+// ============================================================
+let time = 0;
+function update(dt) {
+  time += dt;
+  if (game.statusTimer > 0) { game.statusTimer -= dt; if (game.statusTimer <= 0) document.getElementById('status').classList.remove('show'); }
+
+  if (game.mode === 'dead') {
+    game.deathTimer -= dt;
+    if (game.deathTimer <= 0) newRun();
+    return;
+  }
+  if (game.mode === 'player' && time - game.lastInput > 15) game.mode = 'attract';
+
+  if (game.hitPause > 0) { game.hitPause -= dt; return; }
+
+  if (game.mode === 'attract') aiUpdate(dt);
+  else playerInputUpdate();
+
+  player.invuln = Math.max(0, player.invuln - dt);
+  player.flash = Math.max(0, player.flash - dt);
+  setFlash(player.group, player.flash > 0);
+
+  const mv = player.input.move;
+  if (player.state === 'idle' || player.state === 'move') {
+    player.vel.x = mv.x * player.speed; player.vel.z = mv.z * player.speed;
+    player.state = (Math.abs(mv.x) + Math.abs(mv.z) > 0.1) ? 'move' : 'idle';
+    if (player.state === 'move') playerFace(player.pos.x + mv.x, player.pos.z + mv.z);
+    if (player.input.attack) { playerAttack(); player.input.attack = false; }
+    if (player.input.dodge) { playerDodge(mv.x, mv.z); player.input.dodge = false; }
+  } else if (player.state === 'attack') {
+    player.timer += dt; player.vel.x *= 0.7; player.vel.z *= 0.7;
+    const dur = 0.28;
+    const p = player.timer / dur;
+    const arc = player.parts.arc;
+    arc.material.opacity = Math.sin(p * Math.PI) * 0.45;
+    arc.rotation.z = lerp(-0.8, 0.8, p) + (player.combo === 1 ? Math.PI : 0);
+    player.parts.armR.rotation.x = -Math.sin(p * Math.PI) * 1.8;
+    player.parts.armR.rotation.z = Math.cos(p * Math.PI) * 0.6;
+
+    if (!player.hitDone && p > 0.25 && p < 0.75) {
+      player.hitDone = true;
+      const fwd = { x: Math.sin(player.faceAng), z: Math.cos(player.faceAng) };
+      const range = player.combo === 2 ? 1.85 : 1.6;
+      const minDot = player.combo === 2 ? -0.2 : 0.25;
+      for (const e of game.enemies) {
+        if (e.dead) continue;
+        const d = dist(player.pos, e.pos);
+        const dir = norm(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+        const dot = dir.x * fwd.x + dir.z * fwd.z;
+        if (d < range + e.r && dot > minDot) {
+          enemyHurt(e, player.dmg * (player.combo === 2 ? 1.5 : 1), player.pos);
+        } else if (d < 1.35 && (e.type === 'rat' || e.type === 'slime') && dot > 0.1) {
+          enemyHurt(e, 0.2, player.pos, true);
+        }
+      }
+    }
+    if (player.timer >= dur) { player.state = 'idle'; player.parts.arc.material.opacity = 0; player.parts.armR.rotation.set(0,0,0); }
+  } else if (player.state === 'dodge') {
+    player.timer += dt;
+    player.vel.x = player.dodgeDir.x * 9.5; player.vel.z = player.dodgeDir.z * 9.5;
+    player.group.rotation.x = Math.sin((player.timer / 0.3) * Math.PI) * 1.2;
+    if (player.timer >= 0.3) { player.state = 'idle'; player.group.rotation.x = 0; }
+  }
+  resolvePhysics(player);
+  player.group.position.set(player.pos.x, 0, player.pos.z);
+  player.group.rotation.y = player.faceAng;
+
+  const spd = Math.hypot(player.vel.x, player.vel.z);
+  player.walkPhase += dt * (spd > 0.5 ? 11 : 2);
+  const sw = Math.sin(player.walkPhase);
+  player.parts.legL.rotation.x = sw * (spd > 0.5 ? 0.6 : 0);
+  player.parts.legR.rotation.x = -sw * (spd > 0.5 ? 0.6 : 0);
+  player.parts.armL.rotation.x = -sw * 0.15 + Math.sin(time * 3) * 0.05;
+  player.parts.armL.rotation.z = Math.sin(time * 2.3) * 0.08;
+  player.group.position.y = spd > 0.5 ? Math.abs(sw) * 0.05 : 0;
+  if (spd > 0.5 && Math.floor(player.walkPhase / Math.PI) !== Math.floor((player.walkPhase - dt * 11) / Math.PI)) Audio.step();
+
+  const fl = player.parts.flame, tl = player.parts.torchLight;
+  const flick = 0.85 + Math.sin(time * 17) * 0.1 + Math.sin(time * 31) * 0.05;
+  fl.scale.set(flick, flick * 1.1, flick);
+  tl.intensity = player.torchPower * flick;
+  tl.distance = player.torchRange;
+  if (rand() < 0.25) spawnEmber({ x: player.pos.x + Math.sin(player.faceAng)*0.2, y: 1.0, z: player.pos.z + Math.cos(player.faceAng)*0.2 });
+
+  dust.position.set(player.pos.x, 0, player.pos.z);
+  const dp = dust.geometry.attributes.position.array;
+  for (let i = 0; i < 70; i++) { dp[i*3+1] += dt * 0.15; if (dp[i*3+1] > 2.6) dp[i*3+1] = 0.2; }
+  dust.geometry.attributes.position.needsUpdate = true;
+
+  for (const e of game.enemies) {
+    if (e.dead) continue;
+    e.flash = Math.max(0, e.flash - dt); setFlash(e.group, e.flash > 0);
+    e.stun = Math.max(0, e.stun - dt);
+    const d = dist(e.pos, player.pos);
+    const dir = norm(player.pos.x - e.pos.x, player.pos.z - e.pos.z);
+    e.group.rotation.y = Math.atan2(dir.x, dir.z);
+    e.phase += dt * 6;
+
+    if (e.type === 'slime') e.group.position.y = Math.abs(Math.sin(e.phase * 0.6)) * 0.25;
+    else e.group.position.y = 0;
+
+    if (e.stun > 0) { e.vel.x *= 0.85; e.vel.z *= 0.85; }
+    else if (e.state === 'idle' || e.state === 'chase') {
+      e.state = 'chase';
+      if (e.type === 'rat') {
+        const dart = Math.sin(time * 4 + e.phase) > -0.3 ? 1 : -0.6;
+        e.vel.x = dir.x * e.speed * dart; e.vel.z = dir.z * e.speed * dart;
+        if (d < 0.75) { playerHurt(e.dmg, e.pos); e.vel.x = -dir.x * 5; e.vel.z = -dir.z * 5; }
+      } else if (e.type === 'slime') {
+        const hop = Math.sin(e.phase * 0.6) > 0 ? 1 : 0.2;
+        e.vel.x = dir.x * e.speed * hop; e.vel.z = dir.z * e.speed * hop;
+        if (d < 0.7 + e.r) playerHurt(e.dmg, e.pos);
+      } else {
+        const atkRange = e.type === 'boss' ? 2.4 : 1.45;
+        if (d < atkRange) {
+          e.state = 'windup'; e.timer = 0; e.atkDone = false;
+          e.bossAtk = e.type === 'boss' ? rint(0, 2) : 0;
+        } else {
+          e.vel.x = dir.x * e.speed; e.vel.z = dir.z * e.speed;
+        }
+      }
+    } else if (e.state === 'windup') {
+      e.timer += dt; e.vel.x *= 0.8; e.vel.z *= 0.8;
+      const wDur = e.type === 'boss' ? 0.85 : 0.6;
+      e.tele.material.opacity = (0.25 + Math.sin(time * 20) * 0.15) * clamp(e.timer / wDur, 0, 1);
+      if (e.group.userData.arms) e.group.userData.arms.forEach(a => a.rotation.x = -e.timer * 2.5);
+      if (e.timer >= wDur) { e.state = 'strike'; e.timer = 0; e.tele.material.opacity = 0; Audio.swing(); }
+    } else if (e.state === 'strike') {
+      e.timer += dt;
+      if (e.group.userData.arms) e.group.userData.arms.forEach(a => a.rotation.x = lerp(-1.5, 0.8, e.timer / 0.2));
+      if (!e.atkDone && e.timer > 0.05) {
+        e.atkDone = true;
+        if (e.type === 'boss') {
+          if (e.bossAtk === 0 && d < 2.6) playerHurt(e.dmg, e.pos);
+          else if (e.bossAtk === 1 && d < 2.8 && (dir.x * Math.sin(e.group.rotation.y) + dir.z * Math.cos(e.group.rotation.y)) > 0) playerHurt(e.dmg, e.pos);
+          else if (e.bossAtk === 2) { e.vel.x = dir.x * 12; e.vel.z = dir.z * 12; }
+          if (e.bossAtk === 2) { setTimeout(() => { if (!e.dead && dist(e.pos, player.pos) < 1.2) playerHurt(e.dmg, e.pos); }, 250); }
+        } else if (d < 1.6 && (dir.x * Math.sin(e.group.rotation.y) + dir.z * Math.cos(e.group.rotation.y)) > 0.2) {
+          playerHurt(e.dmg, e.pos);
+        }
+      }
+      if (e.timer > 0.35) { e.state = 'chase'; if (e.group.userData.arms) e.group.userData.arms.forEach(a => a.rotation.x = 0); }
+    }
+    resolvePhysics(e);
+    e.group.position.x = e.pos.x; e.group.position.z = e.pos.z;
+    if (e.type === 'boss') document.getElementById('boss-fill').style.width = Math.max(0, (e.hp / e.maxHp) * 100) + '%';
+  }
+
+  for (const t of game.traps) {
+    if (t.state === 'idle') {
+      const trigger = dist(player.pos, t) < 0.7 || game.enemies.some(e => !e.dead && dist(e.pos, t) < 0.7);
+      if (trigger) { t.state = 'up'; t.timer = 0; Audio.hit(); }
+    } else {
+      t.timer += dt;
+      t.spikes.scale.y = t.state === 'up' ? Math.min(1, t.timer * 12) : Math.max(0.01, 1 - (t.timer - 0.4) * 8);
+      if (t.state === 'up' && t.timer < 0.15) {
+        if (dist(player.pos, t) < 0.8) playerHurt(1, t);
+        for (const e of game.enemies) if (!e.dead && dist(e.pos, t) < 0.8) enemyHurt(e, 2, t);
+      }
+      if (t.timer > 0.7) { t.state = 'idle'; t.spikes.scale.y = 0.01; }
+    }
+  }
+
+  for (let i = game.pickups.length - 1; i >= 0; i--) {
+    const p = game.pickups[i]; p.life -= dt; p.phase += dt * 4;
+    p.mesh.position.y = 0.3 + Math.sin(p.phase) * 0.08;
+    p.mesh.rotation.y += dt * 2;
+    const d = dist(p.pos, player.pos);
+    if (d < 3.2) {
+      const dir = norm(player.pos.x - p.pos.x, player.pos.z - p.pos.z);
+      p.pos.x += dir.x * 9 * dt; p.pos.z += dir.z * 9 * dt;
+      p.mesh.position.x = p.pos.x; p.mesh.position.z = p.pos.z;
+    }
+    if (d < 0.6) {
+      if (p.type === 'gold') addGold(1);
+      else if (p.type === 'potion') { game.potions++; Audio.potion(); status('+1 POTION'); updateHUD(); }
+      else if (p.type === 'key') { game.hasKey = true; status('KEY FOUND!'); }
+      game.root.remove(p.mesh); game.pickups.splice(i, 1);
+    } else if (p.life <= 0) { game.root.remove(p.mesh); game.pickups.splice(i, 1); }
+  }
+
+  for (let i = game.particles.length - 1; i >= 0; i--) {
+    const p = game.particles[i]; p.life -= dt;
+    p.vy -= 9 * dt;
+    p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
+    if (p.m.position.y < 0.04) { p.m.position.y = 0.04; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6; }
+    if (p.life <= 0) { game.root.remove(p.m); game.particles.splice(i, 1); }
+  }
+  for (let i = game.embers.length - 1; i >= 0; i--) {
+    const p = game.embers[i]; p.life -= dt;
+    p.m.position.y += p.vy * dt; p.m.position.x += Math.sin(time * 5 + i) * 0.3 * dt;
+    p.m.scale.setScalar(Math.max(0.01, p.life));
+    if (p.life <= 0) { game.root.remove(p.m); game.embers.splice(i, 1); }
+  }
+
+  for (const f of game.flames) {
+    const flk = 0.85 + Math.sin(time * 14 + f.pos.x) * 0.15;
+    f.mesh.scale.set(flk, flk * 1.15, flk);
+    f.light.intensity = f.base * flk;
+    if (rand() < 0.04) spawnEmber(f.pos);
+  }
+  if (rand() < 0.08) Audio.crackle();
+
+  const cut = 5.0;
+  const tEast = player.pos.x > HALF - cut ? 0.12 : 1.0;
+  const tSouth = player.pos.z > HALF - cut ? 0.12 : 1.0;
+  game.eastWall.scale.y = lerp(game.eastWall.scale.y, tEast, 10 * dt);
+  game.eastWall.position.y = (WALL_H * game.eastWall.scale.y) / 2;
+  game.southWall.scale.y = lerp(game.southWall.scale.y, tSouth, 10 * dt);
+  game.southWall.position.y = (WALL_H * game.southWall.scale.y) / 2;
+
+  if (game.exitDoor.unlocked && player.pos.z < -HALF + 0.8 && Math.abs(player.pos.x) < 1.2) {
+    game.depth++; Audio.stairs(); buildFloor();
+  }
+}
+
+// ============================================================
+// 14. ATTRACT MODE AI
+// ============================================================
+const ai = {
+  goal: 'FIGHT', target: null, path: [], pathTimer: 0,
+  lastProg: 0, progKey: '',
+  update(dt) {
+    const k = `${game.depth}_${game.slain}_${game.gold}_${game.hasKey}_${game.upgrades}_${game.exitDoor.unlocked}`;
+    if (k !== this.progKey) { this.progKey = k; this.lastProg = time; }
+    if (time - this.lastProg > 6) { this.target = null; this.path = []; this.lastProg = time; this.goal = 'WATCHDOG'; }
+
+    player.input.move = { x: 0, z: 0 }; player.input.attack = false; player.input.dodge = false;
+
+    if (player.hp <= player.maxHp - 2 && game.potions > 0) {
+      game.potions--; player.hp = Math.min(player.maxHp, player.hp + 3);
+      Audio.potion(); status('DRANK POTION'); updateHUD(); return;
+    }
+
+    let near = null, nd = 999;
+    for (const e of game.enemies) {
+      if (e.dead) continue;
+      const d = dist(player.pos, e.pos);
+      if (d < nd) { nd = d; near = e; }
+    }
+    if (near && nd < 8.5) {
+      this.goal = 'FIGHT';
+      playerFace(near.pos.x, near.pos.z);
+      if (near.state === 'windup' && nd < 2.5) {
+        playerDodge(-Math.sin(player.faceAng), -Math.cos(player.faceAng));
+      } else if (nd < 1.65) {
+        playerAttack();
+      } else {
+        this.moveTo(near.pos, dt);
+      }
+      return;
+    }
+
+    let obj = null;
+    if (game.exitDoor && game.exitDoor.unlocked) {
+      this.goal = 'DESCEND';
+      this.moveTo({ x: 0, z: -HALF + 0.5 }, dt);
+      return;
+    }
+    if (!game.hasKey && game.chest && !game.chest.opened) { obj = game.chest; this.goal = 'KEY'; }
+    else if (canUpgrade()) { obj = game.shrine; this.goal = 'SHRINE'; }
+    else { obj = game.exitDoor; this.goal = 'EXIT'; }
+
+    if (obj) {
+      const d = dist(player.pos, obj.pos);
+      if (d < 1.75) interact(obj);
+      else this.moveTo(obj.pos, dt);
+    }
+  },
+  moveTo(tPos, dt) {
+    this.pathTimer -= dt;
+    if (this.pathTimer <= 0 || !this.target || dist(this.target, tPos) > 0.5) {
+      this.target = { ...tPos }; this.path = astar(player.pos, tPos); this.pathTimer = 0.35;
+    }
+    const path = this.path.slice();
+    const last = path.length ? path[path.length - 1] : null;
+    if (!last || dist(last, tPos) > 0.15) path.push({ ...tPos });
+    let wp = path[0] || tPos;
+    if (dist(player.pos, wp) < 0.55 && path.length > 1) { path.shift(); wp = path[0]; }
+    const d = norm(wp.x - player.pos.x, wp.z - player.pos.z);
+    player.input.move = d;
+    playerFace(wp.x, wp.z);
+  }
+};
+function aiUpdate(dt) { ai.update(dt); }
+
+// ============================================================
+// 15. PLAYER INPUT & HANDOVER
+// ============================================================
+const keys = {};
+function handover() {
+  if (game.mode === 'attract') {
+    game.mode = 'player'; game.lastInput = time;
+    for (const k in keys) delete keys[k];
+    player.input.move = { x: 0, z: 0 }; player.input.attack = false; player.input.dodge = false;
+    return true;
+  }
+  game.lastInput = time;
+  return false;
+}
+window.addEventListener('keydown', e => {
+  if (handover()) return;
+  keys[e.code] = true;
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('pointerdown', e => {
+  if (e.target.id === 'sound-btn') return;
+  if (handover()) return;
+  player.input.attack = true;
+});
+window.addEventListener('touchstart', e => {
+  if (e.target.id === 'sound-btn') return;
+  if (handover()) return;
+  game.lastInput = time;
+}, { passive: true });
+
+function playerInputUpdate() {
+  let x = 0, z = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) z -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) z += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) x -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) x += 1;
+  const gp = navigator.getGamepads && navigator.getGamepads()[0];
+  if (gp) {
+    if (Math.abs(gp.axes[0]) > 0.2) x += gp.axes[0];
+    if (Math.abs(gp.axes[1]) > 0.2) z += gp.axes[1];
+    if (gp.buttons[0]?.pressed || gp.buttons[2]?.pressed) player.input.attack = true;
+    if (gp.buttons[1]?.pressed) player.input.dodge = true;
+    if (x || z || gp.buttons.length) game.lastInput = time;
+  }
+  player.input.move = norm(x, z);
+  if (keys['Space']) { player.input.attack = true; }
+  if (keys['ShiftLeft'] || keys['ShiftRight']) { player.input.dodge = true; }
+  if (game.chest && !game.chest.opened && dist(player.pos, game.chest.pos) < 1.6) interact(game.chest);
+  if (canUpgrade() && dist(player.pos, game.shrine.pos) < 1.6) interact(game.shrine);
+  if (game.hasKey && !game.exitDoor.unlocked && dist(player.pos, game.exitDoor.pos) < 1.7) interact(game.exitDoor);
+}
+
+// ============================================================
+// 16. RUN LIFECYCLE & RENDER
+// ============================================================
+function newRun() {
+  srand((Date.now() % 100000) + Math.floor(Math.random() * 9999));
+  game.depth = 1; game.gold = 0; game.slain = 0; game.potions = 1; game.upgrades = 0;
+  player.maxHp = 5; player.hp = 5; player.dmg = 1; player.torchRange = 12; player.torchPower = 2.6;
+  document.getElementById('death').style.display = 'none';
+  document.getElementById('boss-bar').style.display = 'none';
+  game.mode = 'attract'; ai.lastProg = time; ai.progKey = '';
+  buildFloor();
+}
+
+const tmpV = new THREE.Vector3();
+let lastT = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  update(dt);
+
+  const sh = game.shake; game.shake = Math.max(0, game.shake - dt * 1.5);
+  camera.position.set(
+    player.pos.x + CAM_OFF.x + (Math.random() - 0.5) * sh,
+    CAM_OFF.y + (Math.random() - 0.5) * sh,
+    player.pos.z + CAM_OFF.z + (Math.random() - 0.5) * sh
+  );
+  camera.lookAt(player.pos.x, 0.6, player.pos.z);
+
+  tmpV.set(player.pos.x, 0.6, player.pos.z).project(camera);
+  postMat.uniforms.uFocus.value = clamp(tmpV.y * 0.5 + 0.5, 0.2, 0.8);
+  postMat.uniforms.uTime.value = time;
+
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  renderer.render(postScene, postCam);
+}
+newRun();
+requestAnimationFrame(loop);
+
+// ============================================================
+// 17. TEST API
+// ============================================================
+window.__game = {
+  state: () => ({
+    hero: { x: +player.pos.x.toFixed(2), z: +player.pos.z.toFixed(2), hp: player.hp, maxHp: player.maxHp },
+    depth: game.depth, gold: game.gold, slain: game.slain,
+    aiGoal: ai.goal, mode: game.mode, enemies: game.enemies.filter(e => !e.dead).length
+  }),
+  act: (name, args = {}) => {
+    if (name === 'damage') playerHurt(args.amount || 1, { x: player.pos.x + 1, z: player.pos.z });
+    if (name === 'gold') addGold(args.amount || 10);
+    if (name === 'descend') { game.depth++; buildFloor(); }
+    if (name === 'mode') { game.mode = args.mode; game.lastInput = time; }
+    if (name === 'killAll') game.enemies.forEach(e => { if (!e.dead) enemyHurt(e, 999, player.pos); });
+    if (name === 'key') { game.hasKey = true; status('KEY FOUND!'); }
+  }
+};
+
+})();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Hy4.1-flash Official Weights (BF16)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Torchlight Depths: Self-Playing 3D Isometric Dungeon &middot; 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux &middot; <a href="/target/hy41-flash-bf16-4x-dgx-spark-roce/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

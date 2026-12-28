@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Chroma Fluid: GPU Navier-Stokes &amp; Cymatics</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#04050a;}
+  canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:crosshair;}
+  #badge{position:fixed;top:12px;left:14px;z-index:10;font:11px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;
+         color:rgba(220,235,255,.55);letter-spacing:.06em;pointer-events:none;text-shadow:0 1px 3px #000;}
+</style>
+</head>
+<body>
+<div id="badge">CHROMA FLUID // GPU NAVIER–STOKES &amp; CYMATICS</div>
+<canvas id="c"></canvas>
+<script>
+(() => {
+'use strict';
+
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', {
+  alpha:false, antialias:false, depth:false, stencil:false,
+  preserveDrawingBuffer:true, powerPreference:'high-performance'
+});
+if (!gl) { document.body.innerHTML = '<h2 style="color:#fff;font:14px monospace">WebGL2 required</h2>'; return; }
+
+// ---------------------------------------------------------------------------
+// Extensions / float format selection (safe fallback chain)
+// ---------------------------------------------------------------------------
+const extColorFloat = gl.getExtension('EXT_color_buffer_float');
+const extColorHalf  = gl.getExtension('EXT_color_buffer_half_float');
+const extLinearF    = gl.getExtension('OES_texture_float_linear');
+const extLinearHF   = gl.getExtension('OES_texture_half_float_linear');
+
+let internalFmt, typeFmt, linearOk;
+function probe(fmt, typ) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, fmt, 4, 4, 0, gl.RGBA, typ, null);
+  const f = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.deleteFramebuffer(f); gl.deleteTexture(t);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return ok;
+}
+if (extColorFloat && probe(gl.RGBA32F, gl.FLOAT)) {
+  internalFmt = gl.RGBA32F; typeFmt = gl.FLOAT; linearOk = !!extLinearF;
+} else if ((extColorFloat || extColorHalf) && probe(gl.RGBA16F, gl.HALF_FLOAT)) {
+  internalFmt = gl.RGBA16F; typeFmt = gl.HALF_FLOAT; linearOk = !!(extLinearHF || extColorFloat);
+} else {
+  internalFmt = gl.RGBA8; typeFmt = gl.UNSIGNED_BYTE; linearOk = true;
+}
+const IS_8 = internalFmt === gl.RGBA8;
+const FILTER = linearOk ? gl.LINEAR : gl.NEAREST;
+
+// ---------------------------------------------------------------------------
+// Shader helpers (GLSL ES 3.00, strict reserved-word hygiene)
+// ---------------------------------------------------------------------------
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, '#version 300 es\nprecision highp float;\nprecision highp int;\n' + src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+    throw new Error(gl.getShaderInfoLog(s) + '\n' + src);
+  return s;
+}
+function program(vsSrc, fsSrc) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; ++i) {
+    const info = gl.getActiveUniform(p, i);
+    u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name);
+  }
+  return { p, u };
+}
+
+const VS = `
+layout(location=0) in vec2 aPos;
+out vec2 vUv;
+void main(){ vUv = aPos*0.5+0.5; gl_Position = vec4(aPos,0.0,1.0); }
+`;
+
+// Fullscreen triangle VAO
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+const vbo = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+
+// Common simulation header: encode/decode signed vectors for RGBA8 fallback
+const COMMON = `
+in vec2 vUv;
+uniform vec2 uTexel;
+uniform float uAspect;
+#ifdef PACK8
+vec2 decV(vec4 c){ return (c.rg*2.0-1.0)*4.0; }
+vec4 encV(vec2 v){ return vec4(clamp(v/4.0*0.5+0.5,0.0,1.0),0.0,1.0); }
+float decS(vec4 c){ return c.r*2.0-1.0; }
+vec4 encS(float v){ return vec4(clamp(v*0.5+0.5,0.0,1.0),0.0,1.0); }
+#else
+vec2 decV(vec4 c){ return c.xy; }
+vec4 encV(vec2 v){ return vec4(v,0.0,1.0); }
+float decS(vec4 c){ return c.x; }
+vec4 encS(float v){ return vec4(v,0.0,0.0,1.0); }
+#endif
+`;
+const DEF8 = IS_8 ? '#define PACK8\n' : '';
+
+// --- Advection (semi-Lagrangian) ---
+const F_ADVECT = DEF8 + COMMON + `
+uniform sampler2D uVel;
+uniform sampler2D uSrc;
+uniform float uDt;
+uniform float uDiss;
+uniform int uIsVel;
+layout(location=0) out vec4 fragColor;
+void main(){
+  vec2 v = decV(texture(uVel, vUv));
+  vec2 coord = vUv - uDt * v * uTexel;
+  vec4 res = texture(uSrc, clamp(coord, uTexel*0.5, 1.0-uTexel*0.5));
+  if (uIsVel == 1) fragColor = encV(decV(res) * uDiss);
+  else fragColor = vec4(res.rgb * uDiss, 1.0);
+}
+`;
+
+// --- Curl ---
+const F_CURL = DEF8 + COMMON + `
+uniform sampler2D uVel;
+layout(location=0) out vec4 fragColor;
+void main(){
+  float L = decV(texture(uVel, vUv - vec2(uTexel.x,0.0))).y;
+  float R = decV(texture(uVel, vUv + vec2(uTexel.x,0.0))).y;
+  float B = decV(texture(uVel, vUv - vec2(0.0,uTexel.y))).x;
+  float T = decV(texture(uVel, vUv + vec2(0.0,uTexel.y))).x;
+  fragColor = encS(0.5*((R-L)-(T-B)));
+}
+`;
+
+// --- Vorticity confinement ---
+const F_VORT = DEF8 + COMMON + `
+uniform sampler2D uVel;
+uniform sampler2D uCurl;
+uniform float uDt;
+uniform float uStrength;
+layout(location=0) out vec4 fragColor;
+void main(){
+  float cL = abs(decS(texture(uCurl, vUv - vec2(uTexel.x,0.0))));
+  float cR = abs(decS(texture(uCurl, vUv + vec2(uTexel.x,0.0))));
+  float cB = abs(decS(texture(uCurl, vUv - vec2(0.0,uTexel.y))));
+  float cT = abs(decS(texture(uCurl, vUv + vec2(0.0,uTexel.y))));
+  float cC = decS(texture(uCurl, vUv));
+  vec2 grad = 0.5*vec2(cR-cL, cT-cB);
+  grad /= (length(grad)+1e-5);
+  vec2 force = vec2(grad.y, -grad.x) * cC * uStrength;
+  vec2 v = decV(texture(uVel, vUv)) + force * uDt;
+  fragColor = encV(clamp(v, vec2(-40.0), vec2(40.0)));
+}
+`;
+
+// --- Divergence ---
+const F_DIV = DEF8 + COMMON + `
+uniform sampler2D uVel;
+layout(location=0) out vec4 fragColor;
+void main(){
+  vec2 vL = decV(texture(uVel, vUv - vec2(uTexel.x,0.0)));
+  vec2 vR = decV(texture(uVel, vUv + vec2(uTexel.x,0.0)));
+  vec2 vB = decV(texture(uVel, vUv - vec2(0.0,uTexel.y)));
+  vec2 vT = decV(texture(uVel, vUv + vec2(0.0,uTexel.y)));
+  float d = 0.5*((vR.x-vL.x)+(vT.y-vB.y));
+  fragColor = encS(d);
+}
+`;
+
+// --- Jacobi pressure ---
+const F_PRESS = DEF8 + COMMON + `
+uniform sampler2D uPress;
+uniform sampler2D uDiv;
+layout(location=0) out vec4 fragColor;
+void main(){
+  float L = decS(texture(uPress, vUv - vec2(uTexel.x,0.0)));
+  float R = decS(texture(uPress, vUv + vec2(uTexel.x,0.0)));
+  float B = decS(texture(uPress, vUv - vec2(0.0,uTexel.y)));
+  float T = decS(texture(uPress, vUv + vec2(0.0,uTexel.y)));
+  float d = decS(texture(uDiv, vUv));
+  fragColor = encS((L+R+B+T - d) * 0.25);
+}
+`;
+
+// --- Pressure gradient subtraction ---
+const F_GRAD = DEF8 + COMMON + `
+uniform sampler2D uPress;
+uniform sampler2D uVel;
+layout(location=0) out vec4 fragColor;
+void main(){
+  float L = decS(texture(uPress, vUv - vec2(uTexel.x,0.0)));
+  float R = decS(texture(uPress, vUv + vec2(uTexel.x,0.0)));
+  float B = decS(texture(uPress, vUv - vec2(0.0,uTexel.y)));
+  float T = decS(texture(uPress, vUv + vec2(0.0,uTexel.y)));
+  vec2 v = decV(texture(uVel, vUv)) - 0.5*vec2(R-L, T-B);
+  fragColor = encV(v);
+}
+`;
+
+// --- Forcing: harmonic multi-jet swirl + Chladni / cymatic nodal field + pointer ---
+// MRT: location 0 = velocity (SIM res), location 1 = dye (DYE res)
+const F_FORCE = DEF8 + COMMON + `
+uniform sampler2D uVel;
+uniform sampler2D uDye;
+uniform float uTime;
+uniform float uDt;
+uniform vec3 uPtr;
+uniform vec2 uPtrVel;
+uniform float uShock;
+uniform float uOrbit;
+layout(location=0) out vec4 outVel;
+layout(location=1) out vec4 outDye;
+
+const float TAU = 6.28318530718;
+const float PI  = 3.14159265359;
+
+float chladni(vec2 p, float m, float n){
+  float a = cos(m*PI*p.x)*cos(n*PI*p.y);
+  float b = cos(n*PI*p.x)*cos(m*PI*p.y);
+  return a - b;
+}
+
+void main(){
+  vec2 uv = vUv;
+  vec2 p = (uv - 0.5) * vec2(uAspect, 1.0);
+  vec2 v = decV(texture(uVel, uv));
+  vec3 dye = texture(uDye, uv).rgb;
+
+  float ph = uTime * (TAU / 32.0);
+  float m = 2.0 + 3.0*(0.5+0.5*sin(ph));
+  float n = 5.0 + 4.0*(0.5+0.5*cos(ph + 0.9));
+  float ca = cos(uOrbit*0.35 + ph*0.25), sa = sin(uOrbit*0.35 + ph*0.25);
+  vec2 pr = mat2(ca,-sa,sa,ca) * p;
+
+  float c0 = chladni(pr, m, n);
+  float e = 0.004;
+  float cx = chladni(pr+vec2(e,0.0), m, n) - chladni(pr-vec2(e,0.0), m, n);
+  float cy = chladni(pr+vec2(0.0,e), m, n) - chladni(pr-vec2(0.0,e), m, n);
+  vec2 grad = vec2(cx,cy)/(2.0*e);
+
+  float nodal = exp(-abs(c0)*7.0);
+  vec2 acoustic = -normalize(grad + 1e-5) * c0 * 2.6 * nodal;
+  acoustic += vec2(-grad.y, grad.x) * 0.012 * nodal * sin(uTime*2.2);
+
+  vec2 jetForce = vec2(0.0);
+  vec3 jetDye = vec3(0.0);
+  for (int i = 0; i < 6; ++i){
+    float fi = float(i);
+    float ang = fi * (TAU/6.0) + ph*1.5 + 0.35*sin(ph*3.0 + fi);
+    float rad = 0.24 + 0.10*sin(ph*2.0 + fi*1.7);
+    vec2 c = vec2(cos(ang), sin(ang)) * rad;
+    vec2 d = p - c;
+    float r2 = dot(d,d);
+    float g = exp(-r2 * 95.0);
+    vec2 tang = vec2(-d.y, d.x) / (sqrt(r2)+0.02);
+    float sgn = (mod(fi,2.0)<0.5) ? 1.0 : -1.0;
+    jetForce += (tang * sgn * 9.0 - d * 6.0) * g;
+    vec3 col = 0.5 + 0.5*cos(TAU*(fi/6.0 + vec3(0.0,0.33,0.67)) + uTime*0.35);
+    jetDye += col * g * 1.9;
+  }
+  float cr = length(p);
+  jetForce += vec2(-p.y, p.x) * exp(-cr*cr*14.0) * (4.0 + 3.0*sin(ph*4.0));
+  jetDye += (0.5+0.5*cos(vec3(0.0,2.1,4.2)+uTime*0.6)) * exp(-cr*cr*45.0) * 1.4;
+
+  if (uShock > 0.001){
+    float ring = exp(-pow((cr - (1.0-uShock)*0.85)*18.0, 2.0));
+    jetForce += normalize(p+1e-5) * ring * uShock * 26.0;
+    jetDye += vec3(0.7,0.9,1.0) * ring * uShock * 2.5;
+  }
+
+  if (uPtr.z > 0.5){
+    vec2 dp = (uv - uPtr.xy) * vec2(uAspect,1.0);
+    float pg = exp(-dot(dp,dp)*320.0);
+    v += uPtrVel * pg * 1.35;
+    vec3 pcol = 0.5+0.5*cos(vec3(0.0,2.0,4.0)+uTime*1.7);
+    jetDye += pcol * pg * 3.2;
+  }
+
+  v += (acoustic + jetForce) * uDt;
+  v *= 0.996;
+  dye += jetDye * uDt * 1.15;
+  dye *= 0.9975;
+
+  outVel = encV(clamp(v, vec2(-40.0), vec2(40.0)));
+  outDye = vec4(clamp(dye, 0.0, 6.0), 1.0);
+}
+`;
+
+// --- Bright-pass for bloom ---
+const F_BRIGHT = `
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform float uThresh;
+layout(location=0) out vec4 fragColor;
+void main(){
+  vec3 c = texture(uTex, vUv).rgb;
+  float l = dot(c, vec3(0.2126,0.7152,0.0722));
+  fragColor = vec4(c * smoothstep(uThresh, uThresh+0.7, l), 1.0);
+}
+`;
+// --- Separable blur ---
+const F_BLUR = `
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uDir;
+layout(location=0) out vec4 fragColor;
+void main(){
+  vec3 s = texture(uTex,vUv).rgb*0.227027;
+  s += texture(uTex,vUv+uDir*1.384615).rgb*0.316216;
+  s += texture(uTex,vUv-uDir*1.384615).rgb*0.316216;
+  s += texture(uTex,vUv+uDir*3.230769).rgb*0.070270;
+  s += texture(uTex,vUv-uDir*3.230769).rgb*0.070270;
+  fragColor = vec4(s,1.0);
+}
+`;
+
+// --- Final 3D liquid metallic sheen + iridescence + ACES ---
+const F_DISPLAY = `
+in vec2 vUv;
+uniform sampler2D uDye;
+uniform sampler2D uBloom;
+uniform vec2 uTexel;
+uniform float uTime;
+uniform float uAspect;
+uniform float uOrbit;
+layout(location=0) out vec4 fragColor;
+
+vec3 aces(vec3 x){
+  const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14;
+  return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0);
+}
+vec3 thinFilm(float cosT, float thick){
+  float ph = thick * cosT * 6.28318;
+  return 0.5 + 0.5*cos(ph + vec3(0.0, 2.094, 4.188));
+}
+float hOf(vec3 d){ return dot(d, vec3(0.299,0.587,0.114)); }
+
+void main(){
+  vec2 uv = vUv;
+  vec3 dC = texture(uDye, uv).rgb;
+  float hL = hOf(texture(uDye, uv - vec2(uTexel.x,0.0)).rgb);
+  float hR = hOf(texture(uDye, uv + vec2(uTexel.x,0.0)).rgb);
+  float hB = hOf(texture(uDye, uv - vec2(0.0,uTexel.y)).rgb);
+  float hT = hOf(texture(uDye, uv + vec2(0.0,uTexel.y)).rgb);
+
+  vec3 N = normalize(vec3((hL-hR)*2.6, (hB-hT)*2.6, 0.42));
+  vec3 V = normalize(vec3((uv-0.5)*vec2(uAspect,1.0)*0.25, 1.0));
+  float ca=cos(uOrbit), sa=sin(uOrbit);
+  vec3 L1 = normalize(vec3(ca*0.6-0.35, sa*0.6+0.55, 0.75));
+  vec3 L2 = normalize(vec3(-ca*0.7+0.5, -sa*0.7-0.4, 0.55));
+  vec3 H1 = normalize(L1+V), H2 = normalize(L2+V);
+
+  float spec1 = pow(max(dot(N,H1),0.0), 96.0);
+  float spec2 = pow(max(dot(N,H2),0.0), 42.0);
+  float fres  = pow(1.0-max(dot(N,V),0.0), 3.2);
+
+  vec3 irid = thinFilm(max(dot(N,V),0.0), 1.6 + hOf(dC)*0.85 + 0.12*sin(uTime*0.7));
+  vec3 base = dC * (0.55 + 0.85*irid);
+  base += irid * fres * (0.28 + 0.5*hOf(dC));
+
+  vec3 R = reflect(-V, N);
+  float env = smoothstep(-0.2,0.9,R.y)*0.5 + pow(max(R.z,0.0),4.0)*0.35;
+  vec3 metal = mix(vec3(0.04,0.06,0.11), vec3(0.55,0.72,0.95), env) * (0.25+0.75*fres);
+
+  vec3 col = base + metal*0.45
+           + vec3(1.0,0.96,0.90)*spec1*1.7
+           + vec3(0.45,0.72,1.0)*spec2*0.85;
+
+  vec2 p=(uv-0.5)*vec2(uAspect,1.0);
+  float ring = sin(length(p)*42.0 - uTime*1.3)*0.5+0.5;
+  col += vec3(0.012,0.018,0.032)*ring*exp(-length(p)*1.6);
+
+  col += texture(uBloom, uv).rgb * 0.85;
+  col = aces(col * 1.15);
+  col = pow(col, vec3(1.0/2.2));
+  float vig = 1.0 - 0.28*dot(p,p);
+  fragColor = vec4(col*vig, 1.0);
+}
+`;
+
+const P = {
+  advect: program(VS, F_ADVECT),
+  curl:   program(VS, F_CURL),
+  vort:   program(VS, F_VORT),
+  div:    program(VS, F_DIV),
+  press:  program(VS, F_PRESS),
+  grad:   program(VS, F_GRAD),
+  force:  program(VS, F_FORCE),
+  bright: program(VS, F_BRIGHT),
+  blur:   program(VS, F_BLUR),
+  display:program(VS, F_DISPLAY)
+};
+
+// ---------------------------------------------------------------------------
+// Ping-pong FBO infrastructure
+// ---------------------------------------------------------------------------
+function makeFBO(w, h, filter = FILTER) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internalFmt, w, h, 0, gl.RGBA, typeFmt, null);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+  return { tex, fbo, w, h };
+}
+function makeMRT(w, h) {
+  const t0 = gl.createTexture(), t1 = gl.createTexture();
+  for (const t of [t0,t1]) {
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, FILTER);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, FILTER);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internalFmt, w, h, 0, gl.RGBA, typeFmt, null);
+  }
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t0, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, t1, 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+  return { t0, t1, fbo, w, h };
+}
+function destroy(o){ if(!o) return; if(o.tex) gl.deleteTexture(o.tex); if(o.t0){gl.deleteTexture(o.t0);gl.deleteTexture(o.t1);} if(o.fbo) gl.deleteFramebuffer(o.fbo); }
+function pair(w,h,mrt=false){ return { read: mrt?makeMRT(w,h):makeFBO(w,h), write: mrt?makeMRT(w,h):makeFBO(w,h), swap(){const t=this.read;this.read=this.write;this.write=t;} }; }
+
+let SIM_W = 256, SIM_H = 256, DYE_W = 512, DYE_H = 512;
+let vel, dye, curlF, divF, press, bloomA, bloomB;
+
+function allocate(cw, ch) {
+  [vel,dye,curlF,divF,press,bloomA,bloomB].forEach(destroy);
+  const aspect = cw / Math.max(1,ch);
+  SIM_W = aspect >= 1 ? Math.round(256*aspect) : 256;
+  SIM_H = aspect >= 1 ? 256 : Math.round(256/aspect);
+  SIM_W = Math.min(512, Math.max(128, SIM_W));
+  SIM_H = Math.min(512, Math.max(128, SIM_H));
+  DYE_W = Math.min(1024, SIM_W*2);
+  DYE_H = Math.min(1024, SIM_H*2);
+  vel   = pair(SIM_W, SIM_H);
+  dye   = pair(DYE_W, DYE_H);
+  curlF = makeFBO(SIM_W, SIM_H, gl.NEAREST);
+  divF  = makeFBO(SIM_W, SIM_H, gl.NEAREST);
+  press = pair(SIM_W, SIM_H, false);
+  bloomA = makeFBO(Math.max(64,DYE_W>>2), Math.max(64,DYE_H>>2));
+  bloomB = makeFBO(Math.max(64,DYE_W>>2), Math.max(64,DYE_H>>2));
+}
+
+function bindTex(unit, tex, loc) {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(loc, unit);
+}
+function drawTo(fbo, w, h, mrt=false) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.drawBuffers(mrt ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1] : [gl.COLOR_ATTACHMENT0]);
+  gl.viewport(0,0,w,h);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function use(pr){ gl.useProgram(pr.p); return pr.u; }
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let simTime = 0.0, paused = false, orbit = 0.0, hudVisible = true;
+let shock = 0.0;
+const ptr = { x:0.5, y:0.5, px:0.5, py:0.5, vx:0, vy:0, down:false, active:0 };
+const DURATION = 32.0;
+const DT = 1/60;
+
+function step(dt) {
+  gl.bindVertexArray(vao);
+
+  // 1) Force pass -> velocity (SIM res) + dye (DYE res) via MRT
+  {
+    const q = use(P.force);
+    gl.uniform2f(q.uTexel, 1/DYE_W, 1/DYE_H);
+    gl.uniform1f(q.uAspect, DYE_W/DYE_H);
+    gl.uniform1f(q.uTime, simTime);
+    gl.uniform1f(q.uDt, dt);
+    gl.uniform3f(q.uPtr, ptr.x, ptr.y, ptr.active);
+    gl.uniform2f(q.uPtrVel, ptr.vx, ptr.vy);
+    gl.uniform1f(q.uShock, shock);
+    gl.uniform1f(q.uOrbit, orbit);
+    bindTex(0, vel.read.t0, q.uVel);
+    bindTex(1, dye.read.t0, q.uDye);
+    drawTo(dye.write.fbo, DYE_W, DYE_H, true);
+    dye.swap();
+    // copy velocity from dye.read.t1 into vel.write (SIM res)
+    {
+      const a = use(P.advect);
+      gl.uniform2f(a.uTexel, 1/DYE_W, 1/DYE_H);
+      gl.uniform1f(a.uAspect, DYE_W/DYE_H);
+      gl.uniform1f(a.uDt, 0.0);
+      gl.uniform1f(a.uDiss, 1.0);
+      gl.uniform1i(a.uIsVel, 1);
+      bindTex(0, dye.read.t1, a.uVel);
+      bindTex(1, dye.read.t1, a.uSrc);
+      drawTo(vel.write.fbo, SIM_W, SIM_H, false);
+      vel.swap();
+    }
+  }
+
+  // 2) Curl
+  {
+    const q = use(P.curl);
+    gl.uniform2f(q.uTexel, 1/SIM_W, 1/SIM_H);
+    gl.uniform1f(q.uAspect, SIM_W/SIM_H);
+    bindTex(0, vel.read.t0, q.uVel);
+    drawTo(curlF.fbo, SIM_W, SIM_H, false);
+  }
+  // 3) Vorticity confinement
+  {
+    const q = use(P.vort);
+    gl.uniform2f(q.uTexel, 1/SIM_W, 1/SIM_H);
+    gl.uniform1f(q.uAspect, SIM_W/SIM_H);
+    gl.uniform1f(q.uDt, dt);
+    gl.uniform1f(q.uStrength, 22.0);
+    bindTex(0, vel.read.t0, q.uVel);
+    bindTex(1, curlF.tex, q.uCurl);
+    drawTo(vel.write.fbo, SIM_W, SIM_H, false);
+    vel.swap();
+  }
+  // 4) Divergence
+  {
+    const q = use(P.div);
+    gl.uniform2f(q.uTexel, 1/SIM_W, 1/SIM_H);
+    gl.uniform1f(q.uAspect, SIM_W/SIM_H);
+    bindTex(0, vel.read.t0, q.uVel);
+    drawTo(divF.fbo, SIM_W, SIM_H, false);
+  }
+  // 5) Jacobi pressure (24 iterations)
+  {
+    const q = use(P.press);
+    gl.uniform2f(q.uTexel, 1/SIM_W, 1/SIM_H);
+    gl.uniform1f(q.uAspect, SIM_W/SIM_H);
+    bindTex(1, divF.tex, q.uDiv);
+    for (let i=0;i<24;i++){
+      bindTex(0, press.read.tex, q.uPress);
+      drawTo(press.write.fbo, SIM_W, SIM_H, false);
+      press.swap();
+    }
+  }
+  // 6) Pressure gradient subtraction
+  {
+    const q = use(P.grad);
+    gl.uniform2f(q.uTexel, 1/SIM_W, 1/SIM_H);
+    gl.uniform1f(q.uAspect, SIM_W/SIM_H);
+    bindTex(0, press.read.tex, q.uPress);
+    bindTex(1, vel.read.t0, q.uVel);
+    drawTo(vel.write.fbo, SIM_W, SIM_H, false);
+    vel.swap();
+  }
+  // 7) Advect velocity
+  {
+    const q = use(P.advect);
+    gl.uniform2f(q.uTexel, 1/SIM_W, 1/SIM_H);
+    gl.uniform1f(q.uAspect, SIM_W/SIM_H);
+    gl.uniform1f(q.uDt, dt);
+    gl.uniform1f(q.uDiss, 0.998);
+    gl.uniform1i(q.uIsVel, 1);
+    bindTex(0, vel.read.t0, q.uVel);
+    bindTex(1, vel.read.t0, q.uSrc);
+    drawTo(vel.write.fbo, SIM_W, SIM_H, false);
+    vel.swap();
+  }
+  // 8) Advect dye
+  {
+    const q = use(P.advect);
+    gl.uniform2f(q.uTexel, 1/DYE_W, 1/DYE_H);
+    gl.uniform1f(q.uAspect, DYE_W/DYE_H);
+    gl.uniform1f(q.uDt, dt);
+    gl.uniform1f(q.uDiss, 0.9985);
+    gl.uniform1i(q.uIsVel, 0);
+    bindTex(0, vel.read.t0, q.uVel);
+    bindTex(1, dye.read.t0, q.uSrc);
+    drawTo(dye.write.fbo, DYE_W, DYE_H, false);
+    dye.swap();
+  }
+
+  simTime += dt;
+  shock = Math.max(0, shock - dt*1.6);
+  ptr.active = ptr.down ? 1 : 0;
+  ptr.vx *= 0.82; ptr.vy *= 0.82;
+}
+
+function render() {
+  gl.bindVertexArray(vao);
+  {
+    const q = use(P.bright);
+    gl.uniform1f(q.uThresh, 0.55);
+    bindTex(0, dye.read.t0, q.uTex);
+    drawTo(bloomA.fbo, bloomA.w, bloomA.h, false);
+  }
+  for (let r=0;r<2;r++){
+    let q = use(P.blur);
+    gl.uniform2f(q.uDir, (1.0+r)/bloomA.w, 0.0);
+    bindTex(0, bloomA.tex, q.uTex);
+    drawTo(bloomB.fbo, bloomB.w, bloomB.h, false);
+    q = use(P.blur);
+    gl.uniform2f(q.uDir, 0.0, (1.0+r)/bloomB.h);
+    bindTex(0, bloomB.tex, q.uTex);
+    drawTo(bloomA.fbo, bloomA.w, bloomA.h, false);
+  }
+  {
+    const q = use(P.display);
+    gl.uniform2f(q.uTexel, 1/DYE_W, 1/DYE_H);
+    gl.uniform1f(q.uTime, simTime);
+    gl.uniform1f(q.uAspect, canvas.width/Math.max(1,canvas.height));
+    gl.uniform1f(q.uOrbit, orbit);
+    bindTex(0, dye.read.t0, q.uDye);
+    bindTex(1, bloomA.tex, q.uBloom);
+    drawTo(null, canvas.width, canvas.height, false);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic warm-up / setTime
+// ---------------------------------------------------------------------------
+function clearState(){
+  for (const p of [vel,dye,press]) {
+    for (const o of [p.read,p.write]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, o.fbo);
+      gl.drawBuffers(o.t0 ? [gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1] : [gl.COLOR_ATTACHMENT0]);
+      gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+  }
+  for (const o of [curlF,divF,bloomA,bloomB]) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, o.fbo);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  simTime = 0; shock = 0;
+}
+function setTime(sec) {
+  sec = Math.max(0, Math.min(DURATION, Number(sec)||0));
+  clearState();
+  const steps = Math.min(3600, Math.round(sec / DT));
+  for (let i=0;i<steps;i++) step(DT);
+  simTime = sec;
+  render();
+}
+
+// ---------------------------------------------------------------------------
+// Sizing & input
+// ---------------------------------------------------------------------------
+function setSize(w, h) {
+  w = Math.max(64, Math.round(w)); h = Math.max(64, Math.round(h));
+  if (canvas.width === w && canvas.height === h && vel) return;
+  canvas.width = w; canvas.height = h;
+  allocate(w, h);
+  render();
+}
+function resizeToWindow(){ setSize(window.innerWidth, window.innerHeight); }
+window.addEventListener('resize', resizeToWindow);
+
+function pointerMove(e){
+  const r = canvas.getBoundingClientRect();
+  const nx = (e.clientX - r.left)/r.width;
+  const ny = 1.0 - (e.clientY - r.top)/r.height;
+  ptr.vx = (nx - ptr.px) * 26.0;
+  ptr.vy = (ny - ptr.py) * 26.0;
+  ptr.px = ptr.x = nx; ptr.py = ptr.y = ny;
+}
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  const r = canvas.getBoundingClientRect();
+  ptr.x = ptr.px = (e.clientX-r.left)/r.width;
+  ptr.y = ptr.py = 1.0-(e.clientY-r.top)/r.height;
+  ptr.down = true; ptr.active = 1; ptr.vx = ptr.vy = 0;
+});
+canvas.addEventListener('pointermove', pointerMove);
+canvas.addEventListener('pointerup', () => { ptr.down=false; ptr.active=0; });
+canvas.addEventListener('pointercancel', () => { ptr.down=false; ptr.active=0; });
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space'){ e.preventDefault(); paused = !paused; }
+  else if (e.key === 'c' || e.key === 'C'){ shock = 1.0; }
+  else if (e.key === 'h' || e.key === 'H'){ hudVisible = !hudVisible; document.getElementById('badge').style.display = hudVisible?'block':'none'; }
+});
+
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
+let lastFrame = performance.now(), acc = 0, frames = 0, fpsT = lastFrame, fps = 60;
+function loop(now){
+  const el = Math.min(0.05, (now-lastFrame)/1000); lastFrame = now;
+  if (!paused) {
+    acc += el;
+    let n = 0;
+    while (acc >= DT && n < 3) { step(DT); acc -= DT; n++; }
+  }
+  render();
+  frames++;
+  if (now - fpsT > 500) { fps = frames*1000/(now-fpsT); frames=0; fpsT=now; }
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------------------
+// Harness API
+// ---------------------------------------------------------------------------
+window.__VOXEL_HARNESS = {
+  kind: 'demoscene',
+  engine: 'webgl2-navier-stokes',
+  canvas, gl,
+  duration: DURATION,
+  setTime,
+  setPaused(p){ paused = !!p; },
+  setOrbitAngle(rad){ orbit = Number(rad)||0; },
+  setHudVisible(v){ hudVisible = !!v; document.getElementById('badge').style.display = hudVisible?'block':'none'; },
+  setSize,
+  getMetrics(){
+    return {
+      fps: +fps.toFixed(1),
+      simResolution: [SIM_W, SIM_H],
+      dyeResolution: [DYE_W, DYE_H],
+      format: IS_8 ? 'RGBA8' : (internalFmt===gl.RGBA32F?'RGBA32F':'RGBA16F'),
+      linearFiltering: linearOk,
+      pressureIterations: 24,
+      time: +simTime.toFixed(3),
+      paused
+    };
+  }
+};
+
+// Boot: warm up to a rich initial state immediately
+resizeToWindow();
+setTime(2.4);
+requestAnimationFrame(loop);
+
+})();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking Off</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Hy4.1-flash Official Weights (BF16 + DFly2.1)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Chroma Fluid: GPU Navier-Stokes &amp; Cymatics &middot; 1x Apple M5 Ultra (512 GB unified), macOS &middot; <a href="/target/hy41-flash-bf16-m5-ultra-512/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

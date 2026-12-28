@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mercuria '94: Liquid Chrome & Prismatic Glass</title>
+<style>
+    html, body {
+        margin: 0; padding: 0; width: 100%; height: 100%;
+        overflow: hidden; background: #000;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    #hud {
+        position: absolute; bottom: 14px; right: 18px;
+        color: rgba(190, 215, 255, 0.45);
+        font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        letter-spacing: 1.5px; pointer-events: none; user-select: none;
+        text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+    }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">MERCURIA '94 // DRAG: ORBIT | SCROLL: ZOOM | SPACE: PAUSE</div>
+<script>
+(() => {
+    'use strict';
+
+    const canvas = document.getElementById('c');
+    const hud = document.getElementById('hud');
+    const gl = canvas.getContext('webgl2', {
+        antialias: false, alpha: false, depth: false, stencil: false,
+        powerPreference: 'high-performance', preserveDrawingBuffer: true
+    });
+
+    if (!gl) {
+        document.body.innerHTML = '<div style="color:#fff;font:14px monospace;padding:20px">WebGL2 required.</div>';
+        return;
+    }
+
+    const extFloat = gl.getExtension('EXT_color_buffer_float');
+    const internalFmt = extFloat ? gl.RGBA16F : gl.RGBA8;
+    const typeFmt = extFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+
+    const vsSrc = `#version 300 es
+layout(location = 0) in vec2 aPos;
+out vec2 vUv;
+void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+    const fsMain = `#version 300 es
+precision highp float;
+layout(location = 0) out vec4 fragColor;
+
+uniform vec2 uResolution;
+uniform float uTime;
+uniform float uOrbitAngle;
+uniform float uZoom;
+uniform float uCamHeight;
+
+const float PI = 3.14159265359;
+const float TAU = 6.28318530718;
+
+mat3 rotX(float a){ float c=cos(a), s=sin(a); return mat3(1.0,0.0,0.0, 0.0,c,s, 0.0,-s,c); }
+mat3 rotY(float a){ float c=cos(a), s=sin(a); return mat3(c,0.0,-s, 0.0,1.0,0.0, s,0.0,c); }
+mat3 torusRot() { return rotY(uTime * 0.35) * rotX(uTime * 0.25 + 0.4); }
+vec3 toTorusLocal(vec3 p) { return torusRot() * (p - vec3(0.0, 0.2, 0.0)); }
+
+float smin(float a, float b, float k) {
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float sdTorus(vec3 p, vec2 t) {
+    vec2 q = vec2(length(p.xz) - t.x, p.y);
+    return length(q) - t.y;
+}
+
+float sdMetaballs(vec3 p, float t) {
+    vec3 q = rotY(t * 0.2) * rotX(t * 0.15) * p;
+    float d = 1e5;
+    for (int i = 0; i < 5; i++) {
+        float fi = float(i);
+        vec3 c = vec3(
+            sin(t * 0.8 + fi * 1.25) * 0.75,
+            cos(t * 0.6 + fi * 2.10) * 0.55,
+            sin(t * 0.7 + fi * 0.80) * 0.75
+        );
+        float r = 0.32 + 0.08 * sin(t * 1.3 + fi * 1.7);
+        d = smin(d, length(q - c) - r, 0.35);
+    }
+    return d;
+}
+
+vec2 map(vec3 p) {
+    float r = length(p.xz);
+    float dFloor = p.y + 1.5;
+    dFloor += sin(r * 8.0 - uTime * 3.0) * 0.012 * exp(-r * 0.15);
+    dFloor += sin(r * 16.0 - uTime * 4.5) * 0.004 * exp(-r * 0.25);
+
+    float dMet = sdMetaballs(p, uTime);
+    float dGla = sdTorus(toTorusLocal(p), vec2(1.4, 0.26));
+
+    vec2 res = vec2(dFloor, 3.0);
+    if (dMet < res.x) res = vec2(dMet, 1.0);
+    if (dGla < res.x) res = vec2(dGla, 2.0);
+    return res;
+}
+
+vec2 trace(vec3 ro, vec3 rd, float maxT, int maxSteps) {
+    float t = 0.0;
+    float mat = -1.0;
+    for (int i = 0; i < 96; i++) {
+        if (i >= maxSteps) break;
+        vec3 p = ro + rd * t;
+        vec2 h = map(p);
+        if (h.x < 0.0015) { mat = h.y; break; }
+        t += h.x;
+        if (t > maxT) break;
+    }
+    return vec2(t, mat);
+}
+
+float traceInside(vec3 ro, vec3 rd) {
+    float t = 0.0;
+    for (int i = 0; i < 32; i++) {
+        vec3 p = ro + rd * t;
+        float d = -sdTorus(toTorusLocal(p), vec2(1.4, 0.26));
+        if (d < 0.001) break;
+        t += max(d, 0.005);
+        if (t > 4.0) break;
+    }
+    return t;
+}
+
+vec3 calcNormal(vec3 p) {
+    vec2 e = vec2(0.0015, 0.0);
+    return normalize(vec3(
+        map(p + e.xyy).x - map(p - e.xyy).x,
+        map(p + e.yxy).x - map(p - e.yxy).x,
+        map(p + e.yyx).x - map(p - e.yyx).x
+    ));
+}
+
+vec3 calcFloorNormal(vec3 p) {
+    float r = length(p.xz);
+    float t = uTime;
+    float dhdr = cos(r * 8.0 - t * 3.0) * 8.0 * 0.012 * exp(-r * 0.15)
+               - sin(r * 8.0 - t * 3.0) * 0.012 * 0.15 * exp(-r * 0.15)
+               + cos(r * 16.0 - t * 4.5) * 16.0 * 0.004 * exp(-r * 0.25)
+               - sin(r * 16.0 - t * 4.5) * 0.004 * 0.25 * exp(-r * 0.25);
+    vec2 dir = p.xz / max(r, 0.001);
+    return normalize(vec3(-dhdr * dir.x, 1.0, -dhdr * dir.y));
+}
+
+vec3 calcGlassNormal(vec3 p) {
+    vec3 q = toTorusLocal(p);
+    float R = 1.4;
+    float a = atan(q.z, q.x);
+    float b = atan(q.y, length(q.xz) - R);
+    float segA = TAU / 16.0;
+    float segB = TAU / 6.0;
+    float fa = floor(a / segA + 0.5) * segA;
+    float fb = floor(b / segB + 0.5) * segB;
+    vec3 nLocal = normalize(vec3(cos(fb) * cos(fa), sin(fb), cos(fb) * sin(fa)));
+    return normalize(transpose(torusRot()) * nLocal);
+}
+
+float softbox(vec3 rd, vec3 dir, vec3 up, vec2 size, float blur) {
+    vec3 f = normalize(dir);
+    vec3 r = normalize(cross(up, f));
+    vec3 u = cross(f, r);
+    float d = dot(rd, f);
+    if (d <= 0.0) return 0.0;
+    vec2 uv = vec2(dot(rd, r), dot(rd, u)) / d;
+    vec2 q = abs(uv) - size;
+    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    return smoothstep(blur, -blur, dist);
+}
+
+vec3 getEnv(vec3 rd) {
+    vec3 col = mix(vec3(0.005, 0.008, 0.015), vec3(0.015, 0.025, 0.04), clamp(rd.y * 0.5 + 0.5, 0.0, 1.0));
+    col += vec3(0.02, 0.01, 0.03) * exp(-abs(rd.y) * 8.0);
+
+    float sb1 = softbox(rd, vec3(1.0, 0.6, -0.4), vec3(0.0, 1.0, 0.0), vec2(0.4, 0.8), 0.02);
+    col += vec3(3.0, 1.8, 0.6) * sb1;
+
+    float sb2 = softbox(rd, vec3(-0.9, 0.5, 0.5), vec3(0.0, 1.0, 0.0), vec2(0.3, 0.9), 0.02);
+    col += vec3(0.3, 2.0, 3.0) * sb2;
+
+    float sb3 = softbox(rd, vec3(0.1, 0.3, -1.0), vec3(0.0, 1.0, 0.0), vec2(0.05, 1.2), 0.01);
+    col += vec3(2.5, 0.3, 1.5) * sb3;
+
+    float sb4 = softbox(rd, vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.8, 0.8), 0.05);
+    col += vec3(0.6, 0.7, 0.9) * sb4;
+
+    return col;
+}
+
+vec3 shadeFloorSimple(vec3 p, vec3 rd) {
+    vec3 n = calcFloorNormal(p);
+    vec2 grid = p.xz * 1.5;
+    float checker = mod(floor(grid.x) + floor(grid.y), 2.0);
+    vec3 albedo = mix(vec3(0.015), vec3(0.25), checker);
+    float fres = pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+    return albedo * 0.15 + getEnv(reflect(rd, n)) * mix(0.4, 0.9, fres);
+}
+
+vec3 shadeGlassSimple(vec3 p, vec3 rd) {
+    vec3 n = calcGlassNormal(p);
+    vec3 refl = getEnv(reflect(rd, n));
+    vec3 refr = getEnv(refract(rd, n, 1.0 / 1.48));
+    float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+    return mix(refr, refl, fres);
+}
+
+vec3 getCaustics(vec3 p) {
+    vec2 uv = p.xz * 0.8;
+    float t = uTime * 0.5;
+    vec2 q = uv;
+    for (int i = 0; i < 3; i++) {
+        q += vec2(sin(q.y * 1.7 + t), cos(q.x * 1.7 - t)) * 0.4;
+    }
+    float cR = pow(1.0 - abs(sin(q.x + q.y + 0.15)), 16.0);
+    float cG = pow(1.0 - abs(sin(q.x + q.y)), 16.0);
+    float cB = pow(1.0 - abs(sin(q.x + q.y - 0.15)), 16.0);
+
+    vec3 ldir = normalize(vec3(0.2, 1.0, 0.1));
+    vec2 sh = trace(p + vec3(0.0, 0.05, 0.0), ldir, 10.0, 24);
+    float glassMask = (sh.y == 2.0) ? 1.0 : 0.0;
+    float ambMask = (sh.y < 0.0) ? 1.0 : (sh.y == 2.0 ? 0.8 : 0.15);
+
+    vec3 causticCol = vec3(cR * 1.5, cG * 1.0, cB * 2.0);
+    return causticCol * (glassMask * 3.0 + 0.12) * ambMask * exp(-length(p.xz) * 0.1);
+}
+
+vec3 shadeFloor(vec3 p, vec3 n, vec3 rd) {
+    vec2 grid = p.xz * 1.5;
+    vec2 id = floor(grid);
+    vec2 f = fract(grid);
+    float checker = mod(id.x + id.y, 2.0);
+    float groove = smoothstep(0.02, 0.0, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+
+    vec3 obsidian = vec3(0.015, 0.018, 0.025);
+    vec3 silver = vec3(0.25, 0.27, 0.30);
+    vec3 albedo = mix(obsidian, silver, checker);
+    albedo = mix(albedo, vec3(0.005), groove);
+
+    vec3 refl = reflect(rd, n);
+    vec3 reflCol = getEnv(refl);
+
+    vec2 hit2 = trace(p + n * 0.01, refl, 20.0, 64);
+    if (hit2.y > 0.0 && hit2.y < 2.5) {
+        vec3 p2 = p + n * 0.01 + refl * hit2.x;
+        if (hit2.y == 1.0) {
+            reflCol = getEnv(reflect(refl, calcNormal(p2))) * vec3(0.95, 0.96, 0.98);
+        } else if (hit2.y == 2.0) {
+            reflCol = shadeGlassSimple(p2, refl);
+        } else if (hit2.y == 3.0) {
+            reflCol = shadeFloorSimple(p2, refl);
+        }
+    }
+
+    float fres = pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+    float reflAmt = mix(0.4, 0.95, fres) * (1.0 - groove * 0.8);
+    float spot = exp(-length(p.xz) * 0.12);
+
+    vec3 col = albedo * 0.15 * spot + reflCol * reflAmt;
+    col += getCaustics(p) * (1.0 - groove);
+    return col;
+}
+
+vec3 shadeChrome(vec3 p, vec3 n, vec3 rd) {
+    vec3 refl = reflect(rd, n);
+    vec3 col = getEnv(refl);
+
+    vec2 hit2 = trace(p + n * 0.01, refl, 20.0, 64);
+    if (hit2.y > 0.0) {
+        vec3 p2 = p + n * 0.01 + refl * hit2.x;
+        if (hit2.y == 1.0) {
+            col = getEnv(reflect(refl, calcNormal(p2))) * 0.8;
+        } else if (hit2.y == 2.0) {
+            col = shadeGlassSimple(p2, refl) * 0.9;
+        } else if (hit2.y == 3.0) {
+            col = shadeFloorSimple(p2, refl);
+        }
+    }
+    return col * vec3(0.96, 0.97, 1.0);
+}
+
+vec3 shadeGlass(vec3 p, vec3 n, vec3 rd) {
+    vec3 reflDir = reflect(rd, n);
+    vec3 reflCol = getEnv(reflDir);
+
+    vec2 hitR = trace(p + n * 0.01, reflDir, 15.0, 48);
+    if (hitR.y == 1.0) reflCol = getEnv(reflect(reflDir, calcNormal(p + n * 0.01 + reflDir * hitR.x)));
+    else if (hitR.y == 3.0) reflCol = shadeFloorSimple(p + n * 0.01 + reflDir * hitR.x, reflDir);
+
+    float iorR = 1.40;
+    float iorG = 1.48;
+    float iorB = 1.57;
+
+    vec3 refrR = refract(rd, n, 1.0 / iorR);
+    vec3 refrG = refract(rd, n, 1.0 / iorG);
+    vec3 refrB = refract(rd, n, 1.0 / iorB);
+
+    vec3 transCol = vec3(0.0);
+
+    if (dot(refrR, refrR) > 0.0) {
+        vec3 s = p + refrR * 0.02;
+        vec3 p2 = s + refrR * traceInside(s, refrR);
+        vec3 n2 = -calcGlassNormal(p2);
+        vec3 outR = refract(refrR, n2, iorR);
+        if (dot(outR, outR) < 0.01) outR = reflect(refrR, n2);
+        transCol.r = getEnv(outR).r;
+        float tF = (-1.5 - p2.y) / min(outR.y, -0.001);
+        if (tF > 0.0 && tF < 20.0) transCol.r = shadeFloorSimple(p2 + outR * tF, outR).r;
+    }
+    if (dot(refrG, refrG) > 0.0) {
+        vec3 s = p + refrG * 0.02;
+        vec3 p2 = s + refrG * traceInside(s, refrG);
+        vec3 n2 = -calcGlassNormal(p2);
+        vec3 outG = refract(refrG, n2, iorG);
+        if (dot(outG, outG) < 0.01) outG = reflect(refrG, n2);
+        transCol.g = getEnv(outG).g;
+        float tF = (-1.5 - p2.y) / min(outG.y, -0.001);
+        if (tF > 0.0 && tF < 20.0) transCol.g = shadeFloorSimple(p2 + outG * tF, outG).g;
+    }
+    if (dot(refrB, refrB) > 0.0) {
+        vec3 s = p + refrB * 0.02;
+        vec3 p2 = s + refrB * traceInside(s, refrB);
+        vec3 n2 = -calcGlassNormal(p2);
+        vec3 outB = refract(refrB, n2, iorB);
+        if (dot(outB, outB) < 0.01) outB = reflect(refrB, n2);
+        transCol.b = getEnv(outB).b;
+        float tF = (-1.5 - p2.y) / min(outB.y, -0.001);
+        if (tF > 0.0 && tF < 20.0) transCol.b = shadeFloorSimple(p2 + outB * tF, outB).b;
+    }
+
+    float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+    vec3 absorb = exp(-vec3(0.05, 0.02, 0.01) * 2.0);
+    vec3 col = mix(transCol * absorb, reflCol, fres);
+    col += vec3(0.1, 0.4, 0.6) * pow(fres, 3.0) * 0.4;
+    return col;
+}
+
+void main() {
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution) / uResolution.y;
+
+    float ang = uOrbitAngle + uTime * (TAU / 32.0);
+    vec3 ro = vec3(sin(ang) * uZoom, uCamHeight + sin(uTime * 0.4) * 0.3, cos(ang) * uZoom);
+    vec3 ta = vec3(0.0, 0.0, 0.0);
+
+    vec3 ww = normalize(ta - ro);
+    vec3 uu = normalize(cross(ww, vec3(0.0, 1.0, 0.0)));
+    vec3 vv = cross(uu, ww);
+    vec3 rd = normalize(uv.x * uu + uv.y * vv + 1.6 * ww);
+
+    vec2 hit = trace(ro, rd, 40.0, 96);
+    vec3 col = getEnv(rd);
+
+    if (hit.y > 0.0) {
+        vec3 p = ro + rd * hit.x;
+        vec3 n;
+        if (hit.y == 1.0) {
+            n = calcNormal(p);
+            col = shadeChrome(p, n, rd);
+        } else if (hit.y == 2.0) {
+            n = calcGlassNormal(p);
+            col = shadeGlass(p, n, rd);
+        } else if (hit.y == 3.0) {
+            n = calcFloorNormal(p);
+            col = shadeFloor(p, n, rd);
+        }
+        col = mix(col, getEnv(rd), smoothstep(20.0, 40.0, hit.x));
+    }
+
+    fragColor = vec4(col, 1.0);
+}`;
+
+    const fsBright = `#version 300 es
+precision highp float;
+layout(location = 0) out vec4 fragColor;
+in vec2 vUv;
+uniform sampler2D uTex;
+void main() {
+    vec3 c = texture(uTex, vUv).rgb;
+    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    fragColor = vec4(c * smoothstep(0.8, 1.6, lum), 1.0);
+}`;
+
+    const fsBlur = `#version 300 es
+precision highp float;
+layout(location = 0) out vec4 fragColor;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform vec2 uDir;
+void main() {
+    vec2 off = uDir / uRes;
+    vec3 c = texture(uTex, vUv).rgb * 0.227027;
+    c += texture(uTex, vUv + off * 1.384615).rgb * 0.316216;
+    c += texture(uTex, vUv - off * 1.384615).rgb * 0.316216;
+    c += texture(uTex, vUv + off * 3.230769).rgb * 0.070270;
+    c += texture(uTex, vUv - off * 3.230769).rgb * 0.070270;
+    fragColor = vec4(c, 1.0);
+}`;
+
+    const fsComp = `#version 300 es
+precision highp float;
+layout(location = 0) out vec4 fragColor;
+in vec2 vUv;
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+void main() {
+    vec3 hdr = texture(uScene, vUv).rgb;
+    vec3 bloom = texture(uBloom, vUv).rgb;
+    vec3 c = hdr + bloom * 0.65;
+    c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+    c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+    fragColor = vec4(c, 1.0);
+}`;
+
+    function compile(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+            console.error(gl.getShaderInfoLog(s));
+        }
+        return s;
+    }
+
+    function makeProgram(fsSrc) {
+        const p = gl.createProgram();
+        gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
+        gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+            console.error(gl.getProgramInfoLog(p));
+        }
+        return p;
+    }
+
+    const pMain = makeProgram(fsMain);
+    const pBright = makeProgram(fsBright);
+    const pBlur = makeProgram(fsBlur);
+    const pComp = makeProgram(fsComp);
+
+    const uMain = {
+        res: gl.getUniformLocation(pMain, 'uResolution'),
+        time: gl.getUniformLocation(pMain, 'uTime'),
+        orbit: gl.getUniformLocation(pMain, 'uOrbitAngle'),
+        zoom: gl.getUniformLocation(pMain, 'uZoom'),
+        height: gl.getUniformLocation(pMain, 'uCamHeight')
+    };
+    const uBright = { tex: gl.getUniformLocation(pBright, 'uTex') };
+    const uBlur = {
+        tex: gl.getUniformLocation(pBlur, 'uTex'),
+        res: gl.getUniformLocation(pBlur, 'uRes'),
+        dir: gl.getUniformLocation(pBlur, 'uDir')
+    };
+    const uComp = {
+        scene: gl.getUniformLocation(pComp, 'uScene'),
+        bloom: gl.getUniformLocation(pComp, 'uBloom')
+    };
+
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    let fboScene, texScene, fboBright, texBright, fboBlurH, texBlurH, fboBlurV, texBlurV;
+    let W = 1, H = 1, BW = 1, BH = 1;
+
+    function createFBO(w, h) {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, internalFmt, w, h, 0, gl.RGBA, typeFmt, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        return { fbo, tex };
+    }
+
+    function initFBOs() {
+        [fboScene, fboBright, fboBlurH, fboBlurV].forEach(f => {
+            if (f) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
+        });
+        W = Math.max(1, canvas.width);
+        H = Math.max(1, canvas.height);
+        BW = Math.max(1, Math.floor(W / 2));
+        BH = Math.max(1, Math.floor(H / 2));
+        fboScene = createFBO(W, H);
+        fboBright = createFBO(BW, BH);
+        fboBlurH = createFBO(BW, BH);
+        fboBlurV = createFBO(BW, BH);
+    }
+
+    let time = 0.0;
+    let paused = false;
+    let orbitOffset = 0.0;
+    let camHeight = 1.2;
+    let zoom = 4.5;
+    let fps = 60;
+    let lastFrame = performance.now();
+
+    function render() {
+        gl.bindVertexArray(vao);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboScene.fbo);
+        gl.viewport(0, 0, W, H);
+        gl.useProgram(pMain);
+        gl.uniform2f(uMain.res, W, H);
+        gl.uniform1f(uMain.time, time);
+        gl.uniform1f(uMain.orbit, orbitOffset);
+        gl.uniform1f(uMain.zoom, zoom);
+        gl.uniform1f(uMain.height, camHeight);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboBright.fbo);
+        gl.viewport(0, 0, BW, BH);
+        gl.useProgram(pBright);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, fboScene.tex);
+        gl.uniform1i(uBright.tex, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboBlurH.fbo);
+        gl.useProgram(pBlur);
+        gl.bindTexture(gl.TEXTURE_2D, fboBright.tex);
+        gl.uniform1i(uBlur.tex, 0);
+        gl.uniform2f(uBlur.res, BW, BH);
+        gl.uniform2f(uBlur.dir, 1.0, 0.0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboBlurV.fbo);
+        gl.bindTexture(gl.TEXTURE_2D, fboBlurH.tex);
+        gl.uniform2f(uBlur.dir, 0.0, 1.0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, W, H);
+        gl.useProgram(pComp);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, fboScene.tex);
+        gl.uniform1i(uComp.scene, 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, fboBlurV.tex);
+        gl.uniform1i(uComp.bloom, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    function loop(now) {
+        const dt = (now - lastFrame) / 1000.0;
+        lastFrame = now;
+        if (dt > 0.0001) fps = fps * 0.9 + (1.0 / dt) * 0.1;
+        if (!paused) {
+            time = (time + dt) % 32.0;
+            render();
+        }
+        requestAnimationFrame(loop);
+    }
+
+    let dragging = false, lastX = 0, lastY = 0;
+    canvas.addEventListener('mousedown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener('mouseup', () => { dragging = false; });
+    window.addEventListener('mousemove', e => {
+        if (!dragging) return;
+        orbitOffset -= (e.clientX - lastX) * 0.005;
+        camHeight = Math.max(-0.5, Math.min(4.0, camHeight + (e.clientY - lastY) * 0.005));
+        lastX = e.clientX; lastY = e.clientY;
+        if (paused) render();
+    });
+    canvas.addEventListener('wheel', e => {
+        zoom = Math.max(2.5, Math.min(10.0, zoom + e.deltaY * 0.003));
+        e.preventDefault();
+        if (paused) render();
+    }, { passive: false });
+    window.addEventListener('keydown', e => {
+        if (e.code === 'Space') { paused = !paused; e.preventDefault(); }
+    });
+
+    function resize(w, h) {
+        canvas.width = Math.max(1, Math.floor(w));
+        canvas.height = Math.max(1, Math.floor(h));
+        initFBOs();
+        render();
+    }
+
+    window.__VOXEL_HARNESS = {
+        kind: 'demoscene',
+        engine: 'webgl2-chrome-glass',
+        canvas,
+        gl,
+        duration: 32.0,
+        setTime(sec) { time = ((sec % 32.0) + 32.0) % 32.0; render(); },
+        setPaused(p) { paused = !!p; },
+        setOrbitAngle(rad) { orbitOffset = rad; if (paused) render(); },
+        setHudVisible(v) { hud.style.display = v ? 'block' : 'none'; },
+        setSize(w, h) { resize(w, h); },
+        getMetrics() { return { fps: Math.round(fps), drawCalls: 5, triangles: 3 }; }
+    };
+
+    resize(window.innerWidth, window.innerHeight);
+    requestAnimationFrame(loop);
+})();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Hy4.1-flash Official Weights (BF16 + DFly2.1)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Mercuria &#x27;94: Liquid Chrome &amp; Prismatic Glass &middot; 1x Apple M5 Ultra (512 GB unified), macOS &middot; <a href="/target/hy41-flash-bf16-m5-ultra-512/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>
