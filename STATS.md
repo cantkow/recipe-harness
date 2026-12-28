@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-28 01:58 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-28 04:21 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -64,9 +64,11 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
 | [Ling-3.2-flash EXL3 3bpw-mcg-sw4](https://github.com/cantkow/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 63/107/80/102 |  | 0.69 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px) | 2026-12-18 |
 | [Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 47.0 (3.09x) |  |  | logic 9/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/6 | 2026-12-26 |
-| [Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 33.0 (2.23x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 51/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/6 | 2026-12-27 |
+| [Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 29.8 (2.10x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 52/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/6 | 2026-12-28 |
+| Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4/EP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 46.4 (2.39x) |  |  | logic 9/10 -> 10/10, gsm8k 49/50, mmlu 49/57, vis 6/6 | 2026-12-28 |
 | [Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark)](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 48.6 (3.47x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/6 | 2026-12-26 |
-| [Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark)](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 30.6 (2.22x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/6 | 2026-12-26 |
+| [Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark)](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 35.8 (2.27x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/6 | 2026-12-28 |
+| Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark) | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4/EP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 50.4 (2.28x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-28 |
 | Ling-3.3-flash Official Weights (FP8 + DSpark) | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | spec 35.1 (3.55x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 51/57, vis 6/6 | 2026-12-25 |
 | Ling-3.3-flash Official Weights (FP8) | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | logic 9.0 |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-25 |
 | [MOSS-Image-SFT](https://github.com/cantkow/moss-image-base-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS | 46.18 s (50-step) |  |  | images 12/12 | 2026-12-22 |
@@ -2764,32 +2766,56 @@ Engine rounds (ruler-after):
 
 ## Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `ling-33-flash-exl3-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw (mul1 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 178.08 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 EXL3 2.5bpw mul1 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision); served as `Ling-3.3-flash-EXL3-2.5bpw-fp8bb`. Recipe: [github.com/cantkow/ling-33-flash-exl3-2p5bpw-2x-dgx-sparks](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-2x-dgx-sparks). Latest: run `20261227-101855-voxel-demo94` (2026-12-27 10:18, plan voxel-demo94, done).
+Target `ling-33-flash-exl3-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw (mul1 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 178.08 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 EXL3 2.5bpw mul1 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision); served as `Ling-3.3-flash-EXL3-2.5bpw-fp8bb`. Recipe: [github.com/cantkow/ling-33-flash-exl3-2p5bpw-2x-dgx-sparks](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-2x-dgx-sparks). Latest: run `20261228-034442-logic` (2026-12-28 03:44, plan logic, done).
 
-Serving: engine_commit `b73f0d4996`; binary_sha256 `75831134477f39dcdc9a187da06197e3a7c96b027f49e7b07fae03c97c20ddbb`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-EXL3-2.5bpw-fp8bb", "object": "model", `; checkpoint `Ling-3.3-flash-EXL3-2.5bpw-fp8bb (mul1 routed MoE + verbatim official FP8 backbone, 178.08`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
+Serving: engine_commit `a461b5467a`; binary_sha256 `921c799ab5432d4e19c8df6e14cdef40383ad741c739bd1d34f09af2e44abd8b`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-EXL3-2.5bpw-fp8bb", "object": "model", `; checkpoint `Ling-3.3-flash-EXL3-2.5bpw-fp8bb (mul1 routed MoE + verbatim official FP8 backbone, 178.08`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
 
-### voxel
+### suite
 
-| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | - | 33.2 |
+| check | passed |
+|---|---:|
+| mmlu | 52/57 |
+| gsm8k | 48/50 |
 
-![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/ling-33-flash-exl3-2p5bpw-dspark-2x-dgx-spark-roce/second-voxelity-94.hero.png)
+### logic
 
-Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-exl3-2p5bpw-dspark-2x-dgx-spark-roce/second-voxelity-94.scene.html) · [local scene html](stats/voxel/ling-33-flash-exl3-2p5bpw-dspark-2x-dgx-spark-roce/second-voxelity-94.scene.html).
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 33.6 | 16384 | 1192.7 | 0.0 | 35.49 | - |
+| thinking on | 10/10 (100.0%) | 27.5 | 50176 | 887.5 | 2318.6 | 32.32 | - |
 
-Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 25.9 | 63.7 | 2.46 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 29.8 | 14.2 | 2.10x | 4/4 | 3.03 tok/rnd (53%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 0/2 rendered (33.2 tok/s); live WebGL render skipped; failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: SyntaxError: Invalid or unexpected token); thinking: finish=length, HTML scene too short (14 non-empty lines), missing <html> / <!DOCTYPE html> wrapper, missing <script> block, missing Three.js or WebGL renderer setup, missing 3D voxel/mesh geometry or WebGL shader renderer, missing procedural pixel/canvas textures, missing 3D orbital rotation or timeline choreography logic |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2318 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 52/57 (91.2%, 57 subj x 1); 0 errors, 2 cut, 27.7 tok/s (581s) |
+| gsm8k | measured: gsm8k (thinking off): 48/50 (96.0%); 0 errors, 0 cut, 36.1 tok/s (313s) |
+| prefill | pass: 4142 tokens 544.6 tok/s (7.606 s), 16429 tokens 470.0 tok/s (34.954 s), 32813 tokens 445.7 tok/s (73.62 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 24034 tokens; turn1 13185 tok @ 414.0 tok/s (31.846s), warm cache 0.0% (avg ttft 48.94s), 276.6 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 25.9 tok/s |
+| speculative | pass: drafted 29.8 vs plain 14.2 tok/s (2.10x); greedy parity 4/4 exact; engine 3.03 tok/rnd, 53% accept, 101.7 ms/rnd |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-28 03:44 | logic | done |  |  |  | 100/107 |
 | 2026-12-27 10:18 | voxel-demo94 | done |  |  |  |  |
 | 2026-12-27 09:31 | voxel-coral | done |  |  |  |  |
 | 2026-12-27 08:47 | voxel | done |  |  |  |  |
@@ -2797,6 +2823,59 @@ Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-
 | 2026-12-27 02:16 | demo-suite | done |  |  |  |  |
 | 2026-12-26 08:23 | logic | done |  |  |  | 99/107 |
 | 2026-12-26 07:29 | logic | done |  |  |  | 99/107 |
+
+## Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) on 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4/EP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
+
+Target `ling-33-flash-exl3-2p5bpw-dspark-4x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw (mul1 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 178.08 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=4/EP=4 dual-rail 200 GbE RoCE RDMA, fused KDA/MLP projections, graphed DSpark RoCE, Tensor Core CSA MMA, --context 262144 --parallel 1 --prompt-cache-gib 16 --vision --drafter) on 4x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 EXL3 2.5bpw mul1 + official FP8 backbone + Tensor Core CSA MMA + TP=4/EP=4 dual-rail RoCE RDMA + graphed DSpark + 16 GiB prompt cache + vision); served as `Ling-3.3-flash-EXL3-2.5bpw-fp8bb`. Latest: run `20261228-020819-logic` (2026-12-28 02:08, plan logic, done).
+
+Serving: engine_commit `a461b5467a`; binary_sha256 `921c799ab5432d4e19c8df6e14cdef40383ad741c739bd1d34f09af2e44abd8b`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-EXL3-2.5bpw-fp8bb", "object": "model", `; checkpoint `Ling-3.3-flash-EXL3-2.5bpw-fp8bb (mul1 routed MoE + verbatim official FP8 backbone, 178.08`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`; gpu_rank2 `NVIDIA GB10, 580.196.07`; gpu_rank3 `NVIDIA GB10, 580.196.07`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 49/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 43.2 | 16384 | 807.2 | 0.0 | 18.71 | adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 39.8 | 50176 | 996.0 | 2658.3 | 25.03 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 31.6 | 44.7 | 1.41 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 46.4 | 19.4 | 2.39x | 4/4 | 3.12 tok/rnd (57%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: adversarial-pigeonhole); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2658 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 49/57 (86.0%, 57 subj x 1); 0 errors, 2 cut, 45.5 tok/s (364s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 47.1 tok/s (242s) |
+| prefill | pass: 4144 tokens 732.3 tok/s (5.659 s), 16431 tokens 851.6 tok/s (19.295 s), 32813 tokens 855.5 tok/s (38.355 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 24014 tokens; turn1 13165 tok @ 746.1 tok/s (17.645s), warm cache 88.3% (avg ttft 3.73s), 36.4 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 31.6 tok/s |
+| speculative | pass: drafted 46.4 vs plain 19.4 tok/s (2.39x); greedy parity 4/4 exact; engine 3.12 tok/rnd, 57% accept, 67.3 ms/rnd |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-28 02:08 | logic | done |  |  |  | 98/107 |
 
 ## Ling-3.3-flash (EXL3 2.5bpw mul1 + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
@@ -2837,38 +2916,115 @@ Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-
 
 ## Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 177.92 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 FITQ2 2.5bpw fq2p5 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision); served as `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb`. Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks). Latest: run `20261226-235215-voxel-demo94` (2026-12-26 23:52, plan voxel-demo94, done).
+Target `ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 177.92 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 262144 --parallel 1 --vision --drafter) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 FITQ2 2.5bpw fq2p5 + official FP8 backbone + BailingCSAIndexer + TP=2 dual-rail RoCE RDMA + DSpark + vision); served as `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb`. Recipe: [github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks](https://github.com/cantkow/ling-33-flash-fitq2-2p5bpw-2x-dgx-sparks). Latest: run `20261228-030120-logic` (2026-12-28 03:01, plan logic, done).
 
-Serving: engine_commit `b73f0d4996`; binary_sha256 `75831134477f39dcdc9a187da06197e3a7c96b027f49e7b07fae03c97c20ddbb`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw-fp8bb", "object": "model",`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb (fq2p5 routed MoE + verbatim official FP8 backbone, 177.`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
+Serving: engine_commit `a461b5467a`; binary_sha256 `921c799ab5432d4e19c8df6e14cdef40383ad741c739bd1d34f09af2e44abd8b`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw-fp8bb", "object": "model",`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb (fq2p5 routed MoE + verbatim official FP8 backbone, 177.`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
 
-### voxel
+### suite
 
-| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | - | 27.6 |
+| check | passed |
+|---|---:|
+| mmlu | 50/57 |
+| gsm8k | 50/50 |
 
-![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/second-voxelity-94.hero.png)
+### logic
 
-Artifacts: [run live demo](https://recipes.c21r.com/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/second-voxelity-94.scene.html) · [local scene html](stats/voxel/ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce/second-voxelity-94.scene.html).
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 31.6 | 16384 | 1016.7 | 0.0 | 32.22 | - |
+| thinking on | 10/10 (100.0%) | 24.7 | 50176 | 860.4 | 2285.9 | 34.77 | - |
 
-Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 19.7 | 75.8 | 3.86 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 35.8 | 15.8 | 2.27x | 4/4 | 3.37 tok/rnd (58%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 0/2 rendered (27.6 tok/s); failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: 0:34: '>' : comparison operator only defined for scalars; ERROR: 0:34: '>' : wrong operand types - no operation '>' exists that takes a left-hand operand of type 'highp 3-component vector of float' and a right operand of type '); thinking: think-tag leak in content, scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: SHADER: ERROR: 0:156: '=' : dimension mismatch; ERROR: 0:156: '=' : cannot convert from 'highp 3-component vector of float' to 'highp float'; ERROR: 0:157: 'hash13' : no matching overloaded function found; ERROR: 0:413: 'ACT_LEN' : unde), repaired on attempt 3/3 (attempt 1: finish=length) |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2285 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 50/57 (87.7%, 57 subj x 1); 0 errors, 2 cut, 28.0 tok/s (555s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 33.5 tok/s (356s) |
+| prefill | pass: 4140 tokens 599.1 tok/s (6.91 s), 16431 tokens 480.9 tok/s (34.167 s), 32812 tokens 386.1 tok/s (84.98 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 23938 tokens; turn1 13089 tok @ 501.4 tok/s (26.103s), warm cache 0.0% (avg ttft 46.21s), 259.8 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 19.7 tok/s |
+| speculative | pass: drafted 35.8 vs plain 15.8 tok/s (2.27x); greedy parity 4/4 exact; engine 3.37 tok/rnd, 58% accept, 94.1 ms/rnd |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-28 03:01 | logic | done |  |  |  | 100/107 |
 | 2026-12-26 23:52 | voxel-demo94 | done |  |  |  |  |
 | 2026-12-26 22:01 | voxel-coral | done |  |  |  |  |
 | 2026-12-26 21:24 | voxel | done |  |  |  |  |
 | 2026-12-26 19:30 | torchlight-depths | done |  |  |  |  |
 | 2026-12-26 13:57 | demo-suite | done |  |  |  |  |
 | 2026-12-26 11:59 | logic | done |  |  |  | 98/107 |
+
+## Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark) on 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4/EP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
+
+Target `ling-33-flash-fitq2-2p5bpw-dspark-4x-dgx-spark-roce`: inclusionAI/Ling-3.3-flash FITQ 2.0 2.5 bpw (fq2p5 routed MoE + verbatim official FP8 backbone/CSA + BF16 vision, 177.92 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native CUDA SM12.1 (TP=4/EP=4 dual-rail 200 GbE RoCE RDMA, fused KDA/MLP projections, graphed DSpark RoCE, Tensor Core FITQ2+CSA MMA, --context 262144 --parallel 1 --prompt-cache-gib 16 --vision --drafter) on 4x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (Ling-3.3 FITQ2 2.5bpw fq2p5 + Tensor Core FITQ2+CSA MMA + official FP8 backbone + TP=4/EP=4 dual-rail RoCE RDMA + graphed DSpark + 16 GiB prompt cache + vision); served as `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb`. Latest: run `20261228-023354-logic` (2026-12-28 02:33, plan logic, done).
+
+Serving: engine_commit `a461b5467a`; binary_sha256 `921c799ab5432d4e19c8df6e14cdef40383ad741c739bd1d34f09af2e44abd8b`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-FITQ2-2.5bpw-fp8bb", "object": "model",`; checkpoint `Ling-3.3-flash-FITQ2-2.5bpw-fp8bb (fq2p5 routed MoE + verbatim official FP8 backbone, 177.`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`; gpu_rank2 `NVIDIA GB10, 580.196.07`; gpu_rank3 `NVIDIA GB10, 580.196.07`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 51/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 45.3 | 16384 | 747.8 | 0.0 | 16.5 | - |
+| thinking on | 10/10 (100.0%) | 43.1 | 50176 | 932.1 | 2391.2 | 21.61 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 41.5 | 61.2 | 1.47 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 50.4 | 22.1 | 2.28x | 4/4 | 3.29 tok/rnd (58%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2391 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 51/57 (89.5%, 57 subj x 1); 0 errors, 3 cut, 39.2 tok/s (438s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 49.8 tok/s (225s) |
+| prefill | pass: 4140 tokens 786.5 tok/s (5.264 s), 16432 tokens 778.6 tok/s (21.105 s), 32812 tokens 761.9 tok/s (43.068 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 23962 tokens; turn1 13113 tok @ 818.3 tok/s (16.025s), warm cache 88.3% (avg ttft 3.07s), 34.3 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 41.5 tok/s |
+| speculative | pass: drafted 50.4 vs plain 22.1 tok/s (2.28x); greedy parity 4/4 exact; engine 3.29 tok/rnd, 58% accept, 65.3 ms/rnd |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-28 02:33 | logic | done |  |  |  | 100/107 |
 
 ## Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
