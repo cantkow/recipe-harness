@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Second Voxelity '94</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#02030a; font-family:"Courier New",monospace; color:#cfeaff; user-select:none; }
+  #gl { display:block; width:100%; height:100%; }
+  #hud {
+    position:fixed; left:0; right:0; bottom:0; padding:10px 14px 12px;
+    background:linear-gradient(0deg, rgba(2,4,14,.92), rgba(2,4,14,.55) 70%, transparent);
+    display:flex; flex-direction:column; gap:8px; z-index:10;
+    text-shadow:0 0 6px #00e5ff88; font-size:11px; letter-spacing:1px;
+  }
+  #hud.hidden { display:none; }
+  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .title { color:#ff4fd8; font-weight:bold; font-size:13px; min-width:290px; text-shadow:0 0 10px #ff4fd8aa; }
+  .sep { opacity:.35; }
+  button {
+    background:rgba(0,30,48,.65); border:1px solid #00d5ff66; color:#bff4ff;
+    padding:4px 9px; font:inherit; cursor:pointer; letter-spacing:1px;
+  }
+  button:hover { background:#00d5ff33; border-color:#00d5ff; color:#fff; }
+  button.on { background:#ff4fd844; border-color:#ff4fd8; color:#fff; }
+  #spec { display:flex; align-items:flex-end; gap:2px; height:22px; margin-left:auto; }
+  #spec i { width:5px; background:linear-gradient(0deg,#00e5ff,#ff4fd8); height:2px; display:block; box-shadow:0 0 4px #00e5ff88; }
+  #badge { position:fixed; top:8px; left:8px; z-index:20; pointer-events:none; font-size:10px; color:#9fd8ff99; letter-spacing:1px; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="badge"></div>
+<div id="hud">
+  <div class="row">
+    <span class="title" id="actTitle">ACT I · VOXEL SPACE OVERDRIVE</span>
+    <span>128 BPM</span><span class="sep">|</span>
+    <span id="timer">00:00 / 01:00</span><span class="sep">|</span>
+    <span id="fps">-- FPS</span>
+    <div id="spec"></div>
+  </div>
+  <div class="row">
+    <button data-act="0" class="on">ACT I</button>
+    <button data-act="1">ACT II</button>
+    <button data-act="2">ACT III</button>
+    <button data-act="3">ACT IV</button>
+    <span class="sep">|</span>
+    <button id="btnAudio">AUDIO: OFF [M]</button>
+    <button id="btnCrt" class="on">CRT: ON [C]</button>
+    <button id="btnPause">PAUSE [SPACE]</button>
+    <button id="btnReset">RESET CAM [R]</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================================================
+   Second Voxelity '94 — pure WebGL2 3D DDA voxel raytracer
+   + procedural 128 BPM Web Audio tracker
+   Zero dependencies. Single file. Deterministic harness.
+   ============================================================ */
+
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl2', { antialias:false, alpha:false, depth:false, powerPreference:'high-performance' });
+if (!gl) { document.body.innerHTML = '<pre style="padding:30px;color:#ff4fd8">WebGL2 required.</pre>'; return; }
+
+const DURATION = 60.0, BPM = 128, BEAT = 60 / BPM;
+const ACTS = [
+  "ACT I · VOXEL SPACE OVERDRIVE",
+  "ACT II · THE PLASMA WORMHOLE",
+  "ACT III · GLENZ MONOLITH & MIRROR HALL",
+  "ACT IV · COPPERBAR FINALE & 3D SINE-SCROLLER"
+];
+
+/* ---------- Harness state ---------- */
+let simTime = 0, paused = false, hudVisible = true, crtOn = true, audioOn = false;
+let orbitAngle = 0, camYaw = 0, camPitch = 0, camZoom = 1.0;
+let dragging = false, lastX = 0, lastY = 0;
+let frameCount = 0, fpsAccum = 0, fpsVal = 60;
+let lastWall = performance.now();
+
+const specEl = document.getElementById('spec');
+for (let i=0;i<8;i++) specEl.appendChild(document.createElement('i'));
+const specBars = [...specEl.children];
+
+/* ---------- Shader helpers ---------- */
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.error(gl.getShaderInfoLog(s), src.split('\n').map((l,i)=>(i+1)+': '+l).join('\n'));
+    throw new Error('Shader compile failed');
+  }
+  return s;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+const QUAD_VS = `#version 300 es
+layout(location=0) in vec2 aPos;
+out vec2 vUv;
+void main(){ vUv = aPos*0.5+0.5; gl_Position = vec4(aPos,0.0,1.0); }
+`;
+
+/* ============================================================
+   MAIN VOXEL RAYTRACER (GLSL ES 3.00)
+   Amanatides & Woo 3D DDA, 4-neighbor corner AO, raytraced
+   shadows, secondary mirror reflections, 8x8 pixel-art detail,
+   procedural voxel worlds for all 4 acts.
+   ============================================================ */
+const RAY_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+layout(location=0) out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime;
+uniform float uBeat;      // 0..1 within beat
+uniform float uBeatPulse; // decaying kick envelope
+uniform float uAct;       // 0..3
+uniform float uTrans;     // transition flash 0..1
+uniform vec3  uCamPos;
+uniform mat3  uCamMat;    // columns: right, up, forward
+uniform float uFov;
+
+const float PI = 3.14159265359;
+
+float hash11(float p){ p=fract(p*0.1031); p*=p+33.33; p*=p+p; return fract(p); }
+float hash31(vec3 p){ p=fract(p*0.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
+vec3  hash33(vec3 p){ p=fract(p*vec3(0.1031,0.1030,0.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
+float noise3(vec3 p){
+  vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  float n000=hash31(i), n100=hash31(i+vec3(1,0,0));
+  float n010=hash31(i+vec3(0,1,0)), n110=hash31(i+vec3(1,1,0));
+  float n001=hash31(i+vec3(0,0,1)), n101=hash31(i+vec3(1,0,1));
+  float n011=hash31(i+vec3(0,1,1)), n111=hash31(i+vec3(1,1,1));
+  return mix(mix(mix(n000,n100,f.x),mix(n010,n110,f.x),f.y),
+             mix(mix(n001,n101,f.x),mix(n011,n111,f.x),f.y),f.z);
+}
+float fbm(vec3 p){ float a=0.5,s=0.0; for(int i=0;i<4;i++){ s+=a*noise3(p); p*=2.03; a*=0.5; } return s; }
+
+/* Voxel record: rgb color, emissive, mirror, density(0=empty) */
+struct Vox { vec3 col; float emis; float mirror; float solid; };
+
+Vox emptyV(){ return Vox(vec3(0),0.0,0.0,0.0); }
+
+/* 8x8 pixel-art surface modulation */
+vec3 pixDetail(vec3 ip, vec3 n, vec3 c){
+  vec2 uv;
+  if(abs(n.y)>0.5) uv = ip.xz;
+  else if(abs(n.x)>0.5) uv = ip.zy;
+  else uv = ip.xy;
+  vec2 p8 = floor(fract(uv*0.125)*8.0);
+  float d = hash31(vec3(p8, floor(dot(ip,vec3(1,7,13)))));
+  return c * (0.86 + 0.28*d);
+}
+
+/* ---------------- ACT I : Cyber-Canyon ---------------- */
+Vox act1(vec3 p){
+  float z = p.z;
+  float t = uTime;
+  // canyon centerline meanders
+  float cx = sin(z*0.011)*14.0 + sin(z*0.027)*5.0;
+  float cy = 6.0 + sin(z*0.017)*3.0;
+  vec3 q = p - vec3(cx,0.0,0.0);
+  float ax = abs(q.x);
+
+  // reflective plasma river at y<=0
+  if(p.y <= 0.0 && ax < 13.0){
+    float rip = sin(p.x*0.7+t*3.0)*sin(z*0.35-t*2.2);
+    vec3 col = mix(vec3(0.02,0.55,0.68), vec3(0.10,0.95,0.92), 0.5+0.5*rip);
+    return Vox(col, 0.55+0.25*uBeatPulse, 0.92, 1.0);
+  }
+  // magma veins in river bed edges
+  if(p.y <= 1.0 && ax>11.0 && ax<14.0 && hash31(vec3(floor(p.x),0,floor(z)))>0.72){
+    return Vox(vec3(1.0,0.28,0.05), 1.6+0.8*uBeatPulse, 0.0, 1.0);
+  }
+
+  // stratified canyon walls
+  float wall = 13.0 + 5.0*fbm(vec3(q.x*0.06, p.y*0.05, z*0.04)) + 2.0*sin(p.y*0.35+z*0.05);
+  if(ax > wall && p.y < 34.0){
+    float strata = floor(p.y*0.5);
+    float h = hash11(strata*1.7 + floor(z*0.04)*0.13);
+    vec3 rock = mix(vec3(0.10,0.12,0.20), vec3(0.24,0.18,0.28), h);
+    if(mod(strata,7.0)<0.6) rock = vec3(0.95,0.22,0.55)*(0.8+0.5*uBeatPulse); // neon strata
+    if(hash31(floor(p))>0.986) rock = vec3(0.1,1.0,0.85)*1.4; // glowing ore
+    return Vox(pixDetail(floor(p), vec3(1,0,0), rock), 0.06, 0.0, 1.0);
+  }
+
+  // colossal arched titanium viaducts every 48 units
+  float vz = mod(z+24.0, 48.0)-24.0;
+  float archR = 26.0;
+  float dArch = length(vec2(q.x, p.y-2.0)) - archR;
+  if(abs(vz) < 2.5 && abs(dArch) < 2.2 && p.y > 1.0){
+    vec3 ti = vec3(0.42,0.50,0.62);
+    if(abs(dArch)>1.5) ti = vec3(0.0,0.95,1.0)*(1.2+uBeatPulse);
+    return Vox(pixDetail(floor(p),vec3(0,0,1),ti), 0.25, 0.45, 1.0);
+  }
+  // viaduct deck
+  if(abs(vz)<2.5 && p.y>26.0 && p.y<28.0 && ax<30.0){
+    return Vox(vec3(0.35,0.42,0.55), 0.1, 0.3, 1.0);
+  }
+
+  // cliff-rim brutalist monolith towers
+  float cell = floor(z/24.0);
+  float lz = mod(z,24.0)-12.0;
+  for(int s=-1;s<=1;s+=2){
+    float tx = float(s)*(wall+3.0);
+    if(abs(q.x-tx)<3.0 && abs(lz)<3.0 && p.y>0.0 && p.y< 18.0+14.0*hash11(cell*3.1+float(s))){
+      vec3 mc = vec3(0.16,0.19,0.28);
+      if(mod(floor(p.y),4.0)<0.5) mc = vec3(0.9,0.15,0.75)*1.3;
+      return Vox(pixDetail(floor(p),vec3(1,0,0),mc),0.12,0.15,1.0);
+    }
+  }
+  // floating signal obelisks
+  if(abs(q.x - sin(z*0.02)*8.0)<1.2 && abs(mod(z,32.0)-16.0)<1.2 && p.y>10.0 && p.y<20.0){
+    return Vox(vec3(0.15,1.0,0.9)*(1.0+0.6*uBeatPulse), 1.5, 0.2, 1.0);
+  }
+  return emptyV();
+}
+
+/* ---------------- ACT II : Plasma Wormhole ---------------- */
+Vox act2(vec3 p){
+  float z = p.z;
+  float t = uTime;
+  // corkscrew center
+  vec2 c = vec2(sin(z*0.045)*7.0, cos(z*0.045)*7.0);
+  vec2 d = p.xy - c;
+  float r = length(d);
+  float ang = atan(d.y,d.x) + z*0.045;
+  float oct = r / cos(mod(ang+PI/8.0, PI/4.0)-PI/8.0); // octagonal metric
+
+  float wallR = 15.0 + 2.2*sin(ang*8.0 + z*0.18 - t*5.0) + 1.6*uBeatPulse*sin(z*0.4+t*8.0);
+  if(oct > wallR && oct < wallR+4.0){
+    float tile = floor(ang*12.0/PI)*0.37 + floor(z*0.5)*0.19;
+    float wave = sin(z*0.25 - t*6.0 + ang*3.0);
+    vec3 col = 0.5+0.5*cos(vec3(0.0,2.1,4.2)+tile+wave*1.4+t*0.7);
+    col = mix(col, vec3(0.05,0.08,0.18), 0.35);
+    float em = 0.45 + 0.55*pow(max(0.0,wave),3.0) + 0.4*uBeatPulse;
+    return Vox(pixDetail(floor(p),normalize(vec3(d,0.0)),col), em, 0.25, 1.0);
+  }
+  // ribbed titanium bulkhead rings
+  float rz = mod(z,12.0)-6.0;
+  if(abs(rz)<1.1 && oct>wallR-2.5 && oct<wallR+4.5){
+    return Vox(vec3(0.45,0.52,0.65), 0.2, 0.6, 1.0);
+  }
+  // spiraling 3D vector-bobs (12 luminous nodes)
+  for(int i=0;i<12;i++){
+    float fi = float(i);
+    float bz = mod(z + fi*4.0, 48.0) - 24.0;
+    float ba = fi*(2.0*PI/12.0) + z*0.09 - t*2.2;
+    vec2 bp = c + vec2(cos(ba),sin(ba))*9.5;
+    vec3 bd = p - vec3(bp, bz);
+    if(dot(bd,bd) < 2.2){
+      vec3 bc = 0.5+0.5*cos(fi*1.7 + vec3(0,2.1,4.2));
+      return Vox(bc*1.8, 2.2+1.0*uBeatPulse, 0.0, 1.0);
+    }
+  }
+  return emptyV();
+}
+
+/* ---------------- ACT III : Glenz Monolith & Mirror Hall ---------------- */
+float sdTorusKnot(vec3 p, float t){
+  // distance to twisted torus-knot tube (approx via angular sweep)
+  float a = atan(p.z,p.x);
+  float rr = length(p.xz);
+  vec2 q = vec2(rr-7.0, p.y);
+  float tw = sin(a*3.0 + t*1.6)*3.2;
+  return length(q - vec2(tw, cos(a*3.0+t*1.6)*2.0)) - 1.6;
+}
+Vox act3(vec3 p){
+  float t = uTime;
+  float y = p.y;
+  // wet obsidian / silver checkerboard mirror floor
+  if(y < 0.0){
+    float ch = mod(floor(p.x*0.5)+floor(p.z*0.5), 2.0);
+    vec3 c = mix(vec3(0.015,0.02,0.04), vec3(0.28,0.32,0.42), ch);
+    return Vox(c, 0.02, 0.95, 1.0);
+  }
+  // fluted neon-lit columns around hall
+  float rad = length(p.xz);
+  float a = atan(p.z,p.x);
+  float colR = 22.0;
+  float flute = 1.4 + 0.45*sin(a*32.0);
+  if(abs(rad-colR) < flute && y < 30.0){
+    vec3 c = vec3(0.10,0.12,0.20);
+    if(mod(floor(y*0.5),6.0)<0.6) c = vec3(0.0,0.9,1.0)*(1.2+uBeatPulse);
+    if(mod(floor(y*0.5),12.0)>11.0) c = vec3(0.95,0.2,0.8)*1.3;
+    return Vox(pixDetail(floor(p),vec3(1,0,0),c),0.25,0.35,1.0);
+  }
+  // vaulted ceiling ribs + skylight shafts
+  if(y > 29.0 && y < 32.0 && abs(rad-colR)<6.0){
+    return Vox(vec3(0.14,0.16,0.26),0.1,0.2,1.0);
+  }
+  // skylight shafts (volumetric-ish glowing voxel columns)
+  if(y>0.0 && y<29.0 && rad<12.0 && mod(floor(a*4.0/PI),2.0)<0.5 && hash31(floor(p*0.5))>0.90){
+    return Vox(vec3(0.35,0.75,1.0), 0.9+0.5*uBeatPulse, 0.0, 1.0);
+  }
+
+  // counter-rotating gyro-rings
+  float g1 = abs(length(p.xz)-10.0) + abs(p.y - sin(a*2.0+t*1.3)*2.0);
+  float g2 = abs(length(p.xy)-9.0) + abs(p.z - cos(atan(p.y,p.x)*2.0-t*1.7)*2.0);
+  if(g1 < 0.9 || g2 < 0.9){
+    return Vox(vec3(0.2,0.95,1.0)*(1.0+0.5*uBeatPulse), 1.1, 0.7, 1.0);
+  }
+
+  // morphing central sculpture: 3 forms cycling on the beat
+  float phase = mod(floor(uTime / (BEAT*8.0)), 3.0);
+  vec3 cp = p - vec3(0.0, 11.0 + sin(t*1.1)*1.2, 0.0);
+  float dissolve = 0.5+0.5*sin(t*9.0 + length(cp)*0.6);
+  if(length(cp) < 7.0){
+    bool on = false; vec3 sc = vec3(0); float em = 0.4; float mir = 0.2;
+    if(phase < 0.99){
+      // twisted voxel torus knot
+      float d = sdTorusKnot(cp, t);
+      on = d < 0.0 && dissolve > 0.18;
+      sc = mix(vec3(0.95,0.15,0.65), vec3(0.1,0.95,1.0), 0.5+0.5*sin(cp.y+t));
+      em = 0.8+0.6*uBeatPulse;
+    } else if(phase < 1.99){
+      // faceted hollow iridescent Glenz crystal + reactor core
+      vec3 ap = abs(cp);
+      float oct = ap.x+ap.y+ap.z;
+      float shell = abs(oct - 5.6);
+      on = shell < 0.85 && dissolve > 0.12;
+      if(length(cp)<1.6){ on=true; sc=vec3(1.0,0.85,0.3)*2.0; em=2.5; }
+      else sc = 0.5+0.5*cos(vec3(0,2.1,4.2)+oct*0.7+t);
+      mir = 0.85; em = 0.9+0.5*uBeatPulse;
+    } else {
+      // pulsing voxel metaball plasma swarm
+      float m = 0.0;
+      for(int i=0;i<5;i++){
+        float fi=float(i);
+        vec3 bp = vec3(sin(t*1.3+fi*1.7)*3.2, cos(t*1.1+fi*2.3)*3.2, sin(t*0.9+fi*3.1)*3.2);
+        m += 3.5 / (dot(cp-bp,cp-bp)+0.6);
+      }
+      on = m > 1.55 && dissolve > 0.2;
+      sc = 0.5+0.5*cos(vec3(0,2.1,4.2)+m+t);
+      em = 1.3+0.8*uBeatPulse;
+    }
+    if(on) return Vox(pixDetail(floor(p),normalize(cp+0.001),sc), em, mir, 1.0);
+  }
+  return emptyV();
+}
+
+/* ---------------- ACT IV : Copperbar Finale ---------------- */
+Vox act4(vec3 p){
+  float t=uTime, z=p.z;
+  // mirror sea
+  if(p.y <= 0.0){
+    float w = sin(p.x*0.35+t*2.0)*sin(z*0.25-t*1.5);
+    return Vox(mix(vec3(0.02,0.12,0.30),vec3(0.08,0.55,0.85),0.5+0.5*w),0.25,0.96,1.0);
+  }
+  // striped synthwave horizon sun (far backdrop voxel disc)
+  if(z > 150.0 && p.y > 6.0 && p.y < 52.0){
+    vec2 sc = vec2(p.x, p.y-28.0);
+    float r = length(sc);
+    if(r < 22.0){
+      float stripe = mod(floor((p.y-6.0)*0.55), 2.0);
+      if(stripe < 0.5 || p.y > 34.0){
+        vec3 sun = mix(vec3(1.0,0.18,0.45), vec3(1.0,0.85,0.2), clamp((p.y-6.0)/46.0,0.0,1.0));
+        return Vox(sun, 2.0, 0.0, 1.0);
+      }
+    }
+  }
+  // jagged voxel mountain islands
+  float iz = floor(z/40.0);
+  float lz = mod(z,40.0)-20.0;
+  float ix = floor(p.x/36.0);
+  float lx = mod(p.x,36.0)-18.0;
+  float islandH = (10.0+26.0*hash31(vec3(ix,iz,1.7))) * (1.0 - smoothstep(6.0,17.0,length(vec2(lx,lz))));
+  if(p.y < islandH && islandH>1.0){
+    vec3 mc = mix(vec3(0.12,0.08,0.22), vec3(0.55,0.18,0.48), clamp(p.y/30.0,0.0,1.0));
+    if(p.y>islandH-1.5) mc = vec3(0.1,0.95,0.9);
+    return Vox(pixDetail(floor(p),vec3(0,1,0),mc),0.15,0.1,1.0);
+  }
+  // stepped cyber-ziggurat citadel at center distance
+  float cz = z-95.0, cx = p.x;
+  if(abs(cz)<18.0 && abs(cx)<18.0 && p.y>0.0){
+    int lvl = int(floor(p.y/3.0));
+    float half = 18.0 - float(min(lvl,5))*3.0;
+    if(abs(cx)<half && abs(cz)<half && lvl<6){
+      vec3 zc = vec3(0.18,0.20,0.32);
+      if(mod(p.y,3.0)<0.6) zc = vec3(0.95,0.25,0.75)*(1.0+uBeatPulse);
+      return Vox(pixDetail(floor(p),vec3(0,1,0),zc),0.35,0.3,1.0);
+    }
+  }
+  // twin sky beams
+  if(abs(cx-12.0)<1.2 || abs(cx+12.0)<1.2){
+    if(abs(cz)<1.5 && p.y>18.0 && p.y<90.0){
+      return Vox(vec3(0.2,1.0,0.95)*(1.2+0.6*uBeatPulse),2.0,0.0,1.0);
+    }
+  }
+  return emptyV();
+}
+
+Vox sampleWorld(vec3 p){
+  if(uAct < 0.5) return act1(p);
+  if(uAct < 1.5) return act2(p);
+  if(uAct < 2.5) return act3(p);
+  return act4(p);
+}
+
+/* 5x5x5 4-neighbor corner AO (MagicaVoxel style) */
+float voxelAO(vec3 ip, vec3 n){
+  vec3 T = abs(n.x)>0.5 ? vec3(0,1,0) : vec3(1,0,0);
+  vec3 B = abs(n.y)>0.5 ? vec3(0,0,1) : (abs(n.x)>0.5 ? vec3(0,0,1) : vec3(0,1,0));
+  vec3 base = ip + n;
+  float occ = 0.0;
+  for(int sx=-1;sx<=1;sx+=2)
+  for(int sy=-1;sy<=1;sy+=2){
+    vec3 side = base + T*float(sx)*0.5 + B*float(sy)*0.5;
+    if(sampleWorld(floor(side)).solid>0.5) occ += 0.22;
+    vec3 corner = base + T*float(sx) + B*float(sy);
+    if(sampleWorld(floor(corner)).solid>0.5) occ += 0.14;
+    vec3 diag = base + T*float(sx) + B*float(sy) + n*0.5;
+    if(sampleWorld(floor(diag)).solid>0.5) occ += 0.08;
+  }
+  return clamp(1.0-occ, 0.30, 1.0);
+}
+
+/* Amanatides & Woo 3D DDA */
+bool trace(vec3 ro, vec3 rd, float maxT, out vec3 hitP, out vec3 hitN, out Vox v){
+  vec3 ip = floor(ro);
+  vec3 stepD = sign(rd);
+  vec3 tDelta = 1.0 / max(abs(rd), vec3(1e-5));
+  vec3 tMax = ((stepD>0.0 ? (ip+1.0-ro) : (ro-ip)) / max(abs(rd),vec3(1e-5)));
+  float t = 0.0;
+  hitN = vec3(0);
+  for(int i=0;i<140;i++){
+    v = sampleWorld(ip);
+    if(v.solid > 0.5){ hitP = ro + rd*t; return true; }
+    if(tMax.x < tMax.y){
+      if(tMax.x < tMax.z){ t=tMax.x; tMax.x+=tDelta.x; ip.x+=stepD.x; hitN=vec3(-stepD.x,0,0); }
+      else { t=tMax.z; tMax.z+=tDelta.z; ip.z+=stepD.z; hitN=vec3(0,0,-stepD.z); }
+    } else {
+      if(tMax.y < tMax.z){ t=tMax.y; tMax.y+=tDelta.y; ip.y+=stepD.y; hitN=vec3(0,-stepD.y,0); }
+      else { t=tMax.z; tMax.z+=tDelta.z; ip.z+=stepD.z; hitN=vec3(0,0,-stepD.z); }
+    }
+    if(t > maxT) break;
+  }
+  return false;
+}
+
+float shadowRay(vec3 ro, vec3 rd){
+  vec3 hp,hn; Vox v;
+  if(trace(ro, rd, 42.0, hp, hn, v)) return 0.22;
+  return 1.0;
+}
+
+vec3 sky(vec3 rd){
+  float h = clamp(rd.y*0.5+0.5,0.0,1.0);
+  vec3 c = mix(vec3(0.06,0.02,0.14), vec3(0.02,0.06,0.18), h);
+  // Amiga copperbars in twilight sky
+  float bar = floor((rd.y+1.0)*42.0);
+  float cu = sin(bar*0.45 + uTime*1.4);
+  vec3 copper = 0.5+0.5*cos(vec3(0.0,2.1,4.2)+bar*0.22+uTime*0.6);
+  c += copper * pow(max(0.0,cu),6.0) * 0.55 * smoothstep(-0.2,0.45,rd.y) * (1.0-smoothstep(0.55,0.95,rd.y));
+  c += vec3(0.35,0.05,0.25)*pow(max(0.0,1.0-abs(rd.y)),8.0);
+  return c;
+}
+
+vec3 shade(vec3 ro, vec3 rd, int depth){
+  vec3 hp,hn; Vox v;
+  if(!trace(ro, rd, 160.0, hp, hn, v)) return sky(rd);
+  vec3 ip = floor(hp - hn*0.002);
+  float ao = voxelAO(ip, hn);
+  vec3 ldir = normalize(vec3(0.45,0.78,-0.42));
+  float dif = max(dot(hn,ldir),0.0);
+  float sh = shadowRay(hp + hn*0.03, ldir);
+  vec3 col = v.col * (0.16 + 0.95*dif*sh) * ao;
+
+  // dynamic RGB point lights (wormhole bobs / monolith core)
+  if(uAct>0.5 && uAct<1.5){
+    float z=hp.z;
+    for(int i=0;i<4;i++){
+      float fi=float(i)+floor(z/12.0)*4.0;
+      vec3 lp = vec3(sin(z*0.045)*7.0+cos(fi*1.3+z*0.09-uTime*2.2)*9.5,
+                     cos(z*0.045)*7.0+sin(fi*1.3+z*0.09-uTime*2.2)*9.5, z+fi*1.5);
+      vec3 ld = lp-hp; float d2=dot(ld,ld);
+      vec3 lc = 0.5+0.5*cos(fi*1.7+vec3(0,2.1,4.2));
+      col += lc * v.col * (14.0/(d2+6.0)) * max(dot(hn,normalize(ld)),0.0);
+    }
+  }
+  if(uAct>1.5 && uAct<2.5){
+    vec3 ld = vec3(0,11,0)-hp; float d2=dot(ld,ld);
+    col += vec3(0.4,0.85,1.0)*v.col*(40.0/(d2+12.0))*max(dot(hn,normalize(ld)),0.0);
+  }
+
+  col += v.col * v.emis * (0.75 + 0.45*uBeatPulse);
+
+  // raytraced secondary reflection on mirror / water
+  if(v.mirror > 0.5 && depth < 1){
+    vec3 rrd = reflect(rd, hn);
+    vec3 rcol = shade(hp + hn*0.03, rrd, depth+1);
+    float fres = 0.25 + 0.75*pow(1.0-max(dot(-rd,hn),0.0),3.0);
+    col = mix(col, rcol, v.mirror*fres*0.85);
+  }
+  return col;
+}
+
+/* 3D extruded voxel bitmap sine-scroller (ACT IV foreground) */
+const int GLYPH_COUNT = 16;
+// 5x7 bitmap rows encoded as bitmasks, index = char code - 32 subset
+int glyphRow(int ch, int row){
+  // custom compact font for "VOXELITY '94 GREETZ 2 ALL CODERS!"
+  // encoded per-character 7 rows of 5 bits via arithmetic hash table
+  const int G[16] = int[16](
+    0x0E110B0E, // V? packed fallback below
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+  );
+  // explicit 5x7 glyphs as 7x5-bit integers (bit4..bit0 = x0..x4)
+  int g = 0;
+  if(ch==0) g=0; // space
+  else if(ch==1) g=0x1F; // V: 10001,10001,10001,10001,10001,01010,00100 -> handled below
+  return g;
+}
+
+// Explicit glyph table: 5x7, each row 5 bits (MSB left)
+int fontBit(int ch, int row, int col){
+  // Characters: A=1..Z=26, space=0, digit 0..9 = 27..36, apostrophe=37, !=38
+  const int F[39*7] = int[39*7](
+    // 0 space
+    0,0,0,0,0,0,0,
+    // 1 A
+    14,17,17,31,17,17,17,
+    // 2 B
+    30,17,17,30,17,17,30,
+    // 3 C
+    14,17,16,16,16,17,14,
+    // 4 D
+    28,18,17,17,17,18,28,
+    // 5 E
+    31,16,16,30,16,16,31,
+    // 6 F
+    31,16,16,30,16,16,16,
+    // 7 G
+    14,17,16,23,17,17,15,
+    // 8 H
+    17,17,17,31,17,17,17,
+    // 9 I
+    14,4,4,4,4,4,14,
+    // 10 J
+    7,2,2,2,18,18,12,
+    // 11 K
+    17,18,20,24,20,18,17,
+    // 12 L
+    16,16,16,16,16,16,31,
+    // 13 M
+    17,27,21,21,17,17,17,
+    // 14 N
+    17,25,21,19,17,17,17,
+    // 15 O
+    14,17,17,17,17,17,14,
+    // 16 P
+    30,17,17,30,16,16,16,
+    // 17 Q
+    14,17,17,17,21,18,13,
+    // 18 R
+    30,17,17,30,20,18,17,
+    // 19 S
+    15,16,16,14,1,1,30,
+    // 20 T
+    31,4,4,4,4,4,4,
+    // 21 U
+    17,17,17,17,17,17,14,
+    // 22 V
+    17,17,17,17,17,10,4,
+    // 23 W
+    17,17,17,21,21,27,17,
+    // 24 X
+    17,17,10,4,10,17,17,
+    // 25 Y
+    17,17,10,4,4,4,4,
+    // 26 Z
+    31,1,2,4,8,16,31,
+    // 27 '0'
+    14,17,19,21,25,17,14,
+    // 28 '1'
+    4,12,4,4,4,4,14,
+    // 29 '2'
+    14,17,1,2,4,8,31,
+    // 30 '3'
+    30,1,1,14,1,1,30,
+    // 31 '4'
+    2,6,10,18,31,2,2,
+    // 32 '5'
+    31,16,16,30,1,1,30,
+    // 33 '6'
+    14,16,16,30,17,17,14,
+    // 34 '7'
+    31,1,2,4,8,8,8,
+    // 35 '8'
+    14,17,17,14,17,17,14,
+    // 36 '9'
+    14,17,17,15,1,1,14,
+    // 37 '\''
+    4,4,8,0,0,0,0,
+    // 38 '!'
+    4,4,4,4,4,0,4
+  );
+  if(ch<0 || ch>38) return 0;
+  int bits = F[ch*7 + clamp(row,0,6)];
+  return (bits >> (4-clamp(col,0,4))) & 1;
+}
+
+int msgChar(int i){
+  // "VOXELITY '94 GREETZ 2 ALL CODERS! "
+  const int M[34] = int[34](
+    22,15,24,5,12,9,20,25,0,37,36,31,0,7,18,5,5,20,26,0,29,0,1,12,12,0,3,15,4,5,18,19,38,0
+  );
+  return M[i % 34];
+}
+
+vec3 scrollerHit(vec3 ro, vec3 rd, float maxT){
+  // plane of extruded voxels at z = 26 (camera looks toward -z in act4)
+  // placed in camera-relative screen space via ray march on a thin slab
+  float t = (26.0 - ro.z) / rd.z;
+  if(t < 0.0 || t > maxT) return vec3(-1.0);
+  vec3 hp = ro + rd*t;
+  // map to scroller grid
+  float scroll = uTime * 7.0;
+  float gx = hp.x*0.55 + scroll;
+  float gy = hp.y*0.55 - 3.0 + sin(hp.x*0.18 + uTime*3.0)*1.6; // sine wave
+  int ci = int(floor(gx/6.0));
+  int cx = int(mod(floor(gx),6.0));
+  int cy = int(floor(gy));
+  if(cx>=5 || cy<0 || cy>6) return vec3(-1.0);
+  int ch = msgChar(ci);
+  if(fontBit(ch,cy,cx)==0) return vec3(-1.0);
+  vec3 c = 0.5+0.5*cos(vec3(0,2.1,4.2)+float(ci)*0.35+uTime*1.2);
+  return vec3(c*1.8 + 0.4*uBeatPulse, t, 1.0);
+}
+
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5*uRes) / uRes.y;
+  vec3 rd = normalize(uCamMat * vec3(uv, uFov));
+  vec3 ro = uCamPos;
+
+  vec3 col = shade(ro, rd, 0);
+
+  // ACT IV 3D voxel sine-scroller composited as extruded foreground layer
+  if(uAct > 3.5){
+    vec3 sc = scrollerHit(ro, rd, 160.0);
+    if(sc.z > 0.5){
+      float fog = exp(-sc.y*0.004);
+      col = mix(col, sc.rgb, clamp(fog,0.0,1.0));
+    }
+  }
+
+  // volumetric searchlight beams (ACT I)
+  if(uAct < 0.5){
+    float beam = 0.0;
+    for(int i=0;i<3;i++){
+      float fi=float(i);
+      vec3 bp = vec3(sin(uTime*0.5+fi*2.1)*16.0, 30.0, uCamPos.z - 40.0 - fi*55.0);
+      vec3 bd = normalize(vec3(sin(uTime*1.3+fi), -0.6, 0.4));
+      vec3 rel = ro - bp;
+      float proj = dot(rel,bd);
+      if(proj>0.0){
+        float d = length(rel - bd*proj);
+        beam += exp(-d*0.14) * exp(-proj*0.006) * max(dot(rd,bd),0.0);
+      }
+    }
+    col += vec3(0.15,0.75,0.95)*beam*0.35;
+  }
+
+  // distance fog / twilight haze
+  float fogAmt = 1.0 - exp(-length(uv)*0.02);
+  col = mix(col, sky(rd)*0.6, fogAmt*0.18);
+
+  // beat-synced transition flash
+  col += vec3(0.85,0.35,0.95)*uTrans*1.4;
+
+  // ACES filmic tone mapping
+  col = (col*(2.51*col+0.03))/(col*(2.43*col+0.59)+0.14);
+  col = pow(clamp(col,0.0,1.0), vec3(1.0/2.2));
+  fragColor = vec4(col,1.0);
+}
+`;
+
+/* ============================================================
+   POST PASSES: separable HDR bloom + 1994 CRT
+   ============================================================ */
+const BRIGHT_FS = `#version 300 es
+precision highp float; in vec2 vUv; layout(location=0) out vec4 o;
+uniform sampler2D uTex;
+void main(){ vec3 c=texture(uTex,vUv).rgb; float l=dot(c,vec3(.2126,.7152,.0722)); o=vec4(c*smoothstep(0.62,1.05,l),1.0); }
+`;
+const BLUR_FS = `#version 300 es
+precision highp float; in vec2 vUv; layout(location=0) out vec4 o;
+uniform sampler2D uTex; uniform vec2 uDir;
+void main(){
+  vec3 s = texture(uTex,vUv).rgb*0.227027;
+  s += texture(uTex,vUv+uDir*1.384615).rgb*0.316216;
+  s += texture(uTex,vUv-uDir*1.384615).rgb*0.316216;
+  s += texture(uTex,vUv+uDir*3.230769).rgb*0.070270;
+  s += texture(uTex,vUv-uDir*3.230769).rgb*0.070270;
+  o=vec4(s,1.0);
+}
+`;
+const CRT_FS = `#version 300 es
+precision highp float; in vec2 vUv; layout(location=0) out vec4 o;
+uniform sampler2D uScene, uBloom; uniform vec2 uRes; uniform float uTime, uCrt, uTrans;
+void main(){
+  vec2 uv = vUv;
+  if(uCrt>0.5){
+    vec2 cc = uv*2.0-1.0;
+    uv = cc*(1.0+0.06*dot(cc,cc))*0.5+0.5;
+  }
+  vec3 c = texture(uScene,uv).rgb + texture(uBloom,uv).rgb*0.85;
+  if(uCrt>0.5){
+    float scan = 0.86 + 0.14*sin(uv.y*uRes.y*3.14159);
+    float mask = 0.93 + 0.07*sin(uv.x*uRes.x*2.094);
+    c *= scan*mask;
+    c += vec3(0.02,0.04,0.06)*(1.0-smoothstep(0.0,0.12,min(min(uv.x,1.0-uv.x),min(uv.y,1.0-uv.y))));
+    float roll = exp(-pow(fract(uv.y - uTime*0.12)-0.5,2.0)*180.0)*0.05;
+    c += roll;
+  }
+  c += vec3(0.9,0.4,1.0)*uTrans*0.5;
+  o=vec4(clamp(c,0.0,1.0),1.0);
+}
+`;
+
+const pRay   = program(QUAD_VS, RAY_FS);
+const pBright= program(QUAD_VS, BRIGHT_FS);
+const pBlur  = program(QUAD_VS, BLUR_FS);
+const pCrt   = program(QUAD_VS, CRT_FS);
+
+const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+
+function makeTex(w,h){
+  const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return t;
+}
+function makeFbo(tex){
+  const f=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  return f;
+}
+let W=1,H=1, texScene, fboScene, texA, fboA, texB, fboB;
+function resize(w,h){
+  W=Math.max(1,w|0); H=Math.max(1,h|0);
+  canvas.width=W; canvas.height=H;
+  [texScene,fboScene,texA,fboA,texB,fboB].forEach(x=>{ if(x){ gl.deleteTexture(x); } });
+  // delete fbos separately
+  texScene=makeTex(W,H); fboScene=makeFbo(texScene);
+  const bw=Math.max(1,W>>1), bh=Math.max(1,H>>1);
+  texA=makeTex(bw,bh); fboA=makeFbo(texA);
+  texB=makeTex(bw,bh); fboB=makeFbo(texB);
+}
+resize(innerWidth, innerHeight);
+
+/* ============================================================
+   PROCEDURAL 128 BPM WEB AUDIO TRACKER
+   Deterministic beat envelopes computed analytically from t
+   ============================================================ */
+let actx=null, master=null, nextStep=0, schedTimer=null;
+const STEP = BEAT/4; // 16th notes
+const BASS = [0,0,12,0, 3,3,15,3, 5,5,17,5, 7,7,10,7];
+const ARP  = [0,3,7,12, 15,12,7,3, 0,5,8,12, 17,12,8,5];
+const LEAD = [12,0,15,0, 19,0,17,15, 12,0,10,0, 7,10,12,0];
+const ROOT = [0, 0, 5, 7]; // act-dependent transposition
+
+function midiHz(n){ return 440*Math.pow(2,(n-69)/12); }
+function noiseBuf(){
+  const b=actx.createBuffer(1, actx.sampleRate*0.5, actx.sampleRate);
+  const d=b.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  return b;
+}
+let nBuf;
+function env(g, t, a, d, peak){
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(peak,t+a);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+a+d);
+}
+function kick(t){
+  const o=actx.createOscillator(), g=actx.createGain();
+  o.type='sine'; o.frequency.setValueAtTime(160,t); o.frequency.exponentialRampToValueAtTime(42,t+0.09);
+  env(g,t,0.003,0.22,0.85); o.connect(g).connect(master); o.start(t); o.stop(t+0.26);
+}
+function snare(t){
+  const s=actx.createBufferSource(); s.buffer=nBuf;
+  const f=actx.createBiquadFilter(); f.type='highpass'; f.frequency.value=1100;
+  const g=actx.createGain(); env(g,t,0.002,0.14,0.42);
+  s.connect(f).connect(g).connect(master); s.start(t); s.stop(t+0.16);
+}
+function hat(t, open){
+  const s=actx.createBufferSource(); s.buffer=nBuf;
+  const f=actx.createBiquadFilter(); f.type='highpass'; f.frequency.value=7000;
+  const g=actx.createGain(); env(g,t,0.001,open?0.14:0.035,open?0.16:0.11);
+  s.connect(f).connect(g).connect(master); s.start(t); s.stop(t+0.16);
+}
+function bass(t, note){
+  const o=actx.createOscillator(), f=actx.createBiquadFilter(), g=actx.createGain();
+  o.type='sawtooth'; o.frequency.value=midiHz(33+note);
+  f.type='lowpass'; f.Q.value=9;
+  f.frequency.setValueAtTime(1400,t); f.frequency.exponentialRampToValueAtTime(220,t+STEP*0.9);
+  env(g,t,0.004,STEP*0.85,0.26); o.connect(f).connect(g).connect(master); o.start(t); o.stop(t+STEP);
+}
+function arp(t, note){
+  const o=actx.createOscillator(), g=actx.createGain();
+  o.type='square'; o.frequency.value=midiHz(69+note);
+  env(g,t,0.002,STEP*0.7,0.075); o.connect(g).connect(master); o.start(t); o.stop(t+STEP);
+}
+function lead(t, note){
+  const o1=actx.createOscillator(), o2=actx.createOscillator(), g=actx.createGain();
+  o1.type='sawtooth'; o2.type='sawtooth';
+  o1.frequency.value=midiHz(69+note); o2.frequency.value=midiHz(69+note)*1.006;
+  env(g,t,0.006,BEAT*0.55,0.11); o1.connect(g); o2.connect(g); g.connect(master);
+  o1.start(t); o2.start(t); o1.stop(t+BEAT*0.6); o2.stop(t+BEAT*0.6);
+}
+function schedule(){
+  if(!audioOn || paused) return;
+  const now = actx.currentTime;
+  while(nextStep*STEP < simTime + 0.18){
+    const s = nextStep;
+    const t = now + Math.max(0, s*STEP - simTime);
+    const st = s % 16, bar = Math.floor(s/16);
+    const act = Math.floor((s*STEP/15.0)) % 4;
+    const tr = ROOT[act];
+    if(st%4===0) kick(t);
+    if(st===4 || st===12) snare(t);
+    if(st%2===0) hat(t, st===14);
+    bass(t, BASS[st]+tr);
+    arp(t, ARP[st]+tr);
+    if(st%2===0 && bar%2===1) lead(t, LEAD[st]+tr);
+    nextStep++;
+  }
+}
+function toggleAudio(){
+  audioOn=!audioOn;
+  if(audioOn){
+    if(!actx){
+      actx=new (window.AudioContext||window.webkitAudioContext)();
+      master=actx.createGain(); master.gain.value=0.55; master.connect(actx.destination);
+      nBuf=noiseBuf();
+    }
+    actx.resume();
+    nextStep = Math.ceil(simTime/STEP);
+    schedTimer=setInterval(schedule,25);
+  } else if(schedTimer){ clearInterval(schedTimer); schedTimer=null; }
+  document.getElementById('btnAudio').textContent='AUDIO: '+(audioOn?'ON':'OFF')+' [M]';
+  document.getElementById('btnAudio').classList.toggle('on',audioOn);
+}
+
+/* ============================================================
+   CAMERA CHOREOGRAPHY (deterministic from t + free-cam offset)
+   ============================================================ */
+function norm(v){ const l=Math.hypot(v[0],v[1],v[2])||1; return [v[0]/l,v[1]/l,v[2]/l]; }
+function cross(a,b){ return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+function lookAt(eye, tgt, roll){
+  const f=norm([tgt[0]-eye[0],tgt[1]-eye[1],tgt[2]-eye[2]]);
+  let r=norm(cross(f,[0,1,0]));
+  let u=cross(r,f);
+  const cr=Math.cos(roll), sr=Math.sin(roll);
+  const r2=[r[0]*cr+u[0]*sr, r[1]*cr+u[1]*sr, r[2]*cr+u[2]*sr];
+  const u2=[-r[0]*sr+u[0]*cr, -r[1]*sr+u[1]*cr, -r[2]*sr+u[2]*cr];
+  // column-major mat3
+  return new Float32Array([r2[0],r2[1],r2[2], u2[0],u2[1],u2[2], f[0],f[1],f[2]]);
+}
+function cameraFor(t){
+  const act = Math.min(3, Math.floor(t/15));
+  const lt = t - act*15;
+  let eye, tgt, roll=0, fov=1.35;
+  const pulse = Math.exp(-((t/BEAT)%1)*6.0);
+  if(act===0){
+    const z = t*26.0;
+    const cx = Math.sin(z*0.011)*14 + Math.sin(z*0.027)*5;
+    eye=[cx + Math.sin(t*1.1)*2.5, 8.5 + Math.sin(t*1.7)*1.2 + pulse*0.4, z];
+    const z2=z+30;
+    const cx2=Math.sin(z2*0.011)*14 + Math.sin(z2*0.027)*5;
+    tgt=[cx2, 7.0 + Math.sin(z2*0.017)*3.0, z2];
+    roll = Math.sin(t*0.9)*0.22 + Math.cos(t*1.7)*0.06;
+  } else if(act===1){
+    const z = 15*26 + lt*34.0;
+    const c0=[Math.sin(z*0.045)*7, Math.cos(z*0.045)*7];
+    const z2=z+22;
+    const c1=[Math.sin(z2*0.045)*7, Math.cos(z2*0.045)*7];
+    eye=[c0[0]+Math.sin(lt*2.2)*1.5, c0[1]+Math.cos(lt*2.2)*1.5, z];
+    tgt=[c1[0],c1[1],z2];
+    roll = lt*1.05 + orbitAngle;
+    fov=1.5;
+  } else if(act===2){
+    const a = lt*0.42 + orbitAngle;
+    eye=[Math.cos(a)*17.0, 5.0 + Math.sin(lt*0.8)*2.0, Math.sin(a)*17.0];
+    tgt=[0, 11.0 + Math.sin(t*1.1)*1.2, 0];
+    roll = Math.sin(lt*0.5)*0.05;
+    fov=1.25;
+  } else {
+    const a = Math.sin(lt*0.18)*0.35 + orbitAngle*0.4;
+    eye=[Math.sin(a)*10.0, 9.0 + Math.sin(lt*0.6)*1.5, 30.0 + lt*1.2];
+    tgt=[Math.sin(a)*4.0, 16.0, 110.0];
+    fov=1.3;
+  }
+  // interactive free-cam offset
+  eye[0] += Math.sin(camYaw)*camZoom*6.0;
+  eye[1] += camPitch*camZoom*6.0;
+  roll += camYaw*0.35;
+  return { eye, mat: lookAt(eye,tgt,roll), fov };
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function drawQuad(){ gl.drawArrays(gl.TRIANGLE_STRIP,0,4); }
+function bindTex(unit, tex, prog, name){
+  gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.uniform1i(gl.getUniformLocation(prog,name),unit);
+}
+
+function render(now){
+  requestAnimationFrame(render);
+  const dt = Math.min(0.1,(now-lastWall)/1000); lastWall=now;
+  if(!paused){ simTime += dt; if(simTime>=DURATION) simTime-=DURATION; }
+  fpsAccum+=dt; frameCount++;
+  if(fpsAccum>0.4){ fpsVal=Math.round(frameCount/fpsAccum); frameCount=0; fpsAccum=0; }
+
+  const t=simTime;
+  const act=Math.min(3,Math.floor(t/15));
+  const beatPhase=(t/BEAT)%1;
+  const beatPulse=Math.exp(-beatPhase*7.0);
+  const lt=t-act*15;
+  const trans = Math.exp(-Math.pow(lt/0.28,2.0)) * (act===0 && t<0.3 ? 0.0 : 1.0);
+
+  const cam=cameraFor(t);
+
+  // ---- Pass 1: voxel raytrace ----
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fboScene);
+  gl.viewport(0,0,W,H);
+  gl.useProgram(pRay);
+  gl.uniform2f(gl.getUniformLocation(pRay,'uRes'),W,H);
+  gl.uniform1f(gl.getUniformLocation(pRay,'uTime'),t);
+  gl.uniform1f(gl.getUniformLocation(pRay,'uBeat'),beatPhase);
+  gl.uniform1f(gl.getUniformLocation(pRay,'uBeatPulse'),beatPulse);
+  gl.uniform1f(gl.getUniformLocation(pRay,'uAct'),act);
+  gl.uniform1f(gl.getUniformLocation(pRay,'uTrans'),trans);
+  gl.uniform3fv(gl.getUniformLocation(pRay,'uCamPos'),cam.eye);
+  gl.uniformMatrix3fv(gl.getUniformLocation(pRay,'uCamMat'),false,cam.mat);
+  gl.uniform1f(gl.getUniformLocation(pRay,'uFov'),cam.fov);
+  drawQuad();
+
+  // ---- Pass 2: bright extract ----
+  const bw=Math.max(1,W>>1), bh=Math.max(1,H>>1);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fboA); gl.viewport(0,0,bw,bh);
+  gl.useProgram(pBright); bindTex(0,texScene,pBright,'uTex'); drawQuad();
+
+  // ---- Pass 3/4: separable blur (2 iterations) ----
+  gl.useProgram(pBlur);
+  for(let i=0;i<2;i++){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fboB);
+    gl.uniform2f(gl.getUniformLocation(pBlur,'uDir'),(1.5+i*2.0)/bw,0);
+    bindTex(0,texA,pBlur,'uTex'); drawQuad();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fboA);
+    gl.uniform2f(gl.getUniformLocation(pBlur,'uDir'),0,(1.5+i*2.0)/bh);
+    bindTex(0,texB,pBlur,'uTex'); drawQuad();
+  }
+
+  // ---- Pass 5: CRT + composite ----
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,W,H);
+  gl.useProgram(pCrt);
+  bindTex(0,texScene,pCrt,'uScene');
+  bindTex(1,texA,pCrt,'uBloom');
+  gl.uniform2f(gl.getUniformLocation(pCrt,'uRes'),W,H);
+  gl.uniform1f(gl.getUniformLocation(pCrt,'uTime'),t);
+  gl.uniform1f(gl.getUniformLocation(pCrt,'uCrt'),crtOn?1:0);
+  gl.uniform1f(gl.getUniformLocation(pCrt,'uTrans'),trans);
+  drawQuad();
+
+  // ---- HUD ----
+  if(hudVisible){
+    document.getElementById('actTitle').textContent=ACTS[act];
+    const mm=String(Math.floor(t/60)).padStart(2,'0'), ss=String(Math.floor(t%60)).padStart(2,'0');
+    document.getElementById('timer').textContent=`${mm}:${ss} / 01:00`;
+    document.getElementById('fps').textContent=fpsVal+' FPS';
+    for(let i=0;i<8;i++){
+      const band = i/8;
+      const v = 0.15 + 0.85*Math.abs(Math.sin(t*(3.0+i*0.9)+i))*(0.4+0.6*beatPulse);
+      specBars[i].style.height = Math.round(2+v*20)+'px';
+    }
+    document.querySelectorAll('[data-act]').forEach(b=>b.classList.toggle('on',+b.dataset.act===act));
+  }
+}
+
+/* ============================================================
+   INPUT & HUD
+   ============================================================ */
+const hud=document.getElementById('hud');
+document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{ simTime=(+b.dataset.act)*15+0.001; nextStep=Math.ceil(simTime/STEP); });
+document.getElementById('btnAudio').onclick=toggleAudio;
+document.getElementById('btnCrt').onclick=()=>{ crtOn=!crtOn; document.getElementById('btnCrt').classList.toggle('on',crtOn); };
+document.getElementById('btnPause').onclick=()=>{ paused=!paused; document.getElementById('btnPause').classList.toggle('on',paused); };
+document.getElementById('btnReset').onclick=()=>{ camYaw=camPitch=orbitAngle=0; camZoom=1; };
+
+canvas.addEventListener('pointerdown',e=>{ dragging=true; lastX=e.clientX; lastY=e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  camYaw += (e.clientX-lastX)*0.004;
+  camPitch -= (e.clientY-lastY)*0.004;
+  camPitch=Math.max(-1,Math.min(1,camPitch));
+  lastX=e.clientX; lastY=e.clientY;
+});
+canvas.addEventListener('pointerup',()=>dragging=false);
+canvas.addEventListener('wheel',e=>{ camZoom=Math.max(0.2,Math.min(3,camZoom+e.deltaY*0.001)); e.preventDefault(); },{passive:false});
+addEventListener('keydown',e=>{
+  if(e.key==='m'||e.key==='M') toggleAudio();
+  if(e.key==='c'||e.key==='C') document.getElementById('btnCrt').click();
+  if(e.code==='Space'){ e.preventDefault(); document.getElementById('btnPause').click(); }
+  if(e.key==='r'||e.key==='R') document.getElementById('btnReset').click();
+});
+addEventListener('resize',()=>resize(innerWidth,innerHeight));
+
+/* ============================================================
+   DETERMINISTIC HARNESS CONTRACT
+   ============================================================ */
+window.__VOXEL_HARNESS = {
+  kind:'demoscene',
+  canvas, gl,
+  duration:DURATION,
+  acts:ACTS,
+  setTime(sec){ simTime=((sec%DURATION)+DURATION)%DURATION; nextStep=Math.ceil(simTime/STEP); },
+  setAct(idx){ this.setTime(Math.max(0,Math.min(3,idx|0))*15+0.001); },
+  setPaused(p){ paused=!!p; },
+  setOrbitAngle(rad){ orbitAngle=rad; },
+  setHudVisible(v){ hudVisible=!!v; hud.classList.toggle('hidden',!hudVisible); },
+  setSize(w,h){ resize(w,h); },
+  getMetrics(){ return { time:simTime, act:Math.min(3,Math.floor(simTime/15)), fps:fpsVal, bpm:BPM, width:W, height:H, paused, audioOn, crtOn }; }
+};
+
+requestAnimationFrame(render);
+})();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking Off</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Hy4.1-flash EXL3 3.0bpw (mul1)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Second Voxelity &#x27;94 (90s Voxel Demoscene) &middot; 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux &middot; <a href="/target/hy41-flash-exl3-3bpw-2x-dgx-spark-roce/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

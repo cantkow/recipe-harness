@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Second Voxelity '94</title>
+<style>
+    body { margin: 0; overflow: hidden; background: #000; font-family: 'Courier New', monospace; color: #0ff; user-select: none; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #hud { position: absolute; bottom: 0; left: 0; right: 0; pointer-events: none; z-index: 10; }
+    #bottom-bar {
+        pointer-events: auto; display: flex; align-items: center; gap: 16px;
+        padding: 8px 16px; background: rgba(0, 0, 12, 0.82);
+        border-top: 1px solid #0ff; box-shadow: 0 -2px 12px rgba(0, 255, 255, 0.25);
+        font-size: 12px; backdrop-filter: blur(4px);
+    }
+    .act-title { font-weight: bold; color: #f0f; text-shadow: 0 0 6px #f0f; min-width: 340px; letter-spacing: 1px; }
+    .stats { color: #0ff; white-space: nowrap; text-shadow: 0 0 4px #0ff; }
+    .spectrum { display: flex; align-items: flex-end; height: 20px; gap: 2px; width: 64px; border-bottom: 1px solid #0ff; }
+    .bar { flex: 1; background: linear-gradient(to top, #0ff, #f0f); height: 10%; transition: height 0.05s linear; }
+    .controls { margin-left: auto; display: flex; gap: 6px; }
+    button {
+        background: #0a0a1a; color: #0ff; border: 1px solid #0ff;
+        padding: 4px 9px; font-family: inherit; font-size: 11px; cursor: pointer;
+        transition: all 0.1s; text-transform: uppercase;
+    }
+    button:hover { background: #0ff; color: #000; box-shadow: 0 0 8px #0ff; }
+    button.active { background: #f0f; color: #000; border-color: #f0f; box-shadow: 0 0 8px #f0f; }
+</style>
+</head>
+<body>
+<canvas id="glcanvas"></canvas>
+<div id="hud">
+    <div id="bottom-bar">
+        <div class="act-title" id="actTitle">ACT I: VOXEL SPACE OVERDRIVE</div>
+        <div class="stats">128 BPM | <span id="timer">00:00</span> | <span id="fps">60</span> FPS</div>
+        <div class="spectrum" id="spectrum"></div>
+        <div class="controls">
+            <button id="act0" onclick="window.__VOXEL_HARNESS.setAct(0)">I</button>
+            <button id="act1" onclick="window.__VOXEL_HARNESS.setAct(1)">II</button>
+            <button id="act2" onclick="window.__VOXEL_HARNESS.setAct(2)">III</button>
+            <button id="act3" onclick="window.__VOXEL_HARNESS.setAct(3)">IV</button>
+            <button id="btnAudio">AUDIO: OFF</button>
+            <button id="btnCRT" class="active">CRT: ON</button>
+            <button id="btnPause">PAUSE</button>
+            <button id="btnReset">RESET CAM</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============================================================================
+// SECOND VOXELITY '94 - Pure WebGL2 DDA Voxel Raytracer + Web Audio Tracker
+// ============================================================================
+const canvas = document.getElementById('glcanvas');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+if (!gl) { alert('WebGL2 required!'); throw new Error('No WebGL2'); }
+
+const extFloat = gl.getExtension('EXT_color_buffer_float');
+const internalFmt = extFloat ? gl.RGBA16F : gl.RGBA8;
+const texType = extFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+
+// --- Math Helpers ---
+const norm = v => { const l = Math.hypot(v[0],v[1],v[2]) || 1; return [v[0]/l, v[1]/l, v[2]/l]; };
+const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const sub = (a,b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+const add = (a,b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+const mul = (a,s) => [a[0]*s, a[1]*s, a[2]*s];
+
+// --- 4x5 Bitmap Font (20-bit packed, row4=MSB) ---
+const FONT = {
+    'V':0x99660,'O':0x69996,'X':0x99699,'E':0xF8E8F,'L':0x8888F,
+    'I':0xF666F,'T':0xF6666,'Y':0x99666,"'":0x66000,'9':0x6971E,
+    '4':0x99F11,'G':0x78B97,'R':0xE9EA9,'Z':0xF124F,'A':0x69F99,
+    'C':0x78887,'S':0x7861E,'D':0xE999E,'!':0x66606,' ':0x00000
+};
+const MSG = "VOXELITY '94 GREETZ TO ALL CODERS!  ";
+const textUniform = new Uint32Array(36);
+for (let i = 0; i < 36; i++) textUniform[i] = FONT[MSG[i % MSG.length]] || 0;
+
+// --- GLSL Shaders ---
+const VS = `#version 300 es
+layout(location = 0) in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+    v_uv = a_pos * 0.5 + 0.5;
+    gl_Position = vec4(a_pos, 0.0, 1.0);
+}`;
+
+const FS_RAY = `#version 300 es
+precision highp float;
+precision highp int;
+
+in vec2 v_uv;
+layout(location = 0) out vec4 fragColor;
+
+uniform vec2 u_res;
+uniform float u_time;
+uniform float u_beat;
+uniform vec3 u_camPos;
+uniform vec3 u_camDir;
+uniform vec3 u_camUp;
+uniform vec3 u_camRight;
+uniform float u_fov;
+uniform int u_act;
+uniform uint u_text[36];
+uniform vec3 u_bobs[12];
+uniform vec3 u_bobCols[12];
+
+float hash13(ivec3 p) {
+    uint n = uint(p.x) * 374761393u + uint(p.y) * 668265263u + uint(p.z) * 2147483647u;
+    n = (n ^ (n >> 13u)) * 1274126177u;
+    return float((n ^ (n >> 16u)) & 0x00FFFFFFu) / 16777216.0;
+}
+float noise2(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    ivec2 ii = ivec2(i);
+    float a = hash13(ivec3(ii.x, ii.y, 0));
+    float b = hash13(ivec3(ii.x + 1, ii.y, 0));
+    float c = hash13(ivec3(ii.x, ii.y + 1, 0));
+    float d = hash13(ivec3(ii.x + 1, ii.y + 1, 0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Returns vec4(rgb, material) | mat: 0=empty, 1=diffuse, 2=emissive, 3=mirror
+vec4 getVoxel(ivec3 p, int act, float t) {
+    float x = float(p.x), y = float(p.y), z = float(p.z);
+    
+    if (act == 0) {
+        float cw = 18.0 + sin(z * 0.03) * 8.0 + sin(z * 0.011) * 12.0;
+        float ax = abs(x);
+        if (y < 0.0 && ax < cw - 2.0) return vec4(0.02, 0.35, 0.45, 3.0);
+        if (y >= 0.0 && y < 3.0 && ax > cw - 5.0 && ax < cw && noise2(vec2(x, z) * 0.2) > 0.65)
+            return vec4(1.6, 0.3, 0.05, 2.0);
+        float strata = floor(y / 3.0);
+        float h = cw + noise2(vec2(x, z) * 0.08) * 6.0 - 2.0;
+        if (ax > h && y < 35.0 + noise2(vec2(x, z) * 0.05) * 15.0) {
+            if (mod(y, 6.0) < 0.5 && noise2(vec2(x, z) * 0.1) > 0.5) return vec4(0.1, 0.9, 1.0, 2.0);
+            return vec4(mix(vec3(0.12, 0.10, 0.16), vec3(0.25, 0.18, 0.22), mod(strata, 3.0) / 3.0), 1.0);
+        }
+        float vz = mod(z + 45.0, 90.0) - 45.0;
+        if (abs(vz) < 2.0 && y > 18.0 && y < 22.0 && ax < cw + 10.0) {
+            if (y > 21.0 || y < 19.0) return vec4(0.9, 0.1, 0.6, 2.0);
+            return vec4(0.3, 0.35, 0.4, 1.0);
+        }
+        if (abs(vz) < 2.0 && y <= 18.0 && abs(ax - (cw - 3.0)) < 2.0) return vec4(0.3, 0.35, 0.4, 1.0);
+        float mz = mod(z + 30.0, 60.0) - 30.0;
+        if (abs(mz) < 3.0 && abs(ax - (cw + 4.0)) < 3.0 && y > 20.0 && y < 45.0 + hash13(ivec3(int(floor(z / 60.0)), int(sign(x)), 0)) * 20.0) {
+            if (mod(y, 4.0) < 1.0 && mod(x + z, 3.0) == 0.0) return vec4(0.1, 1.0, 0.8, 2.0);
+            return vec4(0.15, 0.16, 0.2, 1.0);
+        }
+        float oz = mod(z + 20.0, 40.0) - 20.0;
+        if (abs(oz) < 1.5 && abs(x - sin(z * 0.05) * 10.0) < 1.5 && y > 12.0 && y < 20.0)
+            return vec4(1.0, 0.2, 0.4, 2.0);
+    } 
+    else if (act == 1) {
+        vec2 path = vec2(sin(z * 0.02) * 15.0, cos(z * 0.03) * 15.0);
+        vec2 q = vec2(x, y) - path;
+        float ang = z * 0.05 + t * 0.5;
+        float c = cos(ang), s = sin(ang);
+        q = mat2(c, -s, s, c) * q;
+        float r = length(q), a = atan(q.y, q.x);
+        float R = 13.0 + sin(z * 0.1 + a * 4.0) * 2.0 + sin(z * 0.25 - a * 2.0) * 1.0 + u_beat * 0.6;
+        if (r > R) {
+            float plasma = sin(a * 8.0 + z * 0.2 - t * 4.0) * sin(z * 0.15 + t * 2.0);
+            if (plasma > 0.6) return vec4(0.8, 0.1, 1.0, 2.0);
+            if (plasma < -0.6) return vec4(0.0, 0.8, 1.0, 2.0);
+            return vec4(mix(vec3(0.08, 0.09, 0.14), vec3(0.15, 0.12, 0.2), 0.5 + 0.5 * plasma), 1.0);
+        }
+        float bz = mod(z, 20.0);
+        if (bz < 2.0 && r > R - 2.5) {
+            if (bz < 0.5) return vec4(0.0, 1.0, 0.9, 2.0);
+            return vec4(0.25, 0.3, 0.35, 1.0);
+        }
+        if (r < 10.0) {
+            for (int i = 0; i < 12; i++) {
+                if (length(vec3(x, y, z) - u_bobs[i]) < 1.6) return vec4(u_bobCols[i] * 2.0, 2.0);
+            }
+        }
+    } 
+    else if (act == 2) {
+        if (y < 0.0) {
+            float chk = mod(floor(x / 2.0) + floor(z / 2.0), 2.0);
+            return chk < 0.5 ? vec4(0.03, 0.03, 0.05, 3.0) : vec4(0.25, 0.28, 0.35, 3.0);
+        }
+        vec2 cell = mod(vec2(x, z) + 12.0, 24.0) - 12.0;
+        float cr = length(cell);
+        if (cr > 2.0 && cr < 4.0 && y < 32.0) {
+            if (sin(atan(cell.y, cell.x) * 16.0) > 0.3) {
+                if (mod(y, 6.0) < 0.6) return vec4(0.0, 1.0, 0.8, 2.0);
+                return vec4(0.1, 0.11, 0.16, 1.0);
+            }
+        }
+        if (y > 32.0) {
+            float arch = 32.0 + (12.0 - cr) * 0.8;
+            if (y > arch && cr < 12.0) {
+                if (mod(x, 4.0) < 0.5 || mod(z, 4.0) < 0.5) return vec4(0.6, 0.8, 1.0, 2.0);
+                return vec4(0.0);
+            }
+            return vec4(0.08, 0.08, 0.12, 1.0);
+        }
+        vec3 sp = vec3(x, y - 10.0, z);
+        float sr = length(sp);
+        if (sr < 9.0) {
+            int morph = int(mod(floor(t * 128.0 / 60.0 / 4.0), 3.0));
+            float c1 = cos(t * 0.8), s1 = sin(t * 0.8);
+            vec3 r1 = vec3(c1 * sp.x - s1 * sp.z, sp.y, s1 * sp.x + c1 * sp.z);
+            float c2 = cos(t * 1.1), s2 = sin(t * 1.1);
+            vec3 r2 = vec3(r1.x, c2 * r1.y - s2 * r1.z, s2 * r1.y + c2 * r1.z);
+            if (length(vec2(length(r1.xz) - 6.5, r1.y)) < 0.5) return vec4(1.0, 0.2, 0.6, 2.0);
+            if (length(vec2(length(r2.xy) - 5.0, r2.z)) < 0.5) return vec4(0.2, 0.9, 1.0, 2.0);
+            if (morph == 0) {
+                float a = atan(sp.z, sp.x);
+                if (abs(length(sp.xz) - (3.5 + sin(a * 3.0 + sp.y * 0.5) * 1.5)) < 1.2 && abs(sp.y) < 4.0)
+                    return vec4(0.8, 0.3, 1.0, 2.0);
+            } else if (morph == 1) {
+                float d = abs(sp.x) + abs(sp.y) + abs(sp.z);
+                if (d > 3.5 && d < 5.0) {
+                    float irid = 0.5 + 0.5 * sin(d * 2.0 + t * 3.0 + sp.y);
+                    return vec4(irid, 0.5 + 0.5 * cos(t + sp.x), 1.0 - irid, 2.0);
+                }
+                if (sr < 1.5 + u_beat) return vec4(1.5, 1.5, 0.5, 2.0);
+            } else {
+                float field = 0.0;
+                for (int i = 0; i < 4; i++) {
+                    float fi = float(i);
+                    vec3 bp = vec3(sin(t * 1.3 + fi * 1.5) * 3.0, cos(t * 1.7 + fi * 2.1) * 3.0, sin(t * 1.1 + fi * 3.0) * 3.0);
+                    field += 4.0 / (length(sp - bp) + 0.5);
+                }
+                if (field > 2.5 + u_beat * 0.5) return vec4(0.2, 1.0, 0.8, 2.0);
+            }
+        }
+    } 
+    else {
+        if (y < 0.0) return vec4(0.05, 0.08, 0.18, 3.0);
+        if (z > 40.0 && z < 120.0) {
+            float ih = noise2(vec2(x, z) * 0.04) * 25.0 - 5.0;
+            if (noise2(vec2(x, z) * 0.015) > 0.55 && y < ih) return vec4(0.12, 0.08, 0.18, 1.0);
+        }
+        vec2 zp = vec2(x, z - 90.0);
+        float maxA = max(abs(zp.x), abs(zp.y));
+        if (maxA < 18.0) {
+            float stepH = (18.0 - maxA) * 1.5;
+            if (y < stepH) {
+                if (mod(y, 3.0) < 0.5) return vec4(1.0, 0.3, 0.7, 2.0);
+                return vec4(0.15, 0.12, 0.2, 1.0);
+            }
+            if (abs(abs(zp.x) - 12.0) < 1.0 && y >= stepH) return vec4(0.2, 1.0, 1.0, 2.0);
+        }
+        if (z >= 0.0 && z < 2.0 && y > 0.0 && y < 16.0) {
+            float tx = x + t * 8.0;
+            int cIdx = int(floor(tx / 5.0));
+            int cx = int(mod(floor(tx), 5.0));
+            int cy = int(floor(y - (sin(x * 0.15 + t * 3.0) * 2.5 + 6.0)));
+            if (cx >= 0 && cx < 4 && cy >= 0 && cy < 5) {
+                int idx = cIdx % 36; if (idx < 0) idx += 36;
+                if (((u_text[idx] >> uint(cy * 4 + cx)) & 1u) == 1u) {
+                    vec3 sc = vec3(0.5) + 0.5 * cos(fract(x * 0.02 + t * 0.1) * 6.2831 + vec3(0.0, 2.0, 4.0));
+                    return vec4(sc * 1.6, 2.0);
+                }
+            }
+        }
+    }
+    return vec4(0.0);
+}
+
+float isSolid(ivec3 p, int act, float t) { return step(0.5, getVoxel(p, act, t).a); }
+
+vec3 getSky(vec3 dir, float t, int act) {
+    float y = dir.y;
+    if (act == 0) {
+        vec3 sky = mix(vec3(0.15, 0.05, 0.2), vec3(0.02, 0.02, 0.08), clamp(y * 2.0 + 0.2, 0.0, 1.0));
+        float bar = floor((y + 0.5) * 40.0);
+        if (y > 0.0 && y < 0.4 && mod(bar, 2.0) < 1.0)
+            sky += vec3(0.8, 0.1, 0.5) * (0.5 + 0.5 * sin(bar * 0.5 + t * 2.0)) * (1.0 - y * 2.0);
+        return sky;
+    } else if (act == 1) {
+        return vec3(0.02, 0.01, 0.04);
+    } else if (act == 2) {
+        return vec3(0.1, 0.15, 0.25) * (0.5 + 0.5 * y);
+    } else {
+        vec3 sky = mix(vec3(0.4, 0.1, 0.3), vec3(0.05, 0.02, 0.15), clamp(y * 3.0, 0.0, 1.0));
+        vec2 sunUV = vec2(dir.x, dir.y - 0.05);
+        float sd = length(sunUV * vec2(1.0, 1.5));
+        if (sd < 0.25 && dir.z > 0.0) {
+            float stripes = step(0.4, fract(sunUV.y * 30.0 - t * 0.5));
+            vec3 sunCol = mix(vec3(1.0, 0.9, 0.2), vec3(1.0, 0.2, 0.4), clamp(sunUV.y * 4.0 + 0.5, 0.0, 1.0));
+            sky = mix(sky, sunCol * 1.5, stripes * (1.0 - smoothstep(0.23, 0.25, sd)));
+        }
+        float bar = floor(y * 60.0);
+        if (y > 0.1 && y < 0.6) sky += vec3(0.5) + 0.5 * cos(vec3(bar * 0.3) + vec3(0.0, 2.0, 4.0) + vec3(t));
+        return sky;
+    }
+}
+
+void main() {
+    vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / u_res.y;
+    vec3 rayDir = normalize(u_camDir + uv.x * u_camRight * u_fov + uv.y * u_camUp * u_fov);
+    vec3 safeDir = vec3(
+        abs(rayDir.x) < 1e-6 ? 1e-6 : rayDir.x,
+        abs(rayDir.y) < 1e-6 ? 1e-6 : rayDir.y,
+        abs(rayDir.z) < 1e-6 ? 1e-6 : rayDir.z
+    );
+    vec3 invDir = 1.0 / safeDir;
+    vec3 tDelta = abs(invDir);
+    vec3 stepDir = sign(safeDir);
+    ivec3 stepVec = ivec3(stepDir);
+    ivec3 voxel = ivec3(floor(u_camPos));
+    vec3 tMax = (vec3(voxel) + max(stepDir, vec3(0.0)) - u_camPos) * invDir;
+
+    float tHit = 0.0;
+    vec4 hit = vec4(0.0);
+    vec3 normal = vec3(0.0);
+    vec3 hitPos = u_camPos;
+    bool found = false;
+
+    for (int i = 0; i < 220; i++) {
+        hit = getVoxel(voxel, u_act, u_time);
+        if (hit.a > 0.5) { hitPos = u_camPos + rayDir * tHit; found = true; break; }
+        float mn = min(tMax.x, min(tMax.y, tMax.z));
+        tHit = mn;
+        if (mn > 240.0) break;
+        if (tMax.x == mn) { tMax.x += tDelta.x; voxel.x += stepVec.x; normal = vec3(-stepDir.x, 0.0, 0.0); }
+        else if (tMax.y == mn) { tMax.y += tDelta.y; voxel.y += stepVec.y; normal = vec3(0.0, -stepDir.y, 0.0); }
+        else { tMax.z += tDelta.z; voxel.z += stepVec.z; normal = vec3(0.0, 0.0, -stepDir.z); }
+    }
+
+    vec3 col = found ? vec3(0.0) : getSky(rayDir, u_time, u_act);
+
+    if (found) {
+        vec3 albedo = hit.rgb;
+        float mat = hit.a;
+        if (mat > 1.5 && mat < 2.5) {
+            col = albedo * (1.0 + u_beat * 0.5);
+        } else {
+            vec3 L = normalize(vec3(0.5, 0.8, -0.3));
+            if (u_act == 1) L = normalize(vec3(0.0, 0.0, -1.0));
+            if (u_act == 2) L = normalize(vec3(0.2, 0.9, 0.3));
+
+            // Shadow DDA
+            float sh = 1.0;
+            vec3 sPos = hitPos + normal * 0.01;
+            ivec3 sVox = ivec3(floor(sPos));
+            vec3 sStep = sign(L);
+            vec3 sInv = 1.0 / vec3(abs(L.x) < 1e-5 ? 1e-5 : L.x, abs(L.y) < 1e-5 ? 1e-5 : L.y, abs(L.z) < 1e-5 ? 1e-5 : L.z);
+            vec3 sTMax = (vec3(sVox) + max(sStep, vec3(0.0)) - sPos) * sInv;
+            vec3 sTDelta = abs(sInv);
+            for (int i = 0; i < 48; i++) {
+                vec4 sv = getVoxel(sVox, u_act, u_time);
+                if (sv.a > 0.5 && (sv.a < 1.5 || sv.a > 2.5)) { sh = 0.15; break; }
+                float smn = min(sTMax.x, min(sTMax.y, sTMax.z));
+                if (smn > 40.0) break;
+                if (sTMax.x == smn) { sTMax.x += sTDelta.x; sVox.x += int(sStep.x); }
+                else if (sTMax.y == smn) { sTMax.y += sTDelta.y; sVox.y += int(sStep.y); }
+                else { sTMax.z += sTDelta.z; sVox.z += int(sStep.z); }
+            }
+
+            // 4-Neighbor Corner AO + 8x8 Pixel Art Detail
+            vec3 T = abs(normal.x) > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+            vec3 B = cross(normal, T);
+            vec3 lp = fract(hitPos - normal * 0.001);
+            float u = dot(lp, T), v = dot(lp, B);
+            ivec3 nrm = ivec3(normal);
+            ivec3 iT = ivec3(T), iB = ivec3(B);
+            float aoSum = 0.0;
+            for (int cx = 0; cx < 2; cx++) {
+                for (int cy = 0; cy < 2; cy++) {
+                    ivec3 oT = iT * (cx == 0 ? -1 : 1);
+                    ivec3 oB = iB * (cy == 0 ? -1 : 1);
+                    float s1 = isSolid(voxel + nrm + oT, u_act, u_time);
+                    float s2 = isSolid(voxel + nrm + oB, u_act, u_time);
+                    float cr = isSolid(voxel + nrm + oT + oB, u_act, u_time);
+                    float a = (s1 > 0.5 && s2 > 0.5) ? 3.0 : (s1 + s2 + cr);
+                    float w = (cx == 0 ? 1.0 - u : u) * (cy == 0 ? 1.0 - v : v);
+                    aoSum += (1.0 - a * 0.22) * w;
+                }
+            }
+            ivec2 px = ivec2(floor(u * 8.0), floor(v * 8.0));
+            albedo *= 0.88 + 0.24 * hash13(ivec3(px.x, px.y, 0) + voxel);
+
+            float diff = max(dot(normal, L), 0.0) * sh;
+            col = albedo * (0.25 * aoSum + diff * 1.2);
+
+            if (u_act == 1) {
+                for (int i = 0; i < 12; i++) {
+                    vec3 toL = u_bobs[i] - hitPos;
+                    float d2 = dot(toL, toL);
+                    col += albedo * u_bobCols[i] * max(dot(normal, normalize(toL)), 0.0) * (12.0 / (d2 + 4.0)) * 0.5;
+                }
+            }
+
+            if (mat > 2.5) {
+                vec3 R = reflect(rayDir, normal);
+                vec4 rh = vec4(0.0);
+                vec3 rn = vec3(0.0);
+                vec3 rPos = hitPos + normal * 0.01;
+                ivec3 rv = ivec3(floor(rPos));
+                vec3 rStep = sign(R);
+                vec3 rInv = 1.0 / vec3(abs(R.x) < 1e-5 ? 1e-5 : R.x, abs(R.y) < 1e-5 ? 1e-5 : R.y, abs(R.z) < 1e-5 ? 1e-5 : R.z);
+                vec3 rTMax = (vec3(rv) + max(rStep, vec3(0.0)) - rPos) * rInv;
+                vec3 rTDelta = abs(rInv);
+                float rt = 0.0;
+                for (int i = 0; i < 64; i++) {
+                    rh = getVoxel(rv, u_act, u_time);
+                    if (rh.a > 0.5) break;
+                    float rmn = min(rTMax.x, min(rTMax.y, rTMax.z));
+                    rt = rmn;
+                    if (rmn > 80.0) break;
+                    if (rTMax.x == rmn) { rTMax.x += rTDelta.x; rv.x += int(rStep.x); rn = vec3(-rStep.x, 0.0, 0.0); }
+                    else if (rTMax.y == rmn) { rTMax.y += rTDelta.y; rv.y += int(rStep.y); rn = vec3(0.0, -rStep.y, 0.0); }
+                    else { rTMax.z += rTDelta.z; rv.z += int(rStep.z); rn = vec3(0.0, 0.0, -rStep.z); }
+                }
+                vec3 reflCol = rh.a > 0.5
+                    ? (rh.a > 1.5 && rh.a < 2.5 ? rh.rgb * 1.5 : rh.rgb * (0.3 + 0.8 * max(dot(rn, L), 0.0)))
+                    : getSky(R, u_time, u_act);
+                float fres = 0.2 + 0.8 * pow(1.0 - max(dot(normal, -rayDir), 0.0), 3.0);
+                col = mix(col, reflCol, fres * 0.85);
+            }
+        }
+    }
+
+    // Volumetric Godrays / Searchlights
+    vec3 vol = vec3(0.0);
+    float maxT = found ? tHit : 150.0;
+    for (int i = 0; i < 12; i++) {
+        vec3 sp = u_camPos + rayDir * ((float(i) + 0.5) / 12.0 * maxT);
+        if (u_act == 0) {
+            float seg = floor(sp.z / 100.0);
+            for (int b = 0; b < 2; b++) {
+                vec3 lo = vec3(30.0, 40.0, seg * 100.0 + (b == 0 ? 20.0 : 80.0));
+                vec3 ld = normalize(vec3(sin(u_time * 1.5 + float(b) * 3.14) * 0.7, -0.6, b == 0 ? 0.7 : -0.7));
+                vec3 toP = sp - lo;
+                float proj = dot(toP, ld);
+                if (proj > 0.0) {
+                    float d = length(toP - ld * proj);
+                    float cone = proj * 0.12 + 1.5;
+                    if (d < cone) vol += vec3(0.1, 0.8, 1.0) * (1.0 - d / cone) * 0.02;
+                }
+            }
+        } else if (u_act == 2) {
+            if (sp.y > 0.0 && sp.y < 32.0 && length(sp.xz) < 12.0)
+                vol += vec3(0.3, 0.5, 0.8) * 0.012 * (0.5 + 0.5 * sin(sp.x * 0.5) * sin(sp.z * 0.5));
+        } else if (u_act == 3) {
+            for (int s = -1; s <= 1; s += 2) {
+                vec3 lo = vec3(float(s) * 12.0, 27.0, 90.0);
+                vec3 toP = sp - lo;
+                if (toP.y > 0.0 && length(toP.xz) < 2.0 + toP.y * 0.05)
+                    vol += vec3(0.2, 1.0, 0.9) * 0.02;
+            }
+        }
+    }
+    col += vol;
+    fragColor = vec4(col, 1.0);
+}`;
+
+const FS_BRIGHT = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+layout(location = 0) out vec4 fragColor;
+uniform sampler2D u_tex;
+void main() {
+    vec3 c = texture(u_tex, v_uv).rgb;
+    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    fragColor = vec4(c * smoothstep(0.8, 1.6, lum), 1.0);
+}`;
+
+const FS_BLUR = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+layout(location = 0) out vec4 fragColor;
+uniform sampler2D u_tex;
+uniform vec2 u_dir;
+void main() {
+    vec3 c = texture(u_tex, v_uv).rgb * 0.227027;
+    c += texture(u_tex, v_uv + u_dir * 1.384615).rgb * 0.316216;
+    c += texture(u_tex, v_uv - u_dir * 1.384615).rgb * 0.316216;
+    c += texture(u_tex, v_uv + u_dir * 3.230769).rgb * 0.070270;
+    c += texture(u_tex, v_uv - u_dir * 3.230769).rgb * 0.070270;
+    fragColor = vec4(c, 1.0);
+}`;
+
+const FS_COMP = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+layout(location = 0) out vec4 fragColor;
+uniform sampler2D u_scene;
+uniform sampler2D u_bloom1;
+uniform sampler2D u_bloom2;
+uniform float u_time;
+uniform float u_crt;
+uniform vec2 u_res;
+
+vec3 aces(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+void main() {
+    vec2 uv = v_uv;
+    vec2 cc = uv - 0.5;
+    float dist = dot(cc, cc);
+    uv += cc * dist * 0.12 * u_crt;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { fragColor = vec4(0.0,0.0,0.0,1.0); return; }
+
+    float ca = 0.0025 * u_crt * (0.5 + dist);
+    vec3 hdr = vec3(
+        texture(u_scene, uv + vec2(ca, 0.0)).r,
+        texture(u_scene, uv).g,
+        texture(u_scene, uv - vec2(ca, 0.0)).b
+    );
+    hdr += texture(u_bloom1, uv).rgb * 0.55 + texture(u_bloom2, uv).rgb * 0.45;
+
+    float flash = exp(-mod(u_time, 15.0) * 10.0) * 0.85;
+    hdr += vec3(0.6, 0.9, 1.0) * flash;
+
+    vec3 col = aces(hdr);
+    col *= 1.0 - 0.22 * u_crt * sin(uv.y * u_res.y * 3.14159);
+    col *= 1.0 - dist * 0.55 * u_crt;
+    fragColor = vec4(col, 1.0);
+}`;
+
+// --- WebGL Program & FBO Helpers ---
+function makeProg(vsSrc, fsSrc) {
+    const compile = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        return s;
+    };
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const cache = {};
+    return { prog: p, loc: n => cache[n] || (cache[n] = gl.getUniformLocation(p, n)) };
+}
+
+const progRay = makeProg(VS, FS_RAY);
+const progBright = makeProg(VS, FS_BRIGHT);
+const progBlur = makeProg(VS, FS_BLUR);
+const progComp = makeProg(VS, FS_COMP);
+
+const quadVAO = gl.createVertexArray();
+gl.bindVertexArray(quadVAO);
+const quadVBO = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+function makeFBO(w, h) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internalFmt, w, h, 0, gl.RGBA, texType, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { fbo, tex, w, h };
+}
+
+let F = {};
+function resize(w, h) {
+    canvas.width = w; canvas.height = h;
+    Object.values(F).forEach(f => { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); });
+    const w2 = Math.max(1, w >> 1), h2 = Math.max(1, h >> 1);
+    const w4 = Math.max(1, w >> 2), h4 = Math.max(1, h >> 2);
+    F.scene = makeFBO(w, h);
+    F.bright = makeFBO(w2, h2);
+    F.blurA = makeFBO(w2, h2);
+    F.blurB = makeFBO(w2, h2);
+    F.smallA = makeFBO(w4, h4);
+    F.smallB = makeFBO(w4, h4);
+}
+resize(window.innerWidth, window.innerHeight);
+window.addEventListener('resize', () => resize(window.innerWidth, window.innerHeight));
+
+// --- State & Camera ---
+let demoTime = 0, paused = false, crtOn = true, hudVisible = true;
+let orbitAngle = 0, zoomOffset = 0;
+let fps = 60, frames = 0, fpsTimer = 0;
+const BPM = 128, STEP = 60 / BPM / 4;
+let lastStep = -1;
+
+function computeCam(t) {
+    let act = Math.floor(t / 15);
+    let pos, target, bank = 0, fov = 0.9;
+    if (act === 0) {
+        let z = t * 25.0;
+        let x = Math.sin(z * 0.02) * 8.0;
+        let y = 8.0 + Math.sin(z * 0.05) * 2.0;
+        pos = [x, y, z];
+        target = [Math.sin((z + 20) * 0.02) * 8.0, 8.0 + Math.sin((z + 20) * 0.05) * 2.0, z + 20.0];
+        bank = -Math.sin(z * 0.02) * 0.45;
+        let dx = target[0] - pos[0], dz = target[2] - pos[2];
+        let c = Math.cos(orbitAngle), s = Math.sin(orbitAngle);
+        target[0] = pos[0] + dx * c - dz * s;
+        target[2] = pos[2] + dx * s + dz * c;
+        pos[1] += zoomOffset;
+    } else if (act === 1) {
+        let z = (t - 15.0) * 30.0;
+        let ang = z * 0.05 + t * 0.5;
+        pos = [Math.sin(z * 0.02) * 15.0 + Math.cos(ang) * 3.0, Math.cos(z * 0.03) * 15.0 + Math.sin(ang) * 3.0, z];
+        target = [Math.sin((z + 15) * 0.02) * 15.0, Math.cos((z + 15) * 0.03) * 15.0, z + 15.0];
+        bank = ang + orbitAngle;
+        pos[1] += zoomOffset;
+    } else if (act === 2) {
+        let ang = (t - 30.0) * 0.25 + orbitAngle;
+        let r = 28.0 + zoomOffset;
+        pos = [Math.cos(ang) * r, 6.0 + Math.sin(t * 0.5) * 2.0, Math.sin(ang) * r];
+        target = [0, 10.0, 0];
+    } else {
+        let ang = (t - 45.0) * 0.05 + orbitAngle;
+        pos = [Math.sin(ang) * 10.0, 6.0 + zoomOffset, -25.0];
+        target = [0, 8.0, 60.0];
+    }
+    let dir = norm(sub(target, pos));
+    let right = norm(cross(dir, [0, 1, 0]));
+    let trueUp = cross(right, dir);
+    let up = norm(add(mul(right, Math.sin(bank)), mul(trueUp, Math.cos(bank))));
+    return { pos, dir, up, right, fov, act };
+}
+
+// --- Audio Tracker ---
+let audioCtx = null, audioOn = false;
+const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
+const ROOTS = [36, 41, 44, 46];
+const BASS_PAT = [0,0,7,0, 0,0,10,0, 0,0,7,0, 5,0,3,0];
+const ARP_PAT = [0,3,7,12, 7,3,0,3, 0,3,7,12, 10,7,3,0];
+const LEAD_PAT = [12,15,19,17, 15,12,10,12];
+
+function initAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playKick(when) {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(150, when); o.frequency.exponentialRampToValueAtTime(40, when + 0.1);
+    g.gain.setValueAtTime(0.8, when); g.gain.exponentialRampToValueAtTime(0.001, when + 0.25);
+    o.connect(g).connect(audioCtx.destination); o.start(when); o.stop(when + 0.26);
+}
+function playNoise(when, dur, hp, vol) {
+    const buf = audioCtx.createBuffer(1, Math.max(1, Math.floor(audioCtx.sampleRate * dur)), audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const f = audioCtx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+    const g = audioCtx.createGain(); g.gain.setValueAtTime(vol, when); g.gain.exponentialRampToValueAtTime(0.001, when + dur);
+    src.connect(f).connect(g).connect(audioCtx.destination); src.start(when);
+}
+function playBass(when, freq, dur) {
+    const o = audioCtx.createOscillator(), f = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
+    o.type = 'sawtooth'; o.frequency.value = freq;
+    f.type = 'lowpass'; f.Q.value = 10;
+    f.frequency.setValueAtTime(200, when); f.frequency.exponentialRampToValueAtTime(1800, when + dur * 0.3); f.frequency.exponentialRampToValueAtTime(200, when + dur);
+    g.gain.setValueAtTime(0.28, when); g.gain.exponentialRampToValueAtTime(0.001, when + dur);
+    o.connect(f).connect(g).connect(audioCtx.destination); o.start(when); o.stop(when + dur + 0.01);
+}
+function playArp(when, freq, dur) {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'square'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.07, when); g.gain.exponentialRampToValueAtTime(0.001, when + dur);
+    o.connect(g).connect(audioCtx.destination); o.start(when); o.stop(when + dur + 0.01);
+}
+function playLead(when, freq, dur) {
+    const o1 = audioCtx.createOscillator(), o2 = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o1.type = 'sawtooth'; o2.type = 'sawtooth';
+    o1.frequency.value = freq; o2.frequency.value = freq * 1.006;
+    g.gain.setValueAtTime(0.1, when); g.gain.exponentialRampToValueAtTime(0.001, when + dur);
+    o1.connect(g); o2.connect(g); g.connect(audioCtx.destination);
+    o1.start(when); o2.start(when); o1.stop(when + dur); o2.stop(when + dur);
+}
+function playStep(step, when) {
+    const s = step % 16;
+    const act = Math.floor(((step * STEP) % 60) / 15);
+    const root = ROOTS[act];
+    if (s % 4 === 0) playKick(when);
+    if (s === 4 || s === 12) playNoise(when, 0.15, 1000, 0.35);
+    playNoise(when, 0.04, 6000, s % 2 === 0 ? 0.12 : 0.06);
+    playBass(when, NOTE(root + BASS_PAT[s]), STEP * 0.9);
+    playArp(when, NOTE(root + 24 + ARP_PAT[s]), STEP * 0.8);
+    if (s % 2 === 0) playLead(when, NOTE(root + 12 + LEAD_PAT[(s / 2) % 8]), STEP * 1.8);
+}
+function updateAudio(t) {
+    if (!audioOn || !audioCtx) return;
+    let curStep = Math.floor(t / STEP);
+    if (curStep < lastStep) lastStep = curStep - 1;
+    while (lastStep < curStep) {
+        lastStep++;
+        playStep(lastStep, audioCtx.currentTime + Math.max(0, curStep * STEP - t));
+    }
+}
+
+// --- Render ---
+const bobsArr = new Float32Array(36), bobColsArr = new Float32Array(36);
+function render(t) {
+    const cam = computeCam(t);
+    const beat = Math.exp(-((t * BPM / 60) % 1) * 6.0);
+
+    if (cam.act === 1) {
+        const baseZ = Math.floor(cam.pos[2] / 60.0) * 60.0;
+        for (let i = 0; i < 12; i++) {
+            let z = baseZ + i * 5.0;
+            if (z < cam.pos[2] - 5.0) z += 60.0;
+            let bAng = i * 0.5236 + z * 0.02 + t * 2.0;
+            bobsArr[i*3+0] = Math.sin(z * 0.02) * 15.0 + Math.cos(bAng) * 7.0;
+            bobsArr[i*3+1] = Math.cos(z * 0.03) * 15.0 + Math.sin(bAng) * 7.0;
+            bobsArr[i*3+2] = z;
+            bobColsArr[i*3+0] = 0.5 + 0.5 * Math.cos(i * 1.7 + 0.0);
+            bobColsArr[i*3+1] = 0.5 + 0.5 * Math.cos(i * 1.7 + 2.0);
+            bobColsArr[i*3+2] = 0.5 + 0.5 * Math.cos(i * 1.7 + 4.0);
+        }
+    }
+
+    gl.bindVertexArray(quadVAO);
+
+    // 1. Raytrace
+    gl.bindFramebuffer(gl.FRAMEBUFFER, F.scene.fbo);
+    gl.viewport(0, 0, F.scene.w, F.scene.h);
+    gl.useProgram(progRay.prog);
+    gl.uniform2f(progRay.loc('u_res'), F.scene.w, F.scene.h);
+    gl.uniform1f(progRay.loc('u_time'), t);
+    gl.uniform1f(progRay.loc('u_beat'), beat);
+    gl.uniform3fv(progRay.loc('u_camPos'), cam.pos);
+    gl.uniform3fv(progRay.loc('u_camDir'), cam.dir);
+    gl.uniform3fv(progRay.loc('u_camUp'), cam.up);
+    gl.uniform3fv(progRay.loc('u_camRight'), cam.right);
+    gl.uniform1f(progRay.loc('u_fov'), cam.fov);
+    gl.uniform1i(progRay.loc('u_act'), cam.act);
+    gl.uniform1uiv(progRay.loc('u_text'), textUniform);
+    gl.uniform3fv(progRay.loc('u_bobs'), bobsArr);
+    gl.uniform3fv(progRay.loc('u_bobCols'), bobColsArr);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // 2. Bright Pass
+    gl.bindFramebuffer(gl.FRAMEBUFFER, F.bright.fbo);
+    gl.viewport(0, 0, F.bright.w, F.bright.h);
+    gl.useProgram(progBright.prog);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, F.scene.tex);
+    gl.uniform1i(progBright.loc('u_tex'), 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // 3-6. Separable Blur (2 Mips)
+    gl.useProgram(progBlur.prog);
+    gl.uniform1i(progBlur.loc('u_tex'), 0);
+    const blurPass = (dst, src, dx, dy) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+        gl.viewport(0, 0, dst.w, dst.h);
+        gl.bindTexture(gl.TEXTURE_2D, src.tex);
+        gl.uniform2f(progBlur.loc('u_dir'), dx / src.w, dy / src.h);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+    blurPass(F.blurA, F.bright, 1, 0);
+    blurPass(F.blurB, F.blurA, 0, 1);
+    blurPass(F.smallA, F.blurB, 1, 0);
+    blurPass(F.smallB, F.smallA, 0, 1);
+
+    // 7. Composite + ACES + CRT
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(progComp.prog);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, F.scene.tex); gl.uniform1i(progComp.loc('u_scene'), 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, F.blurB.tex); gl.uniform1i(progComp.loc('u_bloom1'), 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, F.smallB.tex); gl.uniform1i(progComp.loc('u_bloom2'), 2);
+    gl.uniform1f(progComp.loc('u_time'), t);
+    gl.uniform1f(progComp.loc('u_crt'), crtOn ? 1.0 : 0.0);
+    gl.uniform2f(progComp.loc('u_res'), canvas.width, canvas.height);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// --- HUD ---
+const ACTS = [
+    "ACT I: VOXEL SPACE OVERDRIVE",
+    "ACT II: THE PLASMA WORMHOLE",
+    "ACT III: GLENZ MONOLITH & MIRROR HALL",
+    "ACT IV: COPPERBAR FINALE & 3D VOXEL SINE-SCROLLER"
+];
+const elAct = document.getElementById('actTitle');
+const elTimer = document.getElementById('timer');
+const elFps = document.getElementById('fps');
+const bars = [];
+const spec = document.getElementById('spectrum');
+for (let i = 0; i < 8; i++) { const b = document.createElement('div'); b.className = 'bar'; spec.appendChild(b); bars.push(b); }
+const btnAudio = document.getElementById('btnAudio');
+const btnCRT = document.getElementById('btnCRT');
+const btnPause = document.getElementById('btnPause');
+
+function updateHUD(t, dt) {
+    frames++; fpsTimer += dt;
+    if (fpsTimer >= 0.5) { fps = Math.round(frames / fpsTimer); frames = 0; fpsTimer = 0; elFps.textContent = fps; }
+    const act = Math.floor(t / 15);
+    elAct.textContent = ACTS[act];
+    elTimer.textContent = '00:' + t.toFixed(1).padStart(4, '0');
+    for (let i = 0; i < 8; i++) {
+        const beat = Math.exp(-((t * BPM / 60) % 1) * 6.0);
+        const v = 0.15 + 0.85 * Math.abs(Math.sin(t * (2 + i * 0.7) + i)) * (0.5 + 0.5 * beat);
+        bars[i].style.height = (v * 100) + '%';
+    }
+    for (let i = 0; i < 4; i++) document.getElementById('act' + i).classList.toggle('active', i === act);
+}
+
+// --- Interaction & Harness ---
+let dragging = false, lastX = 0, lastY = 0;
+canvas.addEventListener('mousedown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+window.addEventListener('mouseup', () => dragging = false);
+window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    orbitAngle += (e.clientX - lastX) * 0.005;
+    zoomOffset += (e.clientY - lastY) * 0.05;
+    lastX = e.clientX; lastY = e.clientY;
+});
+canvas.addEventListener('wheel', e => { zoomOffset += e.deltaY * 0.02; e.preventDefault(); }, { passive: false });
+
+function toggleAudio() {
+    audioOn = !audioOn;
+    if (audioOn) initAudio();
+    btnAudio.textContent = 'AUDIO: ' + (audioOn ? 'ON' : 'OFF');
+    btnAudio.classList.toggle('active', audioOn);
+    lastStep = Math.floor(demoTime / STEP) - 1;
+}
+btnAudio.onclick = toggleAudio;
+btnCRT.onclick = () => { crtOn = !crtOn; btnCRT.textContent = 'CRT: ' + (crtOn ? 'ON' : 'OFF'); btnCRT.classList.toggle('active', crtOn); };
+btnPause.onclick = () => { paused = !paused; btnPause.textContent = paused ? 'RESUME' : 'PAUSE'; btnPause.classList.toggle('active', paused); };
+document.getElementById('btnReset').onclick = () => { orbitAngle = 0; zoomOffset = 0; };
+
+window.addEventListener('keydown', e => {
+    if (e.key === 'm' || e.key === 'M') toggleAudio();
+    if (e.key === ' ') { e.preventDefault(); btnPause.click(); }
+    if (e.key === 'c' || e.key === 'C') btnCRT.click();
+    if (e.key === 'r' || e.key === 'R') document.getElementById('btnReset').click();
+    if (e.key >= '1' && e.key <= '4') window.__VOXEL_HARNESS.setAct(parseInt(e.key) - 1);
+});
+
+window.__VOXEL_HARNESS = {
+    kind: 'demoscene', canvas, gl, duration: 60.0,
+    acts: [
+        { name: ACTS[0], start: 0, end: 15 },
+        { name: ACTS[1], start: 15, end: 30 },
+        { name: ACTS[2], start: 30, end: 45 },
+        { name: ACTS[3], start: 45, end: 60 }
+    ],
+    setTime(sec) { demoTime = ((sec % 60) + 60) % 60; lastStep = Math.floor(demoTime / STEP) - 1; },
+    setAct(idx) { demoTime = (idx % 4) * 15.0; lastStep = Math.floor(demoTime / STEP) - 1; },
+    setPaused(p) { paused = p; btnPause.textContent = paused ? 'RESUME' : 'PAUSE'; btnPause.classList.toggle('active', paused); },
+    setOrbitAngle(rad) { orbitAngle = rad; },
+    setHudVisible(v) { hudVisible = v; document.getElementById('hud').style.display = v ? 'block' : 'none'; },
+    setSize(w, h) { resize(w, h); },
+    getMetrics() { return { fps, time: demoTime, act: Math.floor(demoTime / 15), paused, hudVisible, crtOn, audioOn }; }
+};
+
+// --- Main Loop ---
+let lastFrame = performance.now();
+function frame(now) {
+    let dt = (now - lastFrame) / 1000;
+    lastFrame = now;
+    if (dt > 0.1) dt = 0.1;
+    if (!paused) demoTime = (demoTime + dt) % 60.0;
+    updateAudio(demoTime);
+    render(demoTime);
+    updateHUD(demoTime, dt);
+    requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Hy4.1-flash EXL3 3.0bpw (mul1 + DFly2.1)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Second Voxelity &#x27;94 (90s Voxel Demoscene) &middot; 1x Apple M5 Ultra (512 GB unified), macOS &middot; <a href="/target/hy41-flash-exl3-3bpw-m5-ultra-512/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>
