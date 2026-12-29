@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-29 11:40 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-29 15:17 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -61,9 +61,12 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Hy4.1-flash EXL3 3.0bpw (mul1 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 52.8 (1.57x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 51/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/6 | 2026-12-29 |
 | Hy4.1-flash EXL3 3.0bpw (mul1) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | logic 21.9 |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/6 | 2026-12-29 |
 | Hy4.1-flash EXL3 3.0bpw dense4 (mul1 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 79.8 (1.64x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6 | 2026-12-29 |
+| Hy4.1-flash EXL3 3.0bpw dense6 (mul1 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 70.1 (1.56x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 51/57, vis 6/6 | 2026-12-29 |
+| Hy4.1-flash EXL3 3.0bpw dense6 (mul1) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | logic 32.5 |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 49/57, vis 6/6 | 2026-12-29 |
 | Hy4.1-flash EXL3 3.0bpw dense8 (mul1 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 67.9 (1.62x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 51/57, vis 6/6 | 2026-12-29 |
 | Hy4.1-flash FITQ 2.0 3.0bpw (fq3 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 56.7 (1.52x) |  |  | logic 8/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/6 | 2026-12-28 |
 | Hy4.1-flash FITQ 2.0 3.0bpw (fq3) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | logic 21.6 |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/6 | 2026-12-28 |
+| Hy4.1-flash FITQ 2.0 3.0bpw dense6 (fq3 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 81.4 (1.59x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6 | 2026-12-29 |
 | Hy4.1-flash Official Weights (BF16 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 37.5 (2.68x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/6 | 2026-12-27 |
 | Hy4.1-flash Official Weights (BF16) | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | logic 23.5 |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/6 | 2026-12-27 |
 | [Ideogram-4.6-Dev](https://github.com/cantkow/ideogram-4.6-dev-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS | 18.23 s (12-step) |  |  | images 9/9 | 2026-12-22 |
@@ -2693,6 +2696,105 @@ Serving: engine_commit `25f2142880`; binary_sha256 `ea1a199ce72375388bf194d11c46
 |---|---|---|---:|---:|---:|---|
 | 2026-12-29 11:29 | logic | done |  |  |  | 100/107 |
 
+## Hy4.1-flash EXL3 3.0bpw dense6 (mul1) on 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
+
+Target `hy41-flash-exl3-3bpw-dense6bpw-2x-dgx-spark-roce`: tencent/Hy4.1-flash EXL3 mul1 (3.0 bpw routed experts, 6-bit MLX affine backbone g64 packed to SM12.1 FP8G + 6-bit Engram g32 resident RAM + 27L BF16 SigLIP2 ViT, from official BF16 rev e08355106a42), TensorFold native CUDA SM12.1 (TP=2 dual-rail 200 GbE RoCE RDMA, --context 131072 --parallel 1 --vision) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (hy4_flash EXL3 mul1 expert-parallel + 6-bit affine->FP8G backbone + 6-bit Engram resident RAM + TP=2 dual-rail RoCE RDMA + vision); served as `Hy4.1-flash-EXL3-3.0bpw-dense6bpw`. Latest: run `20261229-145314-logic` (2026-12-29 14:53, plan logic, done).
+
+Serving: engine_commit `25f2142880`; binary_sha256 `b37055d35a0cd132f5b90879c4c7cf06dc44570785395acb7c7181fe8114caac`; served_model `{"object": "list", "data": [{"id": "Hy4.1-flash-EXL3-3.0bpw-dense6bpw", "object": "model",`; checkpoint `Hy4.1-flash-EXL3-3.0bpw-dense6bpw (3.0bpw mul1 experts + 6-bit MLX affine backbone from te`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 49/57 |
+| gsm8k | 50/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 32.5 | 16384 | 681.7 | 0.0 | 21.0 | adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 29.9 | 50176 | 770.7 | 2250.4 | 25.74 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 26.0 | 64.8 | 2.5 | - |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: adversarial-pigeonhole); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2250 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 49/57 (86.0%, 57 subj x 1); 0 errors, 0 cut, 28.6 tok/s (272s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 30.0 tok/s (381s) |
+| prefill | pass: 4704 tokens 1257.1 tok/s (3.742 s), 18619 tokens 1270.7 tok/s (14.653 s), 37208 tokens 1143.3 tok/s (32.544 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21512 tokens; turn1 11733 tok @ 648.3 tok/s (18.098s), warm cache 0.0% (avg ttft 18.37s), 117.9 s |
+| structured | pass: 18/18 obey; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 26.0 tok/s |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-29 14:53 | logic | done |  |  |  | 99/107 |
+
+## Hy4.1-flash EXL3 3.0bpw dense6 (mul1 + DFly2.1) on 1x Apple M5 Ultra (512 GB unified), macOS
+
+Target `hy41-flash-exl3-3bpw-dense6bpw-m5-ultra-512`: tencent/Hy4.1-flash EXL3 mul1 (3.0 bpw routed experts, 6-bit MLX affine backbone g64 + 6-bit Engram g32 + 5L DFly2.1 drafter TF_HY4_DRAFT_BITS=6 + 27L BF16 SigLIP2 ViT, from official BF16 rev e08355106a42), TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 mul1 routed experts + 6-bit MLX affine backbone + DFly2.1 6-bit + vision); served as `Hy4.1-flash-EXL3-3.0bpw-dense6bpw`. Latest: run `20261229-142933-logic` (2026-12-29 14:29, plan logic, done).
+
+Serving: engine_commit `25f2142880`; binary_sha256 `6c5cea4edb3c2bbdb7a3e68f09b2c139f11e6d7e3f0633d25b714490ab9257eb`; served_model `{"object": "list", "data": [{"id": "Hy4.1-flash-EXL3-3.0bpw-dense6bpw", "object": "model",`; checkpoint `Hy4.1-flash-EXL3-3.0bpw-dense6bpw (3.0bpw mul1 experts + 6-bit MLX affine backbone from te`; chip `Apple M5 Ultra; 549755813888; 471040`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 51/57 |
+| gsm8k | 50/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 90.0 | 16384 | 742.8 | 0.0 | 8.26 | - |
+| thinking on | 10/10 (100.0%) | 82.5 | 50176 | 772.6 | 2239.5 | 9.37 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 66.7 | 72.2 | 1.08 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 70.1 | 44.9 | 1.56x | 4/4 | 2.23 tok/rnd (39%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2239 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 51/57 (89.5%, 57 subj x 1); 0 errors, 0 cut, 61.7 tok/s (134s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 93.8 tok/s (130s) |
+| prefill | pass: 4665 tokens 1461.0 tok/s (3.193 s), 18585 tokens 1569.5 tok/s (11.841 s), 37106 tokens 1588.8 tok/s (23.354 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21564 tokens; turn1 11778 tok @ 1443.9 tok/s (8.157s), warm cache 88.5% (avg ttft 1.63s), 18.6 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 66.7 tok/s |
+| speculative | pass: drafted 70.1 vs plain 44.9 tok/s (1.56x); greedy parity 4/4 exact; engine 2.23 tok/rnd, 39% accept, 31.8 ms/rnd |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-29 14:29 | logic | done |  |  |  | 101/107 |
+
 ## Hy4.1-flash EXL3 3.0bpw dense8 (mul1 + DFly2.1) on 1x Apple M5 Ultra (512 GB unified), macOS
 
 Target `hy41-flash-exl3-3bpw-dense8bpw-m5-ultra-512`: tencent/Hy4.1-flash EXL3 mul1 (3.0 bpw routed experts, 8-bit MLX affine backbone g64 + 8-bit Engram g32 + 5L DFly2.1 drafter TF_HY4_DRAFT_BITS=8 + 27L BF16 SigLIP2 ViT, from official BF16 rev e08355106a42), TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 mul1 routed experts + 8-bit MLX affine backbone + DFly2.1 8-bit + vision); served as `Hy4.1-flash-EXL3-3.0bpw-dense8bpw`. Latest: run `20261229-111803-logic` (2026-12-29 11:18, plan logic, done).
@@ -2877,6 +2979,59 @@ Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cym
 | 2026-12-28 13:53 | voxel-demo94 | done |  |  |  |  |
 | 2026-12-28 13:17 | voxel | done |  |  |  |  |
 | 2026-12-28 12:34 | logic | done |  |  |  | 100/107 |
+
+## Hy4.1-flash FITQ 2.0 3.0bpw dense6 (fq3 + DFly2.1) on 1x Apple M5 Ultra (512 GB unified), macOS
+
+Target `hy41-flash-fitq2-3bpw-dense6bpw-m5-ultra-512`: tencent/Hy4.1-flash FITQ 2.0 fq3 (3.0 bpw routed experts, 6-bit MLX affine backbone g64 + 6-bit Engram g32 + 5L DFly2.1 drafter TF_HY4_DRAFT_BITS=6 + 27L BF16 SigLIP2 ViT, from official BF16 rev e08355106a42), TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX (hy4_flash FITQ 2.0 fq3 routed experts + 6-bit MLX affine backbone + DFly2.1 6-bit + vision); served as `Hy4.1-flash-FITQ2-3.0bpw-dense6bpw`. Latest: run `20261229-141919-logic` (2026-12-29 14:19, plan logic, done).
+
+Serving: engine_commit `25f2142880`; binary_sha256 `6c5cea4edb3c2bbdb7a3e68f09b2c139f11e6d7e3f0633d25b714490ab9257eb`; served_model `{"object": "list", "data": [{"id": "Hy4.1-flash-FITQ2-3.0bpw-dense6bpw", "object": "model"`; checkpoint `Hy4.1-flash-FITQ2-3.0bpw-dense6bpw (3.0bpw fq3 experts + 6-bit MLX affine backbone from te`; chip `Apple M5 Ultra; 549755813888; 471040`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 50/57 |
+| gsm8k | 50/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 98.6 | 16384 | 700.2 | 0.0 | 7.1 | - |
+| thinking on | 10/10 (100.0%) | 89.2 | 50176 | 765.7 | 2286.2 | 8.59 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 71.2 | 78.3 | 1.1 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 81.4 | 51.1 | 1.59x | 4/4 | 2.32 tok/rnd (38%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2286 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 50/57 (87.7%, 57 subj x 1); 0 errors, 0 cut, 67.9 tok/s (98s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 101.7 tok/s (114s) |
+| prefill | pass: 4672 tokens 1276.5 tok/s (3.66 s), 18726 tokens 1357.9 tok/s (13.79 s), 37152 tokens 1368.4 tok/s (27.149 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21554 tokens; turn1 11778 tok @ 1351.5 tok/s (8.715s), warm cache 88.5% (avg ttft 1.71s), 19.2 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 71.2 tok/s |
+| speculative | pass: drafted 81.4 vs plain 51.1 tok/s (1.59x); greedy parity 4/4 exact; engine 2.32 tok/rnd, 38% accept, 28.5 ms/rnd |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-29 14:19 | logic | done |  |  |  | 100/107 |
 
 ## Hy4.1-flash FITQ 2.0 3.0bpw (fq3 + DFly2.1) on 1x Apple M5 Ultra (512 GB unified), macOS
 
