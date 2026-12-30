@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-30 18:42 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-30 23:58 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -79,7 +79,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Hy4.1-flash FITQ 2.0 3.0bpw dense6 (fq3 + DFly2.1)](https://github.com/cantkow/hy41-flash-fitq2-3bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 81.4 (1.59x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6 | 2026-12-29 |
 | [Hy4.1-flash FITQ 2.0 3.0bpw dense6 (fq3 + DFly2.1)](https://github.com/cantkow/hy41-flash-fitq2-3bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 45.0 (1.48x) |  |  | logic 8/10 -> 10/10, gsm8k 50/50, mmlu 49/57, vis 6/6 | 2026-12-30 |
 | Hy4.1-flash Official Weights (BF16 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 37.5 (2.68x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/6 | 2026-12-27 |
-| Hy4.1-flash Official Weights (BF16) | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 24.1 (1.21x) |  |  | logic 10/10 -> 10/10, gsm8k 44/50, mmlu 45/57, vis 5/6, voxel FAIL (0px), gpu-demos 2/6 | 2026-12-30 |
+| Hy4.1-flash Official Weights (BF16) | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 24.9 (1.24x) |  |  | logic 10/10 -> 10/10, gsm8k 44/50, mmlu 45/57, vis 5/6, voxel FAIL (0px), gpu-demos 2/6 | 2026-12-30 |
 | [Ideogram-4.6-Dev](https://github.com/cantkow/ideogram-4.6-dev-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS | 18.23 s (12-step) |  |  | images 9/9 | 2026-12-22 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
 | [Ling-3.2-flash EXL3 3bpw-mcg-sw4](https://github.com/cantkow/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 63/107/80/102 |  | 0.69 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px) | 2026-12-18 |
@@ -2622,9 +2622,9 @@ Serving: engine_commit `fe09d7063f`; binary_sha256 `fe566ce3abbe1a2fe859bd6fd904
 
 ## Hy4.1-flash Official Weights (BF16) on 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `hy41-flash-bf16-4x-dgx-spark-roce`: tencent/Hy4.1-flash Official Weights (verbatim lossless BF16, revision e08355106a42, 220.26B total, 42L hybrid sliding/sparse MLA + LatentMoE 512E top-16 + 4x BF16 Engram O_DIRECT + built-in 5L DFly2.1 drafter + 27L SigLIP2 ViT), TensorFold native CUDA SM12.1 (TP=4 dual-rail 200 GbE RoCE RDMA, --context 131072 --parallel 1 --vision) on 4x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (hy4_flash lossless BF16 + grouped BF16 experts + O_DIRECT Engram + DFly2.1 + TP=4 dual-rail RoCE RDMA + vision); served as `Hy4.1-flash`. Latest: run `20261230-095049-logic` (2026-12-30 09:50, plan logic, done).
+Target `hy41-flash-bf16-4x-dgx-spark-roce`: tencent/Hy4.1-flash Official Weights (verbatim lossless BF16, revision e08355106a42, 220.26B total, 42L hybrid sliding/sparse MLA + LatentMoE 512E top-16 + 4x BF16 Engram O_DIRECT + built-in 5L DFly2.1 drafter + 27L SigLIP2 ViT), TensorFold native CUDA SM12.1 (TP=4 dual-rail 200 GbE RoCE RDMA, --context 131072 --parallel 1 --vision) on 4x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (hy4_flash lossless BF16 + grouped BF16 experts + O_DIRECT Engram + DFly2.1 + TP=4 dual-rail RoCE RDMA + vision); served as `Hy4.1-flash`. Latest: run `20261230-231350-logic` (2026-12-30 23:13, plan logic, done).
 
-Serving: engine_commit `7046a22a4c`; binary_sha256 `5a367fb85148086f450fb2fb4545fa3f8123fdc9fdb2076be4368e654be8490c`; served_model `{"object": "list", "data": [{"id": "Hy4.1-flash", "object": "model", "created": 1798624251`; checkpoint `tencent/Hy4.1-flash@e08355106a4203e212bc512c809912a28d2509ff (official lossless BF16)`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`; gpu_rank2 `NVIDIA GB10, 580.196.07`; gpu_rank3 `NVIDIA GB10, 580.196.07`
+Serving: engine_commit `b71b8a29d6`; binary_sha256 `8e412244e3a2187611c57b4ff5df1630e9ee8ee496d1f288e85d10f4909ebea8`; served_model `{"object": "list", "data": [{"id": "Hy4.1-flash", "object": "model", "created": 1798672431`; checkpoint `tencent/Hy4.1-flash@e08355106a4203e212bc512c809912a28d2509ff (official lossless BF16)`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`; gpu_rank2 `NVIDIA GB10, 580.196.07`; gpu_rank3 `NVIDIA GB10, 580.196.07`
 
 ### suite
 
@@ -2637,20 +2637,20 @@ Serving: engine_commit `7046a22a4c`; binary_sha256 `5a367fb85148086f450fb2fb4545
 
 | mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
 |---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 30.4 | 16384 | 833.5 | 0.0 | 27.46 | - |
-| thinking on | 10/10 (100.0%) | 30.6 | 50176 | 762.7 | 2287.4 | 24.96 | - |
+| thinking off | 10/10 (100.0%) | 29.6 | 16384 | 833.5 | 0.0 | 28.18 | - |
+| thinking on | 10/10 (100.0%) | 30.5 | 50176 | 762.7 | 2287.4 | 25.0 | - |
 
 ### vision
 
 | score | tok/s | avg tok | avg s | missed |
 |---:|---:|---:|---:|---|
-| 5/6 (83.3%) | 29.2 | 190.0 | 6.5 | multi-image-compare |
+| 5/6 (83.3%) | 29.9 | 190.0 | 6.35 | multi-image-compare |
 
 ### speculative
 
 | drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
 |---:|---:|---:|---|---|
-| 24.1 | 19.9 | 1.21x | 4/4 | 1.98 tok/rnd (30%) |
+| 24.9 | 20.0 | 1.24x | 4/4 | 2.08 tok/rnd (31%) |
 
 ### checks
 
@@ -2658,19 +2658,20 @@ Serving: engine_commit `7046a22a4c`; binary_sha256 `5a367fb85148086f450fb2fb4545
 |---|---|
 | logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
 | logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2287 chars), 0 leaks |
-| mmlu | FAIL: mmlu (thinking off): 45/57 (78.9%, 57 subj x 1); 0 errors, 7 cut, 24.9 tok/s (697s) |
-| gsm8k | measured: gsm8k (thinking off): 44/50 (88.0%); 0 errors, 5 cut, 30.5 tok/s (866s) |
-| prefill | pass: 4714 tokens 246.7 tok/s (19.106 s), 18639 tokens 1467.5 tok/s (12.701 s), 37256 tokens 2007.1 tok/s (18.562 s) |
-| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21464 tokens; turn1 11688 tok @ 337.7 tok/s (34.609s), warm cache 0.0% (avg ttft 10.69s), 92.8 s |
+| mmlu | FAIL: mmlu (thinking off): 45/57 (78.9%, 57 subj x 1); 0 errors, 7 cut, 24.6 tok/s (705s) |
+| gsm8k | measured: gsm8k (thinking off): 44/50 (88.0%); 0 errors, 5 cut, 30.9 tok/s (854s) |
+| prefill | pass: 4710 tokens 246.4 tok/s (19.117 s), 18548 tokens 1466.2 tok/s (12.65 s), 37240 tokens 1842.5 tok/s (20.212 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21517 tokens; turn1 11751 tok @ 334.0 tok/s (35.178s), warm cache 0.0% (avg ttft 11.65s), 97.7 s |
 | structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
 | tools | pass: 5/5 tool cases right |
-| vision | FAIL: vision: 5/6 right (missed: multi-image-compare); 0 errors, 1 cut, 29.2 tok/s |
-| speculative | pass: drafted 24.1 vs plain 19.9 tok/s (1.21x); greedy parity 4/4 exact; engine 1.98 tok/rnd, 30% accept, 82.3 ms/rnd |
+| vision | FAIL: vision: 5/6 right (missed: multi-image-compare); 0 errors, 1 cut, 29.9 tok/s |
+| speculative | pass: drafted 24.9 vs plain 20.0 tok/s (1.24x); greedy parity 4/4 exact; engine 2.08 tok/rnd, 31% accept, 83.4 ms/rnd |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-30 23:13 | logic | done |  |  |  | 89/107 |
 | 2026-12-30 09:50 | logic | done |  |  |  | 89/107 |
 | 2026-12-27 23:44 | demo-suite | done |  |  |  |  |
 | 2026-12-27 22:44 | torchlight-depths | done |  |  |  |  |

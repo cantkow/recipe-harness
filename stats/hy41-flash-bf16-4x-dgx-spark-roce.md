@@ -1,6 +1,53 @@
 # Hy4.1-flash Official Weights (BF16) on 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `hy41-flash-bf16-4x-dgx-spark-roce`: tencent/Hy4.1-flash Official Weights (verbatim lossless BF16, revision e08355106a42, 220.26B total, 42L hybrid sliding/sparse MLA + LatentMoE 512E top-16 + 4x BF16 Engram O_DIRECT + built-in 5L DFly2.1 drafter + 27L SigLIP2 ViT), TensorFold native CUDA SM12.1 (TP=4 dual-rail 200 GbE RoCE RDMA, --context 131072 --parallel 1 --vision) on 4x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (hy4_flash lossless BF16 + grouped BF16 experts + O_DIRECT Engram + DFly2.1 + TP=4 dual-rail RoCE RDMA + vision). Rendered from `stats/hy41-flash-bf16-4x-dgx-spark-roce.json` (6 runs); aggregate tok/s, total (a stream).
+Target `hy41-flash-bf16-4x-dgx-spark-roce`: tencent/Hy4.1-flash Official Weights (verbatim lossless BF16, revision e08355106a42, 220.26B total, 42L hybrid sliding/sparse MLA + LatentMoE 512E top-16 + 4x BF16 Engram O_DIRECT + built-in 5L DFly2.1 drafter + 27L SigLIP2 ViT), TensorFold native CUDA SM12.1 (TP=4 dual-rail 200 GbE RoCE RDMA, --context 131072 --parallel 1 --vision) on 4x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (hy4_flash lossless BF16 + grouped BF16 experts + O_DIRECT Engram + DFly2.1 + TP=4 dual-rail RoCE RDMA + vision). Rendered from `stats/hy41-flash-bf16-4x-dgx-spark-roce.json` (7 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-30 23:13: run `20261230-231350-logic`
+
+Plan logic, done; served as `Hy4.1-flash`.
+
+Serving: engine_commit `b71b8a29d6`; binary_sha256 `8e412244e3a2187611c57b4ff5df1630e9ee8ee496d1f288e85d10f4909ebea8`; served_model `{"object": "list", "data": [{"id": "Hy4.1-flash", "object": "model", "created": 1798672431`; checkpoint `tencent/Hy4.1-flash@e08355106a4203e212bc512c809912a28d2509ff (official lossless BF16)`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`; gpu_rank2 `NVIDIA GB10, 580.196.07`; gpu_rank3 `NVIDIA GB10, 580.196.07`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 45/57 |
+| gsm8k | 44/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 29.6 | 16384 | 833.5 | 0.0 | 28.18 | - |
+| thinking on | 10/10 (100.0%) | 30.5 | 50176 | 762.7 | 2287.4 | 25.0 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 5/6 (83.3%) | 29.9 | 190.0 | 6.35 | multi-image-compare |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 24.9 | 20.0 | 1.24x | 4/4 | 2.08 tok/rnd (31%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2287 chars), 0 leaks |
+| mmlu | FAIL: mmlu (thinking off): 45/57 (78.9%, 57 subj x 1); 0 errors, 7 cut, 24.6 tok/s (705s) |
+| gsm8k | measured: gsm8k (thinking off): 44/50 (88.0%); 0 errors, 5 cut, 30.9 tok/s (854s) |
+| prefill | pass: 4710 tokens 246.4 tok/s (19.117 s), 18548 tokens 1466.2 tok/s (12.65 s), 37240 tokens 1842.5 tok/s (20.212 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21517 tokens; turn1 11751 tok @ 334.0 tok/s (35.178s), warm cache 0.0% (avg ttft 11.65s), 97.7 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | FAIL: vision: 5/6 right (missed: multi-image-compare); 0 errors, 1 cut, 29.9 tok/s |
+| speculative | pass: drafted 24.9 vs plain 20.0 tok/s (1.24x); greedy parity 4/4 exact; engine 2.08 tok/rnd, 31% accept, 83.4 ms/rnd |
 
 ## 2026-12-30 09:50: run `20261230-095049-logic`
 
