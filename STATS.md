@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-30 06:05 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-30 10:40 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -77,7 +77,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [Hy4.1-flash FITQ 2.0 3.0bpw dense6 (fq3 + DFly2.1)](https://github.com/cantkow/hy41-flash-fitq2-3bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 81.4 (1.59x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6 | 2026-12-29 |
 | [Hy4.1-flash FITQ 2.0 3.0bpw dense6 (fq3 + DFly2.1)](https://github.com/cantkow/hy41-flash-fitq2-3bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 45.0 (1.48x) |  |  | logic 8/10 -> 10/10, gsm8k 50/50, mmlu 49/57, vis 6/6 | 2026-12-30 |
 | Hy4.1-flash Official Weights (BF16 + DFly2.1) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 37.5 (2.68x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/6 | 2026-12-27 |
-| Hy4.1-flash Official Weights (BF16) | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | logic 23.5 |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/6 | 2026-12-27 |
+| Hy4.1-flash Official Weights (BF16) | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 24.1 (1.21x) |  |  | logic 10/10 -> 10/10, gsm8k 44/50, mmlu 45/57, vis 5/6, voxel FAIL (0px), gpu-demos 2/6 | 2026-12-30 |
 | [Ideogram-4.6-Dev](https://github.com/cantkow/ideogram-4.6-dev-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS | 18.23 s (12-step) |  |  | images 9/9 | 2026-12-22 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
 | [Ling-3.2-flash EXL3 3bpw-mcg-sw4](https://github.com/cantkow/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 63/107/80/102 |  | 0.69 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px) | 2026-12-18 |
@@ -2509,64 +2509,56 @@ Serving: engine_commit `fe09d7063f`; binary_sha256 `fe566ce3abbe1a2fe859bd6fd904
 
 ## Hy4.1-flash Official Weights (BF16) on 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `hy41-flash-bf16-4x-dgx-spark-roce`: tencent/Hy4.1-flash Official Weights (verbatim lossless BF16, revision e08355106a42, 220.26B total, 42L hybrid sliding/sparse MLA + LatentMoE 512E top-16 + 4x BF16 Engram O_DIRECT + 27L SigLIP2 ViT), TensorFold native CUDA SM12.1 (TP=4 dual-rail 200 GbE RoCE RDMA, --context 131072 --parallel 1 --vision) on 4x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (hy4_flash lossless BF16 + grouped BF16 experts + O_DIRECT Engram + TP=4 dual-rail RoCE RDMA + vision); served as `Hy4.1-flash`. Latest: run `20261227-234425-demo-suite` (2026-12-27 23:44, plan demo-suite, done).
+Target `hy41-flash-bf16-4x-dgx-spark-roce`: tencent/Hy4.1-flash Official Weights (verbatim lossless BF16, revision e08355106a42, 220.26B total, 42L hybrid sliding/sparse MLA + LatentMoE 512E top-16 + 4x BF16 Engram O_DIRECT + built-in 5L DFly2.1 drafter + 27L SigLIP2 ViT), TensorFold native CUDA SM12.1 (TP=4 dual-rail 200 GbE RoCE RDMA, --context 131072 --parallel 1 --vision) on 4x NVIDIA DGX Spark (GB10, 128 GB unified each). Engine: TensorFold native, CUDA SM12.1 (hy4_flash lossless BF16 + grouped BF16 experts + O_DIRECT Engram + DFly2.1 + TP=4 dual-rail RoCE RDMA + vision); served as `Hy4.1-flash`. Latest: run `20261230-095049-logic` (2026-12-30 09:50, plan logic, done).
 
-Serving: engine_commit `25f2142880`; binary_sha256 `8e0eb9dd19fb6ccde6fe3f3d79be057a3304640ed1a0741ecf3c2ac601957214`; served_model `{"object": "list", "data": [{"id": "Hy4.1-flash", "object": "model", "created": 1798415067`; checkpoint `tencent/Hy4.1-flash@e08355106a4203e212bc512c809912a28d2509ff (official lossless BF16)`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`; gpu_rank2 `NVIDIA GB10, 580.196.07`; gpu_rank3 `NVIDIA GB10, 580.196.07`
+Serving: engine_commit `7046a22a4c`; binary_sha256 `5a367fb85148086f450fb2fb4545fa3f8123fdc9fdb2076be4368e654be8490c`; served_model `{"object": "list", "data": [{"id": "Hy4.1-flash", "object": "model", "created": 1798624251`; checkpoint `tencent/Hy4.1-flash@e08355106a4203e212bc512c809912a28d2509ff (official lossless BF16)`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`; gpu_rank2 `NVIDIA GB10, 580.196.07`; gpu_rank3 `NVIDIA GB10, 580.196.07`
 
-### gpu demos
+### suite
 
-| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
-|---|---|---|---|---:|---:|---:|---:|
-| Event Horizon: Relativistic Black Hole | Relativistic Raytracing | both | PASS | 6/6 | 0 | 14.5 | 26.1 |
-| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | PASS | 6/6 | 0 | 27.2 | 26.6 |
-| Aether Drift: 100K GPU Curl-Noise Particles | GPGPU Particle Simulation | both | FAIL | 6/6 | 0 | 3.1 | 48.1 |
-| Mercuria '94: Liquid Chrome & Prismatic Glass | PBR Raytraced Reflections & Dispersion | both | FAIL | 6/6 | 0 | 58.8 | 49.0 |
-| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | FAIL | 6/6 | 0 | 2.9 | 55.7 |
+| check | passed |
+|---|---:|
+| mmlu | 45/57 |
+| gsm8k | 44/50 |
 
-![Event Horizon: Relativistic Black Hole](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/black-hole-lensing.hero.png)
+### logic
 
-Artifacts: [run live demo](https://recipes.c21r.com/demos/hy41-flash-bf16-4x-dgx-spark-roce/black-hole-lensing.scene.html) · [local demo html](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/black-hole-lensing.scene.html) · [8-frame storyboard](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/black-hole-lensing.turntable.png).
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 30.4 | 16384 | 833.5 | 0.0 | 27.46 | - |
+| thinking on | 10/10 (100.0%) | 30.6 | 50176 | 762.7 | 2287.4 | 24.96 | - |
 
-Run yourself: `python3 -m harness demo <target-or-url> --scene black-hole-lensing --open`
+### vision
 
-![Aurelia: Infinite Fractal Cathedral](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/fractal-golden-cathedral.hero.png)
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 5/6 (83.3%) | 29.2 | 190.0 | 6.5 | multi-image-compare |
 
-Artifacts: [run live demo](https://recipes.c21r.com/demos/hy41-flash-bf16-4x-dgx-spark-roce/fractal-golden-cathedral.scene.html) · [local demo html](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/fractal-golden-cathedral.scene.html) · [8-frame storyboard](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/fractal-golden-cathedral.turntable.png).
+### speculative
 
-Run yourself: `python3 -m harness demo <target-or-url> --scene fractal-golden-cathedral --open`
-
-![Aether Drift: 100K GPU Curl-Noise Particles](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/gpu-curl-particles.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/hy41-flash-bf16-4x-dgx-spark-roce/gpu-curl-particles.scene.html) · [local demo html](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/gpu-curl-particles.scene.html) · [8-frame storyboard](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/gpu-curl-particles.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene gpu-curl-particles --open`
-
-![Mercuria '94: Liquid Chrome & Prismatic Glass](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/chrome-glass-kinetics.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/hy41-flash-bf16-4x-dgx-spark-roce/chrome-glass-kinetics.scene.html) · [local demo html](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/chrome-glass-kinetics.scene.html) · [8-frame storyboard](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/chrome-glass-kinetics.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene chrome-glass-kinetics --open`
-
-![Chroma Fluid: GPU Navier-Stokes & Cymatics](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/navier-stokes-cymatics.hero.png)
-
-Artifacts: [run live demo](https://recipes.c21r.com/demos/hy41-flash-bf16-4x-dgx-spark-roce/navier-stokes-cymatics.scene.html) · [local demo html](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/navier-stokes-cymatics.scene.html) · [8-frame storyboard](stats/demos/hy41-flash-bf16-4x-dgx-spark-roce/navier-stokes-cymatics.turntable.png).
-
-Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 24.1 | 19.9 | 1.21x | 4/4 | 1.98 tok/rnd (30%) |
 
 ### checks
 
 | check | result |
 |---|---|
-| demo-black-hole-lensing | pass: 2/2 gpu-demo 'black-hole-lensing' clean, 2/2 rendered (26.1 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0 |
-| demo-fractal-golden-cathedral | pass: 2/2 gpu-demo 'fractal-golden-cathedral' clean, 2/2 rendered (26.6 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0 |
-| demo-gpu-curl-particles | FAIL: 1/2 gpu-demo 'gpu-curl-particles' clean, 2/2 rendered (48.1 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 3/3 (attempt 1: timed out) |
-| demo-chrome-glass-kinetics | FAIL: 1/2 gpu-demo 'chrome-glass-kinetics' clean, 2/2 rendered (49.0 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.0), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: 0:233: '==' : wrong operand types - no operation '==' exis) |
-| demo-navier-stokes-cymatics | FAIL: 0/2 gpu-demo 'navier-stokes-cymatics' clean, 2/2 rendered (55.7 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 2/2 (attempt 1: JS exception: TypeError: Cannot read properties of undefined (reading 'fbo'); at demo-navier-stokes-cymatics.direct.scene.html:497:48; ); thinking: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader Compile Error:; ERROR: 0:43: 'vUv' : undeclared identifier; ) |
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 2287 chars), 0 leaks |
+| mmlu | FAIL: mmlu (thinking off): 45/57 (78.9%, 57 subj x 1); 0 errors, 7 cut, 24.9 tok/s (697s) |
+| gsm8k | measured: gsm8k (thinking off): 44/50 (88.0%); 0 errors, 5 cut, 30.5 tok/s (866s) |
+| prefill | pass: 4714 tokens 246.7 tok/s (19.106 s), 18639 tokens 1467.5 tok/s (12.701 s), 37256 tokens 2007.1 tok/s (18.562 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21464 tokens; turn1 11688 tok @ 337.7 tok/s (34.609s), warm cache 0.0% (avg ttft 10.69s), 92.8 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | FAIL: vision: 5/6 right (missed: multi-image-compare); 0 errors, 1 cut, 29.2 tok/s |
+| speculative | pass: drafted 24.1 vs plain 19.9 tok/s (1.21x); greedy parity 4/4 exact; engine 1.98 tok/rnd, 30% accept, 82.3 ms/rnd |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-30 09:50 | logic | done |  |  |  | 89/107 |
 | 2026-12-27 23:44 | demo-suite | done |  |  |  |  |
 | 2026-12-27 22:44 | torchlight-depths | done |  |  |  |  |
 | 2026-12-27 21:52 | voxel-demo94 | done |  |  |  |  |
