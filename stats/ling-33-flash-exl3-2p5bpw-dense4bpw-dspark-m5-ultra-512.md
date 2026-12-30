@@ -1,12 +1,12 @@
 # Ling-3.3-flash (EXL3 2.5bpw + 4bpw dense + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `ling-33-flash-exl3-2p5bpw-dense4bpw-dspark-m5-ultra-512`: inclusionAI/Ling-3.3-flash EXL3 2.5 bpw routed MoE + EXL3 4.0 bpw backbone (mul1, lossless BF16 router/CSA/vision, 171 GiB) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 EXL3 2.5bpw routed + 4.0bpw mul1 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision). Recipe: [github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra). Rendered from `stats/ling-33-flash-exl3-2p5bpw-dense4bpw-dspark-m5-ultra-512.json` (1 runs); aggregate tok/s, total (a stream).
+Target `ling-33-flash-exl3-2p5bpw-dense4bpw-dspark-m5-ultra-512`: BobClawblaw/Ling-3.3-flash-EXL3-2.5bpw-dense4bpw (rev d312456a8629, EXL3 2.5 bpw routed MoE + 4.0 bpw mul1 backbone, lossless BF16 router/CSA/vision, 171.26 GiB, from inclusionAI/Ling-3.3-flash@dc830a57e4d0) + official inclusionAI/Ling-3.3-flash-dspark BF16 drafter (clean weights rev 5f452e1905d3, config rev 209b980dcb8f), TensorFold native Metal (--context 1048576 --parallel 1 --vision --drafter) on 1x Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal (Ling-3.3 EXL3 2.5bpw routed + 4.0bpw mul1 backbone + Metal 4 NAX + BailingCSAIndexer + DSpark + vision). Recipe: [github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra). Rendered from `stats/ling-33-flash-exl3-2p5bpw-dense4bpw-dspark-m5-ultra-512.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-30 13:35: run `20261230-133516-logic`
 
 Plan logic, done; served as `Ling-3.3-flash-EXL3-2.5bpw-dense4bpw`.
 
-Serving: engine_commit `3023014afb`; binary_sha256 `625715a7f2aa20e3531dcccae39b70c5159fea97bdb047894227823ffa7848bf`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-EXL3-2.5bpw-dense4bpw", "object": "mode`; checkpoint `Ling-3.3-flash-EXL3-2.5bpw-dense4bpw (mul1 2.5bpw routed + 4.0bpw backbone, from inclusion`; chip `Apple M5 Ultra; 549755813888; 471040`
+Serving: engine_commit `3023014afb`; binary_sha256 `625715a7f2aa20e3531dcccae39b70c5159fea97bdb047894227823ffa7848bf`; served_model `{"object": "list", "data": [{"id": "Ling-3.3-flash-EXL3-2.5bpw-dense4bpw", "object": "mode`; checkpoint `BobClawblaw/Ling-3.3-flash-EXL3-2.5bpw-dense4bpw@d312456a8629 (mul1 2.5bpw routed + 4.0bpw`; chip `Apple M5 Ultra; 549755813888; 471040`
 
 ### suite
 
