@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Terraced Aqueduct &amp; Botanical Glasshouse</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#141a2e;}
+  #app{position:fixed;inset:0;}
+  #cap{position:fixed;left:14px;bottom:12px;color:#e8dcc0;font:12px/1.4 Georgia,serif;
+       letter-spacing:.08em;opacity:.85;pointer-events:none;text-shadow:0 1px 3px #000;}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="cap">THE TERRACED AQUEDUCT &amp; BOTANICAL GLASSHOUSE &nbsp;·&nbsp; voxel diorama 32×24×32</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============================== 1. STATE & HELPERS ============================== */
+const S = {
+  occ:new Map(), water:new Map(),
+  mats:{}, texs:{},
+  wheel:null, wheelBase:null, gate:null, gateBase:null,
+  fireflies:null, mist:null, mistData:[],
+  lights:[], paused:false,
+  camHome:{az:0.72, r:44, y:26},
+  target:new THREE.Vector3(0,6.5,0),
+  renderer:null, scene:null, camera:null, controls:null,
+  dummy:new THREE.Object3D(),
+  checkStats:{placed:0, skipped:0}
+};
+const inB=(x,y,z)=>x>=-16&&x<=15&&y>=0&&y<=23&&z>=-16&&z<=15;
+function setVoxel(x,y,z,matKey){
+  if(!inB(x,y,z)) return false;
+  const k=x+','+y+','+z;
+  if(S.occ.has(k)) return false;          // zero duplicates: overwrite/skip
+  S.occ.set(k,matKey);
+  return true;
+}
+function getV(x,y,z){ return S.occ.get(x+','+y+','+z)||null; }
+function fillBox(x0,y0,z0,x1,y1,z1,mat){
+  for(let x=Math.min(x0,x1);x<=Math.max(x0,x1);x++)
+  for(let y=Math.min(y0,y1);y<=Math.max(y0,y1);y++)
+  for(let z=Math.min(z0,z1);z<=Math.max(z0,z1);z++) setVoxel(x,y,z,mat);
+}
+function fillLine(a,b,mat){
+  const n=Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]),Math.abs(b[2]-a[2]));
+  for(let i=0;i<=n;i++){
+    const t=n===0?0:i/n;
+    setVoxel(Math.round(a[0]+(b[0]-a[0])*t),Math.round(a[1]+(b[1]-a[1])*t),Math.round(a[2]+(b[2]-a[2])*t),mat);
+  }
+}
+function hline(x0,x1,z,y,mat){ for(let x=x0;x<=x1;x++) setVoxel(x,y,z,mat); }
+function vline(z0,z1,x,y,mat){ for(let z=z0;z<=z1;z++) setVoxel(x,y,z,mat); }
+function archMask(r){ // half-disc mask for arch openings
+  const m=[];
+  for(let dy=0;dy<=r;dy++){
+    const half=Math.floor(Math.sqrt(r*r-dy*dy));
+    m.push([ -half, half ]);
+  }
+  return m;
+}
+function archHole(x,y,z,r,dir){ // dir=+1 opening faces +Z, -1 faces -Z
+  const m=archMask(r);
+  for(let dy=0;dy<m.length;dy++)
+    for(let dx=m[dy][0];dx<=m[dy][1];dx++)
+      setVoxel(x+dx,y+dy,z+dir,null); // null = carve / leave empty
+}
+function archFrame(x,y,z,r,dir,mat){ // frame ring offset 1 from opening, never coplanar overlay
+  const m=archMask(r);
+  for(let dy=0;dy<m.length;dy++){
+    const half=m[dy][1]+1;
+    setVoxel(x-half,y+dy,z+dir,mat); setVoxel(x+half,y+dy,z+dir,mat);
+  }
+  for(let dx=-(half0(r));dx<=half0(r);dx++) setVoxel(x+dx,y+r+1,z+dir,mat);
+  function half0(rr){ return rr; }
+}
+function addWater(x,y,z){
+  if(!inB(x,y,z)) return;
+  const k=x+','+y+','+z;
+  if(S.occ.has(k)||S.water.has(k)) return;
+  S.water.set(k,true);
+}
+function waterRect(x0,z0,x1,z1,y){
+  for(let x=x0;x<=x1;x++) for(let z=z0;z<=z1;z++) addWater(x,y,z);
+}
+/* ---- non-unit decorative boxes: geometry self-check (skip/shift on overlap or coplanar) ---- */
+function addBox(cx,cy,cz,sx,sy,sz,matKey,off){
+  const d=off===undefined?0.07:off;
+  const hx=sx/2,hy=sy/2,hz=sz/2;
+  const x0=Math.floor(cx-hx+d),x1=Math.ceil(cx+hx-d);
+  const y0=Math.floor(cy-hy+d),y1=Math.ceil(cy+hy-d);
+  const z0=Math.floor(cz-hz+d),z1=Math.ceil(cz+hz-d);
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++){
+    if(S.occ.has(x+','+y+','+z)){ S.checkStats.skipped++; return; } // skip overlapping box
+  }
+  S.checkStats.placed++;
+  const m=new THREE.Mesh(boxGeo, S.mats[matKey]);
+  m.position.set(cx,cy,cz); m.scale.set(sx,sy,sz);
+  m.castShadow=true; m.receiveShadow=true;
+  S.scene.add(m);
+  return m;
+}
+
+/* ============================== 2. RENDERER / SCENE / CAMERA / CONTROLS ============================== */
+function initCore(){
+  S.renderer=new THREE.WebGLRenderer({antialias:true});
+  S.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  S.renderer.setSize(innerWidth,innerHeight);
+  S.renderer.shadowMap.enabled=true;
+  S.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  S.renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  S.renderer.toneMappingExposure=1.12;
+  document.getElementById('app').appendChild(S.renderer.domElement);
+
+  S.scene=new THREE.Scene();
+  S.scene.fog=new THREE.Fog(0x2a2440,70,190);
+
+  S.camera=new THREE.PerspectiveCamera(36,innerWidth/innerHeight,0.5,220);
+  S.controls=new OrbitControls(S.camera,S.renderer.domElement);
+  S.controls.target.copy(S.target);
+  S.controls.enableDamping=true; S.controls.dampingFactor=0.06;
+  S.controls.minDistance=18; S.controls.maxDistance=110;
+  S.controls.maxPolarAngle=1.45;
+  setOrbitAngle(S.camHome.az);
+}
+
+/* ============================== 3. LIGHTING ============================== */
+function initLights(){
+  const hemi=new THREE.HemisphereLight(0x8fa3d8,0x4a3b2c,0.55);
+  S.scene.add(hemi);
+  const sun=new THREE.DirectionalLight(0xffb066,1.7);
+  sun.position.set(38,30,-26);
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.camera.left=-40; sun.shadow.camera.right=40;
+  sun.shadow.camera.top=40; sun.shadow.camera.bottom=-40;
+  sun.shadow.camera.near=1; sun.shadow.camera.far=140;
+  sun.shadow.bias=-0.0006;
+  S.scene.add(sun); S.scene.add(sun.target);
+  const fill=new THREE.DirectionalLight(0x5a6fa8,0.35);
+  fill.position.set(-30,22,30); S.scene.add(fill);
+  const gh=new THREE.PointLight(0xffc06a,60,26,2); gh.position.set(7,10.5,-8); S.scene.add(gh);
+  const bl=new THREE.PointLight(0xffb050,30,18,2); bl.position.set(1,5.6,7); S.scene.add(bl);
+  const wl=new THREE.PointLight(0x66c8ff,20,14,2); wl.position.set(-9,4.5,10); S.scene.add(wl);
+  S.lights=[gh,bl,wl];
+}
+
+/* ============================== 4. TEXTURES & MATERIALS (procedural 16×16) ============================== */
+function makeTex(fn){
+  const c=document.createElement('canvas'); c.width=c.height=16;
+  const g=c.getContext('2d'); fn(g);
+  const t=new THREE.CanvasTexture(c);
+  t.magFilter=THREE.NearestFilter; t.minFilter=THREE.NearestFilter;
+  t.colorSpace=THREE.SRGBColorSpace;
+  return t;
+}
+function speckle(g,colors,n){
+  for(let i=0;i<n;i++){
+    g.fillStyle=colors[(Math.random()*colors.length)|0];
+    g.fillRect((Math.random()*16)|0,(Math.random()*16)|0,1,1);
+  }
+}
+function initTextures(){
+  const T=S.texs;
+  T.stone=makeTex(g=>{ g.fillStyle='#8d8577';g.fillRect(0,0,16,16);
+    g.fillStyle='#7a7264';g.fillRect(0,7,16,1);g.fillRect(0,15,16,1);
+    g.fillRect(5,0,1,7);g.fillRect(11,8,1,7);g.fillRect(3,8,1,7);g.fillRect(9,0,1,7);
+    speckle(g,['#9a9284','#6e675b','#a39a8a'],70); });
+  T.cobble=makeTex(g=>{ g.fillStyle='#6f6a5e';g.fillRect(0,0,16,16);
+    for(let y=0;y<16;y+=4)for(let x=0;x<16;x+=4){
+      g.fillStyle=['#8a8474','#7d7767','#948e7e','#837d6d'][(Math.random()*4)|0];
+      g.fillRect(x+((y%8)?1:0),y+1,3,2); }
+    speckle(g,['#5c574c','#9c9686'],40); });
+  T.basalt=makeTex(g=>{ g.fillStyle='#3a3a42';g.fillRect(0,0,16,16);
+    g.fillStyle='#2e2e35';g.fillRect(0,5,16,1);g.fillRect(0,11,16,1);
+    speckle(g,['#46464e','#28282e','#50505a'],60); });
+  T.sand=makeTex(g=>{ g.fillStyle='#c9a06a';g.fillRect(0,0,16,16);
+    g.fillStyle='#b78f58';g.fillRect(0,3,16,1);g.fillRect(0,9,16,1);g.fillRect(0,14,16,1);
+    speckle(g,['#d8b47e','#a9834e','#e0c08c'],55); });
+  T.wood=makeTex(g=>{ g.fillStyle='#7a5230';g.fillRect(0,0,16,16);
+    g.fillStyle='#64421f';for(let y=2;y<16;y+=4)g.fillRect(0,y,16,1);
+    g.fillStyle='#8a5f38';for(let i=0;i<6;i++)g.fillRect((Math.random()*16)|0,(Math.random()*16)|0,1,3);
+    speckle(g,['#5a3a1c','#8f6539'],30); });
+  T.copper=makeTex(g=>{ g.fillStyle='#4f9a80';g.fillRect(0,0,16,16);
+    g.fillStyle='#3d7a66';g.fillRect(0,0,16,1);g.fillRect(0,15,16,1);g.fillRect(0,0,1,16);g.fillRect(15,0,1,16);
+    g.fillStyle='#6fbf9f';g.fillRect(3,3,10,1);g.fillRect(3,12,10,1);g.fillRect(3,3,1,10);g.fillRect(12,3,1,10);
+    speckle(g,['#35705c','#7cc7a8','#2c5a4a'],45); });
+  T.mosaic=makeTex(g=>{ for(let y=0;y<16;y+=2)for(let x=0;x<16;x+=2){
+      g.fillStyle=((x+y)/2)%2===0?'#b56a45':'#e8dcc0'; g.fillRect(x,y,2,2); }
+    speckle(g,['#a05a38','#d8c8a8'],20); });
+  T.water=makeTex(g=>{ g.fillStyle='#2e6f8e';g.fillRect(0,0,16,16);
+    g.fillStyle='#3f8fb5';for(let i=0;i<5;i++){const y=(Math.random()*16)|0;g.fillRect(0,y,16,1);}
+    g.fillStyle='#7fd0e8';for(let i=0;i<7;i++)g.fillRect((Math.random()*14)|0,(Math.random()*16)|0,2,1);
+    speckle(g,['#255a74','#5aa8cc'],30); });
+  T.glass=makeTex(g=>{ g.fillStyle='#9fd8d0';g.fillRect(0,0,16,16);
+    g.fillStyle='#c8ece6';g.fillRect(0,0,16,2);g.fillRect(0,0,2,16);
+    g.fillStyle='#7fbcb4';g.fillRect(0,14,16,2);g.fillRect(14,0,2,16);
+    g.fillStyle='#b8e4dc';g.fillRect(5,5,6,6); });
+
+  const std=(t,o)=>new THREE.MeshStandardMaterial(Object.assign({map:t,roughness:0.9,metalness:0.02},o));
+  const M=S.mats;
+  M.stone=std(T.stone); M.cobble=std(T.cobble); M.basalt=std(T.basalt); M.sand=std(T.sand);
+  M.wood=std(T.wood); M.copper=std(T.copper,{metalness:0.55,roughness:0.45});
+  M.mosaic=std(T.mosaic); M.brass=std(T.copper,{color:0xd8a84a,metalness:0.85,roughness:0.3});
+  M.water=std(T.water,{transparent:true,opacity:0.78,roughness:0.15,metalness:0.1});
+  M.glass=std(T.glass,{transparent:true,opacity:0.42,roughness:0.08,metalness:0.1});
+  M.leaf=std(T.copper,{color:0x4a9a4a,roughness:0.85});
+  M.leaf2=std(T.copper,{color:0x6ab04a,roughness:0.85});
+  M.citrus=std(T.copper,{color:0xe8a03a,roughness:0.6});
+  M.trunk=std(T.wood,{color:0x6a4a2a});
+  M.terracotta=std(T.mosaic,{color:0xc06040});
+  M.cream=std(T.mosaic,{color:0xe8dcc0});
+  M.dark=std(T.basalt,{color:0x2a2a30});
+  M.glow=std(T.sand,{color:0xffc06a,emissive:0xff9a3a,emissiveIntensity:1.4});
+  M.plaque=std(T.wood,{color:0x8a6a3a,emissive:0x5a3a1a,emissiveIntensity:0.35});
+  M.mist=std(T.glass,{color:0xcfd8e8,transparent:true,opacity:0.16,roughness:1});
+  M.fire=std(T.glow,{color:0xffd080,emissive:0xffb040,emissiveIntensity:2.2});
+}
+
+/* ============================== 5. VOXEL BUILDERS ============================== */
+const boxGeo=new THREE.BoxGeometry(1,1,1);
+
+function buildPlinth(){
+  addBox(0,-1.35,0,34.6,0.7,34.6,'dark',0.02);      // slim dark bevelled plinth
+  addBox(0,-1.05,0,33.4,0.5,33.4,'basalt',0.02);
+}
+function buildBase(){
+  for(let x=-16;x<=15;x++)for(let z=-16;z<=15;z++){
+    setVoxel(x,0,z,'basalt'); setVoxel(x,1,z,'basalt'); setVoxel(x,2,z,'basalt');
+    setVoxel(x,3,z,'sand');   setVoxel(x,4,z,'sand');
+  }
+  // mossy cobble plaza + grassy border strips at y=5
+  for(let x=-16;x<=15;x++)for(let z=-16;z<=15;z++){
+    const border=(x===-16||x===15||z===-16||z===15);
+    setVoxel(x,5,z,border?'leaf':'cobble');
+  }
+  // scatter plaza detail: grass tufts, pebbles, moss patches
+  for(let i=0;i<70;i++){
+    const x=-15+((Math.random()*30)|0), z=-15+((Math.random()*30)|0);
+    if(getV(x,6,z)) continue;
+    const r=Math.random();
+    if(r<0.4) setVoxel(x,6,z,'leaf2');
+    else if(r<0.7) setVoxel(x,6,z,'sand');
+    else setVoxel(x,6,z,'leaf');
+  }
+}
+function buildRetainingWall(){
+  // masonry retaining wall facing +Z at z=-2, y=6..11, x=-16..15
+  for(let x=-16;x<=15;x++){
+    for(let y=6;y<=11;y++){
+      if(y>=9 && (x===-16||x===15)) continue; // open corners above 9
+      setVoxel(x,y,-2,'stone');
+    }
+    setVoxel(x,12,-2,'stone'); // coping
+  }
+  // 3 recessed arched niches with hanging guild plaques
+  const niches=[-11,-1,9];
+  for(const nx of niches){
+    archHole(nx,7,-2,2,1);            // carve arch opening into wall face
+    archFrame(nx,7,-2,2,1,'stone');   // frame ring (offset into wall, no coplanar slab)
+    // niche interior back + recess floor
+    for(let dy=0;dy<3;dy++)for(let dx=-2;dx<=2;dx++) setVoxel(nx+dx,7+dy,-3,'stone');
+    setVoxel(nx,6,-3,'stone');
+    // hanging framed plaque (replaces interior voxels, offset from back wall)
+    addBox(nx,9.4,-3.4,2.2,2.6,0.25,'plaque',0.08);
+    addBox(nx,9.4,-3.55,2.6,3.0,0.12,'brass',0.08);
+    // small lantern above niche
+    setVoxel(nx,11,-1,'glow');
+  }
+}
+function buildStaircase(){
+  // stepped stone staircase x=9..13 climbing from lower plaza (y=5) to upper terrace (y=12)
+  for(let i=0;i<7;i++){
+    const topY=6+i, z0=-2-i;
+    for(let x=9;x<=13;x++)
+      for(let y=5;y<=topY;y++)
+        setVoxel(x,y,z0,'stone');
+  }
+  // side rails
+  for(let i=0;i<7;i++){
+    const topY=6+i, z0=-2-i;
+    setVoxel(8,topY+1,z0,'wood'); setVoxel(14,topY+1,z0,'wood');
+  }
+  // upper terrace floor (back half)
+  for(let x=-16;x<=15;x++)for(let z=-15;z<=-3;z++) setVoxel(x,12,z,'cobble');
+  // terrace edge parapet
+  for(let x=-16;x<=15;x++) setVoxel(x,13,-3,'stone');
+}
+function buildTerraceRailings(){
+  // brass/timber terrace railings with potted plants (front edge z=-3, y=13)
+  for(let x=-15;x<=8;x++){
+    if(x%3===0){ setVoxel(x,14,-3,'brass'); setVoxel(x,15,-3,'brass'); }
+    else setVoxel(x,14,-3,'wood');
+  }
+  // potted plants
+  for(const px of [-13,-7,-1]){
+    setVoxel(px,13,-4,'terracotta');
+    setVoxel(px,14,-4,'leaf'); setVoxel(px,15,-4,'leaf2');
+  }
+}
+function buildReservoir(){
+  // upper stone reservoir x=-13..-3, z=-13..-5, y=12..14
+  for(let x=-13;x<=-3;x++)for(let z=-13;z<=-5;z++){
+    setVoxel(x,12,z,'stone'); setVoxel(x,13,z,'stone');
+  }
+  // walls y=14
+  for(let x=-13;x<=-3;x++){ setVoxel(x,14,-13,'stone'); setVoxel(x,14,-5,'stone'); }
+  for(let z=-13;z<=-5;z++){ setVoxel(-13,14,z,'stone'); setVoxel(-3,14,z,'stone'); }
+  // water inside reservoir
+  waterRect(-12,-12,-4,-6,13);
+  // sluice gate frame at front (z=-5), opening x=-9..-7
+  for(let x=-13;x<=-3;x++){ if(x<-9||x>-7) setVoxel(x,13,-5,'wood'); }
+  setVoxel(-9,12,-5,'wood'); setVoxel(-7,12,-5,'wood');
+  // timber sluice gate (raised, water flows under)
+  S.gateBase=addBox(-8,12.6,-5.3,2.0,1.6,0.35,'wood',0.08);
+  // brass wheel on gate
+  setVoxel(-8,13.6,-5.6,'brass'); setVoxel(-8,13.7,-5.6,'brass');
+}
+function buildWaterfall(){
+  // stepped voxel waterfall from sluice (z=-5) down to lower canal (z=2)
+  const steps=[[-4,12],[-3,11],[-2,10],[-1,9],[0,8],[1,7],[2,7]];
+  for(const [z,y] of steps){
+    for(let x=-9;x<=-7;x++){
+      setVoxel(x,y,z,'stone');
+      addWater(x,y-0.0+0,z); // water on top of step
+    }
+  }
+  // falling water column beside the steps (x=-9..-7, thin)
+  for(let z=-4;z<=1;z++) for(let y=5;y<=11;y++) addWater(-8,y,z);
+  // splash basin
+  waterRect(-10,2,-6,3,5);
+}
+function buildLowerCanal(){
+  // recessed lower canal basin z=2..12, x=-14..-4, water at y=5
+  for(let x=-14;x<=-4;x++){
+    setVoxel(x,5,2,'stone'); setVoxel(x,5,12,'stone');
+  }
+  for(let z=2;z<=12;z++){ setVoxel(-14,5,z,'stone'); setVoxel(-4,5,z,'stone'); }
+  waterRect(-13,3,-5,11,5);
+  // canal side walls rising from plaza
+  for(let x=-14;x<=-4;x++){ setVoxel(x,6,2,'stone'); setVoxel(x,6,12,'stone'); }
+  for(let z=2;z<=12;z++){ setVoxel(-14,6,z,'stone'); setVoxel(-4,6,z,'stone'); }
+  // downstream timber canal lock gate at z=12
+  for(let x=-13;x<=-5;x++) if(x%2===0) setVoxel(x,6,12,'wood');
+  setVoxel(-13,7,12,'wood'); setVoxel(-5,7,12,'wood');
+  addBox(-9,6.4,12.4,1.6,1.8,0.3,'wood',0.08); // lock beam
+}
+function buildWaterwheel(){
+  // turning brass-and-timber waterwheel beside waterfall at x≈-9, z≈1
+  const g=new THREE.Group();
+  const R=2.2;
+  const hub=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.7,0.7),S.mats.brass);
+  g.add(hub);
+  for(let i=0;i<4;i++){
+    const sp=new THREE.Mesh(new THREE.BoxGeometry(0.28,R*2,0.28),S.mats.wood);
+    sp.rotation.z=i*Math.PI/4; g.add(sp);
+  }
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    const p=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.7,0.5),S.mats.wood);
+    p.position.set(Math.cos(a)*R,Math.sin(a)*R,0);
+    p.rotation.z=a; g.add(p);
+  }
+  const rim=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.3,0.3),S.mats.brass);
+  rim.position.set(0,0,0); g.add(rim);
+  g.position.set(-9,7.5,1.5);
+  g.rotation.y=Math.PI/2;
+  S.scene.add(g);
+  S.wheel=g; S.wheelBase=g.position.clone();
+  // stone support pylons (clearance so wheel never clips stone)
+  setVoxel(-11,6,1,'stone'); setVoxel(-11,7,1,'stone');
+  setVoxel(-7,6,1,'stone');  setVoxel(-7,7,1,'stone');
+}
+function buildGlasshouse(){
+  // Botanical glasshouse x=0..13, z=-13..-3 on upper terrace (floor y=12)
+  // checkered mosaic floor
+  for(let x=1;x<=12;x++)for(let z=-12;z<=-4;z++)
+    setVoxel(x,13,z,((x+z)%2===0)?'terracotta':'cream');
+  // walls with copper frame posts
+  for(let x=0;x<=13;x++){
+    setVoxel(x,14,-13,'copper'); setVoxel(x,14,-3,'copper');
+    setVoxel(x,15,-13,'copper'); setVoxel(x,15,-3,'copper');
+  }
+  for(let z=-13;z<=-3;z++){
+    setVoxel(0,14,z,'copper'); setVoxel(13,14,z,'copper');
+    setVoxel(0,15,z,'copper'); setVoxel(13,15,z,'copper');
+  }
+  // corner towers
+  for(const [cx,cz] of [[0,-13],[13,-13],[0,-3],[13,-3]]){
+    setVoxel(cx,16,cz,'copper'); setVoxel(cx,17,cz,'copper');
+  }
+  // stepped vaulted ribs of verdigris-copper framing
+  for(let i=0;i<5;i++){
+    const y=16+i;
+    setVoxel(2+i,y,-13,'copper'); setVoxel(11-i,y,-13,'copper');
+    setVoxel(2+i,y,-3,'copper');  setVoxel(11-i,y,-3,'copper');
+    setVoxel(0,y,-12+i,'copper'); setVoxel(13,y,-12+i,'copper');
+    setVoxel(0,y,-4-i,'copper');  setVoxel(13,y,-4-i,'copper');
+  }
+  setVoxel(7,21,-8,'copper'); // apex
+  // recessed translucent tinted glass panes (inset between posts)
+  for(let x=1;x<=12;x++){
+    if(x===7) continue;
+    setVoxel(x,14,-12,'glass'); setVoxel(x,14,-4,'glass');
+    setVoxel(x,15,-12,'glass'); setVoxel(x,15,-4,'glass');
+  }
+  for(let z=-12;z<=-4;z++){
+    if(z===-8) continue;
+    setVoxel(1,14,z,'glass'); setVoxel(12,14,z,'glass');
+    setVoxel(1,15,z,'glass'); setVoxel(12,15,z,'glass');
+  }
+  // gable glass
+  setVoxel(7,16,-12,'glass'); setVoxel(7,16,-4,'glass');
+  setVoxel(7,17,-8,'glass');
+  // door opening (front center)
+  setVoxel(7,14,-3,null); setVoxel(7,15,-3,null);
+  // miniature voxel ferns
+  for(const [fx,fz] of [[3,-10],[10,-10],[3,-6],[10,-6],[6,-5],[9,-11]]){
+    setVoxel(fx,14,fz,'terracotta');
+    setVoxel(fx,15,fz,'leaf'); setVoxel(fx+1,15,fz,'leaf2'); setVoxel(fx,15,fz+1,'leaf2');
+    setVoxel(fx,16,fz,'leaf');
+  }
+  // citrus trees
+  for(const [tx,tz] of [[5,-9],[11,-6]]){
+    setVoxel(tx,14,tz,'trunk'); setVoxel(tx,15,tz,'trunk');
+    setVoxel(tx,16,tz,'leaf'); setVoxel(tx+1,16,tz,'leaf'); setVoxel(tx-1,16,tz,'leaf');
+    setVoxel(tx,16,tz+1,'leaf'); setVoxel(tx,16,tz-1,'leaf'); setVoxel(tx,17,tz,'leaf2');
+    setVoxel(tx+1,15,tz,'citrus'); setVoxel(tx-1,16,tz,'citrus'); setVoxel(tx,16,tz-1,'citrus');
+  }
+  // warm glowing lanterns inside
+  for(const [lx,lz] of [[2,-11],[11,-11],[2,-5],[11,-5]]){
+    setVoxel(lx,16,lz,'glow');
+    addBox(lx,15.4,lz,0.3,0.5,0.3,'brass',0.06);
+  }
+}
+function buildBridge(){
+  // arched stepped cobblestone footbridge spanning lower canal x=-2..4, z=4..10
+  for(let x=-2;x<=4;x++){
+    for(let z=4;z<=10;z++){
+      const arch=(x===-2||x===4)?(z===7?0:1):0;
+      const h=(z===4||z===10)?2:(z===5||z===9)?3:(z===6||z===8)?4:5;
+      for(let y=5;y<5+h;y++) setVoxel(x,y,z,'cobble');
+    }
+  }
+  // carve arch opening under bridge
+  setVoxel(-1,5,7,null); setVoxel(0,5,7,null); setVoxel(1,5,7,null); setVoxel(2,5,7,null); setVoxel(3,5,7,null);
+  // terracotta-and-cream tile runner on bridge deck
+  for(let z=4;z<=10;z++){
+    const topY=(z===4||z===10)?7:(z===5||z===9)?8:(z===6||z===8)?9:10;
+    for(let x=-1;x<=3;x++) setVoxel(x,topY+1,z,((x+z)%2===0)?'terracotta':'cream');
+  }
+  // brass bollards + bridge lanterns
+  for(const z of [4,10]){
+    setVoxel(-2,8,z,'brass'); setVoxel(4,8,z,'brass');
+    setVoxel(-2,9,z,'glow');  setVoxel(4,9,z,'glow');
+  }
+  addBox(-2,8.6,4,0.35,1.4,0.35,'brass',0.06);
+  addBox(4,8.6,10,0.35,1.4,0.35,'brass',0.06);
+}
+function buildPlazaProps(){
+  // timber bench on plaza
+  addBox(-12,6.2,8,3.2,0.3,1.2,'wood',0.06);
+  addBox(-12,6.8,7.6,3.2,1.0,0.25,'wood',0.06);
+  addBox(-13.4,6.4,8,0.3,1.2,1.2,'wood',0.06);
+  addBox(-10.6,6.4,8,0.3,1.2,1.2,'wood',0.06);
+  // crates
+  addBox(-13,6.4,3,1.4,1.4,1.4,'wood',0.06);
+  addBox(-11.6,6.3,3.4,1.1,1.1,1.1,'terracotta',0.06);
+  addBox(-12.6,7.3,3.2,1.0,1.0,1.0,'wood',0.06);
+  // bollards along plaza
+  for(const [bx,bz] of [[-6,2],[0,2],[6,2],[-6,14],[0,14],[6,14]]){
+    setVoxel(bx,6,bz,'brass'); setVoxel(bx,7,bz,'glow');
+  }
+  // lantern posts
+  for(const [lx,lz] of [[-14,14],[14,-14],[-14,-14]]){
+    setVoxel(lx,6,lz,'wood'); setVoxel(lx,7,lz,'wood'); setVoxel(lx,8,lz,'glow');
+  }
+}
+function buildMistAndFireflies(){
+  // drifting voxel mist
+  const n=26;
+  const im=new THREE.InstancedMesh(boxGeo,S.mats.mist,n);
+  for(let i=0;i<n;i++){
+    const d={x:-12+Math.random()*18, y:5.5+Math.random()*2, z:2+Math.random()*10,
+             s:0.8+Math.random()*1.4, ph:Math.random()*6.28, sp:0.3+Math.random()*0.5};
+    S.mistData.push(d);
+    S.dummy.position.set(d.x,d.y,d.z); S.dummy.scale.setScalar(d.s); S.dummy.updateMatrix();
+    im.setMatrixAt(i,S.dummy.matrix);
+  }
+  S.scene.add(im); S.mist=im;
+  // fireflies
+  const fn=40;
+  const fm=new THREE.InstancedMesh(boxGeo,S.mats.fire,fn);
+  const fd=[];
+  for(let i=0;i<fn;i++){
+    fd.push({x:-14+Math.random()*28,y:6+Math.random()*10,z:-14+Math.random()*28,ph:Math.random()*6.28,sp:0.5+Math.random()});
+    S.dummy.scale.setScalar(0.12); S.dummy.updateMatrix();
+    fm.setMatrixAt(i,S.dummy.matrix);
+  }
+  S.scene.add(fm); S.fireflies=fm; S.fireflyData=fd;
+}
+
+/* ============================== 6. INSTANCED MESH EMISSION ============================== */
+function emitInstances(){
+  const groups={};
+  for(const [k,mat] of S.occ){
+    if(mat===null) continue;
+    const [x,y,z]=k.split(',').map(Number);
+    (groups[mat]=groups[mat]||[]).push([x,y,z]);
+  }
+  for(const mat in groups){
+    const arr=groups[mat];
+    const im=new THREE.InstancedMesh(boxGeo,S.mats[mat],arr.length);
+    arr.forEach((p,i)=>{
+      S.dummy.position.set(p[0],p[1],p[2]);
+      S.dummy.scale.setScalar(1); S.dummy.rotation.set(0,0,0); S.dummy.updateMatrix();
+      im.setMatrixAt(i,S.dummy.matrix);
+    });
+    im.castShadow=true; im.receiveShadow=true;
+    S.scene.add(im);
+  }
+  // water as one instanced batch (translucent, inset)
+  if(S.water.size){
+    const arr=[...S.water.keys()].map(k=>k.split(',').map(Number));
+    const im=new THREE.InstancedMesh(boxGeo,S.mats.water,arr.length);
+    arr.forEach((p,i)=>{
+      S.dummy.position.set(p[0],p[1],p[2]);
+      S.dummy.scale.set(0.88,0.16,0.88); // inset 0.06 from walls, top/bottom between integer planes
+      S.dummy.rotation.set(0,0,0); S.dummy.updateMatrix();
+      im.setMatrixAt(i,S.dummy.matrix);
+    });
+    im.receiveShadow=true;
+    S.scene.add(im);
+  }
+}
+
+/* ============================== 7. SKY & BACKGROUND ============================== */
+function buildSky(){
+  const c=document.createElement('canvas'); c.width=2; c.height=512;
+  const g=c.getContext('2d');
+  const gr=g.createLinearGradient(0,0,0,512);
+  gr.addColorStop(0,'#1a2340'); gr.addColorStop(0.45,'#3a3a6a');
+  gr.addColorStop(0.72,'#7a4a5a'); gr.addColorStop(0.9,'#c97a4a'); gr.addColorStop(1,'#e8a05a');
+  g.fillStyle=gr; g.fillRect(0,0,2,512);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(180,24,16),
+    new THREE.MeshBasicMaterial({map:t,side:THREE.BackSide,fog:false}));
+  S.scene.add(sky);
+}
+
+/* ============================== 8. ANIMATION ============================== */
+let lastT=0;
+function animate(t){
+  requestAnimationFrame(animate);
+  const dt=Math.min(0.05,(t-lastT)/1000||0); lastT=t;
+  if(!S.paused){
+    const time=t/1000;
+    if(S.wheel) S.wheel.rotation.z+=dt*0.6;
+    if(S.gateBase) S.gateBase.position.y=12.6+Math.sin(time*0.8)*0.15;
+    if(S.mist){
+      for(let i=0;i<S.mistData.length;i++){
+        const d=S.mistData[i];
+        S.dummy.position.set(d.x+Math.sin(time*d.sp+d.ph)*1.5, d.y+Math.sin(time*0.7+d.ph)*0.3, d.z+Math.cos(time*d.sp*0.7+d.ph)*1.0);
+        S.dummy.scale.setScalar(d.s); S.dummy.rotation.set(0,0,0); S.dummy.updateMatrix();
+        S.mist.setMatrixAt(i,S.dummy.matrix);
+      }
+      S.mist.instanceMatrix.needsUpdate=true;
+    }
+    if(S.fireflies){
+      for(let i=0;i<S.fireflyData.length;i++){
+        const d=S.fireflyData[i];
+        S.dummy.position.set(d.x+Math.sin(time*d.sp+d.ph)*2, d.y+Math.sin(time*1.3+d.ph)*1.2, d.z+Math.cos(time*d.sp+d.ph)*2);
+        S.dummy.scale.setScalar(0.1+0.06*Math.sin(time*3+d.ph)); S.dummy.rotation.set(0,0,0); S.dummy.updateMatrix();
+        S.fireflies.setMatrixAt(i,S.dummy.matrix);
+      }
+      S.fireflies.instanceMatrix.needsUpdate=true;
+    }
+    S.lights.forEach((l,i)=>{ l.intensity*=(1+0.06*Math.sin(time*5+i*2)); });
+  }
+  S.controls.update();
+  S.renderer.render(S.scene,S.camera);
+}
+
+/* ============================== 9. INTERACTION / HARNESS ============================== */
+function setOrbitAngle(rad){
+  const {r,y}=S.camHome;
+  S.camera.position.set(Math.sin(rad)*r, y, Math.cos(rad)*r);
+  S.camera.lookAt(S.target);
+  S.controls.target.copy(S.target);
+  S.controls.update();
+  S.renderer.render(S.scene,S.camera);
+}
+function setPaused(p){ S.paused=!!p; }
+function initHarness(){
+  window.__VOXEL_HARNESS={scene:S.scene,camera:S.camera,renderer:S.renderer,controls:S.controls,setOrbitAngle,setPaused};
+  addEventListener('resize',()=>{
+    S.camera.aspect=innerWidth/innerHeight;
+    S.camera.updateProjectionMatrix();
+    S.renderer.setSize(innerWidth,innerHeight);
+  });
+}
+
+/* ============================== 10. INIT ============================== */
+function init(){
+  initCore();
+  initLights();
+  initTextures();
+  buildSky();
+  buildPlinth();
+  buildBase();
+  buildRetainingWall();
+  buildStaircase();
+  buildTerraceRailings();
+  buildReservoir();
+  buildWaterfall();
+  buildLowerCanal();
+  buildWaterwheel();
+  buildGlasshouse();
+  buildBridge();
+  buildPlazaProps();
+  buildMistAndFireflies();
+  emitInstances();
+  initHarness();
+  requestAnimationFrame(animate);
+}
+init();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking Off</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">LLaDA3.0-Air-Preview (EXL3 4bpw + dense 4bpw)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">The Terraced Aqueduct &amp; Botanical Glasshouse &middot; 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux &middot; <a href="/target/llada3-air-preview-exl3-4bpw-dense4bpw-2x-dgx-spark-roce/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>
