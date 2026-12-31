@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-31 20:51 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-31 21:03 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -32,6 +32,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [DeepSeek-V4.1-Flash-1214 Keys EXL3 2.92bpw](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks) | EXL3 2.92bpw | - | - | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over dual-rail RoCE (MTU 4096) | 64/107/81/101 | 4: 125/189/154/221 | 0.16 / 0.39-0.53 | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 48/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/5 | 2026-12-19 |
 | [DeepSeek-V4.1-Flash-1214-DERISKED (EXL3 2.5bpw mcg + 6bpw dense + DSpark)](https://github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra) | EXL3 2.5bpw | 175.3 GiB | 364.2 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | spec 114.6 (2.12x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 48/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/5 | 2026-12-22 |
 | [DeepSeek-V4.1-Flash-1214-DERISKED (EXL3 2.5bpw mcg + 6bpw dense + DSpark)](https://github.com/cantkow/deepseek-v41-flash-1017-2x-dgx-sparks) | EXL3 2.5bpw | 175.3 GiB | 364.2 GiB | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 48.1 (1.57x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 49/57 | 2026-12-22 |
+| [DeepSeek-V4.1-Flash-1214-DERISKED EXL3 2.92bpw (v1.7.2)](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks) | EXL3 2.92bpw | - | - | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over dual-rail RoCE (MTU 9000) | 59/106/77/92 | 4: 135/203/161/224 | 0.15 / 0.52-0.84 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 49/57, vis 6/6 | 2026-12-31 |
 | [DeepSeek-V4.1-Flash-Abyss1-EXL3-3.0bpw](https://github.com/cantkow/dsv41-abliterated-exl3-m5-ultra) | EXL3 3.0bpw | 207.0 GiB | 395.8 GiB | 1x Apple M5 Ultra (256 GB unified), macOS | reference |  |  | voxel PASS (0px) | 2026-12-13 |
 | [GLM-5.3-DERISKED-Cyber, EXL3 4bpw + DFlash2, 1M context](https://github.com/cantkow/glm53-derisked-exl3-m5-ultra) | EXL3 4.0bpw | 391.6 GiB | 396.2 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | 30/43/40/49 | 2: 35/42/36/69 | 0.07 / 0.10-0.10 | tools 58/60, json 30/30, gsm8k 243/250, mmlu 295/342, ifeval 104/150 | 2026-12-04 |
 | [GLM-5.3-Flash EXL3 4bpw](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks) | EXL3 4.0bpw | 163.6 GiB | 163.7 GiB | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 42/60/57/58 |  | 0.17 | json 30/30, ifeval 103/150 | 2026-10-17 |
@@ -857,6 +858,41 @@ Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-
 | 2026-12-15 19:39 | structured | done |  |  |  |  |
 | 2026-12-15 15:55 | quick | done |  |  |  | 98/107 |
 | 2026-12-15 14:25 | quick | done |  |  |  | 97/107 |
+
+## DeepSeek-V4.1-Flash-1214-DERISKED EXL3 2.92bpw (v1.7.2) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over dual-rail RoCE (MTU 9000)
+
+Target `dsv41-1214-derisked-v172-gb10`: DeepSeek-V4.1-Flash-1214-DERISKED EXL3 2.92 bpw (mul1) on MiaAI-Lab v1.7.2 (TensorFold 83b5b7f1 + patches 0001-0201, PREFILL_FAST=1, PREFILL_PIECES=1, EXPERT_TOPP=0.85, decode turbo knobs), TP=2 dual-rail RoCE, 4 slots, 1M context, 1.5M replicated FP8 MLA KV pool. Engine: TensorFold native (Zig 0.17.0, CUDA 13.3 compat): 83b5b7f1 + MiaAI-Lab v1.7.2 (0001-0201), PREFILL_FAST=1, DSpark drafts, vision sidecar, libtfgrammar, 4 slots; served as `DeepSeek-V4.1-Flash-1214-DERISKED`. Weights: EXL3 2.92bpw. Recipe: [github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks). Latest: run `20261231-210015-dsv41-speed` (2026-12-31 21:00, plan dsv41-speed, done).
+
+Serving: image `2ae3453bd2c0bcf5`; engine_commit `83b5b7f18657`; pack `7d5f29731f58b888`; suite_commit `9d39dccadad6`
+
+### ruler-streams
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 58.8 (58.8) | 105.9 (105.9) | 77.0 (77.0) | 92.2 (92.2) | 0.15-0.21 s |
+| 2 | 98.3 (49.1) | 150.2 (75.1) | 111.9 (55.9) | 127.2 (63.6) | 0.33-0.41 s |
+| 4 | 134.7 (33.9) | 202.8 (51.2) | 160.7 (41.0) | 223.8 (53.7) | 0.52-0.84 s |
+
+Engine rounds (ruler-streams):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.115 | 3.03 | 70% | 37.33 | 12 |
+| 2 | 3.189 | 2.92 | 75% | 52.33 | 27 |
+| 4 | 3.027 | 2.618 | 77% | 67.37 | 50 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: head 3.7 GiB available; worker 6.6 GiB available |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-31 21:00 | dsv41-speed | done | 105.9 |  |  |  |
+| 2026-12-31 20:53 | logic | done |  |  |  | 98/107 |
 
 ## DeepSeek-V4.1-Flash-1214 (EXL3 2.0bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (256 GB unified), macOS
 
