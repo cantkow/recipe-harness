@@ -1,6 +1,53 @@
 # GLM-5.4 EXL3 (2.0bpw MoE + 3bpw Dense + DFlash2) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `glm54-exl3-2p0bpw-dense3bpw-dflash2-m5-ultra`: BobClawblaw/GLM-5.4-EXL3-2.0bpw-dense3bpw-mcg (rev cc16377f5af5, EXL3 2.00 bpw uniform routed MoE + 3.0 bpw dense/attention/shared + 6.0 bpw lm_head + load-time OCP MXFP8 kv_b + verbatim BF16 vision/kv_a/indexer, mcg codebook, 184.46 GiB, from zai-org/GLM-5.4-BF16@a546af7b525a) + Inferact/GLM-5.4-DFlash2 Q8 SK=4 calibrated block-8 speculative drafter (rev 395bae955efe), K-repacked Metal 4 NAX Split-K dense + single-class NAX MoE SK=4/SK=2 + Metal 4 NAX INT8 dense prefill + p64 MoE prefill + NAX tensor-core DSA indexer + NAX Flash-MLA + DFlash2-compatible prefix KV cache, BF16 KV, TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision --drafter) on one Apple M5 Ultra (512 GB). Engine: TensorFold native, Metal 4 NAX (glm_loop EXL3 mcg + Split-K NAX decode + NAX INT8 dense / p64 MoE prefill + NAX DSA indexer + DFlash2 Q8 + prefix KV cache + BF16 KV + vision). Weights: EXL3 2.0bpw + 3bpw dense (mcg), 754B params, 184.2 GiB weights, 187.8 GiB disk (184.24 GiB EXL3 checkpoint + 3.58 GiB DFlash2 drafter). Recipe: [github.com/cantkow/glm54-exl3-2p0bpw-m5-ultra](https://github.com/cantkow/glm54-exl3-2p0bpw-m5-ultra). Rendered from `stats/glm54-exl3-2p0bpw-dense3bpw-dflash2-m5-ultra.json` (4 runs); aggregate tok/s, total (a stream).
+Target `glm54-exl3-2p0bpw-dense3bpw-dflash2-m5-ultra`: BobClawblaw/GLM-5.4-EXL3-2.0bpw-dense3bpw-mcg (rev cc16377f5af5, EXL3 2.00 bpw uniform routed MoE + 3.0 bpw dense/attention/shared + 6.0 bpw lm_head + load-time OCP MXFP8 kv_b + verbatim BF16 vision/kv_a/indexer, mcg codebook, 184.46 GiB, from zai-org/GLM-5.4-BF16@a546af7b525a) + Inferact/GLM-5.4-DFlash2 Q8 SK=4 confidence-gated 2-step chained speculative drafter (rev 395bae955efe), K-repacked Metal 4 NAX Split-K m8/m16 dense + single-class NAX MoE SK=4/SK=2 + Metal 4 NAX INT8 p128 h4_mcg MoE R=4096 prefill + Q64 NAX DSA indexer + M64 NAX Flash-MLA + DFlash2-compatible prefix KV cache, BF16 KV, TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision --drafter) on one Apple M5 Ultra (512 GB). Engine: TensorFold native, Metal 4 NAX (glm_loop EXL3 mcg + Split-K m8/m16 NAX decode + NAX INT8 p128 h4_mcg MoE R=4096 prefill + M64 Flash-MLA + Q64 NAX DSA indexer + 2-step DFlash2 Q8 + prefix KV cache + BF16 KV + vision). Weights: EXL3 2.0bpw + 3bpw dense (mcg), 754B params, 184.2 GiB weights, 187.8 GiB disk (184.24 GiB EXL3 checkpoint + 3.58 GiB DFlash2 drafter). Recipe: [github.com/cantkow/glm54-exl3-2p0bpw-m5-ultra](https://github.com/cantkow/glm54-exl3-2p0bpw-m5-ultra). Rendered from `stats/glm54-exl3-2p0bpw-dense3bpw-dflash2-m5-ultra.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-31 14:33: run `20261231-143304-logic`
+
+Plan logic, done; served as `GLM-5.4`.
+
+Serving: engine_commit `f45779f447`; binary_sha256 `b3a921624368c53281241ce32f9318a207fa7d0354661c50542c0e0a817a080c`; served_model `{"object": "list", "data": [{"id": "GLM-5.4-EXL3-2.0bpw-dense3bpw-mcg", "object": "model",`; checkpoint `BobClawblaw/GLM-5.4-EXL3-2.0bpw-dense3bpw-mcg@cc16377f5af5 (mcg, 2.00 bpw uniform routed M`; chip `Apple M5 Ultra; 549755813888; 471040`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 49/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 53.7 | 16384 | 322.0 | 0.0 | 6.0 | - |
+| thinking on | 10/10 (100.0%) | 56.6 | 50176 | 691.6 | 1191.1 | 12.22 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 14.8 | 25.8 | 1.75 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 51.3 | 23.8 | 2.16x | 4/4 | 3.51 tok/rnd (63%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1191 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 49/57 (86.0%, 57 subj x 1); 0 errors, 0 cut, 36.2 tok/s (160s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 55.4 tok/s (152s) |
+| prefill | pass: 4411 tokens 541.4 tok/s (8.148 s), 17530 tokens 533.8 tok/s (32.842 s), 34925 tokens 530.6 tok/s (65.822 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21495 tokens; turn1 12017 tok @ 511.4 tok/s (23.496s), warm cache 88.7% (avg ttft 4.39s), 51.0 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 14.8 tok/s |
+| speculative | pass: drafted 51.3 vs plain 23.8 tok/s (2.16x); greedy parity 4/4 exact; engine 3.51 tok/rnd, 63% accept, 68.4 ms/rnd |
 
 ## 2026-12-31 11:48: run `20261231-114836-logic`
 

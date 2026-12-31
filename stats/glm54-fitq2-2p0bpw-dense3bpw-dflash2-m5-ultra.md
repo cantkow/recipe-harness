@@ -1,6 +1,53 @@
 # GLM-5.4 FITQ 2.0 (2.0bpw MoE + 3bpw Dense + DFlash2) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `glm54-fitq2-2p0bpw-dense3bpw-dflash2-m5-ultra`: BobClawblaw/GLM-5.4-FITQ2-2.0bpw-dense3bpw (rev c01575decf15, FITQ 2.0 fq2 2.00 bpw uniform routed MoE + fq3 3.0 bpw dense/attention/shared + fq6 6.0 bpw lm_head + load-time OCP MXFP8 kv_b + verbatim BF16 vision/kv_a/indexer, 184.04 GiB on disk / 184.63 GiB wired, from zai-org/GLM-5.4-BF16@a546af7b525a) + Inferact/GLM-5.4-DFlash2 Q8 SK=4 calibrated block-8 speculative drafter (rev 395bae955efe), K-contiguous Metal 4 NAX Split-K dense + direct-to-register NAX MoE SK=4/SK=2 + Metal 4 NAX INT8 (W*A8) dense & 8-SG MoE prefill + NAX tensor-core DSA indexer + NAX Flash-MLA + DFlash2-compatible prefix KV cache, BF16 KV, TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision --drafter) on one Apple M5 Ultra (512 GB). Engine: TensorFold native, Metal 4 NAX (glm_loop FITQ 2.0 fq2/fq3 + Split-K NAX decode + NAX INT8 dense/MoE prefill + NAX DSA indexer + DFlash2 Q8 + prefix KV cache + BF16 KV + vision). Weights: FITQ 2.0 2.0bpw + 3bpw dense, 754B params, 184.1 GiB weights, 187.7 GiB disk (184.14 GiB FITQ 2.0 checkpoint + 3.58 GiB DFlash2 drafter). Recipe: [github.com/cantkow/glm54-fitq2-2p0bpw-m5-ultra](https://github.com/cantkow/glm54-fitq2-2p0bpw-m5-ultra). Rendered from `stats/glm54-fitq2-2p0bpw-dense3bpw-dflash2-m5-ultra.json` (4 runs); aggregate tok/s, total (a stream).
+Target `glm54-fitq2-2p0bpw-dense3bpw-dflash2-m5-ultra`: BobClawblaw/GLM-5.4-FITQ2-2.0bpw-dense3bpw (rev c01575decf15, FITQ 2.0 fq2 2.00 bpw uniform routed MoE + fq3 3.0 bpw dense/attention/shared + fq6 6.0 bpw lm_head + load-time OCP MXFP8 kv_b + verbatim BF16 vision/kv_a/indexer, 184.04 GiB on disk / 184.63 GiB wired, from zai-org/GLM-5.4-BF16@a546af7b525a) + Inferact/GLM-5.4-DFlash2 Q8 SK=4 confidence-gated 2-step chained speculative drafter (rev 395bae955efe), K-contiguous Metal 4 NAX Split-K m8/m16 dense + direct-to-register NAX MoE SK=4/SK=2 + Metal 4 NAX INT8 p128 MoE R=4096 prefill + Q64 NAX DSA indexer + M64 NAX Flash-MLA + DFlash2-compatible prefix KV cache, BF16 KV, TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision --drafter) on one Apple M5 Ultra (512 GB). Engine: TensorFold native, Metal 4 NAX (glm_loop FITQ 2.0 fq2/fq3 + Split-K m8/m16 NAX decode + NAX INT8 p128 MoE R=4096 prefill + M64 Flash-MLA + Q64 NAX DSA indexer + 2-step DFlash2 Q8 + prefix KV cache + BF16 KV + vision). Weights: FITQ 2.0 2.0bpw + 3bpw dense, 754B params, 184.1 GiB weights, 187.7 GiB disk (184.14 GiB FITQ 2.0 checkpoint + 3.58 GiB DFlash2 drafter). Recipe: [github.com/cantkow/glm54-fitq2-2p0bpw-m5-ultra](https://github.com/cantkow/glm54-fitq2-2p0bpw-m5-ultra). Rendered from `stats/glm54-fitq2-2p0bpw-dense3bpw-dflash2-m5-ultra.json` (5 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-31 14:16: run `20261231-141642-logic`
+
+Plan logic, done; served as `GLM-5.4`.
+
+Serving: engine_commit `f45779f447`; binary_sha256 `b3a921624368c53281241ce32f9318a207fa7d0354661c50542c0e0a817a080c`; served_model `{"object": "list", "data": [{"id": "GLM-5.4-FITQ2-2.0bpw-dense3bpw", "object": "model", "c`; checkpoint `BobClawblaw/GLM-5.4-FITQ2-2.0bpw-dense3bpw@c01575decf15 (FITQ 2.0 fq2 2.00 bpw uniform rou`; chip `Apple M5 Ultra; 549755813888; 471040`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 48/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 55.0 | 16384 | 334.5 | 0.0 | 6.08 | - |
+| thinking on | 10/10 (100.0%) | 56.6 | 50176 | 583.6 | 1201.5 | 10.31 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 7.5 | 11.0 | 1.46 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 56.8 | 24.9 | 2.28x | 4/4 | 3.66 tok/rnd (69%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1201 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 48/57 (84.2%, 57 subj x 1); 0 errors, 1 cut, 40.4 tok/s (208s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 54.2 tok/s (147s) |
+| prefill | pass: 4384 tokens 575.8 tok/s (7.614 s), 17473 tokens 570.2 tok/s (30.642 s), 35063 tokens 564.7 tok/s (62.091 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21517 tokens; turn1 12020 tok @ 550.1 tok/s (21.85s), warm cache 88.7% (avg ttft 4.16s), 49.7 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 7.5 tok/s |
+| speculative | pass: drafted 56.8 vs plain 24.9 tok/s (2.28x); greedy parity 4/4 exact; engine 3.66 tok/rnd, 69% accept, 64.4 ms/rnd |
 
 ## 2026-12-31 11:31: run `20261231-113117-logic`
 
