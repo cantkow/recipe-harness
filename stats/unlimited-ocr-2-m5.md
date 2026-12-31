@@ -1,6 +1,6 @@
 # Unlimited-OCR-2, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `unlimited-ocr-2-m5`: Unlimited-OCR-2 bf16 as released, TensorFold native Metal (unlimited-ocr) on one M5 Ultra (131072-token window, one stream). Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/unlimited-ocr-2-m5-ultra](https://github.com/cantkow/unlimited-ocr-2-m5-ultra). Rendered from `stats/unlimited-ocr-2-m5.json` (16 runs); aggregate tok/s, total (a stream).
+Target `unlimited-ocr-2-m5`: Unlimited-OCR-2 bf16 as released, TensorFold native Metal (unlimited-ocr) on one M5 Ultra (131072-token window, one stream). Engine: TensorFold native, Metal. Weights: BF16 (Official), 3.3B params, 6.23 GiB weights, 6.4 GiB disk. Recipe: [github.com/cantkow/unlimited-ocr-2-m5-ultra](https://github.com/cantkow/unlimited-ocr-2-m5-ultra). Rendered from `stats/unlimited-ocr-2-m5.json` (16 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-06 10:42: run `20261106-104202-ocr`
 

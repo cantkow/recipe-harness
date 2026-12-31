@@ -25,6 +25,7 @@ from . import og as og_cards
 from . import recipe_catalog
 from . import recipes
 from . import stats as ledger
+from . import weights as weight_meta
 from .checks import gpu_demo as gpu_demo_check
 from .checks import images as images_check
 from .checks import logic as logic_check
@@ -50,16 +51,54 @@ CORE_SUITE_ORDER = (
 # Curated quantization, drafting, and cross-hardware comparison groups.
 QUANT_GROUPS = [
     {
+        "id": "hy41-flash-quants",
+        "title": "Hy4.1-flash: Official BF16 vs EXL3 & FITQ 2.0 (2.5/3.0bpw)",
+        "subtitle": "Official lossless BF16 (292.3 GiB resident / 410.3 GiB disk) on M5 Ultra 512 GB and 4x DGX Spark vs EXL3 and FITQ 2.0 2.5bpw dense4 (86.8 GiB) and 3.0bpw variants across 1x/2x DGX Spark and M5 Ultra.",
+        "category": "quantization",
+        "baseline": "hy41-flash-bf16-m5-ultra-512",
+        "targets": [
+            "hy41-flash-bf16-m5-ultra-512",
+            "hy41-flash-bf16-4x-dgx-spark-roce",
+            "hy41-flash-exl3-2p5bpw-dense4bpw-m5-ultra-512",
+            "hy41-flash-exl3-2p5bpw-dense4bpw-m5-ultra-256",
+            "hy41-flash-fitq2-2p5bpw-dense4bpw-m5-ultra-256",
+            "hy41-flash-exl3-2p5bpw-dense4bpw-2x-dgx-spark-roce",
+            "hy41-flash-fitq2-2p5bpw-dense4bpw-2x-dgx-spark-roce",
+            "hy41-flash-exl3-2p5bpw-dense4bpw-1x-dgx-spark",
+            "hy41-flash-fitq2-2p5bpw-dense4bpw-1x-dgx-spark",
+        ],
+    },
+    {
+        "id": "glm54-quants",
+        "title": "GLM-5.4: Official MXFP8 vs EXL3 & FITQ 2.0 (1.85-4.00bpw)",
+        "subtitle": "Official lossless MXFP8 (726.7 GiB on 2x M5 Ultra RDMA) vs EXL3 2.0/2.08/4.00bpw and FITQ 2.0 1.85/2.0bpw on 1x M5 Ultra 512 GB with DFlash2.",
+        "category": "quantization",
+        "baseline": "glm54-mxfp8-dflash2-2x-m5-ultra-rdma",
+        "targets": [
+            "glm54-mxfp8-2x-m5-ultra-rdma",
+            "glm54-mxfp8-dflash2-2x-m5-ultra-rdma",
+            "glm54-exl3-4p00bpw-m5-ultra",
+            "glm54-exl3-2p08bpw-m5-ultra",
+            "glm54-exl3-2p0bpw-dense3bpw-dflash2-m5-ultra",
+            "glm54-fitq2-2p0bpw-dense3bpw-dflash2-m5-ultra",
+            "glm54-fitq2-1p85bpw-m5-ultra",
+        ],
+    },
+    {
         "id": "ling33-flash-quants",
         "title": "Ling-3.3-flash: Official FP8 vs EXL3 & FITQ 2.0 2.5bpw + DSpark",
-        "subtitle": "Official lossless FP8 on 2x M5 Ultra RDMA vs EXL3 2.5bpw mul1 and FITQ 2.0 2.5bpw fq2p5 with DSpark on 1x M5 Ultra (512 GB) and 2x DGX Spark (TP=2 RoCE).",
+        "subtitle": "Official lossless FP8 (527.8 GiB) on 2x M5 Ultra RDMA vs EXL3 and FITQ 2.0 2.5bpw (171-178 GiB) with DSpark on 1x M5 Ultra (512 GB) and 2x/4x DGX Spark.",
         "category": "quantization",
         "baseline": "ling-33-flash-fp8-dspark-2x-m5-ultra-rdma",
         "targets": [
             "ling-33-flash-fp8-2x-m5-ultra-rdma",
             "ling-33-flash-fp8-dspark-2x-m5-ultra-rdma",
+            "ling-33-flash-exl3-2p5bpw-dense4bpw-dspark-m5-ultra-512",
+            "ling-33-flash-fitq2-2p5bpw-dense4bpw-dspark-m5-ultra-512",
             "ling-33-flash-exl3-2p5bpw-dspark-m5-ultra-512",
             "ling-33-flash-fitq2-2p5bpw-dspark-m5-ultra-512",
+            "ling-33-flash-exl3-2p5bpw-dspark-4x-dgx-spark-roce",
+            "ling-33-flash-fitq2-2p5bpw-dspark-4x-dgx-spark-roce",
             "ling-33-flash-exl3-2p5bpw-dspark-2x-dgx-spark-roce",
             "ling-33-flash-fitq2-2p5bpw-dspark-2x-dgx-spark-roce",
         ],
@@ -343,6 +382,12 @@ def _infer_family(target: str, model_name: str) -> str:
         ("ling-3.3", "Ling-3.3-flash"),
         ("ling-32", "Ling-3.2-flash"),
         ("ling-3.2", "Ling-3.2-flash"),
+        ("hy41-flash", "Hy4.1-flash"),
+        ("hy4.1-flash", "Hy4.1-flash"),
+        ("hy4-flash", "Hy4-flash"),
+        ("llada3", "LLaDA3.0-Air-Preview"),
+        ("llada-3", "LLaDA3.0-Air-Preview"),
+        ("magenta", "Magenta RealTime 3"),
         ("inkling", "Inkling-2-Small"),
         ("cyber-frost", "Cyber-Frost-35B"),
         ("qwen38-27b", "Qwen3.8-27B"),
@@ -1162,6 +1207,14 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         root=root,
     )
 
+    weights_info = weight_meta.resolve_weights(
+        target,
+        model_name=model_name,
+        description=description,
+        engine=engine_raw or engine_short,
+        explicit={**last, **tf},
+    )
+
     summary = {
         "target": target,
         "model_name": model_name,
@@ -1175,6 +1228,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "hw_short": hw_short,
         "engine": engine_raw or engine_short,
         "engine_short": engine_short,
+        "weights": weights_info,
         "description": description,
         "experimental": experimental,
         "modality": modality,
@@ -1592,6 +1646,7 @@ def _build_models(targets: list[dict]) -> list[dict]:
             "last_started": max(last_starteds) if last_starteds else "",
             "hardware": hw_list,
             "engines": engines_seen,
+            "weights": weight_meta.summarize_model_weights(ordered),
             "recipes": recipes_list,
             "best_speed": best_speed,
             "best_peak_agg": best_peak_agg,
@@ -1719,6 +1774,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
                 "recipe_repo": s.get("recipe_repo"),
                 "hw_key": s["hw_key"],
                 "hw_short": s["hw_short"],
+                "weights": s.get("weights"),
                 "run": r.get("run") or "",
                 "plan": r.get("plan") or "run",
                 "status": r.get("status") or "",
@@ -2680,7 +2736,18 @@ def _build_permalinks(
         if not slug:
             continue
         hws = ", ".join(h["hw_short"] for h in (mod.get("hardware") or []))
-        bits = [f"{mod['name']} tested across {mod['target_count']} config(s) and {mod['runs_count']} run(s) on {hws}."]
+        mw = mod.get("weights") or {}
+        w_bits = []
+        if mw.get("params"):
+            w_bits.append(mw["params"])
+        if mw.get("types"):
+            w_bits.append("/".join(x["short"] for x in mw["types"][:3]))
+        if mw.get("weight_range") and mw["weight_range"] != "-":
+            w_bits.append(f"{mw['weight_range']} weights")
+        if mw.get("disk_range") and mw["disk_range"] != "-":
+            w_bits.append(f"{mw['disk_range']} disk")
+        w_clause = f" ({', '.join(w_bits)})" if w_bits else ""
+        bits = [f"{mod['name']}{w_clause} tested across {mod['target_count']} config(s) and {mod['runs_count']} run(s) on {hws}."]
         bs = mod.get("best_speed")
         if bs:
             bits.append(f"Best speed: {bs['value']} {bs['unit']}.")
@@ -2717,7 +2784,16 @@ def _build_permalinks(
         tid = t["target"]
         model = t.get("model_name") or tid
         hw = t.get("hw_short") or t.get("hardware") or ""
-        t_parts = [f"{model} on {hw}."]
+        tw = t.get("weights") or {}
+        tw_parts = []
+        if tw.get("type_short") and tw["type_short"] != "Unknown":
+            tw_parts.append(tw["type_short"])
+        if tw.get("weight_gib") is not None:
+            tw_parts.append(f"{weight_meta.format_gib(tw['weight_gib'])} weights")
+        if tw.get("disk_gib") is not None:
+            tw_parts.append(f"{weight_meta.format_gib(tw['disk_gib'])} disk")
+        tw_clause = f" [{', '.join(tw_parts)}]" if tw_parts else ""
+        t_parts = [f"{model}{tw_clause} on {hw}."]
         if t.get("logic"):
             lo, lt = t["logic"].get("off"), t["logic"].get("thinking")
             if lo and lt:

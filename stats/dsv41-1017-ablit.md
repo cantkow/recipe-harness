@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-1017 EXL3 2.9bpw abliterated on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `dsv41-1017-ablit`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw abliterated, TensorFold native (Zig) TP=2 on two DGX Sparks, 4 slots, 1M window. Engine: TensorFold native (Zig, CUDA) + EXL3 TP=2 kit, recipe defaults (replay prefill, DSpark drafts, thinking on). Rendered from `stats/dsv41-1017-ablit.json` (3 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1017-ablit`: DeepSeek-V4.1-Flash-1017 EXL3 2.9 bpw abliterated, TensorFold native (Zig) TP=2 on two DGX Sparks, 4 slots, 1M window. Engine: TensorFold native (Zig, CUDA) + EXL3 TP=2 kit, recipe defaults (replay prefill, DSpark drafts, thinking on). Weights: EXL3 2.9bpw, 763B params, 196.3 GiB weights, 385.2 GiB disk (196.34 GiB EXL3 2.9bpw + 188.83 GiB Engram). Rendered from `stats/dsv41-1017-ablit.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-20 13:14: run `20261020-131445-dsv41-speed8`
 

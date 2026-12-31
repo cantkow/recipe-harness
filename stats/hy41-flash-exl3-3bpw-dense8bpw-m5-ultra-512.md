@@ -1,6 +1,6 @@
 # Hy4.1-flash EXL3 3.0bpw dense8 (mul1 + DFly2.1) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `hy41-flash-exl3-3bpw-dense8bpw-m5-ultra-512`: tencent/Hy4.1-flash EXL3 mul1 (3.0 bpw routed experts, 8-bit MLX affine backbone g64 + 8-bit Engram g32 + 5L DFly2.1 drafter TF_HY4_DRAFT_BITS=8 + 27L BF16 SigLIP2 ViT, from official BF16 rev e08355106a42), TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 mul1 routed experts + 8-bit MLX affine backbone + DFly2.1 8-bit + vision). Rendered from `stats/hy41-flash-exl3-3bpw-dense8bpw-m5-ultra-512.json` (1 runs); aggregate tok/s, total (a stream).
+Target `hy41-flash-exl3-3bpw-dense8bpw-m5-ultra-512`: tencent/Hy4.1-flash EXL3 mul1 (3.0 bpw routed experts, 8-bit MLX affine backbone g64 + 8-bit Engram g32 + 5L DFly2.1 drafter TF_HY4_DRAFT_BITS=8 + 27L BF16 SigLIP2 ViT, from official BF16 rev e08355106a42), TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 mul1 routed experts + 8-bit MLX affine backbone + DFly2.1 8-bit + vision). Weights: EXL3 3.0bpw + 8-bit dense, 220.3B params. Rendered from `stats/hy41-flash-exl3-3bpw-dense8bpw-m5-ultra-512.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-29 11:18: run `20261229-111803-logic`
 

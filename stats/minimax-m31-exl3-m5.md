@@ -1,6 +1,6 @@
 # MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `minimax-m31-exl3-m5`: MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/minimax-m31-flash-exl3-m5-ultra](https://github.com/cantkow/minimax-m31-flash-exl3-m5-ultra). Rendered from `stats/minimax-m31-exl3-m5.json` (33 runs); aggregate tok/s, total (a stream).
+Target `minimax-m31-exl3-m5`: MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: EXL3 3.06bpw, 431B params, 158.9 GiB weights, 158.9 GiB disk (158.9 GiB EXL3 3.06bpw weights incl. vision tower). Recipe: [github.com/cantkow/minimax-m31-flash-exl3-m5-ultra](https://github.com/cantkow/minimax-m31-flash-exl3-m5-ultra). Rendered from `stats/minimax-m31-exl3-m5.json` (33 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-29 18:24: run `20261029-182420-minimax-math500`
 

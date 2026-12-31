@@ -1,6 +1,6 @@
 # ricursiveAI Ripple-65B-Preview-NVFP4 (NVFP4 MLPs, bf16 attention) + DFlash2 drafter on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ripple-65b-nvfp4-dflash2-m5`: ricursiveAI Ripple-65B-Preview-NVFP4 + its DFlash2 drafter (bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/ripple-65b-nvfp4-m5-ultra](https://github.com/cantkow/ripple-65b-nvfp4-m5-ultra). Rendered from `stats/ripple-65b-nvfp4-dflash2-m5.json` (12 runs); aggregate tok/s, total (a stream).
+Target `ripple-65b-nvfp4-dflash2-m5`: ricursiveAI Ripple-65B-Preview-NVFP4 + its DFlash2 drafter (bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: NVFP4 MLPs + BF16 attn, 64.8B params, 53.3 GiB weights, 60.8 GiB disk (53.29 GiB NVFP4 model + 7.52 GiB DFlash2 drafter). Recipe: [github.com/cantkow/ripple-65b-nvfp4-m5-ultra](https://github.com/cantkow/ripple-65b-nvfp4-m5-ultra). Rendered from `stats/ripple-65b-nvfp4-dflash2-m5.json` (12 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-10 10:49: run `20261110-104937-structured`
 

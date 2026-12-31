@@ -1,6 +1,6 @@
 # ZONOS3 Mini on 1x NVIDIA RTX 5090 (32 GB), Linux
 
-Target `zonos3-mini-5090`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native CUDA (zonos3) on one RTX 5090 (text to speech, four requests at once). Engine: TensorFold native, CUDA. Recipe: [github.com/cantkow/zonos3-mini-rtx-5090](https://github.com/cantkow/zonos3-mini-rtx-5090). Rendered from `stats/zonos3-mini-5090.json` (67 runs); aggregate tok/s, total (a stream).
+Target `zonos3-mini-5090`: ZONOS3 Mini as released, fp32 arithmetic, TensorFold native CUDA (zonos3) on one RTX 5090 (text to speech, four requests at once). Engine: TensorFold native, CUDA. Weights: FP32 / BF16 (Official), 0.9B + codecs params, 30.4 GiB weights, 30.5 GiB disk. Recipe: [github.com/cantkow/zonos3-mini-rtx-5090](https://github.com/cantkow/zonos3-mini-rtx-5090). Rendered from `stats/zonos3-mini-5090.json` (67 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-18 18:36: run `20261118-183605-speech-edit`
 

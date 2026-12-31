@@ -1,6 +1,6 @@
 # Step-5-Preview, MLX 2-bit experts (8-bit rest) + MTP on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `step5-m5`: Step-5-Preview 2-bit (experts 2/128, rest 8/64, MTP, images), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/step5-m5.json` (7 runs); aggregate tok/s, total (a stream).
+Target `step5-m5`: Step-5-Preview 2-bit (experts 2/128, rest 8/64, MTP, images), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX 2-bit experts + 8-bit rest, 604B params, 167.0 GiB weights, 167.0 GiB disk. Rendered from `stats/step5-m5.json` (7 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-16 10:21: run `20261016-102144-pr903-final`
 

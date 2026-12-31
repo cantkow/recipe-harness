@@ -1,6 +1,6 @@
 # Gemma 4 12B, oQ8e (8-bit) + MTP assistant on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `gemma4-12b-oq8e-m5`: Gemma 4 12B oQ8e (8-bit, groups of 64), MTP assistant drafts, images, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/gemma4-12b-oq8e-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `gemma4-12b-oq8e-m5`: Gemma 4 12B oQ8e (8-bit, groups of 64), MTP assistant drafts, images, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: oQ8e 8-bit (g64), 12B params, 11.9 GiB weights, 12.7 GiB disk (11.90 GiB oQ8e 8-bit model + 0.82 GiB MTP assistant). Rendered from `stats/gemma4-12b-oq8e-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-16 17:54: run `20261016-175459-speed`
 

@@ -58,6 +58,9 @@ def main(argv=None) -> int:
     si.add_argument("--no-fetch-recipes", action="store_true", help="skip fetching live README.md/recipe.toml from GitHub (use local checkouts & registry only)")
     si.add_argument("--mirror", action="store_true", help="bundle full static GitHub repo mirrors (/git, /archives, /raw) from local mirror cache")
     si.add_argument("--no-mirror", action="store_true", help="disable auto-mirroring even when --deploy is set and local mirror cache exists")
+    wt = sub.add_parser("weights", help="audit resolved weight/disk specs across targets or measure a local checkpoint directory")
+    wt.add_argument("--measure", type=Path, help="measure exact weight_size_gib and disk_storage_gib for a local checkpoint directory")
+    wt.add_argument("--audit", action="store_true", help="list all targets with their resolved weight type, weight size, and disk storage")
     si.add_argument("--sync-mirrors", action="store_true", help="sync all public recipe repos plus TensorFold via gh/git into the mirror cache before building")
     si.add_argument("--mirror-cache", type=Path, help="override mirror cache directory (default ~/.cache/recipe-harness/mirrors)")
     si.add_argument("--require-og", action="store_true", help="require Pillow and verify 100%% per-page Open Graph social card coverage (auto-enabled with --deploy)")
@@ -716,10 +719,47 @@ def cmd_demo(a) -> int:
     return 0 if all_ok else 1
 
 
+def cmd_weights(a) -> int:
+    from . import site, weights as weight_meta
+    if a.measure:
+        m = weight_meta.measure_checkpoint_dir(a.measure)
+        print(f"files = {m['files']}")
+        print(f"weight_size_gib = {m['weight_size_gib']}")
+        print(f"disk_storage_gib = {m['disk_storage_gib']}")
+        if m["engram_gib"]:
+            print(f"# engram_gib = {m['engram_gib']}")
+        if m["ple_gib"]:
+            print(f"# ple_gib = {m['ple_gib']}")
+        return 0
+    ledger_dir = ROOT / "stats"
+    for p in sorted(ledger_dir.glob("*.json")):
+        try:
+            book = json.loads(p.read_text())
+        except Exception:
+            continue
+        tid = book.get("target") or p.stem
+        runs = book.get("runs") or []
+        last = runs[-1] if runs else {}
+        tf = site._target_toml(tid, ROOT)
+        mn = tf.get("model_name") or last.get("model_name") or last.get("model") or tid
+        w = weight_meta.resolve_weights(
+            tid,
+            model_name=mn,
+            description=tf.get("description") or last.get("description") or "",
+            engine=tf.get("engine") or last.get("engine") or "",
+            explicit={**last, **tf},
+        )
+        print(
+            f"{tid:54s} | {w['type_short']:14s} | wt={weight_meta.format_gib(w['weight_gib']):>10s} | "
+            f"disk={weight_meta.format_gib(w['disk_gib']):>10s} | {w.get('params') or '-'}"
+        )
+    return 0
+
+
 COMMANDS = {
     "run": cmd_run, "logic": cmd_logic, "voxel": cmd_voxel, "demo": cmd_demo, "stats": cmd_stats, "compare": cmd_compare, "export": cmd_export,
     "leaderboard": cmd_leaderboard, "tables": cmd_tables, "scrub": cmd_scrub, "targets": cmd_targets,
-    "plans": cmd_plans, "check": cmd_check, "site": cmd_site}
+    "plans": cmd_plans, "check": cmd_check, "site": cmd_site, "weights": cmd_weights}
 
 if __name__ == "__main__":
     sys.exit(main())

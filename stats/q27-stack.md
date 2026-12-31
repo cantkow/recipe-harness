@@ -1,6 +1,6 @@
 # q27-stack on ?
 
-Target `q27-stack`: . Engine: ?. Rendered from `stats/q27-stack.json` (4 runs); aggregate tok/s, total (a stream).
+Target `q27-stack`: . Engine: ?. Weights: MLX 4-bit, 27.8B params, 14.9 GiB weights, 18.6 GiB disk (14.98 GiB MLX 4-bit + 3.58 GiB DFlash2 drafter). Rendered from `stats/q27-stack.json` (4 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-16 23:49: run `20261016-234937-speed`
 

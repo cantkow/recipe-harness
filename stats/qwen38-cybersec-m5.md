@@ -1,6 +1,6 @@
 # Qwen3.8-27B-Cybersec, bf16, mixed-mode on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-cybersec-m5`: Qwen3.8-27B cybersec mixed-mode (recall + grounded) bf16, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/qwen38-cybersec-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `qwen38-cybersec-m5`: Qwen3.8-27B cybersec mixed-mode (recall + grounded) bf16, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: BF16 (Official), 27.8B params, 51.8 GiB weights, 51.8 GiB disk. Rendered from `stats/qwen38-cybersec-m5.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-16 12:14: run `20261116-121423-quick`
 

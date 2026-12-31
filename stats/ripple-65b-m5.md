@@ -1,6 +1,6 @@
 # ricursiveAI Ripple-65B-Preview (bf16) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ripple-65b-m5`: ricursiveAI Ripple-65B-Preview, bf16 release, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/ripple-65b-m5.json` (4 runs); aggregate tok/s, total (a stream).
+Target `ripple-65b-m5`: ricursiveAI Ripple-65B-Preview, bf16 release, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: BF16 (Official), 64.8B params, 120.7 GiB weights, 120.7 GiB disk. Rendered from `stats/ripple-65b-m5.json` (4 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-06 04:51: run `20261106-045115-speed`
 

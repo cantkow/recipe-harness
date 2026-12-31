@@ -1,6 +1,6 @@
 # Gemma 4 12B, MLX 4-bit + MTP assistant on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `gemma4-12b-m5`: Gemma 4 12B 4-bit (groups of 64), MTP assistant drafts, images, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Rendered from `stats/gemma4-12b-m5.json` (6 runs); aggregate tok/s, total (a stream).
+Target `gemma4-12b-m5`: Gemma 4 12B 4-bit (groups of 64), MTP assistant drafts, images, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX 4-bit (g64), 12B params, 6.3 GiB weights, 7.13 GiB disk (6.31 GiB 4-bit model + 0.82 GiB MTP assistant). Rendered from `stats/gemma4-12b-m5.json` (6 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-16 15:38: run `20261016-153843-thinking`
 

@@ -1,6 +1,6 @@
 # Unlimited-OCR-2, bf16 on 1x NVIDIA GB10 (DGX Spark class, 128 GB unified)
 
-Target `unlimited-ocr-2-gb10`: Unlimited-OCR-2 bf16 as released, TensorFold native CUDA (unlimited-ocr) on one GB10 (131072-token window, one stream). Engine: TensorFold native, CUDA. Recipe: [github.com/cantkow/unlimited-ocr-2-gb10](https://github.com/cantkow/unlimited-ocr-2-gb10). Rendered from `stats/unlimited-ocr-2-gb10.json` (5 runs); aggregate tok/s, total (a stream).
+Target `unlimited-ocr-2-gb10`: Unlimited-OCR-2 bf16 as released, TensorFold native CUDA (unlimited-ocr) on one GB10 (131072-token window, one stream). Engine: TensorFold native, CUDA. Weights: BF16 (Official), 3.3B params, 6.23 GiB weights, 6.4 GiB disk. Recipe: [github.com/cantkow/unlimited-ocr-2-gb10](https://github.com/cantkow/unlimited-ocr-2-gb10). Rendered from `stats/unlimited-ocr-2-gb10.json` (5 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-04 22:00: run `20261104-220009-ocr-match`
 

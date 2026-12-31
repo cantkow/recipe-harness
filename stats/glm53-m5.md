@@ -1,6 +1,6 @@
 # GLM-5.3-Flash, MLX 4-bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `glm53-m5`: GLM-5.3-Flash MLX 4-bit, TensorFold native on one M5 Ultra Mac (three streams, the full 1M window). Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/glm53-flash-mlx4bit-m5-ultra](https://github.com/cantkow/glm53-flash-mlx4bit-m5-ultra). Rendered from `stats/glm53-m5.json` (20 runs); aggregate tok/s, total (a stream).
+Target `glm53-m5`: GLM-5.3-Flash MLX 4-bit, TensorFold native on one M5 Ultra Mac (three streams, the full 1M window). Engine: TensorFold native, Metal. Weights: MLX 4-bit, 321B params, 169.2 GiB weights, 169.3 GiB disk. Recipe: [github.com/cantkow/glm53-flash-mlx4bit-m5-ultra](https://github.com/cantkow/glm53-flash-mlx4bit-m5-ultra). Rendered from `stats/glm53-m5.json` (20 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-09 12:55: run `20261109-125500-speed3`
 

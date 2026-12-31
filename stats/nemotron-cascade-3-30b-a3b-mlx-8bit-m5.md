@@ -1,6 +1,6 @@
 # NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX 8-bit g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nemotron-cascade-3-30b-a3b-mlx-8bit-m5`: NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX affine 8-bit g64 from canonical BF16, 1M context, 2 streams, thinking default, tools, xgrammar structured output) on TensorFold native Metal 4 (Apple M5 Ultra). Engine: TensorFold native, Metal 4 (nemotron_h MLX 8-bit g64, origin/main e3569f2440). Recipe: [github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx](https://github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx). Rendered from `stats/nemotron-cascade-3-30b-a3b-mlx-8bit-m5.json` (5 runs); aggregate tok/s, total (a stream).
+Target `nemotron-cascade-3-30b-a3b-mlx-8bit-m5`: NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX affine 8-bit g64 from canonical BF16, 1M context, 2 streams, thinking default, tools, xgrammar structured output) on TensorFold native Metal 4 (Apple M5 Ultra). Engine: TensorFold native, Metal 4 (nemotron_h MLX 8-bit g64, origin/main e3569f2440). Weights: MLX 8-bit (g64), 31.6B-A3B params, 31.3 GiB weights, 31.3 GiB disk. Recipe: [github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx](https://github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx). Rendered from `stats/nemotron-cascade-3-30b-a3b-mlx-8bit-m5.json` (5 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-22 01:08: run `20261222-voxel-demo94`
 

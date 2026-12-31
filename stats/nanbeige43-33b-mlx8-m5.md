@@ -1,6 +1,6 @@
 # Nanbeige4.3-33B, MLX 8-bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-mlx8-m5`: Nanbeige4.3-33B MLX 8-bit as published (fcmeyer/Nanbeige4.3-33B-MLX-8bit), TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal. Rendered from `stats/nanbeige43-33b-mlx8-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `nanbeige43-33b-mlx8-m5`: Nanbeige4.3-33B MLX 8-bit as published (fcmeyer/Nanbeige4.3-33B-MLX-8bit), TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal. Weights: MLX 8-bit, 33.1B params, 32.8 GiB weights, 32.8 GiB disk. Rendered from `stats/nanbeige43-33b-mlx8-m5.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-27 10:32: run `20261027-103259-quick`
 

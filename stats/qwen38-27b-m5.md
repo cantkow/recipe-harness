@@ -1,6 +1,6 @@
 # Qwen3.8-27B, MLX 4-bit + DFlash2 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-27b-m5`: Qwen3.8-27B MLX 4-bit + DFlash2, TensorFold native Metal on one M5 Ultra (262144-token window, 2 streams). Engine: TensorFold native, Metal. Rendered from `stats/qwen38-27b-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `qwen38-27b-m5`: Qwen3.8-27B MLX 4-bit + DFlash2, TensorFold native Metal on one M5 Ultra (262144-token window, 2 streams). Engine: TensorFold native, Metal. Weights: MLX 4-bit, 27.8B params, 14.9 GiB weights, 18.6 GiB disk (14.98 GiB MLX 4-bit + 3.58 GiB DFlash2 drafter). Rendered from `stats/qwen38-27b-m5.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-13 20:08: run `20261113-200821-agentic`
 

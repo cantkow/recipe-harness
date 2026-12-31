@@ -1,6 +1,6 @@
 # Hy4-flash (EXL3 4.0bpw MoE + 4bpw dense + DFly2) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `hy4-flash-exl3-4bpw-dense4bpw-m5`: Hy4-flash high-precision balanced EXL3 (4.0bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2). Rendered from `stats/hy4-flash-exl3-4bpw-dense4bpw-m5.json` (1 runs); aggregate tok/s, total (a stream).
+Target `hy4-flash-exl3-4bpw-dense4bpw-m5`: Hy4-flash high-precision balanced EXL3 (4.0bpw mul1 routed MoE + 4bpw dense/DFly2 + 5bpw q_a/kv_a/head + 6bpw embed + 8-bit GPU Engram, 128K context, 4 GiB prompt cache) served by TensorFold native Metal 4 NAX on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (hy4_flash EXL3 NAX + DFly2). Weights: EXL3 4.0bpw + 4bpw dense, 220B params, 135.1 GiB weights, 135.1 GiB disk. Rendered from `stats/hy4-flash-exl3-4bpw-dense4bpw-m5.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-16 14:17: run `20261216-141720-logic`
 

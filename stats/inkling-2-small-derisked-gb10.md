@@ -1,6 +1,6 @@
 # Inkling-2-Small-DERISKED EXL3 2.55bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `inkling-2-small-derisked-gb10`: Inkling-2-Small-DERISKED (512k context, vision + reasoning + structured output), TensorFold native CUDA v1.2 (0001-0089) on 2x NVIDIA DGX Spark (TP=2 over dual-rail RoCE, 2350 MHz cap). Engine: TensorFold native (Zig, CUDA): Inkling-2-Small EXL3 2.55bpw v1.2 (patches 0001-0089), DSpark drafts, libtfgrammar, vision, 4 slots. Rendered from `stats/inkling-2-small-derisked-gb10.json` (3 runs); aggregate tok/s, total (a stream).
+Target `inkling-2-small-derisked-gb10`: Inkling-2-Small-DERISKED (512k context, vision + reasoning + structured output), TensorFold native CUDA v1.2 (0001-0089) on 2x NVIDIA DGX Spark (TP=2 over dual-rail RoCE, 2350 MHz cap). Engine: TensorFold native (Zig, CUDA): Inkling-2-Small EXL3 2.55bpw v1.2 (patches 0001-0089), DSpark drafts, libtfgrammar, vision, 4 slots. Weights: EXL3 2.55bpw, 187.1 GiB weights, 187.1 GiB disk. Rendered from `stats/inkling-2-small-derisked-gb10.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-07 16:19: run `20261207-101935-dsv41-speed`
 

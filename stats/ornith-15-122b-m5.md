@@ -1,6 +1,6 @@
 # Ornith-1.5-122B, 4-bit MLX affine (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ornith-15-122b-m5`: Ornith-1.5-122B, 4-bit MLX affine with images, vllm-mlx on one M5 Ultra. Engine: vllm-mlx 0.6.0 (mlx-vlm 0.7.9, mlx-lm 0.31.3, mlx 0.32.4). Recipe: [github.com/cantkow/ornith-15-122b-mlx-m5-ultra](https://github.com/cantkow/ornith-15-122b-mlx-m5-ultra). Rendered from `stats/ornith-15-122b-m5.json` (1 runs); aggregate tok/s, total (a stream).
+Target `ornith-15-122b-m5`: Ornith-1.5-122B, 4-bit MLX affine with images, vllm-mlx on one M5 Ultra. Engine: vllm-mlx 0.6.0 (mlx-vlm 0.7.9, mlx-lm 0.31.3, mlx 0.32.4). Weights: MLX 4-bit (g64), 122.6B params, 64.8 GiB weights, 64.9 GiB disk. Recipe: [github.com/cantkow/ornith-15-122b-mlx-m5-ultra](https://github.com/cantkow/ornith-15-122b-mlx-m5-ultra). Rendered from `stats/ornith-15-122b-m5.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-20 11:17: run `20261020-111724-mlx-speed`
 

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import pdf as typeset
 from . import recipes
+from . import weights as weight_meta
 
 ROOT = Path(__file__).resolve().parent.parent
 LEDGER = ROOT / "stats"
@@ -36,12 +37,38 @@ def _r(x, n=1):
 
 
 def target_facts(name: str) -> dict:
-    """What the report labels a target with: its model, hardware and engine (the committed target file's own words)."""
+    """What the report labels a target with: its model, hardware, engine, and weight/storage specs."""
     try:
         t = tomllib.loads((ROOT / "targets" / f"{name}.toml").read_text())
     except (OSError, ValueError):
         return {}
-    return {k: t[k] for k in ("model_name", "hardware", "engine", "description", "recipe") if k in t}
+    keys = (
+        "model_name", "hardware", "engine", "description", "recipe",
+        "weight_type", "weight_size_gib", "disk_storage_gib", "params", "storage_note",
+    )
+    return {k: t[k] for k in keys if k in t}
+
+
+def _weights_line(target: str, facts: dict) -> str:
+    w = weight_meta.resolve_weights(
+        target,
+        model_name=facts.get("model_name") or "",
+        description=facts.get("description") or "",
+        engine=facts.get("engine") or "",
+        explicit=facts,
+    )
+    bits = []
+    if w.get("type") and w["type"] != "Unknown":
+        bits.append(w["type"])
+    if w.get("params"):
+        bits.append(f"{w['params']} params")
+    if w.get("weight_gib") is not None:
+        bits.append(f"{weight_meta.format_gib(w['weight_gib'])} weights")
+    if w.get("disk_gib") is not None:
+        bits.append(f"{weight_meta.format_gib(w['disk_gib'])} disk")
+    if w.get("note"):
+        bits.append(w["note"])
+    return f" Weights: {', '.join(bits[:4])}" + (f" ({bits[4]})." if len(bits) > 4 else ".") if bits else ""
 
 
 def _recipe_for(book: dict, facts: dict) -> dict[str, str] | None:
@@ -796,7 +823,10 @@ def record(run: Path, render_after: bool = True) -> Path | None:
     book = _json(path) or {"target": e["target"], "runs": []}
     prev = next((r for r in book["runs"] if r.get("run") == e["run"]), None)
     if isinstance(prev, dict):
-        for k in ("model_name", "hardware", "engine", "description", "recipe", "source", "started_utc"):
+        for k in (
+            "model_name", "hardware", "engine", "description", "recipe", "source", "started_utc",
+            "weight_type", "weight_size_gib", "disk_storage_gib", "params", "storage_note",
+        ):
             if prev.get(k) and not e.get(k):
                 e[k] = prev[k]
     book["runs"] = [r for r in book["runs"] if r.get("run") != e["run"]] + [e]
@@ -941,8 +971,9 @@ def section(b: dict) -> list[str]:
     facts = {**last, **target_facts(b["target"])}
     rec = _recipe_for(b, facts)
     rec_s = f" Recipe: [github.com/{rec['repo']}]({rec['url']})." if rec else ""
+    wt_s = _weights_line(b["target"], facts)
     out = [f"## {facts.get('model_name') or last.get('model')} on {facts.get('hardware') or b['target']}", "",
-            f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}; served as `{last.get('model')}`.{rec_s} "
+            f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}; served as `{last.get('model')}`.{wt_s}{rec_s} "
             f"Latest: run `{last['run']}` ({_when(_utc_stamp(last))}, plan {last.get('plan')}, {last.get('status')}).", ""]
     out += _run_lines(last, "###", img_prefix="stats/")
     out += ["### history", "", "| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |",
@@ -1177,8 +1208,9 @@ def target_markdown(b: dict) -> str:
     facts = {**b["runs"][-1], **target_facts(b["target"])}
     rec = _recipe_for(b, facts)
     rec_s = f" Recipe: [github.com/{rec['repo']}]({rec['url']})." if rec else ""
+    wt_s = _weights_line(b["target"], facts)
     out = [f"# {facts.get('model_name') or b['target']} on {facts.get('hardware') or '?'}", "",
-           f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}.{rec_s} Rendered from "
+           f"Target `{b['target']}`: {facts.get('description', '')}. Engine: {facts.get('engine', '?')}.{wt_s}{rec_s} Rendered from "
            f"`stats/{b['target']}.json` ({len(b['runs'])} runs); aggregate tok/s, total (a stream).", ""]
     for r in reversed(b["runs"]):
         out += [f"## {_when(_utc_stamp(r))}: run `{r['run']}`", "",
@@ -1286,17 +1318,27 @@ def overview(books: list[dict]) -> list[str]:
         m_label = facts.get("model_name") or last.get("model") or b["target"]
         rec = _recipe_for(b, facts)
         m_cell = f"[{m_label}]({rec['url']})" if rec else m_label
+        w = weight_meta.resolve_weights(
+            b["target"],
+            model_name=m_label,
+            description=facts.get("description") or "",
+            engine=facts.get("engine") or "",
+            explicit=facts,
+        )
+        wt_type = w.get("type_short") or "-"
+        wt_sz = weight_meta.format_gib(w.get("weight_gib"))
+        disk_sz = weight_meta.format_gib(w.get("disk_gib"))
         rows.append((m_label, facts.get("hardware") or "?",
-                     f"| {m_cell} | {facts.get('hardware', '?')} | {one_stream} | "
+                     f"| {m_cell} | {wt_type} | {wt_sz} | {disk_sz} | {facts.get('hardware', '?')} | {one_stream} | "
                      f"{f'{top}: ' + fmt(top) if top and top > 1 else ''} | {f'{min(t1):.2f}' if t1 else ''}{f' / {min(tt):.2f}-{max(tt):.2f}' if tt and top and top > 1 else ''} | "
                      f"{head} | {_when(_utc_stamp(last))[:10]} |"))
     if not rows:
         return []
     rows.sort(key=lambda r: (r[0], r[1]))
     return ["## Overview: by model and hardware", "",
-            "Aggregate tok/s as prose/code/structured/list; first token in seconds (one stream / the most streams).", "",
-            "| model | hardware | one stream | most streams: total | first token (s) | suite | measured |",
-            "|---|---|---:|---:|---:|---|---|"] + [r[2] for r in rows] + [""]
+            "Aggregate tok/s as prose/code/structured/list; first token in seconds (one stream / the most streams); weights = resident model weights, disk = total on-disk storage.", "",
+            "| model | type | weights | disk | hardware | one stream | most streams: total | first token (s) | suite | measured |",
+            "|---|---|---:|---:|---|---:|---:|---:|---|---|"] + [r[2] for r in rows] + [""]
 
 
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")

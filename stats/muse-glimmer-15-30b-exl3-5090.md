@@ -1,6 +1,6 @@
 # Muse-Glimmer-1.5-30B-DERISKED (EXL3 4bpw + INT4 drafter) on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `muse-glimmer-15-30b-exl3-5090`: Muse-Glimmer-1.5-30B-DERISKED (EXL3 4bpw mcg + INT4 assistant drafter + vision, 1M context, 24 GiB prompt cache) on TensorFold native CUDA (1x NVIDIA RTX 5090). Engine: TensorFold native, CUDA (EXL3 4bpw mcg + INT4 drafter). Rendered from `stats/muse-glimmer-15-30b-exl3-5090.json` (2 runs); aggregate tok/s, total (a stream).
+Target `muse-glimmer-15-30b-exl3-5090`: Muse-Glimmer-1.5-30B-DERISKED (EXL3 4bpw mcg + INT4 assistant drafter + vision, 1M context, 24 GiB prompt cache) on TensorFold native CUDA (1x NVIDIA RTX 5090). Engine: TensorFold native, CUDA (EXL3 4bpw mcg + INT4 drafter). Weights: EXL3 4.0bpw, 30B params, 16.5 GiB weights, 16.6 GiB disk. Rendered from `stats/muse-glimmer-15-30b-exl3-5090.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-22 01:02: run `20261222-voxel-demo94`
 

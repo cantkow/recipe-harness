@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-Abyss1-EXL3-3.0bpw on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `dsv41-abyss1-exl3-m5`: DeepSeek-V4.1-Flash-Abyss1 EXL3 3.0 bpw abliterated, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal 4 NAX + DSpark drafts. Recipe: [github.com/cantkow/dsv41-abliterated-exl3-m5-ultra](https://github.com/cantkow/dsv41-abliterated-exl3-m5-ultra). Rendered from `stats/dsv41-abyss1-exl3-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `dsv41-abyss1-exl3-m5`: DeepSeek-V4.1-Flash-Abyss1 EXL3 3.0 bpw abliterated, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal 4 NAX + DSpark drafts. Weights: EXL3 3.0bpw mcg + 6bpw dense, 763B params, 207.0 GiB weights, 395.8 GiB disk (206.99 GiB EXL3 3.0bpw + 188.83 GiB packed Engram). Recipe: [github.com/cantkow/dsv41-abliterated-exl3-m5-ultra](https://github.com/cantkow/dsv41-abliterated-exl3-m5-ultra). Rendered from `stats/dsv41-abyss1-exl3-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-13 18:58: run `20261213-185853-voxel`
 

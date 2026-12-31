@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B EXL3 4bpw + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen4-35b-a3b-exl3-5090`: Qwen/Qwen4-35B-A3B EXL3 4bpw (mul1 routed experts, lossless BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (default, optional Blackfrost/MTP) + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 262k, 1 stream, vision). Engine: TensorFold native, CUDA. Recipe: [github.com/cantkow/qwen4-35b-a3b-exl3-5090](https://github.com/cantkow/qwen4-35b-a3b-exl3-5090). Rendered from `stats/qwen4-35b-a3b-exl3-5090.json` (7 runs); aggregate tok/s, total (a stream).
+Target `qwen4-35b-a3b-exl3-5090`: Qwen/Qwen4-35B-A3B EXL3 4bpw (mul1 routed experts, lossless BF16 backbone/vision/MTP, FP8 PLE) + RadixArk DFlash2 block-8 drafter (default, optional Blackfrost/MTP) + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 262k, 1 stream, vision). Engine: TensorFold native, CUDA. Weights: EXL3 4.0bpw, 35B-A3B params, 22.9 GiB weights, 61.8 GiB disk (22.85 GiB GPU weights + 38.15 GiB mmap'd BF16 PLE + 0.74 GiB DFlash2). Recipe: [github.com/cantkow/qwen4-35b-a3b-exl3-5090](https://github.com/cantkow/qwen4-35b-a3b-exl3-5090). Rendered from `stats/qwen4-35b-a3b-exl3-5090.json` (7 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-09 17:08: run `20261209-170850-prefill-32k`
 

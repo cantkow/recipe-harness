@@ -1,6 +1,6 @@
 # qwen38-27b-5090-q35speed on ?
 
-Target `qwen38-27b-5090-q35speed`: . Engine: ?. Recipe: [github.com/cantkow/qwen38-27b-vision-rtx-5090](https://github.com/cantkow/qwen38-27b-vision-rtx-5090). Rendered from `stats/qwen38-27b-5090-q35speed.json` (3 runs); aggregate tok/s, total (a stream).
+Target `qwen38-27b-5090-q35speed`: . Engine: ?. Weights: MLX 4-bit, 27.8B params, 14.9 GiB weights, 18.6 GiB disk (14.98 GiB MLX 4-bit + 3.58 GiB DFlash2 drafter). Recipe: [github.com/cantkow/qwen38-27b-vision-rtx-5090](https://github.com/cantkow/qwen38-27b-vision-rtx-5090). Rendered from `stats/qwen38-27b-5090-q35speed.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-19 22:26: run `20261019-222616-thinking`
 

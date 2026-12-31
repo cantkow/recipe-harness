@@ -899,7 +899,20 @@ def _render_target(
 
     title = t.get("model_name") or tid
     ctx_s = _fmt_ctx((t.get("served") or {}).get("context_length"))
-    sub_bits = [b for b in (engine, ctx_s, f"{t.get('runs_count', 0)} run(s)", f"latest {t.get('last_date', '')}") if b]
+    tw = t.get("weights") or {}
+    wt_bits = []
+    if tw.get("type_short") and tw["type_short"] != "Unknown":
+        wt_bits.append(str(tw["type_short"]))
+    if tw.get("weight_gib") is not None and tw.get("disk_gib") is not None:
+        w_v, d_v = float(tw["weight_gib"]), float(tw["disk_gib"])
+        if abs(d_v - w_v) >= 0.5:
+            wt_bits.append(f"{w_v:.1f} GiB wt / {d_v:.1f} GiB disk")
+        else:
+            wt_bits.append(f"{d_v:.1f} GiB")
+    elif tw.get("weight_gib") is not None:
+        wt_bits.append(f"{float(tw['weight_gib']):.1f} GiB")
+    wt_s = " · ".join(wt_bits)
+    sub_bits = [b for b in (wt_s, engine, ctx_s, f"{t.get('runs_count', 0)} run(s)", f"latest {t.get('last_date', '')}") if b]
     _draw_title_block(draw, title, "  |  ".join(sub_bits), y=108, max_lines=2)
 
     kpis: list[tuple[str, str, str, tuple[int, int, int]]] = []
@@ -1146,7 +1159,16 @@ def _render_model(
         pills.append(("Torchlight PASS" if g_ok else "Torchlight 3D", C_PASS if g_ok else C_SPARK, False))
     _draw_header(draw, right_pills=pills[:3], kicker=f"MODEL  /  {slug}")
     hw_names = ", ".join(h.get("hw_short") or "" for h in hws if h.get("hw_short"))
-    _draw_title_block(draw, f"{mod['name']} Benchmarks", f"Tested across {mod.get('target_count', 0)} configuration(s) on {hw_names}.", y=108, max_lines=2)
+    mw = mod.get("weights") or {}
+    m_wt = []
+    if mw.get("params"):
+        m_wt.append(str(mw["params"]))
+    if mw.get("weight_range") and mw["weight_range"] != "-":
+        m_wt.append(f"weights {mw['weight_range']}")
+    if mw.get("disk_range") and mw["disk_range"] != "-":
+        m_wt.append(f"disk {mw['disk_range']}")
+    m_sub = f"{' | '.join(m_wt)}  |  {mod.get('target_count', 0)} config(s) on {hw_names}." if m_wt else f"Tested across {mod.get('target_count', 0)} configuration(s) on {hw_names}."
+    _draw_title_block(draw, f"{mod['name']} Benchmarks", m_sub, y=108, max_lines=2)
 
     kpis: list[tuple[str, str, str, tuple[int, int, int]]] = []
     bs = mod.get("best_speed")
@@ -3078,9 +3100,20 @@ def _render_run(
     checks = run.get("checks") or {}
     ck_pass = sum(1 for v in checks.values() if isinstance(v, dict) and v.get("ok") is True)
     ck_tot = len(checks)
+    tw = t.get("weights") or {}
+    rw_bits = []
+    if tw.get("type_short") and tw["type_short"] != "Unknown":
+        rw_bits.append(str(tw["type_short"]))
+    if tw.get("weight_gib") is not None and tw.get("disk_gib") is not None:
+        w_v, d_v = float(tw["weight_gib"]), float(tw["disk_gib"])
+        if abs(d_v - w_v) >= 0.5:
+            rw_bits.append(f"{w_v:.1f} GiB wt / {d_v:.1f} GiB disk")
+        else:
+            rw_bits.append(f"{d_v:.1f} GiB")
     sub_bits = [
         b
         for b in (
+            " · ".join(rw_bits) if rw_bits else "",
             f"commit {commit}" if commit else "",
             run.get("started") or rid,
             f"{ck_pass}/{ck_tot} checks ok" if ck_tot else "",

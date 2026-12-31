@@ -209,6 +209,39 @@ class SiteBuildTest(unittest.TestCase):
                 demo_scenes["torchlight-depths"].get("credit"),
                 "https://x.com/loktar00/status/2135188103421657434",
             )
+            # Verify weight size, type, and disk storage metadata across targets, models, recent runs, and quant groups
+            models_by_slug = {m["slug"]: m for m in summary["models"]}
+            self.assertIn("hy4-1-flash", models_by_slug)
+            hy41 = models_by_slug["hy4-1-flash"]
+            self.assertGreaterEqual(hy41["target_count"], 10)
+            self.assertEqual(hy41["weights"]["params"], "220.3B")
+            self.assertAlmostEqual(hy41["weights"]["weight_min_gib"], 86.75, places=1)
+            self.assertAlmostEqual(hy41["weights"]["weight_max_gib"], 292.3, places=1)
+            self.assertAlmostEqual(hy41["weights"]["disk_max_gib"], 410.29, places=1)
+
+            hy41_bf16 = by_id["hy41-flash-bf16-4x-dgx-spark-roce"]
+            self.assertEqual(hy41_bf16["weights"]["type_short"], "BF16")
+            self.assertEqual(hy41_bf16["weights"]["kind"], "official")
+            self.assertAlmostEqual(hy41_bf16["weights"]["weight_gib"], 292.3, places=1)
+            self.assertAlmostEqual(hy41_bf16["weights"]["disk_gib"], 410.29, places=1)
+
+            q4_fitq = by_id["qwen4-35b-a3b-fitq2-3bpw-mixed-m5"]
+            self.assertEqual(q4_fitq["weights"]["kind"], "fitq2")
+            self.assertAlmostEqual(q4_fitq["weights"]["weight_gib"], 13.72, places=2)
+            self.assertAlmostEqual(q4_fitq["weights"]["disk_gib"], 55.06, places=2)
+
+            qids = {g["id"] for g in summary["quant_groups"]}
+            self.assertIn("hy41-flash-quants", qids)
+            self.assertIn("glm54-quants", qids)
+            self.assertTrue(all(r.get("weights") for r in summary["recent_runs"][:10]))
+
+            hy41_tgt_html = (out / "target" / "hy41-flash-bf16-4x-dgx-spark-roce" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("292.3 GiB weights", hy41_tgt_html)
+            self.assertIn("410.3 GiB disk", hy41_tgt_html)
+
+            hy41_mod_html = (out / "models" / "hy4-1-flash" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("220.3B", hy41_mod_html)
+            self.assertIn("disk", hy41_mod_html)
             self.assertEqual(demo_scenes["torchlight-depths"].get("credit_label"), "@loktar00")
             for sid in demo_ids:
                 dh = out / "demos" / "gemini-4-neon" / f"{sid}.scene.html"
@@ -321,11 +354,13 @@ class SiteBuildTest(unittest.TestCase):
     def test_no_em_dashes_in_site_sources(self) -> None:
         from harness import mirror as mirror_mod
         from harness import og as og_mod
+        from harness import weights as weights_mod
 
         files = [
             Path(site.__file__),
             Path(og_mod.__file__),
             Path(mirror_mod.__file__),
+            Path(weights_mod.__file__),
             site.ROOT / "worker.js",
             *sorted(site.ASSETS.iterdir()),
         ]
@@ -363,6 +398,39 @@ class SiteBuildTest(unittest.TestCase):
                 demo_scenes["torchlight-depths"].get("credit"),
                 "https://x.com/loktar00/status/2135188103421657434",
             )
+            # Verify weight size, type, and disk storage metadata across targets, models, recent runs, and quant groups
+            models_by_slug = {m["slug"]: m for m in summary["models"]}
+            self.assertIn("hy4-1-flash", models_by_slug)
+            hy41 = models_by_slug["hy4-1-flash"]
+            self.assertGreaterEqual(hy41["target_count"], 10)
+            self.assertEqual(hy41["weights"]["params"], "220.3B")
+            self.assertAlmostEqual(hy41["weights"]["weight_min_gib"], 86.75, places=1)
+            self.assertAlmostEqual(hy41["weights"]["weight_max_gib"], 292.3, places=1)
+            self.assertAlmostEqual(hy41["weights"]["disk_max_gib"], 410.29, places=1)
+
+            hy41_bf16 = by_id["hy41-flash-bf16-4x-dgx-spark-roce"]
+            self.assertEqual(hy41_bf16["weights"]["type_short"], "BF16")
+            self.assertEqual(hy41_bf16["weights"]["kind"], "official")
+            self.assertAlmostEqual(hy41_bf16["weights"]["weight_gib"], 292.3, places=1)
+            self.assertAlmostEqual(hy41_bf16["weights"]["disk_gib"], 410.29, places=1)
+
+            q4_fitq = by_id["qwen4-35b-a3b-fitq2-3bpw-mixed-m5"]
+            self.assertEqual(q4_fitq["weights"]["kind"], "fitq2")
+            self.assertAlmostEqual(q4_fitq["weights"]["weight_gib"], 13.72, places=2)
+            self.assertAlmostEqual(q4_fitq["weights"]["disk_gib"], 55.06, places=2)
+
+            qids = {g["id"] for g in summary["quant_groups"]}
+            self.assertIn("hy41-flash-quants", qids)
+            self.assertIn("glm54-quants", qids)
+            self.assertTrue(all(r.get("weights") for r in summary["recent_runs"][:10]))
+
+            hy41_tgt_html = (out / "target" / "hy41-flash-bf16-4x-dgx-spark-roce" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("292.3 GiB weights", hy41_tgt_html)
+            self.assertIn("410.3 GiB disk", hy41_tgt_html)
+
+            hy41_mod_html = (out / "models" / "hy4-1-flash" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("220.3B", hy41_mod_html)
+            self.assertIn("disk", hy41_mod_html)
             self.assertEqual(demo_scenes["torchlight-depths"].get("credit_label"), "@loktar00")
             self.assertTrue((out / "modalities" / "demos" / "index.html").is_file())
             self.assertTrue((out / "modalities" / "games" / "index.html").is_file())
@@ -714,6 +782,62 @@ class SiteBuildTest(unittest.TestCase):
             self.assertEqual(hs, want_short, f"{tid}: got {hs}")
             if want_key.startswith("dgx-spark") or want_key == "gb10-1x":
                 self.assertEqual(site._engine_short("", hk), "TensorFold CUDA")
+
+    def test_weights_resolution_and_measurement(self) -> None:
+        from harness import stats as stats_mod
+        from harness import weights as weights_mod
+
+        # Explicit target TOML overrides take highest priority
+        w_exp = weights_mod.resolve_weights(
+            "custom-future-target",
+            model_name="Future-70B",
+            explicit={
+                "weight_type": "EXL3 3.25bpw",
+                "weight_size_gib": 28.4,
+                "disk_storage_gib": 31.9,
+                "params": "70B",
+                "storage_note": "28.4 GiB weights + 3.5 GiB drafter",
+            },
+        )
+        self.assertEqual(w_exp["type"], "EXL3 3.25bpw")
+        self.assertEqual(w_exp["type_short"], "EXL3 3.25bpw")
+        self.assertEqual(w_exp["kind"], "exl3")
+        self.assertEqual(w_exp["weight_gib"], 28.4)
+        self.assertEqual(w_exp["disk_gib"], 31.9)
+        self.assertEqual(w_exp["params"], "70B")
+
+        # Fallback description parsing for brand-new targets without explicit fields
+        w_desc = weights_mod.resolve_weights(
+            "brand-new-fitq2-target",
+            model_name="NewModel-35B-A3B FITQ 2.0 3.0bpw",
+            description="NewModel-35B-A3B FITQ 2.0 (55.06 GiB on disk, 13.72 GiB active GPU weights)",
+        )
+        self.assertEqual(w_desc["kind"], "fitq2")
+        self.assertEqual(w_desc["weight_gib"], 13.72)
+        self.assertEqual(w_desc["disk_gib"], 55.06)
+
+        # Local directory byte measurement helper (sparse files for instant GiB-scale test)
+        with tempfile.TemporaryDirectory() as tmp:
+            import os
+            p = Path(tmp)
+            f1 = p / "model-00001.safetensors"
+            f2 = p / "engram-00001.safetensors"
+            f1.touch()
+            f2.touch()
+            os.truncate(f1, int(12.5 * 1024**3))
+            os.truncate(f2, int(4.25 * 1024**3))
+            (p / "config.json").write_text("{}", encoding="utf-8")
+            m = weights_mod.measure_checkpoint_dir(p)
+            self.assertEqual(m["files"], 3)
+            self.assertAlmostEqual(m["disk_storage_gib"], 16.75, places=2)
+            self.assertAlmostEqual(m["weight_size_gib"], 16.75, places=2)
+            self.assertAlmostEqual(m["engram_gib"], 4.25, places=2)
+
+        # STATS.md overview table includes type, weights, and disk columns
+        md = stats_mod.markdown()
+        self.assertIn("| model | type | weights | disk | hardware |", md)
+        self.assertIn("292.3 GiB", md)
+        self.assertIn("410.3 GiB", md)
 
 
 if __name__ == "__main__":

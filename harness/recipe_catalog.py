@@ -23,6 +23,7 @@ from typing import Any
 
 from . import mirror as repo_mirror
 from . import recipes as recipe_registry
+from . import weights as weight_meta
 
 _GH_USER_AGENT = "recipe-harness-site-builder/1.0"
 _FENCE_RE = re.compile(r"```([a-zA-Z0-9_-]*)\n(.*?)```", re.DOTALL)
@@ -694,6 +695,7 @@ def collect_recipes(
             "last_date": last_date,
             "hardware": tags["hardware"],
             "formats": tags["formats"],
+            "weights": weight_meta.summarize_model_weights(linked) if linked else None,
             "modalities": tags["modalities"],
             "primary_modality": tags["primary_modality"],
             "engine": tags["engine"],

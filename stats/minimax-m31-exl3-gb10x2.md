@@ -1,6 +1,6 @@
 # MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 32k context on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `minimax-m31-exl3-gb10x2`: MiniMax-M3.1-Flash, Mia-AiLab EXL3 3.06 bpw as published, DSpark drafts, 32k x 2 streams, TensorFold native CUDA, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA. Rendered from `stats/minimax-m31-exl3-gb10x2.json` (5 runs); aggregate tok/s, total (a stream).
+Target `minimax-m31-exl3-gb10x2`: MiniMax-M3.1-Flash, Mia-AiLab EXL3 3.06 bpw as published, DSpark drafts, 32k x 2 streams, TensorFold native CUDA, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA. Weights: EXL3 3.06bpw, 431B params, 158.9 GiB weights, 158.9 GiB disk (158.9 GiB EXL3 3.06bpw weights incl. vision tower). Rendered from `stats/minimax-m31-exl3-gb10x2.json` (5 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-28 03:40: run `20261028-034040-quick`
 

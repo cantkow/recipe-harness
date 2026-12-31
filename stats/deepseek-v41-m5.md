@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-1017, 2/3-bit experts on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `deepseek-v41-m5`: DeepSeek-V4.1-Flash-1017, 2/3-bit experts with images and DSpark drafts, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/deepseek-v41-flash-mlx-m5-ultra](https://github.com/cantkow/deepseek-v41-flash-mlx-m5-ultra). Rendered from `stats/deepseek-v41-m5.json` (28 runs); aggregate tok/s, total (a stream).
+Target `deepseek-v41-m5`: DeepSeek-V4.1-Flash-1017, 2/3-bit experts with images and DSpark drafts, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX 2/3-bit experts + 8-bit dense, 763B params, 200.5 GiB weights, 389.4 GiB disk (200.52 GiB resident weights + 188.83 GiB mmap'd Engram on SSD). Recipe: [github.com/cantkow/deepseek-v41-flash-mlx-m5-ultra](https://github.com/cantkow/deepseek-v41-flash-mlx-m5-ultra). Rendered from `stats/deepseek-v41-m5.json` (28 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-23 02:17: run `20261023-021709-dsv41-quality-off`
 

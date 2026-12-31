@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B FITQ 2.0 (3.0 bpw mixed) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen4-35b-a3b-fitq2-3bpw-mixed-m5`: Qwen/Qwen4-35B-A3B FITQ 2.0 3.00 bpw mixed (20,480 Hessian-allocated fq2..fq4 routed experts + fq6 dense/attention/shared/lm_head, verbatim BF16 vision/MTP and host-mmap'd BF16 PLE; 55.06 GiB on disk, 13.72 GiB active GPU weights), TensorFold native Metal 4 NAX (TF_QWEN4_NAX_KERNELS=1, TF_QWEN4_Q8_BACKBONE=1) on one Apple M5 Ultra (64K BF16 KV, 1 stream, vision, thinking). Engine: TensorFold native, Metal 4 NAX (FITQ 2.0). Rendered from `stats/qwen4-35b-a3b-fitq2-3bpw-mixed-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `qwen4-35b-a3b-fitq2-3bpw-mixed-m5`: Qwen/Qwen4-35B-A3B FITQ 2.0 3.00 bpw mixed (20,480 Hessian-allocated fq2..fq4 routed experts + fq6 dense/attention/shared/lm_head, verbatim BF16 vision/MTP and host-mmap'd BF16 PLE; 55.06 GiB on disk, 13.72 GiB active GPU weights), TensorFold native Metal 4 NAX (TF_QWEN4_NAX_KERNELS=1, TF_QWEN4_Q8_BACKBONE=1) on one Apple M5 Ultra (64K BF16 KV, 1 stream, vision, thinking). Engine: TensorFold native, Metal 4 NAX (FITQ 2.0). Weights: FITQ 2.0 3.0bpw mixed, 35B-A3B params, 13.7 GiB weights, 55.1 GiB disk (13.72 GiB active GPU weights + 41.3 GiB mmap'd BF16 PLE). Rendered from `stats/qwen4-35b-a3b-fitq2-3bpw-mixed-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-23 00:41: run `20261223-004130-logic`
 

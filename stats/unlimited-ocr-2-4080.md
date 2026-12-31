@@ -1,6 +1,6 @@
 # Unlimited-OCR-2, bf16 on 1x NVIDIA RTX 4080 SUPER (16 GB), Windows 11
 
-Target `unlimited-ocr-2-4080`: Unlimited-OCR-2 bf16 as released, TensorFold native CUDA (unlimited-ocr) on one RTX 4080 SUPER (98304-token window, one stream). Engine: TensorFold native, CUDA. Recipe: [github.com/cantkow/unlimited-ocr-2-rtx-4080](https://github.com/cantkow/unlimited-ocr-2-rtx-4080). Rendered from `stats/unlimited-ocr-2-4080.json` (2 runs); aggregate tok/s, total (a stream).
+Target `unlimited-ocr-2-4080`: Unlimited-OCR-2 bf16 as released, TensorFold native CUDA (unlimited-ocr) on one RTX 4080 SUPER (98304-token window, one stream). Engine: TensorFold native, CUDA. Weights: BF16 (Official), 3.3B params, 6.23 GiB weights, 6.4 GiB disk. Recipe: [github.com/cantkow/unlimited-ocr-2-rtx-4080](https://github.com/cantkow/unlimited-ocr-2-rtx-4080). Rendered from `stats/unlimited-ocr-2-4080.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-03 18:00: run `20261103-180047-ocr`
 

@@ -1,6 +1,6 @@
 # Qwen3.8-Flash-Next, MLX 6-bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-mlx6bit-m5`: Qwen3.8-Flash-Next MLX 6-bit, TensorFold native on one M5 Ultra. Engine: TensorFold native, Metal. Recipe: [github.com/cantkow/qwen38-flashnext-mlx6bit-m5-ultra](https://github.com/cantkow/qwen38-flashnext-mlx6bit-m5-ultra). Rendered from `stats/qwen38-flashnext-mlx6bit-m5.json` (6 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-mlx6bit-m5`: Qwen3.8-Flash-Next MLX 6-bit, TensorFold native on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX 6-bit (g32), 180B params, 147.2 GiB weights, 147.2 GiB disk. Recipe: [github.com/cantkow/qwen38-flashnext-mlx6bit-m5-ultra](https://github.com/cantkow/qwen38-flashnext-mlx6bit-m5-ultra). Rendered from `stats/qwen38-flashnext-mlx6bit-m5.json` (6 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-11 00:00: run `evidence/2026-10-11-suite-rest`
 

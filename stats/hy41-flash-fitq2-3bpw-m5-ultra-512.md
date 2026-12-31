@@ -1,6 +1,6 @@
 # Hy4.1-flash FITQ 2.0 3.0bpw (fq3 + DFly2.1) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `hy41-flash-fitq2-3bpw-m5-ultra-512`: tencent/Hy4.1-flash FITQ 2.0 fq3 (3.0 bpw routed experts, lossless BF16 backbone + 4x BF16 Engram NVMe + 5L DFly2.1 built-in drafter + 27L SigLIP2 ViT, from official BF16 rev e08355106a42), TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX (hy4_flash FITQ 2.0 fq3 routed experts + BF16 backbone + DFly2.1 + vision). Rendered from `stats/hy41-flash-fitq2-3bpw-m5-ultra-512.json` (5 runs); aggregate tok/s, total (a stream).
+Target `hy41-flash-fitq2-3bpw-m5-ultra-512`: tencent/Hy4.1-flash FITQ 2.0 fq3 (3.0 bpw routed experts, lossless BF16 backbone + 4x BF16 Engram NVMe + 5L DFly2.1 built-in drafter + 27L SigLIP2 ViT, from official BF16 rev e08355106a42), TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX (hy4_flash FITQ 2.0 fq3 routed experts + BF16 backbone + DFly2.1 + vision). Weights: FITQ 2.0 3.0bpw (BF16 dense), 220.3B params. Rendered from `stats/hy41-flash-fitq2-3bpw-m5-ultra-512.json` (5 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-28 07:34: run `20261228-073447-demo-suite`
 

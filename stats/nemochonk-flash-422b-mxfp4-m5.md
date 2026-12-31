@@ -1,6 +1,6 @@
 # Mistral 5 Flash (NemoChonk-422B-A24B MXFP4) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `nemochonk-flash-422b-mxfp4-m5`: Mistral 5 Flash (NemoChonk-422B-A24B native MXFP4 + lossless LBF11 BF16, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk MXFP4 + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Rendered from `stats/nemochonk-flash-422b-mxfp4-m5.json` (15 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-flash-422b-mxfp4-m5`: Mistral 5 Flash (NemoChonk-422B-A24B native MXFP4 + lossless LBF11 BF16, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk MXFP4 + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Weights: MXFP4 (Official), 422B-A24B params, 241.0 GiB weights, 241.0 GiB disk (Official MXFP4 routed experts + lossless LBF11 BF16 dense). Rendered from `stats/nemochonk-flash-422b-mxfp4-m5.json` (15 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-21 00:24: run `20261221-002425-prefill`
 
