@@ -247,6 +247,8 @@ def _infer_tags(slug: str, desc: str, topics: list[str], toml_data: dict[str, An
             modalities.append("ocr")
         elif "zonos" in slug or "speech" in slug:
             modalities.append("speech")
+        elif "ltx-2" in slug or "ltx2" in slug or "video" in slug:
+            modalities.append("video")
         elif "moss-image" in slug or "ideogram" in slug or "image" in slug:
             modalities.append("image")
         elif "magenta" in slug or "music" in slug:
@@ -450,6 +452,8 @@ def _target_headline(t: dict[str, Any]) -> dict[str, Any] | None:
         return {"value": t["speech"].get("peak_conc_rt") or t["speech"].get("peak_rt"), "unit": "x RT", "label": "Speech RT"}
     if isinstance(t.get("music"), dict) and t["music"].get("peak_rt"):
         return {"value": t["music"]["peak_rt"], "unit": "x RT", "label": "Music RT"}
+    if isinstance(t.get("videos"), dict) and t["videos"].get("base_s"):
+        return {"value": t["videos"]["base_s"], "unit": "s", "label": t["videos"].get("base_label") or "512x320 25f"}
     if isinstance(t.get("images"), dict) and t["images"].get("best_1024_s"):
         return {"value": t["images"]["best_1024_s"], "unit": "s", "label": "1024px fast"}
     return None

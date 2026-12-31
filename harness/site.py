@@ -29,6 +29,7 @@ from . import weights as weight_meta
 from .checks import gpu_demo as gpu_demo_check
 from .checks import images as images_check
 from .checks import logic as logic_check
+from .checks import videos as videos_check
 from .checks import vision as vision_check
 from .checks import voxel as voxel_check
 
@@ -711,12 +712,15 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     has_ocr = "ocr" in all_checks
     has_speech = "speech" in all_checks or "speech-edit" in all_checks
     has_images = "images" in all_checks or any(r.get("images") for r in runs)
+    has_videos = "videos" in all_checks or any(r.get("videos") for r in runs)
     has_music = "music" in all_checks or any(r.get("music") for r in runs)
     has_agentic = bool({"agentic-off", "agentic-thinking", "agentic-hermes"} & all_checks)
     has_voxel = any(isinstance(r.get("voxel"), dict) and r["voxel"].get("scene_id") for r in runs)
     has_gpu_demos = any(isinstance(r.get("gpu_demos"), list) and r["gpu_demos"] for r in runs)
 
-    if has_music:
+    if has_videos:
+        modality = "video"
+    elif has_music:
         modality = "music"
     elif has_speech:
         modality = "speech"
@@ -1103,6 +1107,46 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
                 "ok": not (im.get("failures") or []),
             }
 
+    # Latest video generation metrics (qual + showcase demo clips with audio)
+    videos_latest = None
+    if has_videos:
+        vid_runs = [(r, r.get("videos")) for r in runs if isinstance(r.get("videos"), dict) and r["videos"].get("cases")]
+        if vid_runs:
+            vr, vd = vid_runs[-1]
+            vcases = vd["cases"]
+            base_key = next(
+                (k for k in ("bench-golden-beach", "bench-neon-rain", "bench-alpine-steam") if isinstance(vcases.get(k), dict) and vcases[k].get("s")),
+                next(iter(vcases.keys())),
+            )
+            base_c = vcases.get(base_key) if isinstance(vcases.get(base_key), dict) else {}
+            base_s_vals = [float(v) for v in (base_c.get("s"), base_c.get("repeat_s")) if v is not None]
+            base_s = min(base_s_vals) if base_s_vals else None
+            demo_c = vcases.get("demo-campfire-dusk") if isinstance(vcases.get("demo-campfire-dusk"), dict) else None
+            hero_c = next(
+                (vcases[k] for k in ("bench-golden-beach", "demo-campfire-dusk", "bench-neon-rain") if isinstance(vcases.get(k), dict) and vcases[k].get("poster_png")),
+                next((v for v in vcases.values() if isinstance(v, dict) and v.get("poster_png")), None),
+            )
+            videos_latest = {
+                "run": vr["run"],
+                "date": _day(_run_stamp(vr)),
+                "cases": vcases,
+                "cases_passed": sum(1 for v in vcases.values() if isinstance(v, dict) and v.get("status") == 200 and v.get("nb_frames")),
+                "cases_total": len(vcases),
+                "base_case": base_key,
+                "base_s": base_s,
+                "base_size": base_c.get("size") or "512x320",
+                "base_frames": base_c.get("nb_frames") or base_c.get("frames") or 25,
+                "base_label": f"{base_c.get('size') or '512x320'} {base_c.get('nb_frames') or 25}f",
+                "demo_s": demo_c.get("s") if isinstance(demo_c, dict) else None,
+                "demo_label": f"{demo_c.get('size') or '768x512'} {demo_c.get('nb_frames') or 49}f" if isinstance(demo_c, dict) else None,
+                "gallery_count": sum(1 for v in vcases.values() if isinstance(v, dict) and v.get("video_mp4")),
+                "benchmark_count": sum(1 for v in vcases.values() if isinstance(v, dict) and v.get("benchmark_id") and v.get("video_mp4")),
+                "hero_poster": hero_c.get("poster_png") if isinstance(hero_c, dict) else None,
+                "hero_thumb": (hero_c.get("poster_webp") or hero_c.get("poster_png")) if isinstance(hero_c, dict) else None,
+                "refusals": vd.get("refusals") or {},
+                "ok": not (vd.get("failures") or []),
+            }
+
     # Latest music generation metrics
     music_latest = None
     if has_music:
@@ -1255,6 +1299,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
         "ocr": ocr_latest,
         "speech": speech_summary,
         "images": images_latest,
+        "videos": videos_latest,
         "music": music_latest,
         "agentic": agentic_runs,
         "logic": logic_latest or None,
@@ -1300,6 +1345,7 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             "voxel": r.get("voxel") or None,
             "gpu_demos": r.get("gpu_demos") or None,
             "images": r.get("images") or None,
+            "videos": r.get("videos") or None,
             "checks": r.get("checks") or {},
         })
 
@@ -1424,7 +1470,9 @@ def _build_models(targets: list[dict]) -> list[dict]:
 
         # Primary modality
         mods = [x["modality"] for x in ordered]
-        if all(m == "music" for m in mods):
+        if all(m == "video" for m in mods):
+            modality = "video"
+        elif all(m == "music" for m in mods):
             modality = "music"
         elif all(m == "speech" for m in mods):
             modality = "speech"
@@ -1480,6 +1528,15 @@ def _build_models(targets: list[dict]) -> list[dict]:
                     "value": round(float(x["ocr"]["decode_max"]), 1),
                     "unit": "tok/s",
                     "source": "ocr",
+                    "target": x["target"],
+                    "hw_short": x["hw_short"],
+                    "hw_key": x["hw_key"],
+                }
+            elif modality == "video" and x.get("videos") and x["videos"].get("base_s"):
+                cand = {
+                    "value": round(float(x["videos"]["base_s"]), 2),
+                    "unit": "s/clip",
+                    "source": x["videos"].get("base_label") or "videos",
                     "target": x["target"],
                     "hw_short": x["hw_short"],
                     "hw_key": x["hw_key"],
@@ -1765,6 +1822,14 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
                     "total": len(rc),
                     "gallery": sum(1 for v in rc.values() if isinstance(v, dict) and v.get("image_png")),
                 }
+            r_vid_summary = None
+            if isinstance(r.get("videos"), dict) and r["videos"].get("cases"):
+                rc = r["videos"]["cases"]
+                r_vid_summary = {
+                    "passed": sum(1 for v in rc.values() if isinstance(v, dict) and v.get("status") == 200 and v.get("nb_frames")),
+                    "total": len(rc),
+                    "gallery": sum(1 for v in rc.values() if isinstance(v, dict) and v.get("video_mp4")),
+                }
             recent_pool.append({
                 "target": s["target"],
                 "model_name": s["model_name"],
@@ -1792,6 +1857,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
                 "games": r_games,
                 "gpu_demos_summary": r_gpu_summary,
                 "images_summary": r_img_summary,
+                "videos_summary": r_vid_summary,
                 "suite_count": sum(len(sc) for sc in (r.get("suite") or {}).values()),
             })
 
@@ -1921,6 +1987,24 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         }
         for bid, b in images_check.BENCHMARK_PROMPTS.items()
     }
+    video_benchmarks = {
+        bid: {
+            "id": b["id"],
+            "order": b["order"],
+            "kind": b["kind"],
+            "title": b["title"],
+            "category": b["category"],
+            "size": f"{b['width']}x{b['height']}",
+            "width": b["width"],
+            "height": b["height"],
+            "frames": b["frames"],
+            "fps": b["fps"],
+            "seed": b["seed"],
+            "focus": b["focus"],
+            "prompt": b["prompt"],
+        }
+        for bid, b in videos_check.BENCHMARK_VIDEO_PROMPTS.items()
+    }
 
     summary_payload = {
         "generated_utc": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
@@ -1987,6 +2071,7 @@ def compile_data(root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
         "voxel_scenes": voxel_scenes,
         "gpu_demo_scenes": gpu_demo_scenes,
         "image_benchmarks": image_benchmarks,
+        "video_benchmarks": video_benchmarks,
         "notes_sections": notes_sections,
         "targets": targets,
     }
@@ -2042,6 +2127,8 @@ def build(
         "/demos/*\n"
         "  Cache-Control: public, max-age=3600\n"
         "/images/*\n"
+        "  Cache-Control: public, max-age=3600\n"
+        "/videos/*\n"
         "  Cache-Control: public, max-age=3600\n"
         "/data/*\n"
         "  Cache-Control: public, max-age=120, must-revalidate\n"
@@ -2186,6 +2273,13 @@ def build(
         images_out_dir = out_dir / "images"
         shutil.copytree(images_src_dir, images_out_dir, dirs_exist_ok=True)
 
+    # Copy committed qualification & demo MP4 videos and poster frames for audio-video models
+    videos_out_dir: Path | None = None
+    videos_src_dir = root / "stats" / "videos"
+    if videos_src_dir.is_dir():
+        videos_out_dir = out_dir / "videos"
+        shutil.copytree(videos_src_dir, videos_out_dir, dirs_exist_ok=True)
+
     # Generate 1200x630 Open Graph / Twitter Card social graphics for every page before stamping HTML
     og_manifest = og_cards.generate_all(
         out_dir,
@@ -2196,6 +2290,7 @@ def build(
         voxel_dir=voxel_out_dir,
         demos_dir=demos_out_dir,
         images_dir=images_out_dir,
+        videos_dir=videos_out_dir,
         require_og=require_og,
     )
     if og_manifest:
@@ -2631,7 +2726,7 @@ def _build_permalinks(
     reserved_top = {
         "overview", "recipes", "recipe", "models", "logic", "leaderboard", "charts",
         "quant", "modalities", "compare", "notes", "target", "data", "og", "git",
-        "raw", "archives", "voxel", "demos", "images", "bobclawblaw", "cantkow", "tensorfold", "recipe-harness",
+        "raw", "archives", "voxel", "demos", "images", "videos", "bobclawblaw", "cantkow", "tensorfold", "recipe-harness",
     }
     if _write_permalink_stub(
         out_dir,
@@ -2717,6 +2812,7 @@ def _build_permalinks(
         ("demos", "Real-Time GPU Shaders & Graphics Benchmarks", "Five single-file WebGL2 GPU benchmarks (relativistic black hole lensing, infinite SDF fractal cathedral, 100K GPGPU curl-noise particles, liquid chrome and prismatic dispersion glass, and GPU Navier-Stokes fluid cymatics) audited in headless Chrome WebGL2."),
         ("games", "Torchlight Depths: Self-Playing 3D Isometric Game Benchmark", "Self-playing Three.js 3D isometric dungeon action game benchmark (prompt credit: @loktar00) audited live in headless Chrome for real-time FPS, attract-mode hero AI, window.__game API, first-input player handover, and zero console errors."),
         ("voxel", "3D Voxel Diorama & Demoscene Qualification", "Interactive Three.js 32x24x32 voxel dioramas and WebGL2 90s voxel demoscene benchmarks audited in headless Chrome WebGL for zero z-fighting, zero shader errors, and smooth choreography."),
+        ("video", "Audio-Video Generation Benchmarks & Demo Gallery", "Side-by-side LTX-2.5 official BF16 qualification and showcase MP4 videos with synchronized 48 kHz stereo audio across Apple M5 Ultra Metal, NVIDIA RTX 5090 CUDA, and NVIDIA DGX Spark GB10 CUDA."),
         ("image", "Image Generation Benchmarks & Reference Gallery", "Side-by-side 1024x1024 default benchmark test image gallery, latency, PSNR, byte-exact determinism, and image editing across Ideogram 4.6 Dev and MOSS-Image-SFT."),
         ("speech", "Speech Synthesis & Editing Benchmarks", "ZONOS3 Mini TTS and /v1/audio/edit benchmarks on RTX 5090 and Apple M5 Ultra."),
         ("ocr", "Document OCR Cross-Hardware Benchmarks", "Unlimited-OCR-2 bf16 throughput, similarity, and bounding-box drift across 4 GPU platforms."),
@@ -2803,6 +2899,12 @@ def _build_permalinks(
             t_parts.append(f"1-stream code: {c1['code']} tok/s.")
         if t.get("composite_quality") is not None:
             t_parts.append(f"Composite quality: {t['composite_quality']}%.")
+        if isinstance(t.get("videos"), dict):
+            vd = t["videos"]
+            b_lbl = vd.get("base_label") or "512x320 25f"
+            b_s = vd.get("base_s") or 0
+            gal_part = f", {vd['gallery_count']} playable MP4 clips" if vd.get("gallery_count") else ""
+            t_parts.append(f"Videos: {vd.get('cases_passed', 0)}/{vd.get('cases_total', 0)}, {b_lbl} {b_s:.2f} s{gal_part}.")
         if isinstance(t.get("images"), dict):
             im = t["images"]
             b_lbl = im.get("base_label") or "1024x1024"

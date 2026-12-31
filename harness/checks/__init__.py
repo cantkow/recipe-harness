@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..config import Target
-from . import agentic, asm, capacity, chain, gpu_demo, gsm8k, images, logic, memory, mmlu, music, ocr, recipe, refusal, server, speculative, speech, speech_edit, story, thinking, ttft, vision, voxel
+from . import agentic, asm, capacity, chain, gpu_demo, gsm8k, images, logic, memory, mmlu, music, ocr, recipe, refusal, server, speculative, speech, speech_edit, story, thinking, ttft, videos, vision, voxel
 
 REGISTRY = {
     "suite": recipe.suite,
@@ -36,6 +36,7 @@ REGISTRY = {
     "speech": speech.run,
     "speech-edit": speech_edit.run,
     "images": images.run,
+    "videos": videos.run,
     "music": music.run,
     "voxel": voxel.run,
     "gpu-demo": gpu_demo.run,

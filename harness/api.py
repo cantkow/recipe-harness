@@ -241,6 +241,48 @@ def music(base: str, body: dict, timeout: float = 600) -> dict:
         return {"status": -1, "audio": b"", "s": round(time.time() - t0, 3), "error": repr(e)[:500], "headers": {}}
 
 
+def videos(base: str, body: dict, timeout: float = 900, poll_s: float = 0.5) -> dict:
+    """Async POST /v1/videos -> poll GET /v1/videos/{id} -> download GET /v1/videos/{id}/content."""
+    t0 = time.time()
+    status, d = request(f"{base}/v1/videos", body, min(timeout, 60))
+    if status not in (200, 202) or not isinstance(d, dict) or not d.get("id"):
+        err = d if isinstance(d, str) else json.dumps(d)[:2000]
+        return {"status": status, "s": round(time.time() - t0, 3), "mp4": b"", "error": err}
+    vid = str(d["id"])
+    deadline = t0 + timeout
+    meta = d
+    conn_fails = 0
+    while time.time() < deadline:
+        st, info = request(f"{base}/v1/videos/{vid}", timeout=30)
+        if st == -1:
+            conn_fails += 1
+            if conn_fails >= 10:
+                return {"status": -1, "create_status": status, "id": vid, "s": round(time.time() - t0, 3), "mp4": b"", "meta": meta, "error": f"server unreachable during poll: {str(info)[:200]}"}
+        else:
+            conn_fails = 0
+        if st == 200 and isinstance(info, dict):
+            meta = info
+            state = str(info.get("status") or "")
+            if state == "completed":
+                break
+            if state in ("failed", "cancelled"):
+                err = str((info.get("error") or {}).get("message") if isinstance(info.get("error"), dict) else info.get("error") or state)
+                return {"status": 500, "create_status": status, "id": vid, "s": round(time.time() - t0, 3), "mp4": b"", "meta": meta, "error": err[:2000]}
+        time.sleep(poll_s)
+    else:
+        return {"status": -1, "create_status": status, "id": vid, "s": round(time.time() - t0, 3), "mp4": b"", "meta": meta, "error": f"timed out after {timeout}s"}
+
+    req = urllib.request.Request(f"{base}/v1/videos/{vid}/content", headers=_headers())
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            raw = r.read()
+            return {"status": r.status, "create_status": status, "id": vid, "s": round(time.time() - t0, 3), "mp4": raw, "meta": meta}
+    except urllib.error.HTTPError as e:
+        return {"status": e.code, "create_status": status, "id": vid, "s": round(time.time() - t0, 3), "mp4": b"", "meta": meta, "error": e.read().decode(errors="replace")[:2000]}
+    except Exception as e:
+        return {"status": -1, "create_status": status, "id": vid, "s": round(time.time() - t0, 3), "mp4": b"", "meta": meta, "error": repr(e)[:500]}
+
+
 def music_ws(
     base: str,
     ctrl: dict,

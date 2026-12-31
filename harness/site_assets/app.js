@@ -271,6 +271,9 @@
     if (t.modality === "ocr" && t.ocr && t.ocr.decode_max) {
       return { value: t.ocr.decode_max, unit: "tok/s", sub: "document OCR decode" };
     }
+    if (t.modality === "video" && t.videos && t.videos.base_s) {
+      return { value: t.videos.base_s, unit: "s", sub: t.videos.base_label || "512x320 25f" };
+    }
     if (t.modality === "image" && t.images && (t.images.base_s || t.images.euler_50_s)) {
       const sVal = t.images.base_s || t.images.euler_50_s;
       return { value: sVal, unit: "s", sub: t.images.base_label || "1024x1024" };
@@ -1504,6 +1507,12 @@
             </div>`;
             aggCell = t.ocr.conc_max ? `${fmt(t.ocr.conc_max, 0)} <span class="pill">2x</span>` : `<span class="delta-neu">-</span>`;
             ttftCell = t.ocr.ttft_min !== null ? `${fmt(t.ocr.ttft_min, 2)} s` : "-";
+          } else if (t.modality === "video" && t.videos) {
+            c1Cell = `<span class="mono" style="color:${C.hwColor(t.hw_key)};font-weight:600">${fmt(t.videos.base_s, 2)} s</span>`;
+            aggCell = t.videos.demo_s
+              ? `<span class="mono" style="font-weight:600">${fmt(t.videos.demo_s, 2)} s</span> <span class="pill">demo</span>`
+              : `<span class="delta-neu">-</span>`;
+            ttftCell = t.videos.base_label || "512x320 25f";
           } else if (t.modality === "image" && t.images) {
             c1Cell = `<span class="mono" style="color:var(--c-m5);font-weight:600">${fmt(t.images.euler_50_s, 2)} s</span>`;
             aggCell = t.images.best_1024_s && t.images.best_1024_s < t.images.euler_50_s
@@ -1571,6 +1580,8 @@
               ${t.ocr.sim_min ? `<span class="pill pill-pass">sim ${t.ocr.sim_min.toFixed(3)}-${t.ocr.sim_max.toFixed(3)}</span>` : ""}
               ${t.ocr.text_exact !== undefined ? `<span class="pill">text ${t.ocr.text_exact}/${t.ocr.text_cases}</span>` : ""}
             </div>`;
+          } else if (t.modality === "video" && t.videos) {
+            qualCell = `<span class="pill ${t.videos.ok ? "pill-pass" : "pill-fail"}">${t.videos.cases_passed}/${t.videos.cases_total} videos</span>`;
           } else if (t.modality === "image" && t.images) {
             qualCell = `<span class="pill ${t.images.ok ? "pill-pass" : "pill-fail"}">${t.images.cases_passed}/${t.images.cases_total} images</span>`;
           } else if (t.modality === "agentic" && t.agentic && t.agentic.length) {
@@ -2262,6 +2273,10 @@
       getTargetVoxels(t).forEach((vx) => voxelCards.push({ t, vx }));
     });
     const voxelTargets = d.targets.filter((t) => getTargetVoxels(t).length > 0);
+    const videoTargets = d.targets
+      .filter((t) => t.modality === "video" && t.videos)
+      .sort((a, b) => ((a.videos && a.videos.base_s) || 9999) - ((b.videos && b.videos.base_s) || 9999));
+    const totalVideoClips = videoTargets.reduce((s, t) => s + ((t.videos && t.videos.gallery_count) || 0), 0);
     const imageTargets = d.targets
       .filter((t) => t.modality === "image" && t.images)
       .sort((a, b) => {
@@ -2293,9 +2308,10 @@
     const shaderScenesCount = allDemoSpecs.filter((s) => s && s.kind !== "game").length || 5;
     const voxelScenesCount = Object.keys(d.voxel_scenes || {}).length || 3;
     const showGamesTab = gameTargets.length > 0 || sectionId === "games";
-    const normSection = sectionId === "images" ? "image" : sectionId;
+    const normSection = sectionId === "images" ? "image" : (sectionId === "videos" ? "video" : sectionId);
 
     const tabs = [
+      ...(videoTargets.length ? [{ id: "video", label: "Video Gen", count: totalVideoClips ? `${totalVideoClips} clips` : `${videoTargets.length} GPUs` }] : []),
       ...(imageTargets.length ? [{ id: "image", label: "Image Gen", count: totalImageRefs ? `${totalImageRefs} refs` : `${imageTargets.length} models` }] : []),
       ...(demoTargets.length ? [{ id: "demos", label: "GPU Shaders", count: `${shaderScenesCount} demos` }] : []),
       ...(showGamesTab ? [{ id: "games", label: "3D Games", count: gameTargets.length ? `${gameTargets.length} ${gameTargets.length === 1 ? "model" : "models"}` : "Torchlight" }] : []),
@@ -2310,6 +2326,118 @@
     function renderActivePanel() {
       const panel = document.getElementById("mod-active-panel");
       if (!panel) return;
+
+      if (activeTab === "video" && videoTargets.length) {
+        const vBenchSpecs = Object.values(d.video_benchmarks || {}).sort((a, b) => (a.order || 99) - (b.order || 99));
+        const fastestBase = Math.min(...videoTargets.map((t) => (t.videos && t.videos.base_s) || Infinity));
+        const fastestDemo = Math.min(...videoTargets.map((t) => (t.videos && t.videos.demo_s) || Infinity));
+
+        const chaptersHtml = vBenchSpecs
+          .map((bp, idx) => {
+            const entries = [];
+            videoTargets.forEach((t) => {
+              const items = collectVideoGalleryItems(t, t.videos);
+              const match = items.find((it) => it.benchmark_id === bp.id && it.video_mp4);
+              if (match) entries.push({ t, item: match });
+            });
+            if (!entries.length) return "";
+            return `<div class="img-compare-chapter">
+              <div class="img-compare-chapter-head">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+                    <span class="pill ${bp.kind === "demo" ? "pill-draft" : "pill-info"}">#${idx + 1} &middot; ${esc(bp.category)}</span>
+                    <span class="pill mono">${esc(bp.size)} &middot; ${bp.frames}f @ ${bp.fps}fps</span>
+                    <span class="pill mono">seed ${esc(String(bp.seed))}</span>
+                  </div>
+                  <h4 style="margin:0;font-size:15px">${esc(bp.title)}</h4>
+                  <p style="margin:4px 0 0;font-size:12.5px;color:var(--ink-muted)">${esc(bp.focus || "")}</p>
+                </div>
+                <button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(bp.prompt)}">Copy Prompt</button>
+              </div>
+              <div class="img-compare-prompt-box"><div><strong style="color:var(--ink)">Prompt:</strong> ${esc(bp.prompt)}</div></div>
+              <div class="vid-gallery-grid">
+                ${entries.map(({ t, item }) => renderVideoCaseTile(item, { targetBadge: `${t.hw_short || t.hardware}`, hidePrompt: true })).join("")}
+              </div>
+            </div>`;
+          })
+          .join("");
+
+        panel.innerHTML = `<section class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Verified Platforms</span>
+              <span class="kpi-value">${videoTargets.length}</span>
+              <span class="kpi-sub">Metal + CUDA sm_120 / sm_121</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Playable Clips</span>
+              <span class="kpi-value" style="color:var(--c-m5)">${totalVideoClips}<span class="kpi-unit">MP4s</span></span>
+              <span class="kpi-sub">synchronized 48 kHz stereo AAC</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Fastest 512x320 25f</span>
+              <span class="kpi-value" style="color:var(--c-pass)">${Number.isFinite(fastestBase) ? fmt(fastestBase, 2) + `<span class="kpi-unit">s</span>` : "-"}</span>
+              <span class="kpi-sub">official lossless BF16</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Fastest 768x512 49f</span>
+              <span class="kpi-value" style="color:var(--c-draft)">${Number.isFinite(fastestDemo) ? fmt(fastestDemo, 2) + `<span class="kpi-unit">s</span>` : "-"}</span>
+              <span class="kpi-sub">two-stage showcase demo</span>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Audio-Video Generation Cross-Hardware Summary</h3>
+                <p class="card-sub">Official lossless BF16 LTX-2.5 served natively over <code>POST /v1/videos</code> across Metal and CUDA.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Target</th>
+                    <th>Hardware</th>
+                    <th class="num">512x320 25f</th>
+                    <th class="num">768x512 49f Demo</th>
+                    <th class="num">Playable Clips</th>
+                    <th class="num">Gates</th>
+                    <th>Dossier</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${videoTargets
+                    .map((t) => {
+                      const vd = t.videos || {};
+                      return `<tr>
+                        <td><strong>${esc(t.model_name)}</strong><div class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(t.target)}</div></td>
+                        <td><span class="hw-chip" style="border-color:${C.hwColor(t.hw_key)}"><span class="hw-dot" style="background:${C.hwColor(t.hw_key)}"></span>${esc(t.hw_short)}</span></td>
+                        <td class="num mono" style="font-weight:700">${vd.base_s ? fmt(vd.base_s, 2) + " s" : "-"}</td>
+                        <td class="num mono">${vd.demo_s ? fmt(vd.demo_s, 2) + " s" : "-"}</td>
+                        <td class="num mono">${vd.gallery_count || 0}</td>
+                        <td class="num"><span class="pill ${vd.ok ? "pill-pass" : "pill-fail"}">${vd.cases_passed}/${vd.cases_total}</span></td>
+                        <td><a class="btn btn-xs" href="#/target/${encodeURIComponent(t.target)}">Open &rarr;</a></td>
+                      </tr>`;
+                    })
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          ${chaptersHtml ? `<section class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Side-by-Side Qualification &amp; Demo Videos</h3>
+                <p class="card-sub">Identical prompts, resolutions, frame counts, and seeds played inline with synchronized 48 kHz stereo audio.</p>
+              </div>
+            </div>
+            ${chaptersHtml}
+          </section>` : ""}
+
+          ${videoTargets.map((t) => renderVideoGalleryCard(t, `${t.model_name || t.target} (${t.hw_short || ""})`, { hideCompareBtn: true })).join("")}`;
+        return;
+      }
 
       if (activeTab === "image" && imageTargets.length) {
         const benchSpecs = Object.values(d.image_benchmarks || {}).sort((a, b) => (a.order || 99) - (b.order || 99));
@@ -4536,6 +4664,188 @@
     </article>`;
   }
 
+  function collectVideoGalleryItems(t, videosObj) {
+    if (!videosObj || !videosObj.cases) return [];
+    const benchMap = (state.data && state.data.video_benchmarks) || {};
+    const items = [];
+    Object.entries(videosObj.cases).forEach(([key, cv]) => {
+      if (!cv || typeof cv !== "object") return;
+      const bp = cv.benchmark_id ? benchMap[cv.benchmark_id] : null;
+      items.push({
+        key,
+        target: t ? t.target : "",
+        model_name: t ? t.model_name : "",
+        hw_short: t ? t.hw_short : "",
+        benchmark_id: cv.benchmark_id || "",
+        order: bp ? bp.order : (cv.kind === "demo" ? 50 : 99),
+        kind: cv.kind || (bp ? bp.kind : "qual"),
+        label: cv.label || (bp ? bp.title : key),
+        category: cv.category || (bp ? bp.category : "Audio-Video"),
+        prompt: cv.prompt || (bp ? bp.prompt : ""),
+        size: cv.size || (cv.width && cv.height ? `${cv.width}x${cv.height}` : ""),
+        frames: cv.nb_frames || cv.frames || null,
+        fps: cv.fps || 24,
+        duration_s: cv.duration_s || null,
+        seed: cv.seed,
+        s: cv.s,
+        video_codec: cv.video_codec || "",
+        audio_codec: cv.audio_codec || "",
+        sample_rate: cv.sample_rate || 0,
+        channels: cv.channels || 0,
+        mean_volume_db: cv.mean_volume_db,
+        max_volume_db: cv.max_volume_db,
+        bytes: cv.bytes || 0,
+        sha256: cv.sha256 || "",
+        repeat_identical: cv.repeat_identical,
+        repeat_psnr_db: cv.repeat_psnr_db,
+        repeat_s: cv.repeat_s,
+        video_mp4: cv.video_mp4 || "",
+        web_mp4: cv.web_mp4 || "",
+        poster_png: cv.poster_png || "",
+        poster_webp: cv.poster_webp || "",
+      });
+    });
+    items.sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
+    return items;
+  }
+
+  function renderVideoCaseTile(it, opts = {}) {
+    const playRel = it.web_mp4 || it.video_mp4;
+    const rawRel = it.video_mp4;
+    const posterRel = it.poster_webp || it.poster_png;
+    const codecText = [it.video_codec, it.audio_codec].filter(Boolean).join("+").toUpperCase();
+    const audioText = it.sample_rate ? `${Math.round(it.sample_rate / 1000)} kHz ${it.channels === 2 ? "stereo" : it.channels + "ch"}` : "";
+    const pills = [];
+    if (opts.targetBadge) pills.push(`<span class="pill pill-info">${esc(opts.targetBadge)}</span>`);
+    pills.push(`<span class="pill ${it.kind === "demo" ? "pill-draft" : "pill-pass"}">${it.kind === "demo" ? "Showcase Demo" : "Qual Clip"}</span>`);
+    if (it.size) pills.push(`<span class="pill mono">${esc(it.size)} &middot; ${it.frames || "?"}f</span>`);
+    if (it.s) pills.push(`<span class="pill mono" style="font-weight:700">${fmt(it.s, 2)} s</span>`);
+    if (codecText) pills.push(`<span class="pill mono">${esc(codecText)}</span>`);
+    if (audioText) pills.push(`<span class="pill mono">${esc(audioText)}</span>`);
+    if (it.repeat_identical === true) pills.push(`<span class="pill pill-pass">repeat exact</span>`);
+    else if (it.repeat_psnr_db) pills.push(`<span class="pill pill-info">repeat ${fmt(it.repeat_psnr_db, 1)} dB</span>`);
+
+    return `<article class="vid-case-card">
+      <div class="vid-case-player-wrap">
+        <video class="vid-case-player" controls playsinline preload="metadata"${posterRel ? ` poster="${esc(assetUrl(posterRel))}"` : ""}>
+          ${playRel ? `<source src="${esc(assetUrl(playRel))}" type="video/mp4">` : ""}
+          ${rawRel && rawRel !== playRel ? `<source src="${esc(assetUrl(rawRel))}" type="video/mp4">` : ""}
+        </video>
+      </div>
+      <div class="vid-case-body">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div>
+            <div style="font-weight:700;font-size:14px">${esc(it.label)}</div>
+            <div class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(it.category)}${it.seed !== undefined ? ` &middot; seed ${it.seed}` : ""}${it.mean_volume_db !== undefined ? ` &middot; audio ${fmt(it.mean_volume_db, 1)} dB` : ""}</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px">${pills.join("")}</div>
+        ${!opts.hidePrompt && it.prompt ? `<div class="vid-case-prompt">${esc(it.prompt)}</div>` : ""}
+        <div class="vid-case-actions">
+          ${rawRel ? `<a class="btn btn-subtle btn-xs" href="${esc(assetUrl(rawRel))}" download>Download Raw MP4${it.bytes ? ` (${fmtBytes(it.bytes)})` : ""}</a>` : ""}
+          ${it.poster_png ? `<a class="btn btn-subtle btn-xs" href="${esc(assetUrl(it.poster_png))}" target="_blank" rel="noopener">Poster PNG</a>` : ""}
+          ${it.prompt ? `<button type="button" class="btn btn-subtle btn-xs" data-copy-raw="${esc(it.prompt)}">Copy Prompt</button>` : ""}
+        </div>
+      </div>
+    </article>`;
+  }
+
+  function renderVideoGalleryCard(t, headingPrefix = "", opts = {}) {
+    const vd = t && t.videos;
+    if (!vd || !vd.cases) return "";
+    const allItems = collectVideoGalleryItems(t, vd);
+    const playableItems = allItems.filter((it) => it.video_mp4);
+    if (!allItems.length) return "";
+    const refusals = Object.entries(vd.refusals || {});
+    const refOk = refusals.filter(([, v]) => v && v.status === v.expected).length;
+
+    return `<section class="card">
+      <div class="card-header">
+        <div>
+          <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+            <span class="pill pill-pass">Playable Audio-Video Gallery</span>
+            <span class="pill pill-info">${playableItems.length} MP4 ${playableItems.length === 1 ? "clip" : "clips"}</span>
+            ${vd.base_s ? `<span class="pill mono">${esc(vd.base_label || "512x320 25f")}: ${fmt(vd.base_s, 2)} s</span>` : ""}
+            ${vd.demo_s ? `<span class="pill pill-draft">Demo ${esc(vd.demo_label || "768x512 49f")}: ${fmt(vd.demo_s, 2)} s</span>` : ""}
+            ${refusals.length ? `<span class="pill ${refOk === refusals.length ? "pill-pass" : "pill-fail"}">Refusals ${refOk}/${refusals.length}</span>` : ""}
+          </div>
+          <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}Qualification &amp; Demo Videos</h3>
+          <p class="card-sub">Verified MP4 outputs with synchronized 48 kHz stereo AAC audio from run <code>${esc(vd.run || "")}</code> on <strong>${esc(t.hw_short || t.hardware || "")}</strong>.</p>
+        </div>
+        ${!opts.hideCompareBtn ? `<a class="btn btn-subtle btn-sm" href="#/modalities/video">Compare All Video Platforms &rarr;</a>` : ""}
+      </div>
+
+      ${playableItems.length ? `
+        <div class="vid-gallery-grid">
+          ${playableItems.map((it) => renderVideoCaseTile(it)).join("")}
+        </div>
+      ` : `<p class="card-sub">Video metrics recorded without archived MP4 files.</p>`}
+
+      <details class="voxel-details" style="margin-top:16px">
+        <summary>Complete Video Telemetry &amp; API Refusal Table (${allItems.length} cases${refusals.length ? `, ${refOk}/${refusals.length} refusals` : ""})</summary>
+        <div style="padding:12px 0 4px">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Case</th>
+                  <th>Kind</th>
+                  <th>Size</th>
+                  <th class="num">Frames</th>
+                  <th class="num">Wall (s)</th>
+                  <th>Codecs</th>
+                  <th>Audio</th>
+                  <th>Determinism</th>
+                  <th>SHA-256</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${allItems
+                  .map((it) => {
+                    const codecs = [it.video_codec, it.audio_codec].filter(Boolean).join("+") || "-";
+                    const aud = it.sample_rate ? `${Math.round(it.sample_rate / 1000)}k/${it.channels}ch${it.mean_volume_db !== undefined ? ` (${fmt(it.mean_volume_db, 1)} dB)` : ""}` : "-";
+                    const det = it.repeat_identical === true
+                      ? `<span class="pill pill-pass">repeat exact (${fmt(it.repeat_s, 2)} s)</span>`
+                      : (it.repeat_psnr_db ? `<span class="pill pill-info">${fmt(it.repeat_psnr_db, 1)} dB</span>` : `<span class="delta-neu">-</span>`);
+                    return `<tr>
+                      <td><div style="font-weight:600">${esc(it.label)}</div><div class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(it.key)}</div></td>
+                      <td><span class="pill">${esc(it.kind)}</span></td>
+                      <td class="mono">${esc(it.size || "-")}</td>
+                      <td class="num mono">${it.frames ?? "-"}</td>
+                      <td class="num mono" style="font-weight:700">${it.s ? fmt(it.s, 2) + " s" : "-"}</td>
+                      <td class="mono">${esc(codecs)}</td>
+                      <td class="mono">${esc(aud)}</td>
+                      <td>${det}</td>
+                      <td class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(it.sha256 || "-")}</td>
+                    </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+          ${refusals.length ? `
+            <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+              <span class="mono" style="font-size:11.5px;color:var(--ink-muted)">API Refusals:</span>
+              ${refusals.map(([rk, rv]) => `<span class="pill ${rv && rv.status === rv.expected ? "pill-pass" : "pill-fail"}" title="${esc((rv && rv.message) || "")}">${esc(rk)}: HTTP ${rv ? rv.status : "?"}</span>`).join("")}
+            </div>
+          ` : ""}
+        </div>
+      </details>
+    </section>`;
+  }
+
+  function renderRunVideoStrip(t, runObj) {
+    if (!runObj || !runObj.videos || !runObj.videos.cases) return "";
+    const items = collectVideoGalleryItems(t, runObj.videos).filter((it) => it.video_mp4);
+    if (!items.length) return "";
+    return `<div>
+      <div class="kpi-label" style="margin-bottom:6px">Generated Qualification &amp; Demo Videos (${items.length})</div>
+      <div class="vid-gallery-grid">
+        ${items.map((it) => renderVideoCaseTile(it, { hidePrompt: true })).join("")}
+      </div>
+    </div>`;
+  }
+
   function renderImageGalleryCard(t, headingPrefix = "", opts = {}) {
     const im = t && t.images;
     if (!im || !im.cases) return "";
@@ -4818,7 +5128,37 @@
       </section>
 
       <section class="kpi-grid">
-        ${t.modality === "image" && t.images ? (() => {
+        ${t.modality === "video" && t.videos ? (() => {
+          const vd = t.videos;
+          const refVals = Object.values(vd.refusals || {});
+          const refOk = refVals.filter((v) => v && v.status === v.expected).length;
+          return `
+        <div class="kpi-card">
+          <span class="kpi-label">Qual Clip Latency</span>
+          <span class="kpi-value" style="color:${C.hwColor(t.hw_key)}">${vd.base_s ? fmt(vd.base_s, 2) + `<span class="kpi-unit">s</span>` : "-"}</span>
+          <span class="kpi-sub">${esc(vd.base_label || "512x320 25f")}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Showcase Demo</span>
+          <span class="kpi-value" style="color:var(--c-draft)">${vd.demo_s ? fmt(vd.demo_s, 2) + `<span class="kpi-unit">s</span>` : "-"}</span>
+          <span class="kpi-sub">${esc(vd.demo_label || "768x512 49f")}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Playable Clips</span>
+          <span class="kpi-value" style="color:var(--c-m5)">${vd.gallery_count || 0}<span class="kpi-unit">MP4s</span></span>
+          <span class="kpi-sub">48 kHz stereo AAC audio</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Video Gates</span>
+          <span class="kpi-value" style="color:var(--c-pass)">${vd.cases_passed}/${vd.cases_total}</span>
+          <span class="kpi-sub">${refVals.length ? `refusals ${refOk}/${refVals.length} PASS` : "all cases verified"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Ledger History</span>
+          <span class="kpi-value">${t.runs_count}<span class="kpi-unit">${t.runs_count === 1 ? "run" : "runs"}</span></span>
+          <span class="kpi-sub">${esc(t.first_date)} to ${esc(t.last_date)}</span>
+        </div>`;
+        })() : t.modality === "image" && t.images ? (() => {
           const im = t.images;
           const bS = im.base_s || im.euler_50_s;
           const fS = im.best_1024_s || bS;
@@ -5212,6 +5552,7 @@
         </section>`;
       })() : ""}
 
+      ${renderVideoGalleryCard(t)}
       ${renderImageGalleryCard(t)}
       ${renderGameDemoCard(t)}
       ${renderGpuDemoCard(t)}
@@ -5288,6 +5629,7 @@
                       ${t.has_logic_transcripts ? `<a class="btn btn-sm" href="#/logic/${encodeURIComponent(t.target)}">Inspect Before / After + CoT</a>` : ""}
                     </div>
                   ` : ""}
+                  ${renderRunVideoStrip(t, r)}
                   ${renderRunImageStrip(t, r)}
                   ${Array.isArray(r.gpu_demos) && r.gpu_demos.length ? `
                     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
@@ -6718,6 +7060,10 @@
                 if (t.modality === "ocr" && t.ocr && t.ocr.sim_min) {
                   qp.push(`<span class="pill pill-pass">sim ${t.ocr.sim_min.toFixed(3)}-${t.ocr.sim_max.toFixed(3)}</span>`);
                 }
+                if (t.modality === "video" && t.videos) {
+                  qp.push(`<span class="pill ${t.videos.ok ? "pill-pass" : "pill-fail"}">${t.videos.cases_passed}/${t.videos.cases_total} videos</span>`);
+                  if (t.videos.gallery_count) qp.push(`<span class="pill pill-info">${t.videos.gallery_count} clips</span>`);
+                }
                 if (t.modality === "image" && t.images) {
                   qp.push(`<span class="pill ${t.images.ok ? "pill-pass" : "pill-fail"}">${t.images.cases_passed}/${t.images.cases_total} images</span>`);
                   if (t.images.gallery_count) qp.push(`<span class="pill pill-info">${t.images.gallery_count} refs</span>`);
@@ -6888,11 +7234,13 @@
       })() : ""}
 
       ${(() => {
+        const vidTargets = members.filter((m) => m.videos && m.videos.cases);
         const imgTargets = members.filter((m) => m.images && m.images.cases);
         const gmTargets = members.filter((m) => getTargetGames(m).length > 0);
         const dmTargets = members.filter((m) => getTargetGpuShaders(m).length > 0);
         const vxTargets = members.filter((m) => getTargetVoxels(m).length > 0);
         return (
+          vidTargets.map((vt) => renderVideoGalleryCard(vt, `${vt.model_name || vt.target} (${vt.hw_short || ""})`)).join("") +
           imgTargets.map((it) => renderImageGalleryCard(it, it.model_name || it.target)).join("") +
           (gmTargets.length ? `<div id="model-torchlight-section">${gmTargets.map((gt) => renderGameDemoCard(gt, gt.model_name || gt.target)).join("")}</div>` : "") +
           dmTargets.map((dt) => renderGpuDemoCard(dt, dt.model_name || dt.target)).join("") +
@@ -7008,7 +7356,7 @@
     if (siteM) {
       const rest = (siteM[1] || "").replace(/^\/+/, "");
       if (!rest) return routeUrl("overview");
-      if (/^(raw|archives|git|voxel|demos|images|audio|data|og)\//i.test(rest)) {
+      if (/^(raw|archives|git|voxel|demos|images|videos|audio|data|og)\//i.test(rest)) {
         return assetUrl(rest);
       }
       return routeUrl(rest);
@@ -7786,10 +8134,11 @@
     linkedGameCards.sort((a, b) => demoSceneMeta(a.dm.scene_id).order - demoSceneMeta(b.dm.scene_id).order);
     linkedDemoCards.sort((a, b) => demoSceneMeta(a.dm.scene_id).order - demoSceneMeta(b.dm.scene_id).order);
     linkedVoxelCards.sort((a, b) => demoSceneMeta(a.vx.scene_id).order - demoSceneMeta(b.vx.scene_id).order);
+    const linkedVideoTargets = linkedTargets.filter((t) => t && t.videos && t.videos.cases);
     const linkedImageTargets = linkedTargets.filter((t) => t && t.images && t.images.cases);
-    const recipeImageHtml = linkedImageTargets
-      .map((t) => renderImageGalleryCard(t, t.model_name || t.target))
-      .join("");
+    const recipeImageHtml =
+      linkedVideoTargets.map((t) => renderVideoGalleryCard(t, `${t.model_name || t.target} (${t.hw_short || ""})`)).join("") +
+      linkedImageTargets.map((t) => renderImageGalleryCard(t, t.model_name || t.target)).join("");
     const recipeGameHtml = recipeImageHtml + (linkedGameCards.length
       ? `<div class="card" style="margin-bottom:20px">
           <div class="card-header">

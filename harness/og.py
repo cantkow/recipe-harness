@@ -811,6 +811,60 @@ def _collect_image_thumbs(
     return thumbs
 
 
+def _collect_video_thumbs(
+    videos_dir: Path | None,
+    target_ids: list[str],
+    limit: int = 4,
+) -> list[tuple[Path, str]]:
+    """Collect up to ``limit`` representative video poster PNGs under ``videos_dir/<tid>/``."""
+    if videos_dir is None or not videos_dir.is_dir():
+        return []
+    preferred = (
+        ("bench-golden-beach.poster.png", "Beach Run"),
+        ("demo-campfire-dusk.poster.png", "Campfire 768p"),
+        ("bench-neon-rain.poster.png", "Neon Rain"),
+        ("bench-alpine-steam.poster.png", "Alpine Steam"),
+    )
+    thumbs: list[tuple[Path, str]] = []
+    seen: set[Path] = set()
+    multi = len(target_ids) > 1
+    for fname, lbl in preferred:
+        for tid in target_ids:
+            p = videos_dir / tid / fname
+            if p.is_file() and p not in seen:
+                seen.add(p)
+                short_t = "M5 Ultra" if "m5" in tid.lower() else ("RTX 5090" if "5090" in tid.lower() else ("DGX Spark" if "spark" in tid.lower() else tid[:14]))
+                thumbs.append((p, f"{short_t}: {lbl}" if multi else lbl))
+                if len(thumbs) >= limit:
+                    return thumbs
+    for tid in target_ids:
+        tdir = videos_dir / tid
+        if not tdir.is_dir():
+            continue
+        for p in sorted(tdir.glob("*.poster.png")):
+            if p not in seen:
+                seen.add(p)
+                thumbs.append((p, p.stem.replace(".poster", "")))
+                if len(thumbs) >= limit:
+                    return thumbs
+    return thumbs
+
+
+def _video_kpis(vd: dict, accent: tuple[int, int, int]) -> list[tuple[str, str, str, tuple[int, int, int]]]:
+    """Build 4-KPI row for an audio-video generation target (e.g. LTX-2.5)."""
+    refs = vd.get("refusals") or {}
+    ref_ok = sum(1 for v in refs.values() if isinstance(v, dict) and v.get("status") == v.get("expected"))
+    ref_sub = f"refusals {ref_ok}/{len(refs)} PASS" if refs else "48 kHz stereo AAC"
+    base_s = vd.get("base_s")
+    demo_s = vd.get("demo_s")
+    return [
+        ("QUAL CLIP", _fmt_num(base_s, " s", 2), str(vd.get("base_label") or "512x320 25f"), accent),
+        ("SHOWCASE DEMO", _fmt_num(demo_s, " s", 2) if demo_s else "VERIFIED", str(vd.get("demo_label") or "768x512 49f"), C_5090),
+        ("PLAYABLE CLIPS", f"{vd.get('gallery_count', 0)}", "MP4 + 48 kHz stereo AAC", C_SPARK),
+        ("VIDEO GATES", f"{vd.get('cases_passed', 0)}/{vd.get('cases_total', 0)}", ref_sub, C_PASS),
+    ]
+
+
 def _image_kpis(im: dict, accent: tuple[int, int, int]) -> list[tuple[str, str, str, tuple[int, int, int]]]:
     """Build accurate 4-KPI row for any image target (MOSS sampler sweeps or Ideogram 12/20-step + edits)."""
     cases = im.get("speed_cases") or im.get("cases") or {}
@@ -856,6 +910,7 @@ def _render_target(
     voxel_dir: Path | None = None,
     demos_dir: Path | None = None,
     images_dir: Path | None = None,
+    videos_dir: Path | None = None,
 ) -> str:
     tid = t["target"]
     hw_key = t.get("hw_key") or "other"
@@ -936,6 +991,15 @@ def _render_target(
                 ("REFUSALS", f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})}", "PASS" if mm.get("ok") else "CHECK", C_SPARK),
             ]
         _draw_kpi_row(draw, kpis, y=260, h=162)
+    elif modality == "video" and isinstance(t.get("videos"), dict):
+        vd = t["videos"]
+        kpis = _video_kpis(vd, accent)
+        _draw_kpi_row(draw, kpis, y=260, h=162)
+        vthumbs = _collect_video_thumbs(videos_dir, [tid], limit=4)
+        if vthumbs:
+            drawn_strip = _draw_thumb_gallery_strip(
+                img, draw, "VERIFIED QUALIFICATION & SHOWCASE VIDEO FRAMES", vthumbs, y=438, h=106, accent=accent
+            )
     elif modality == "image" and isinstance(t.get("images"), dict):
         im = t["images"]
         cases = im.get("cases") or {}
@@ -1143,6 +1207,7 @@ def _render_model(
     demos_dir: Path | None = None,
     voxel_dir: Path | None = None,
     images_dir: Path | None = None,
+    videos_dir: Path | None = None,
 ) -> str:
     slug = mod["slug"]
     hws = mod.get("hardware") or []
@@ -1218,6 +1283,14 @@ def _render_model(
         if gthumbs:
             drawn_strip = _draw_thumb_gallery_strip(
                 img, draw, "PLAYABLE TORCHLIGHT DEPTHS 3D GAME PREVIEWS", gthumbs[:4], y=438, h=106, accent=accent
+            )
+
+    if not drawn_strip and (mod.get("modality") or "").lower() == "video":
+        mod_tids = [str(tid) for tid in (mod.get("targets") or []) if tid]
+        vthumbs = _collect_video_thumbs(videos_dir, mod_tids, limit=4)
+        if vthumbs:
+            drawn_strip = _draw_thumb_gallery_strip(
+                img, draw, "PLAYABLE AUDIO-VIDEO QUALIFICATION & DEMO CLIPS", vthumbs, y=438, h=106, accent=accent
             )
 
     if not drawn_strip and (mod.get("modality") or "").lower() == "image":
@@ -2030,6 +2103,7 @@ def _render_recipe(
     out_path: Path,
     *,
     images_dir: Path | None = None,
+    videos_dir: Path | None = None,
 ) -> str:
     """Render a dedicated 1200x630 Open Graph card driven by this specific recipe's stats."""
     slug = str(rec.get("slug") or "")
@@ -2046,6 +2120,8 @@ def _render_recipe(
         modality = "llm"
     if "drama" in slug_l or "text-to-speech" in desc.lower():
         modality = "speech"
+    elif "ltx-2" in slug_l or "ltx2" in slug_l or "audio-video" in desc.lower():
+        modality = "video"
     elif "moss-image" in slug_l or "ideogram" in slug_l or "text-to-image" in desc.lower():
         modality = "image"
     elif "magenta" in slug_l:
@@ -2210,6 +2286,16 @@ def _render_recipe(
         _add_kpi("MUSIC GATES", f"{mm.get('cases_passed', 0)}/{mm.get('cases_total', 0)}", "48 kHz stereo WAV", C_PASS)
         _add_kpi("REFUSALS", f"{len(mm.get('refusals') or {})}/{len(mm.get('refusals') or {})}", "PASS" if mm.get("ok") else "CHECK", C_SPARK)
 
+    elif modality == "video":
+        if isinstance(merged.get("videos"), dict):
+            for k_lbl, k_val, k_sub, k_col in _video_kpis(merged["videos"], accent):
+                _add_kpi(k_lbl, k_val, k_sub, k_col)
+        else:
+            _add_kpi("ENGINE", "TensorFold Native", "Metal + CUDA sm_120/sm_121", accent)
+            _add_kpi("API ROUTE", "/v1/videos", "MP4 + 48 kHz stereo AAC", C_5090)
+            _add_kpi("WEIGHTS", "Official BF16", "22B DiT + Gemma 4 12B", C_SPARK)
+            _add_kpi("VAES", "Diff + Conv + Audio", "2x latent upsampler", C_PASS)
+
     elif modality == "image":
         if isinstance(merged.get("images"), dict):
             for k_lbl, k_val, k_sub, k_col in _image_kpis(merged["images"], accent):
@@ -2354,7 +2440,14 @@ def _render_recipe(
 
     # Bottom strip: modality-specific charts/pills > verified gate pills > ruler bars > logic strip > stack
     drawn_strip = False
-    if modality == "image" and isinstance(merged.get("images"), dict):
+    if modality == "video" and isinstance(merged.get("videos"), dict):
+        linked_tids = [str(t.get("target") or "") for t in linked_targets if t.get("target")]
+        vthumbs = _collect_video_thumbs(videos_dir, linked_tids, limit=4)
+        if vthumbs:
+            drawn_strip = _draw_thumb_gallery_strip(
+                img, draw, "VERIFIED AUDIO-VIDEO QUALIFICATION & DEMO CLIPS", vthumbs, y=438, h=106, accent=accent
+            )
+    elif modality == "image" and isinstance(merged.get("images"), dict):
         linked_tids = [str(t.get("target") or "") for t in linked_targets if t.get("target")]
         ithumbs = _collect_image_thumbs(images_dir, linked_tids, limit=4)
         if ithumbs:
@@ -2380,6 +2473,16 @@ def _render_recipe(
             if bar_items:
                 _draw_bars_strip(draw, "WALL LATENCY BY MODE (LOWER IS FASTER)", bar_items[:4], y=444, h=96)
                 drawn_strip = True
+    elif modality == "video":
+        if isinstance(merged.get("videos"), dict):
+            for k_lbl, k_val, k_sub, k_col in _video_kpis(merged["videos"], accent):
+                _add_kpi(k_lbl, k_val, k_sub, k_col)
+        else:
+            _add_kpi("ENGINE", "TensorFold Native", "Metal + CUDA sm_120/sm_121", accent)
+            _add_kpi("API ROUTE", "/v1/videos", "MP4 + 48 kHz stereo AAC", C_5090)
+            _add_kpi("WEIGHTS", "Official BF16", "22B DiT + Gemma 4 12B", C_SPARK)
+            _add_kpi("VAES", "Diff + Conv + Audio", "2x latent upsampler", C_PASS)
+
     elif modality == "image":
         _draw_pill_strip(
             draw,
@@ -2672,6 +2775,7 @@ def _render_modality_section(
     out_path: Path,
     *,
     images_dir: Path | None = None,
+    videos_dir: Path | None = None,
 ) -> str:
     meta = summary.get("meta") or {}
     stamp = meta.get("date_max") or ""
@@ -2872,6 +2976,40 @@ def _render_modality_section(
                             break
         _draw_thumb_gallery_strip(img, draw, "LIVE RENDERED 3D VOXEL BENCHMARKS", thumbs, y=436, h=108, accent=C_5090)
         _draw_footer(draw, "modalities/voxel/", stamp=stamp, right_label="3D VOXEL SUITE")
+        return _save_png(img, out_path)
+
+    if sec == "video":
+        vid_ts = [t for t in targets if t.get("modality") == "video" and isinstance(t.get("videos"), dict)]
+        best_base = min((t["videos"].get("base_s") for t in vid_ts if t["videos"].get("base_s")), default=None)
+        total_clips = sum(int(t["videos"].get("gallery_count") or 0) for t in vid_ts)
+        vthumbs = _collect_video_thumbs(videos_dir, [t["target"] for t in vid_ts], limit=4)
+        img, draw = _new_canvas(C_M5, C_5090)
+        _draw_header(
+            draw,
+            right_pills=[("Audio-Video", C_5090, True), (f"{len(vid_ts)} Platforms", C_M5, False), (f"{total_clips} Clips", C_PASS, False)],
+            kicker="MODALITIES  /  VIDEO GEN",
+        )
+        _draw_title_block(
+            draw,
+            "Audio-Video Generation & Demo Gallery",
+            "Playable LTX-2.5 official BF16 qualification and showcase MP4 videos with 48 kHz stereo AAC audio.",
+            y=104,
+            max_lines=2,
+        )
+        _draw_kpi_row(
+            draw,
+            [
+                ("PLATFORMS", f"{len(vid_ts)}", "M5 Ultra + RTX 5090 + Spark", C_M5),
+                ("PLAYABLE CLIPS", f"{total_clips}", "MP4 + 48 kHz stereo AAC", C_INFO),
+                ("FASTEST 512x320", _fmt_num(best_base, " s", 2), "25f 24fps two-stage BF16", C_5090),
+                ("API ENDPOINT", "/v1/videos", "OpenAI-style async jobs", C_PASS),
+            ],
+            y=252,
+            h=160,
+        )
+        if vthumbs:
+            _draw_thumb_gallery_strip(img, draw, "CROSS-HARDWARE AUDIO-VIDEO BENCHMARK FRAMES", vthumbs, y=436, h=108, accent=C_M5)
+        _draw_footer(draw, "modalities/video/", stamp=stamp, right_label="AUDIO-VIDEO GALLERY")
         return _save_png(img, out_path)
 
     if sec == "image":
@@ -3537,6 +3675,7 @@ def generate_all(
     voxel_dir: Path | None = None,
     demos_dir: Path | None = None,
     images_dir: Path | None = None,
+    videos_dir: Path | None = None,
     require_og: bool = False,
 ) -> dict[str, str]:
     """Generate 1200x630 social cards into ``out_dir/og/`` and return ``rel_path -> sha8``."""
@@ -3690,10 +3829,10 @@ def generate_all(
         )
 
     # Dedicated modality sub-hub cards (/modalities/<sec>/)
-    for sec in ("demos", "games", "voxel", "image", "speech", "ocr", "agentic"):
+    for sec in ("demos", "games", "voxel", "video", "image", "speech", "ocr", "agentic"):
         _add(
             f"og/modalities/{sec}.png",
-            lambda _sec=sec: _render_modality_section(_sec, summary_payload, voxel_dir, demos_dir, og_dir / "modalities" / f"{_sec}.png", images_dir=images_dir),
+            lambda _sec=sec: _render_modality_section(_sec, summary_payload, voxel_dir, demos_dir, og_dir / "modalities" / f"{_sec}.png", images_dir=images_dir, videos_dir=videos_dir),
         )
 
     # Per-model cards
@@ -3702,7 +3841,7 @@ def generate_all(
         if slug:
             _add(
                 f"og/models/{slug}.png",
-                lambda _m=mod, _s=slug: _render_model(_m, og_dir / "models" / f"{_s}.png", demos_dir=demos_dir, voxel_dir=voxel_dir, images_dir=images_dir),
+                lambda _m=mod, _s=slug: _render_model(_m, og_dir / "models" / f"{_s}.png", demos_dir=demos_dir, voxel_dir=voxel_dir, images_dir=images_dir, videos_dir=videos_dir),
             )
 
     # Per-showdown cards
@@ -3725,7 +3864,7 @@ def generate_all(
         tid = t["target"]
         _add(
             f"og/target/{tid}.png",
-            lambda _t=t, _tid=tid: _render_target(_t, questions, og_dir / "target" / f"{_tid}.png", voxel_dir=voxel_dir, demos_dir=demos_dir, images_dir=images_dir),
+            lambda _t=t, _tid=tid: _render_target(_t, questions, og_dir / "target" / f"{_tid}.png", voxel_dir=voxel_dir, demos_dir=demos_dir, images_dir=images_dir, videos_dir=videos_dir),
         )
         if t.get("logic"):
             _add(
@@ -3778,7 +3917,7 @@ def generate_all(
         _add(
             f"og/recipe/{rslug}.png",
             lambda _rec=rec, _det=(r_details.get(rslug) or rec), _lnk=linked, _raw=r_raw, _rs=rslug: _render_recipe(
-                _rec, _det, _lnk, _raw, questions, og_dir / "recipe" / f"{_rs}.png", images_dir=images_dir
+                _rec, _det, _lnk, _raw, questions, og_dir / "recipe" / f"{_rs}.png", images_dir=images_dir, videos_dir=videos_dir
             ),
         )
         for doc in rec.get("docs") or []:

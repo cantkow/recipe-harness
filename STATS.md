@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-31 20:10 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-31 20:51 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -90,6 +90,9 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | LLaDA3.0-Air-Preview (FITQ 2.0 4bpw + dense 4bpw) | FITQ2 4bpw | 60.4 GiB | 60.4 GiB | 1x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified), Ubuntu Linux | spec 39.0 (0.87x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 49/57, vis 6/6 | 2026-12-31 |
 | LLaDA3.0-Air-Preview (FITQ 2.0 4bpw + dense 4bpw) | FITQ2 4bpw | 60.4 GiB | 60.4 GiB | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 43.1 (0.77x) |  |  | logic 9/10 -> 9/10, gsm8k 48/50, mmlu 49/57, vis 6/6 | 2026-12-31 |
 | LLaDA3.0-Air-Preview Official Weights (BF16) | BF16 | 232.6 GiB | 232.6 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | spec 56.3 (1.46x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 49/57, vis 6/6 | 2026-12-31 |
+| [LTX-2.5](https://github.com/cantkow/ltx-2.5-bf16-tensorfold) | BF16 | 66.2 GiB | 67.6 GiB | 1x Apple M5 Ultra (256 GB), macOS | 11.58 s (512x320 25f) |  |  | videos 4/4 | 2026-12-31 |
+| [LTX-2.5](https://github.com/cantkow/ltx-2.5-bf16-tensorfold) | BF16 | 66.2 GiB | 67.6 GiB | 1x NVIDIA DGX Spark GB10 (128 GB), Linux | 39.70 s (512x320 25f) |  |  | videos 4/4 | 2026-12-31 |
+| [LTX-2.5](https://github.com/cantkow/ltx-2.5-bf16-tensorfold) | BF16 | 66.2 GiB | 67.6 GiB | 1x NVIDIA RTX 5090 (32 GB), Linux | 41.84 s (512x320 25f) |  |  | videos 4/4 | 2026-12-31 |
 | [Ling-3.2-flash EXL3 3bpw-mcg-sw4](https://github.com/cantkow/ling-32-flash-exl3-m5-ultra) | EXL3 3.0bpw | 238.9 GiB | 241.1 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | 63/107/80/102 |  | 0.69 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px) | 2026-12-18 |
 | [Ling-3.3-flash (EXL3 2.5bpw + 4bpw dense + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra) | EXL3 2.5bpw | 171.2 GiB | 183.2 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | spec 53.2 (2.30x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 50/57, vis 6/6 | 2026-12-30 |
 | [Ling-3.3-flash (EXL3 2.5bpw + 4bpw dense + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-2x-dgx-sparks) | EXL3 2.5bpw | 171.2 GiB | 183.2 GiB | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 37.6 (1.99x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-30 |
@@ -4920,6 +4923,171 @@ Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cym
 | 2026-12-31 19:42 | demo-chrome | done |  |  |  |  |
 | 2026-12-31 19:30 | demo-particles | done |  |  |  |  |
 | 2026-12-31 19:15 | logic | done |  |  |  | 99/107 |
+
+## LTX-2.5 on 1x NVIDIA DGX Spark GB10 (128 GB), Linux
+
+Target `ltx-2.5-bf16-dgx-spark`: LTX-2.5 Official BF16 (22B dual-stream audio-video DiT full-resident + Gemma 4 12B + Diffusion Video VAE + 48 kHz stereo vocoder), TensorFold native CUDA sm_121 on 1x DGX Spark GB10. Engine: TensorFold native, CUDA; served as `LTX-2.5`. Weights: BF16 (Official), 22B DiT + 12B Gemma 4 params, 66.2 GiB weights, 67.6 GiB disk (39.13 GiB 22B DiT + 24.46 GiB Gemma 4 + 2.64 GiB VAEs (unified resident)). Recipe: [github.com/cantkow/ltx-2.5-bf16-tensorfold](https://github.com/cantkow/ltx-2.5-bf16-tensorfold). Latest: run `20261231-204501-videos-ltx25` (2026-12-31 20:45, plan videos-ltx25, done).
+
+Serving: engine_commit `56002c27e0`; served_model `{"object": "list", "data": [{"id": "ltx-2.5", "object": "model", "created": 1798749901, "o`
+
+### videos
+
+| case | kind | size | frames | wall (s) | codecs | audio | determinism | sha256 |
+|---|---|---|---:|---:|---|---|---|---|
+| bench-golden-beach | qual | 512x320 | 25 | 104.28 | h264+aac | 48k/2ch -16.3 dB | repeat exact | `1127e839ec7eb920` |
+| bench-neon-rain | qual | 512x320 | 25 | 39.24 | h264+aac | 48k/2ch -17.3 dB | - | `927d15c0df09f07c` |
+| bench-alpine-steam | qual | 512x320 | 25 | 36.47 | h264+aac | 48k/2ch -19.8 dB | - | `bbb1f7d411eebaa9` |
+| demo-campfire-dusk | demo | 768x512 | 49 | 55.35 | h264+aac | 48k/2ch -14.5 dB | - | `0c9bcc539fc6c4d1` |
+
+### reference videos
+
+**Golden Retriever on Sunny Beach** (`bench-golden-beach`, 512x320, 25f @ 24fps, 104.28 s). Prompt: `A golden retriever running on a sunny beach with waves crashing`
+
+- Video MP4: [bench-golden-beach.mp4](stats/videos/ltx-2.5-bf16-dgx-spark/bench-golden-beach.mp4)
+
+![Golden Retriever on Sunny Beach](stats/videos/ltx-2.5-bf16-dgx-spark/bench-golden-beach.poster.png)
+
+**Rainy Neon Tokyo Street** (`bench-neon-rain`, 512x320, 25f @ 24fps, 39.24 s). Prompt: `Cinematic wide shot of a neon-lit Tokyo street at night in steady rain, glowing red and cyan reflections on wet asphalt, steady rainfall and distant city ambiance`
+
+- Video MP4: [bench-neon-rain.mp4](stats/videos/ltx-2.5-bf16-dgx-spark/bench-neon-rain.mp4)
+
+![Rainy Neon Tokyo Street](stats/videos/ltx-2.5-bf16-dgx-spark/bench-neon-rain.poster.png)
+
+**Alpine Steam Viaduct** (`bench-alpine-steam`, 512x320, 25f @ 24fps, 36.47 s). Prompt: `A vintage black steam locomotive crossing a stone viaduct in snowy alpine mountains, billowing white steam rising into crisp air, rhythmic chugging and echoing mountain wind`
+
+- Video MP4: [bench-alpine-steam.mp4](stats/videos/ltx-2.5-bf16-dgx-spark/bench-alpine-steam.mp4)
+
+![Alpine Steam Viaduct](stats/videos/ltx-2.5-bf16-dgx-spark/bench-alpine-steam.poster.png)
+
+**Twilight Campfire & Acoustic Guitar** (`demo-campfire-dusk`, 768x512, 49f @ 24fps, 55.35 s). Prompt: `Close-up of a crackling campfire at dusk beside a calm pine forest lake, warm orange embers drifting into the twilight sky, gentle fire crackle and soft acoustic guitar chords`
+
+- Video MP4: [demo-campfire-dusk.mp4](stats/videos/ltx-2.5-bf16-dgx-spark/demo-campfire-dusk.mp4)
+
+![Twilight Campfire & Acoustic Guitar](stats/videos/ltx-2.5-bf16-dgx-spark/demo-campfire-dusk.poster.png)
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: engine: {"schema_version": 1, "context_fitted": false, "device": {"a |
+| videos | pass: 4/4 videos generated; 512x320 25f 104.28 s; demo 768x512 49f 55.35 s; repeat exact 1/1; refusals 4/4 |
+| memory-after | measured: engine: {"schema_version": 1, "context_fitted": false, "device": {"a |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-31 20:45 | videos-ltx25 | done |  |  |  |  |
+
+## LTX-2.5 on 1x Apple M5 Ultra (256 GB), macOS
+
+Target `ltx-2.5-bf16-m5-ultra`: LTX-2.5 Official BF16 (22B dual-stream audio-video DiT + Gemma 4 12B + Diffusion Video VAE + 48 kHz stereo vocoder), TensorFold native Metal on 1x Apple M5 Ultra. Engine: TensorFold native, Metal; served as `LTX-2.5`. Weights: BF16 (Official), 22B DiT + 12B Gemma 4 params, 66.2 GiB weights, 67.6 GiB disk (39.13 GiB 22B DiT + 24.46 GiB Gemma 4 + 2.64 GiB VAEs/Upsampler (phase-unloaded)). Recipe: [github.com/cantkow/ltx-2.5-bf16-tensorfold](https://github.com/cantkow/ltx-2.5-bf16-tensorfold). Latest: run `20261231-202240-videos-ltx25` (2026-12-31 20:22, plan videos-ltx25, done).
+
+Serving: engine_commit `56002c27e0`; binary_sha256 `7c18f964567f7eb5f189220431a26c6f68659c1d415e18e2fabedb86633689ab`; served_model `{"object": "list", "data": [{"id": "ltx-2.5", "object": "model", "created": 1798748560, "o`; chip `Apple M5 Ultra; 274877906944; 27.2.1`
+
+### videos
+
+| case | kind | size | frames | wall (s) | codecs | audio | determinism | sha256 |
+|---|---|---|---:|---:|---|---|---|---|
+| bench-golden-beach | qual | 512x320 | 25 | 11.58 | av1+aac | 48k/2ch -37.5 dB | repeat exact | `3d8f14b061588be7` |
+| bench-neon-rain | qual | 512x320 | 25 | 12.10 | av1+aac | 48k/2ch -35.5 dB | - | `90cecefea2553036` |
+| bench-alpine-steam | qual | 512x320 | 25 | 12.11 | av1+aac | 48k/2ch -35.5 dB | - | `292cdef369ddde68` |
+| demo-campfire-dusk | demo | 768x512 | 49 | 19.66 | av1+aac | 48k/2ch -12.9 dB | - | `1e2c159b5448c78a` |
+
+### reference videos
+
+**Golden Retriever on Sunny Beach** (`bench-golden-beach`, 512x320, 25f @ 24fps, 11.58 s). Prompt: `A golden retriever running on a sunny beach with waves crashing`
+
+- Video MP4: [bench-golden-beach.mp4](stats/videos/ltx-2.5-bf16-m5-ultra/bench-golden-beach.mp4)
+
+![Golden Retriever on Sunny Beach](stats/videos/ltx-2.5-bf16-m5-ultra/bench-golden-beach.poster.png)
+
+**Rainy Neon Tokyo Street** (`bench-neon-rain`, 512x320, 25f @ 24fps, 12.10 s). Prompt: `Cinematic wide shot of a neon-lit Tokyo street at night in steady rain, glowing red and cyan reflections on wet asphalt, steady rainfall and distant city ambiance`
+
+- Video MP4: [bench-neon-rain.mp4](stats/videos/ltx-2.5-bf16-m5-ultra/bench-neon-rain.mp4)
+
+![Rainy Neon Tokyo Street](stats/videos/ltx-2.5-bf16-m5-ultra/bench-neon-rain.poster.png)
+
+**Alpine Steam Viaduct** (`bench-alpine-steam`, 512x320, 25f @ 24fps, 12.11 s). Prompt: `A vintage black steam locomotive crossing a stone viaduct in snowy alpine mountains, billowing white steam rising into crisp air, rhythmic chugging and echoing mountain wind`
+
+- Video MP4: [bench-alpine-steam.mp4](stats/videos/ltx-2.5-bf16-m5-ultra/bench-alpine-steam.mp4)
+
+![Alpine Steam Viaduct](stats/videos/ltx-2.5-bf16-m5-ultra/bench-alpine-steam.poster.png)
+
+**Twilight Campfire & Acoustic Guitar** (`demo-campfire-dusk`, 768x512, 49f @ 24fps, 19.66 s). Prompt: `Close-up of a crackling campfire at dusk beside a calm pine forest lake, warm orange embers drifting into the twilight sky, gentle fire crackle and soft acoustic guitar chords`
+
+- Video MP4: [demo-campfire-dusk.mp4](stats/videos/ltx-2.5-bf16-m5-ultra/demo-campfire-dusk.mp4)
+
+![Twilight Campfire & Acoustic Guitar](stats/videos/ltx-2.5-bf16-m5-ultra/demo-campfire-dusk.poster.png)
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 94%; total = 2048.00M  us; engine: {"schema_version": 1, "context_fitted": false, "process": {" |
+| videos | pass: 4/4 videos generated; 512x320 25f 11.58 s; demo 768x512 49f 19.66 s; repeat exact 1/1; refusals 4/4 |
+| memory-after | measured: mac: System-wide memory free percentage: 94%; total = 2048.00M  us; engine: {"schema_version": 1, "context_fitted": false, "process": {" |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-31 20:22 | videos-ltx25 | done |  |  |  |  |
+
+## LTX-2.5 on 1x NVIDIA RTX 5090 (32 GB), Linux
+
+Target `ltx-2.5-bf16-rtx-5090`: LTX-2.5 Official BF16 (22B dual-stream audio-video DiT async-streamed + Gemma 4 12B + Diffusion Video VAE + 48 kHz stereo vocoder), TensorFold native CUDA sm_120 on 1x RTX 5090. Engine: TensorFold native, CUDA; served as `LTX-2.5`. Weights: BF16 (Official), 22B DiT + 12B Gemma 4 params, 66.2 GiB weights, 67.6 GiB disk (39.13 GiB 22B DiT (async-streamed) + 24.46 GiB Gemma 4 (resident) + 2.64 GiB VAEs). Recipe: [github.com/cantkow/ltx-2.5-bf16-tensorfold](https://github.com/cantkow/ltx-2.5-bf16-tensorfold). Latest: run `20261231-202409-videos-ltx25` (2026-12-31 20:24, plan videos-ltx25, done).
+
+Serving: engine_commit `56002c27e0`; served_model `{"object": "list", "data": [{"id": "ltx-2.5", "object": "model", "created": 1798748649, "o`
+
+### videos
+
+| case | kind | size | frames | wall (s) | codecs | audio | determinism | sha256 |
+|---|---|---|---:|---:|---|---|---|---|
+| bench-golden-beach | qual | 512x320 | 25 | 41.84 | h264+aac | 48k/2ch -16.3 dB | repeat exact | `3f62f1961e353c74` |
+| bench-neon-rain | qual | 512x320 | 25 | 37.45 | h264+aac | 48k/2ch -16.6 dB | - | `f7f4751d36d706fe` |
+| bench-alpine-steam | qual | 512x320 | 25 | 48.11 | h264+aac | 48k/2ch -20.7 dB | - | `a893178332a03f59` |
+| demo-campfire-dusk | demo | 768x512 | 49 | 42.96 | h264+aac | 48k/2ch -14.4 dB | - | `280c499a7327b190` |
+
+### reference videos
+
+**Golden Retriever on Sunny Beach** (`bench-golden-beach`, 512x320, 25f @ 24fps, 41.84 s). Prompt: `A golden retriever running on a sunny beach with waves crashing`
+
+- Video MP4: [bench-golden-beach.mp4](stats/videos/ltx-2.5-bf16-rtx-5090/bench-golden-beach.mp4)
+
+![Golden Retriever on Sunny Beach](stats/videos/ltx-2.5-bf16-rtx-5090/bench-golden-beach.poster.png)
+
+**Rainy Neon Tokyo Street** (`bench-neon-rain`, 512x320, 25f @ 24fps, 37.45 s). Prompt: `Cinematic wide shot of a neon-lit Tokyo street at night in steady rain, glowing red and cyan reflections on wet asphalt, steady rainfall and distant city ambiance`
+
+- Video MP4: [bench-neon-rain.mp4](stats/videos/ltx-2.5-bf16-rtx-5090/bench-neon-rain.mp4)
+
+![Rainy Neon Tokyo Street](stats/videos/ltx-2.5-bf16-rtx-5090/bench-neon-rain.poster.png)
+
+**Alpine Steam Viaduct** (`bench-alpine-steam`, 512x320, 25f @ 24fps, 48.11 s). Prompt: `A vintage black steam locomotive crossing a stone viaduct in snowy alpine mountains, billowing white steam rising into crisp air, rhythmic chugging and echoing mountain wind`
+
+- Video MP4: [bench-alpine-steam.mp4](stats/videos/ltx-2.5-bf16-rtx-5090/bench-alpine-steam.mp4)
+
+![Alpine Steam Viaduct](stats/videos/ltx-2.5-bf16-rtx-5090/bench-alpine-steam.poster.png)
+
+**Twilight Campfire & Acoustic Guitar** (`demo-campfire-dusk`, 768x512, 49f @ 24fps, 42.96 s). Prompt: `Close-up of a crackling campfire at dusk beside a calm pine forest lake, warm orange embers drifting into the twilight sky, gentle fire crackle and soft acoustic guitar chords`
+
+- Video MP4: [demo-campfire-dusk.mp4](stats/videos/ltx-2.5-bf16-rtx-5090/demo-campfire-dusk.mp4)
+
+![Twilight Campfire & Acoustic Guitar](stats/videos/ltx-2.5-bf16-rtx-5090/demo-campfire-dusk.poster.png)
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: engine: {"schema_version": 1, "context_fitted": false, "device": {"a |
+| videos | pass: 4/4 videos generated; 512x320 25f 41.84 s; demo 768x512 49f 42.96 s; repeat exact 1/1; refusals 4/4 |
+| memory-after | measured: engine: {"schema_version": 1, "context_fitted": false, "device": {"a |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-31 20:24 | videos-ltx25 | done |  |  |  |  |
 
 ## Magenta RealTime 3 (mrt3_base) on 1x Apple M5 Ultra (512 GB), macOS
 

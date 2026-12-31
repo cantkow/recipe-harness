@@ -203,6 +203,12 @@ def entry(run: Path) -> dict | None:
                 "refusals": m.get("refusals"),
                 "failures": m.get("failures") or [],
             }
+        if c.get("type") == "videos" and m.get("cases"):
+            e["videos"] = {
+                "cases": m.get("cases"),
+                "refusals": m.get("refusals"),
+                "failures": m.get("failures") or [],
+            }
         if c.get("type") == "music" and (m.get("cases") or m.get("ws")):
             e["music"] = {
                 "cases": m.get("cases") or {},
@@ -418,6 +424,69 @@ def _copy_scene_artifacts(
     return dest_dir if copied_any else None
 
 
+def _record_video_artifacts(run: Path, target: str, entry_obj: dict) -> Path | None:
+    """Copy a video check's MP4 clips, browser H.264 siblings, and poster frames (+ WebP thumbs) under stats/videos/<target>/."""
+    vd = entry_obj.get("videos")
+    if not isinstance(vd, dict) or not isinstance(vd.get("cases"), dict):
+        return None
+    dest_dir = LEDGER / "videos" / target
+    rel_prefix = f"videos/{target}"
+    copied_any = False
+
+    pil_image = None
+    try:
+        from PIL import Image as _PilImage
+        pil_image = _PilImage
+    except ImportError:
+        pil_image = None
+
+    for cname, cv in vd["cases"].items():
+        if not isinstance(cv, dict):
+            continue
+        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(cname)).strip("-") or "case"
+        raw_mp4 = cv.get("video_mp4") or f"videos.{cname}.mp4"
+        src_mp4 = run / Path(str(raw_mp4)).name
+        if not src_mp4.is_file():
+            alt = run / f"videos.{cname}.mp4"
+            src_mp4 = alt if alt.is_file() else src_mp4
+        if src_mp4.is_file():
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dst_mp4 = dest_dir / f"{safe_name}.mp4"
+            shutil.copy2(src_mp4, dst_mp4)
+            cv["video_mp4"] = f"{rel_prefix}/{dst_mp4.name}"
+            copied_any = True
+
+        if cv.get("web_mp4"):
+            src_web = run / Path(str(cv["web_mp4"])).name
+            if src_web.is_file():
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                dst_web = dest_dir / f"{safe_name}.h264.mp4"
+                shutil.copy2(src_web, dst_web)
+                cv["web_mp4"] = f"{rel_prefix}/{dst_web.name}"
+                copied_any = True
+
+        raw_poster = cv.get("poster_png") or f"videos.{cname}.poster.png"
+        src_poster = run / Path(str(raw_poster)).name
+        if src_poster.is_file():
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dst_poster = dest_dir / f"{safe_name}.poster.png"
+            shutil.copy2(src_poster, dst_poster)
+            cv["poster_png"] = f"{rel_prefix}/{dst_poster.name}"
+            copied_any = True
+            if pil_image is not None:
+                try:
+                    with pil_image.open(dst_poster) as img_obj:
+                        thumb = img_obj.convert("RGB")
+                        thumb.thumbnail((512, 512))
+                        dst_webp = dest_dir / f"{safe_name}.poster.webp"
+                        thumb.save(dst_webp, format="WEBP", quality=88, method=4)
+                        cv["poster_webp"] = f"{rel_prefix}/{dst_webp.name}"
+                except Exception:
+                    pass
+
+    return dest_dir if copied_any else None
+
+
 def _record_voxel_artifacts(run: Path, target: str, entry_obj: dict) -> Path | None:
     """Copy a run's voxel HTML scene and screenshots under stats/voxel/<target>/ and rewrite entry paths cleanly."""
     vx = entry_obj.get("voxel")
@@ -484,6 +553,69 @@ def _record_image_artifacts(run: Path, target: str, entry_obj: dict) -> Path | N
                     cv["thumb_webp"] = f"{rel_prefix}/{dst_webp.name}"
             except Exception:
                 pass
+
+    return dest_dir if copied_any else None
+
+
+def _record_video_artifacts(run: Path, target: str, entry_obj: dict) -> Path | None:
+    """Copy a video check's MP4 clips, browser H.264 siblings, and poster frames (+ WebP thumbs) under stats/videos/<target>/."""
+    vd = entry_obj.get("videos")
+    if not isinstance(vd, dict) or not isinstance(vd.get("cases"), dict):
+        return None
+    dest_dir = LEDGER / "videos" / target
+    rel_prefix = f"videos/{target}"
+    copied_any = False
+
+    pil_image = None
+    try:
+        from PIL import Image as _PilImage
+        pil_image = _PilImage
+    except ImportError:
+        pil_image = None
+
+    for cname, cv in vd["cases"].items():
+        if not isinstance(cv, dict):
+            continue
+        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(cname)).strip("-") or "case"
+        raw_mp4 = cv.get("video_mp4") or f"videos.{cname}.mp4"
+        src_mp4 = run / Path(str(raw_mp4)).name
+        if not src_mp4.is_file():
+            alt = run / f"videos.{cname}.mp4"
+            src_mp4 = alt if alt.is_file() else src_mp4
+        if src_mp4.is_file():
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dst_mp4 = dest_dir / f"{safe_name}.mp4"
+            shutil.copy2(src_mp4, dst_mp4)
+            cv["video_mp4"] = f"{rel_prefix}/{dst_mp4.name}"
+            copied_any = True
+
+        if cv.get("web_mp4"):
+            src_web = run / Path(str(cv["web_mp4"])).name
+            if src_web.is_file():
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                dst_web = dest_dir / f"{safe_name}.h264.mp4"
+                shutil.copy2(src_web, dst_web)
+                cv["web_mp4"] = f"{rel_prefix}/{dst_web.name}"
+                copied_any = True
+
+        raw_poster = cv.get("poster_png") or f"videos.{cname}.poster.png"
+        src_poster = run / Path(str(raw_poster)).name
+        if src_poster.is_file():
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dst_poster = dest_dir / f"{safe_name}.poster.png"
+            shutil.copy2(src_poster, dst_poster)
+            cv["poster_png"] = f"{rel_prefix}/{dst_poster.name}"
+            copied_any = True
+            if pil_image is not None:
+                try:
+                    with pil_image.open(dst_poster) as img_obj:
+                        thumb = img_obj.convert("RGB")
+                        thumb.thumbnail((512, 512))
+                        dst_webp = dest_dir / f"{safe_name}.poster.webp"
+                        thumb.save(dst_webp, format="WEBP", quality=88, method=4)
+                        cv["poster_webp"] = f"{rel_prefix}/{dst_webp.name}"
+                except Exception:
+                    pass
 
     return dest_dir if copied_any else None
 
@@ -819,6 +951,7 @@ def record(run: Path, render_after: bool = True) -> Path | None:
     _record_voxel_artifacts(run, e["target"], e)
     _record_gpu_demo_artifacts(run, e["target"], e)
     _record_image_artifacts(run, e["target"], e)
+    _record_video_artifacts(run, e["target"], e)
     path = LEDGER / f"{e['target']}.json"
     book = _json(path) or {"target": e["target"], "runs": []}
     prev = next((r for r in book["runs"] if r.get("run") == e["run"]), None)
@@ -957,7 +1090,7 @@ def _measured(r: dict) -> bool:
     cnames = set(r.get("checks", {}))
     has_voxel_check = any(k.startswith("voxel") for k in cnames)
     has_demo_check = any(k.startswith(("demo-", "gpu-demo")) for k in cnames)
-    return bool(r.get("rulers") or r.get("suite") or r.get("music") or r.get("voxel") or r.get("gpu_demos") or has_voxel_check or has_demo_check or {"ocr", "speech", "images", "music", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools", "voxel"} & cnames)
+    return bool(r.get("rulers") or r.get("suite") or r.get("music") or r.get("videos") or r.get("voxel") or r.get("gpu_demos") or has_voxel_check or has_demo_check or {"ocr", "speech", "images", "videos", "music", "logic", "logic-off", "logic-thinking", "vision", "speculative", "structured", "tools", "voxel"} & cnames)
 
 
 def _shown() -> list[dict]:
@@ -1077,6 +1210,48 @@ def _run_lines(r: dict, h: str, img_prefix: str = "stats/") -> list[str]:
                     lbl = cv.get("label") or cname
                     prompt_s = f" Prompt: `{_cell(cv['prompt'])}`" if cv.get("prompt") else ""
                     out += [f"**{lbl}** (`{cname}`, {cv.get('size', '')}, {cv.get('steps', '')} steps, {cv.get('s', 0):.2f} s).{prompt_s}", "", f"![{lbl}]({img_prefix}{cv['image_png']})", ""]
+    if r.get("videos"):
+        vd = r["videos"]
+        vcases = vd.get("cases") or {}
+        if vcases:
+            out += [
+                f"{h} videos",
+                "",
+                "| case | kind | size | frames | wall (s) | codecs | audio | determinism | sha256 |",
+                "|---|---|---|---:|---:|---|---|---|---|",
+            ]
+            for cname, cv in vcases.items():
+                if not isinstance(cv, dict):
+                    continue
+                s_v = f"{cv['s']:.2f}" if cv.get("s") is not None else ""
+                codecs = "+".join(x for x in (cv.get("video_codec"), cv.get("audio_codec")) if x) or "-"
+                aud_bits = []
+                if cv.get("sample_rate") and cv.get("channels"):
+                    aud_bits.append(f"{cv['sample_rate'] // 1000}k/{cv['channels']}ch")
+                if cv.get("mean_volume_db") is not None:
+                    aud_bits.append(f"{cv['mean_volume_db']:.1f} dB")
+                det = "repeat exact" if cv.get("repeat_identical") is True else (
+                    f"psnr {cv['repeat_psnr_db']:.1f} dB" if cv.get("repeat_psnr_db") is not None else "-"
+                )
+                out.append(
+                    f"| {cname} | {cv.get('kind', 'qual')} | {cv.get('size', '')} | {cv.get('nb_frames', cv.get('frames', ''))} | "
+                    f"{s_v} | {codecs} | {' '.join(aud_bits) or '-'} | {det} | `{cv.get('sha256', '')}` |"
+                )
+            out.append("")
+            vid_items = [(cname, cv) for cname, cv in vcases.items() if isinstance(cv, dict) and cv.get("video_mp4")]
+            if vid_items:
+                out += [f"{h} reference videos", ""]
+                for cname, cv in vid_items:
+                    lbl = cv.get("label") or cname
+                    prompt_s = f" Prompt: `{_cell(cv['prompt'])}`" if cv.get("prompt") else ""
+                    out += [
+                        f"**{lbl}** (`{cname}`, {cv.get('size', '')}, {cv.get('nb_frames', '')}f @ {cv.get('fps', 24)}fps, {cv.get('s', 0):.2f} s).{prompt_s}",
+                        "",
+                        f"- Video MP4: [{Path(cv['video_mp4']).name}]({img_prefix}{cv['video_mp4']})",
+                    ]
+                    if cv.get("poster_png"):
+                        out += ["", f"![{lbl}]({img_prefix}{cv['poster_png']})"]
+                    out.append("")
     if r.get("music"):
         mm = r["music"]
         cases = mm.get("cases") or {}
@@ -1259,6 +1434,12 @@ def overview(books: list[dict]) -> list[str]:
             ic = im.get("cases") or {}
             i_ok = sum(1 for v in ic.values() if isinstance(v, dict) and v.get("status") == 200 and v.get("dims"))
             head_bits.append(f"images {i_ok}/{len(ic)}")
+        videos_runs = [r for r in b["runs"] if r.get("videos")]
+        if videos_runs:
+            vd = videos_runs[-1]["videos"]
+            vc = vd.get("cases") or {}
+            v_ok = sum(1 for v in vc.values() if isinstance(v, dict) and v.get("status") == 200 and v.get("nb_frames"))
+            head_bits.append(f"videos {v_ok}/{len(vc)}")
         musics = [r for r in b["runs"] if r.get("music")]
         if musics:
             mm = musics[-1]["music"]
@@ -1297,6 +1478,13 @@ def overview(books: list[dict]) -> list[str]:
                     best_st = bi.get("steps")
             if best_s is not None:
                 one_stream = f"{best_s:.2f} s" + (f" ({best_st}-step)" if best_st else "")
+        elif not one_stream and videos_runs:
+            vd = videos_runs[-1]["videos"]
+            vc = vd.get("cases") or {}
+            bv = vc.get("bench-golden-beach") or next((v for v in vc.values() if isinstance(v, dict) and v.get("s")), None)
+            if isinstance(bv, dict) and bv.get("s"):
+                bvals = [float(x) for x in (bv.get("s"), bv.get("repeat_s")) if x is not None]
+                one_stream = f"{min(bvals):.2f} s ({bv.get('size', '')} {bv.get('nb_frames', '')}f)"
         elif not one_stream and musics:
             mm = musics[-1]["music"]
             rts = [v.get("steady_rt") or v.get("times_real_time") for v in (mm.get("cases") or {}).values() if v.get("status") == 200]
