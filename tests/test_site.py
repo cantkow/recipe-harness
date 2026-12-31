@@ -83,6 +83,21 @@ class SiteBuildTest(unittest.TestCase):
             self.assertGreater(by_id["zonos3-mini-5090"]["speech"]["peak_conc_rt"], 50)
             self.assertEqual(by_id["zonos3-mini-5090"]["speech"]["plans_passed"], 7)
 
+            # Verify 4x DGX Spark targets are classified as dgx-spark-x4 (never 1x GB10)
+            for tid4 in (
+                "hy41-flash-bf16-4x-dgx-spark-roce",
+                "ling-33-flash-exl3-2p5bpw-dspark-4x-dgx-spark-roce",
+                "ling-33-flash-fitq2-2p5bpw-dspark-4x-dgx-spark-roce",
+            ):
+                if tid4 in by_id:
+                    self.assertEqual(by_id[tid4]["hw_key"], "dgx-spark-x4", tid4)
+                    self.assertEqual(by_id[tid4]["hw_short"], "4x DGX Spark", tid4)
+            hy41_run_stub = out / "target" / "hy41-flash-bf16-4x-dgx-spark-roce" / "20261230-231350-logic" / "index.html"
+            if hy41_run_stub.is_file():
+                hy41_run_html = hy41_run_stub.read_text(encoding="utf-8")
+                self.assertIn("(4x DGX Spark)", hy41_run_html)
+                self.assertNotIn("1x GB10", hy41_run_html)
+
             # Verify modern LLM targets with agentic-hermes are NOT misclassified as agentic
             if "nemochonk-flash-422b-exl3-3bpw-pruned-2xspark" in by_id:
                 self.assertEqual(by_id["nemochonk-flash-422b-exl3-3bpw-pruned-2xspark"]["modality"], "llm")
@@ -647,6 +662,58 @@ class SiteBuildTest(unittest.TestCase):
             self.assertTrue(cov["ok"], f"OG coverage failed: {cov}")
             self.assertEqual(cov["missing_meta"], [])
             self.assertEqual(cov["broken_images"], [])
+
+    def test_infer_hardware_multi_node_dgx_spark(self) -> None:
+        cases = [
+            (
+                "hy41-flash-bf16-4x-dgx-spark-roce",
+                "4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux",
+                "dgx-spark-x4",
+                "4x DGX Spark",
+            ),
+            (
+                "ling-33-flash-exl3-2p5bpw-dspark-4x-dgx-spark-roce",
+                "4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4/EP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux",
+                "dgx-spark-x4",
+                "4x DGX Spark",
+            ),
+            (
+                "hy41-flash-exl3-3bpw-2x-dgx-spark-roce",
+                "2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux",
+                "dgx-spark-x2",
+                "2x DGX Spark",
+            ),
+            (
+                "hy41-flash-exl3-2p5bpw-dense4bpw-1x-dgx-spark",
+                "1x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified), Ubuntu Linux",
+                "gb10-1x",
+                "1x GB10 128 GB",
+            ),
+            (
+                "future-8x-dgx-spark",
+                "8x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=8 RoCE",
+                "dgx-spark-x8",
+                "8x DGX Spark",
+            ),
+            (
+                "unlabeled-4x-dgx-spark",
+                "",
+                "dgx-spark-x4",
+                "4x DGX Spark",
+            ),
+            (
+                "ergo-exl3-2x-m5-ultra",
+                "2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS",
+                "m5-512-x2",
+                "2x M5 Ultra",
+            ),
+        ]
+        for tid, hw, want_key, want_short in cases:
+            _, hk, hs = site._infer_hardware(tid, hw, [])
+            self.assertEqual(hk, want_key, f"{tid}: got {hk}")
+            self.assertEqual(hs, want_short, f"{tid}: got {hs}")
+            if want_key.startswith("dgx-spark") or want_key == "gb10-1x":
+                self.assertEqual(site._engine_short("", hk), "TensorFold CUDA")
 
 
 if __name__ == "__main__":

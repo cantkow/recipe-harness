@@ -257,27 +257,46 @@ def _infer_hardware(target: str, hw: str, runs: list[dict]) -> tuple[str, str, s
         elif "4080" in target:
             raw = "1x NVIDIA RTX 4080 SUPER (16 GB)"
         elif "gb10" in target or "spark" in target:
-            raw = "2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE"
+            if "4x" in target:
+                raw = "4x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=4 over RoCE"
+            elif "1x" in target:
+                raw = "1x NVIDIA DGX Spark (GB10, 128 GB unified)"
+            else:
+                raw = "2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE"
         else:
             raw = "Unlabeled hardware"
 
     low = raw.lower()
-    if "2x" in low and "m5 ultra" in low:
-        return raw, "m5-512-x2", "2x M5 Ultra"
-    if "m5 ultra" in low and "512" in low:
-        return raw, "m5-512", "M5 Ultra 512 GB"
+    m_node = (
+        re.search(r"(?:^|[\s,(])(\d+)x\s+(?:apple|nvidia|m5|dgx|gb10|rtx)", low)
+        or re.match(r"^\s*(\d+)x\b", low)
+        or re.search(r"\bgb10x(\d+)\b", low)
+    )
+    node_cnt = int(m_node.group(1)) if m_node else None
     if "m5 ultra" in low:
+        if node_cnt and node_cnt >= 2:
+            if node_cnt == 2:
+                return raw, "m5-512-x2", "2x M5 Ultra"
+            return raw, f"m5-512-x{node_cnt}", f"{node_cnt}x M5 Ultra"
+        if "512" in low:
+            return raw, "m5-512", "M5 Ultra 512 GB"
         return raw, "m5-256", "M5 Ultra 256 GB"
     if "5090" in low:
+        if node_cnt and node_cnt >= 2:
+            return raw, f"rtx-5090-x{node_cnt}", f"{node_cnt}x RTX 5090"
         return raw, "rtx-5090", "RTX 5090 32 GB"
-    if "2x" in low and ("dgx spark" in low or "gb10" in low):
-        return raw, "dgx-spark-x2", "2x DGX Spark"
+    if "dgx spark" in low or "gb10" in low:
+        if node_cnt == 4 or (node_cnt is None and ("tp=4" in low or "ep=4" in low)):
+            return raw, "dgx-spark-x4", "4x DGX Spark"
+        if node_cnt == 2 or (node_cnt is None and ("tp=2" in low or "ep=2" in low)):
+            return raw, "dgx-spark-x2", "2x DGX Spark"
+        if node_cnt and node_cnt > 1:
+            return raw, f"dgx-spark-x{node_cnt}", f"{node_cnt}x DGX Spark"
+        return raw, "gb10-1x", "1x GB10 128 GB"
     if "4090" in low:
         return raw, "rtx-4090", "RTX 4090 24 GB"
     if "4080" in low:
         return raw, "rtx-4080", "RTX 4080 SUPER"
-    if "gb10" in low:
-        return raw, "gb10-1x", "1x GB10 128 GB"
     if "cloud" in low or "frontier" in low or "reference" in low or "gemini" in low:
         return raw, "cloud", "Cloud Reference"
     return raw, "other", raw[:24]
@@ -297,7 +316,7 @@ def _engine_short(eng: str, hw_key: str) -> str:
         return "TensorFold CUDA"
     if hw_key.startswith("m5"):
         return "TensorFold Metal"
-    if hw_key in ("rtx-5090", "rtx-4090", "rtx-4080", "dgx-spark-x2", "gb10-1x"):
+    if hw_key in ("rtx-5090", "rtx-4090", "rtx-4080", "gb10-1x") or hw_key.startswith(("dgx-spark", "rtx-")):
         return "TensorFold CUDA"
     return eng[:24] if eng else "TensorFold"
 

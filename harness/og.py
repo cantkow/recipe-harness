@@ -40,6 +40,7 @@ C_M5 = (56, 189, 248)        # #38bdf8
 C_M5_512 = (34, 211, 238)    # #22d3ee
 C_5090 = (52, 211, 153)      # #34d399
 C_SPARK = (251, 191, 36)     # #fbbf24
+C_SPARK_X4 = (250, 204, 21)  # #facc15
 C_4090 = (167, 139, 250)     # #a78bfa
 C_4080 = (192, 132, 252)     # #c084fc
 C_GB10 = (251, 146, 60)      # #fb923c
@@ -56,6 +57,7 @@ HW_COLORS: dict[str, tuple[int, int, int]] = {
     "m5-512": C_M5_512,
     "m5-512-x2": C_M5_512,
     "rtx-5090": C_5090,
+    "dgx-spark-x4": C_SPARK_X4,
     "dgx-spark-x2": C_SPARK,
     "gb10-1x": C_GB10,
     "rtx-4090": C_4090,
@@ -67,6 +69,7 @@ HW_LABELS: dict[str, str] = {
     "m5-512": "M5 Ultra 512 GB",
     "m5-512-x2": "2x M5 Ultra 512 GB",
     "rtx-5090": "RTX 5090 32 GB",
+    "dgx-spark-x4": "4x DGX Spark",
     "dgx-spark-x2": "2x DGX Spark",
     "gb10-1x": "1x DGX Spark",
     "rtx-4090": "RTX 4090 24 GB",
@@ -725,10 +728,12 @@ def _render_home(summary: dict, out_path: Path) -> str:
     draw.rounded_rectangle((54, y0, W - 54, y0 + 92), radius=14, fill=(*BG_CARD_ALT, 235), outline=(*BORDER, 255), width=1)
     draw.text((74, y0 + 13), "MEASURED HARDWARE FLEET & MODALITIES", font=_font("mono_bold", 13), fill=(*INK_MUTED, 255))
     px = 74
+    m5_cnt = sum(v for k, v in hw_counts.items() if k.startswith("m5"))
+    spark_cnt = sum(v for k, v in hw_counts.items() if k.startswith("dgx-spark") or k.startswith("gb10"))
     fleet = [
-        (f"M5 Ultra ({hw_counts.get('m5-256', 0) + hw_counts.get('m5-512', 0) + hw_counts.get('m5-512-x2', 0)})", C_M5, True),
+        (f"M5 Ultra ({m5_cnt})", C_M5, True),
         (f"RTX 5090 ({hw_counts.get('rtx-5090', 0)})", C_5090, True),
-        (f"DGX Spark ({hw_counts.get('dgx-spark-x2', 0) + hw_counts.get('gb10-1x', 0)})", C_SPARK, True),
+        (f"DGX Spark ({spark_cnt})", C_SPARK, True),
         ("LLM / 10-Q Logic", C_INFO, False),
         ("Image / Speech / OCR", C_DRAFT, False),
     ]
@@ -864,9 +869,20 @@ def _render_target(
         pills.append((hw_short, accent, True))
     pills.append((modality.upper(), C_INFO if modality == "llm" else C_DRAFT, False))
     vis = t.get("vision") or {}
-    if modality == "llm" and isinstance(vis, dict) and vis.get("cases") and (vis.get("passed") or 0) > 0:
-        pills.append((f"Vision {vis['passed']}/{vis['cases']}", C_PASS if vis["passed"] == vis["cases"] else C_WARN, False))
-    elif modality == "llm" and isinstance(t.get("gpu_demos"), list) and t["gpu_demos"]:
+    vis_n = 0
+    vis_ok = 0
+    if isinstance(vis, dict) and not vis.get("skipped"):
+        if isinstance(vis.get("n"), int):
+            vis_n = vis["n"]
+        elif isinstance(vis.get("cases"), int):
+            vis_n = vis["cases"]
+        elif isinstance(vis.get("cases"), list):
+            vis_n = len(vis["cases"])
+        if isinstance(vis.get("right"), int):
+            vis_ok = vis["right"]
+        elif isinstance(vis.get("passed"), int):
+            vis_ok = vis["passed"]
+    if modality == "llm" and isinstance(t.get("gpu_demos"), list) and t["gpu_demos"]:
         gm_d = [dm for dm in t["gpu_demos"] if _is_game_demo_rec(dm)]
         sh_d = [dm for dm in t["gpu_demos"] if not _is_game_demo_rec(dm)]
         if gm_d:
@@ -875,6 +891,8 @@ def _render_target(
         elif sh_d:
             d_ok = sum(1 for dm in sh_d if dm.get("ok"))
             pills.append((f"Demos {d_ok}/{len(sh_d)}", C_PASS if d_ok == len(sh_d) else C_SPARK, False))
+    elif modality == "llm" and vis_n > 0 and vis_ok > 0:
+        pills.append((f"Vision {vis_ok}/{vis_n}", C_PASS if vis_ok == vis_n else C_WARN, False))
 
     img, draw = _new_canvas(accent, C_5090 if accent != C_5090 else C_M5)
     _draw_header(draw, right_pills=pills[:3], kicker=f"TARGET  /  {tid}")
@@ -1321,7 +1339,9 @@ def _recipe_hw_style(rec: dict, linked_targets: list[dict]) -> tuple[str, tuple[
         return "RTX 4090 24 GB", C_4090
     if "4080" in slug or "4080" in desc:
         return "RTX 4080 16 GB", C_4080
-    if "2x-dgx-sparks" in slug or "2x dgx spark" in desc or "tp=2" in desc:
+    if "4x-dgx-spark" in slug or "4x dgx spark" in desc or "tp=4" in desc or "ep=4" in desc:
+        return "4x DGX Spark", C_SPARK_X4
+    if "2x-dgx-spark" in slug or "2x dgx spark" in desc or "tp=2" in desc:
         return "2x DGX Spark", C_SPARK
     if "gb10" in slug or "spark" in slug or "gb10" in desc:
         return "1x DGX Spark (GB10)", C_GB10
@@ -1901,7 +1921,7 @@ def _render_recipes_hub(summary: dict, out_path: Path) -> str:
         [
             ("Apple M5 Ultra (Metal 4)", C_M5_512, True),
             ("RTX 5090 / 4090 (CUDA)", C_5090, True),
-            ("2x DGX Spark (GB10)", C_SPARK, True),
+            ("1x-4x DGX Spark (GB10)", C_SPARK, True),
             ("EXL3 / NVFP4 / MLX / BF16", C_INFO, False),
             ("TensorFold.git Included", C_PASS, False),
         ],
@@ -2513,7 +2533,7 @@ def _render_tensorfold_mirror(summary: dict, out_path: Path) -> str:
             ("DFlash2 + MTP Speculative", C_DRAFT, False),
             ("Apple M5 Ultra", C_M5_512, False),
             ("RTX 5090 / 4090", C_5090, False),
-            ("2x DGX Spark TP=2", C_SPARK, False),
+            ("1x-4x DGX Spark RoCE", C_SPARK, False),
         ],
         y=446,
         h=92,
@@ -3178,8 +3198,18 @@ def _render_run(
         if r_vox.get("max_angle_zfight_px") is not None:
             _add_k("Z-FIGHTING", f"{r_vox['max_angle_zfight_px']} px", f"{r_vox.get('duplicate_voxels', 0)} dup voxels", C_INFO)
     r_vis = run.get("vision")
-    if isinstance(r_vis, dict) and r_vis.get("cases"):
-        _add_k("VISION GATE", f"{r_vis.get('passed', 0)}/{r_vis['cases']}", "offline multimodal check", C_PASS if r_vis.get("passed") == r_vis["cases"] else C_WARN)
+    if isinstance(r_vis, dict) and not r_vis.get("skipped"):
+        v_tot = r_vis.get("n")
+        if not isinstance(v_tot, int):
+            v_cases = r_vis.get("cases")
+            v_tot = len(v_cases) if isinstance(v_cases, list) else (v_cases if isinstance(v_cases, int) else 0)
+        v_ok = (
+            r_vis["right"]
+            if isinstance(r_vis.get("right"), int)
+            else (r_vis["passed"] if isinstance(r_vis.get("passed"), int) else 0)
+        )
+        if v_tot:
+            _add_k("VISION GATE", f"{v_ok}/{v_tot}", "offline multimodal check", C_PASS if v_ok == v_tot else C_WARN)
 
     # Check prefill summary inside checks
     for ck_k in ("prefill-off", "prefill-245k", "prefill", "prefill-thinking"):

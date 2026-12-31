@@ -993,7 +993,7 @@
         <p class="hero-lead">
           Every decode ruler, cold prefill curve, speculative drafting round, quality benchmark suite, OCR page check,
           speech synthesis test, and 262k-token agentic session recorded by <code>recipe-harness</code> across
-          Apple M5 Ultra, NVIDIA RTX 5090, 2x DGX Spark (TP=2), and desktop GPUs.
+          Apple M5 Ultra, NVIDIA RTX 5090, 1x-4x DGX Spark (RoCE), and desktop GPUs.
         </p>
         <div class="hero-actions">
           <a href="#/models" class="btn btn-primary">Browse Models (${(d.models || []).length})</a>
@@ -1287,6 +1287,7 @@
       ["all", "All Hardware"],
       ["m5", "Apple M5 Ultra"],
       ["rtx-5090", "RTX 5090"],
+      ["dgx-spark-x4", "4x DGX Spark"],
       ["dgx-spark-x2", "2x DGX Spark"],
       ["other-gpu", "4090 / 4080S / GB10"],
     ];
@@ -1352,6 +1353,7 @@
         if (!state.lbShowExp && t.experimental) return false;
         if (state.lbHw === "m5" && !t.hw_key.startsWith("m5")) return false;
         if (state.lbHw === "rtx-5090" && t.hw_key !== "rtx-5090") return false;
+        if (state.lbHw === "dgx-spark-x4" && t.hw_key !== "dgx-spark-x4") return false;
         if (state.lbHw === "dgx-spark-x2" && t.hw_key !== "dgx-spark-x2") return false;
         if (state.lbHw === "other-gpu" && !["rtx-4090", "rtx-4080", "gb10-1x"].includes(t.hw_key)) return false;
         if (state.lbModality !== "all" && t.modality !== state.lbModality) return false;
@@ -5973,6 +5975,7 @@
       ["m5", "Apple M5 Ultra"],
       ["m5-512-x2", "2x M5 Ultra"],
       ["rtx-5090", "RTX 5090"],
+      ["dgx-spark-x4", "4x DGX Spark"],
       ["dgx-spark-x2", "2x DGX Spark"],
       ["other-gpu", "4090 / 4080S / GB10"],
     ];
@@ -6031,6 +6034,7 @@
       if (hwFilter === "m5") return keys.some((k) => k.startsWith("m5"));
       if (hwFilter === "m5-512-x2") return keys.includes("m5-512-x2");
       if (hwFilter === "rtx-5090") return keys.includes("rtx-5090");
+      if (hwFilter === "dgx-spark-x4") return keys.includes("dgx-spark-x4");
       if (hwFilter === "dgx-spark-x2") return keys.includes("dgx-spark-x2");
       if (hwFilter === "other-gpu") return keys.some((k) => ["rtx-4090", "rtx-4080", "gb10-1x"].includes(k));
       return true;
@@ -7271,7 +7275,7 @@
       <section class="page-head">
         <div>
           <h1 class="page-title">Published Recipes</h1>
-          <p class="page-sub">Turnkey serving recipes for Apple Silicon Metal, RTX 5090/4090, and 2x DGX Spark: full docs, browsable source trees, downloadable archives, working git clones, and live verified benchmarks.</p>
+          <p class="page-sub">Turnkey serving recipes for Apple Silicon Metal, RTX 5090/4090, and 1x-4x DGX Spark: full docs, browsable source trees, downloadable archives, working git clones, and live verified benchmarks.</p>
         </div>
         <div class="page-actions">
           <button type="button" class="btn btn-subtle btn-sm copy-link-btn" data-copy-link="recipes/">${LINK_SVG} Copy Permalink</button>

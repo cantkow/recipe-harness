@@ -211,6 +211,10 @@ def _infer_tags(slug: str, desc: str, topics: list[str], toml_data: dict[str, An
             hw_tags.append("RTX 4090")
         elif "4080" in slug:
             hw_tags.append("RTX 4080")
+        elif "4x" in slug and ("sparks" in slug or "spark" in slug or "gb10" in slug):
+            hw_tags.append("4x DGX Spark")
+        elif "1x" in slug and ("spark" in slug or "gb10" in slug):
+            hw_tags.append("1x DGX Spark")
         elif "sparks" in slug or "spark" in slug:
             hw_tags.append("2x DGX Spark")
         elif "gb10" in slug:

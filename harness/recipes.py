@@ -326,8 +326,9 @@ def _match_model_hardware(
     is_4080 = "4080" in hw
     is_2x_m5 = "2x" in hw and "m5" in hw
     is_1x_m5 = "m5" in hw and not is_2x_m5
-    is_2x_spark = ("2x" in hw or "tp=2" in hw) and ("spark" in hw or "gb10" in hw)
-    is_1x_gb10 = ("gb10" in hw or "spark" in hw) and not is_2x_spark
+    is_4x_spark = ("4x" in hw or "tp=4" in hw or "ep=4" in hw) and ("spark" in hw or "gb10" in hw)
+    is_2x_spark = ("2x" in hw or "tp=2" in hw) and ("spark" in hw or "gb10" in hw) and not is_4x_spark
+    is_1x_gb10 = ("gb10" in hw or "spark" in hw) and not is_2x_spark and not is_4x_spark
 
     if "qwen4-35b" in text and "unfilter" in text:
         if is_1x_m5:

@@ -8,6 +8,7 @@ window.HarnessCharts = (function () {
     "m5-512": "var(--c-m5-512)",
     "m5-512-x2": "#67e8f9",
     "rtx-5090": "var(--c-5090)",
+    "dgx-spark-x4": "var(--c-spark-x4)",
     "dgx-spark-x2": "var(--c-spark)",
     "rtx-4090": "var(--c-4090)",
     "rtx-4080": "var(--c-4080)",
@@ -21,6 +22,7 @@ window.HarnessCharts = (function () {
     "m5-512": "M5 Ultra 512 GB",
     "m5-512-x2": "2x M5 Ultra 512 GB",
     "rtx-5090": "RTX 5090 32 GB",
+    "dgx-spark-x4": "4x DGX Spark",
     "dgx-spark-x2": "2x DGX Spark (TP=2)",
     "rtx-4090": "RTX 4090 24 GB",
     "rtx-4080": "RTX 4080 SUPER",
@@ -120,7 +122,9 @@ window.HarnessCharts = (function () {
     const cw = W - pad.l - pad.r;
     const ch = H - pad.t - pad.b;
 
-    const hwOrder = ["m5-256", "m5-512", "rtx-5090", "dgx-spark-x2", "rtx-4090", "rtx-4080", "gb10-1x", "other"];
+    const baseHwOrder = ["m5-256", "m5-512", "m5-512-x2", "rtx-5090", "dgx-spark-x4", "dgx-spark-x2", "rtx-4090", "rtx-4080", "gb10-1x", "cloud", "other"];
+    const extraHw = Array.from(new Set(activity.flatMap((d) => Object.keys(d.by_hw || {})))).filter((k) => !baseHwOrder.includes(k));
+    const hwOrder = baseHwOrder.concat(extraHw);
     const maxTotal = Math.max(...activity.map((d) => d.total), 1);
     const yScale = niceTicks(0, maxTotal, 4);
     const barGap = 2.5;
