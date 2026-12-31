@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-31 08:17 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2026-12-31 10:49 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -83,6 +83,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Hy4.1-flash Official Weights (BF16) | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 24.9 (1.24x) |  |  | logic 10/10 -> 10/10, gsm8k 44/50, mmlu 45/57, vis 5/6, voxel FAIL (0px), gpu-demos 2/6 | 2026-12-30 |
 | [Ideogram-4.6-Dev](https://github.com/cantkow/ideogram-4.6-dev-bf16-m5-ultra) | 1x Apple M5 Ultra (256 GB), macOS | 18.23 s (12-step) |  |  | images 9/9 | 2026-12-22 |
 | Inkling-2-Small-DERISKED EXL3 2.55bpw | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 41/68/43/55 | 4: 79/124/77/118 | 0.10 / 0.64-0.77 | logic 10/10 -> 10/10, vis 5/6 | 2026-12-07 |
+| LLaDA3.0-Air-Preview Official Weights (BF16) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 56.3 (1.46x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 49/57, vis 6/6 | 2026-12-31 |
 | [Ling-3.2-flash EXL3 3bpw-mcg-sw4](https://github.com/cantkow/ling-32-flash-exl3-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | 63/107/80/102 |  | 0.69 | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px) | 2026-12-18 |
 | [Ling-3.3-flash (EXL3 2.5bpw + 4bpw dense + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-m5-ultra) | 1x Apple M5 Ultra (512 GB unified), macOS | spec 53.2 (2.30x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 50/57, vis 6/6 | 2026-12-30 |
 | [Ling-3.3-flash (EXL3 2.5bpw + 4bpw dense + DSpark)](https://github.com/cantkow/ling-33-flash-exl3-2p5bpw-2x-dgx-sparks) | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=2 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 37.6 (1.99x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-30 |
@@ -4565,6 +4566,60 @@ Serving: engine_commit `d3841afb26`; binary_sha256 `1db7b49f41862a02e55459adfa07
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
 | 2026-12-25 22:15 | logic | done |  |  |  | 101/107 |
+
+## LLaDA3.0-Air-Preview Official Weights (BF16) on 1x Apple M5 Ultra (512 GB unified), macOS
+
+Target `llada3-air-preview-bf16-m5-ultra-512`: inclusionAI/LLaDA3.0-Air-Preview Official Weights (verbatim lossless BF16, revision 153b62502953, 232.63 GiB, 42L hybrid 35 KDA + 7 MLA + 512E top-8 MoE + 27L Qwen3-VL vision tower), TensorFold native Metal 4 NAX + native Self-Spec Block Diffusion (--context 262144 --parallel 1 --vision) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX (llada3_moe_vl lossless BF16 + Self-Spec BiKDA/TVCE + vision); served as `LLaDA3.0-Air-Preview`. Latest: run `20261231-103144-logic` (2026-12-31 10:31, plan logic, done).
+
+Serving: engine_commit `e75f82c9f4`; binary_sha256 `51e614e978a699b634209cd8ec580d2e4ef437353184f4dd00dcd7a6551436a5`; served_model `{"object": "list", "data": [{"id": "LLaDA3.0-Air-Preview", "object": "model", "created": 1`; checkpoint `inclusionAI/LLaDA3.0-Air-Preview@153b6250295304060e8cd0087d092165ed7e0101 (official lossle`; chip `Apple M5 Ultra; 549755813888; 491520`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 49/57 |
+| gsm8k | 50/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 69.0 | 16384 | 1270.5 | 0.0 | 18.43 | adversarial-pigeonhole |
+| thinking on | 10/10 (100.0%) | 62.7 | 50176 | 906.2 | 1594.0 | 14.45 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 33.7 | 32.2 | 0.95 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 56.3 | 38.5 | 1.46x | 4/4 | 4.72 tok/rnd (53%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: adversarial-pigeonhole); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1594 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 49/57 (86.0%, 57 subj x 1); 0 errors, 1 cut, 47.6 tok/s (302s) |
+| gsm8k | measured: gsm8k (thinking off): 50/50 (100.0%); 0 errors, 0 cut, 62.8 tok/s (186s) |
+| prefill | pass: 4142 tokens 2621.5 tok/s (1.58 s), 16428 tokens 1728.9 tok/s (9.502 s), 32812 tokens 1078.1 tok/s (30.436 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 24066 tokens; turn1 13206 tok @ 1742.7 tok/s (7.578s), warm cache 88.4% (avg ttft 3.12s), 27.5 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 33.7 tok/s |
+| speculative | pass: drafted 56.3 vs plain 38.5 tok/s (1.46x); greedy parity 4/4 exact; engine 4.72 tok/rnd, 53% accept, 83.8 ms/rnd |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-31 10:31 | logic | done |  |  |  | 99/107 |
+| 2026-12-31 09:03 | logic | done |  |  |  | 97/107 |
 
 ## Magenta RealTime 3 (mrt3_base) on 1x Apple M5 Ultra (512 GB), macOS
 
