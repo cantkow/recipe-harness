@@ -235,6 +235,17 @@ class SiteBuildTest(unittest.TestCase):
             self.assertIn("glm54-quants", qids)
             self.assertTrue(all(r.get("weights") for r in summary["recent_runs"][:10]))
 
+            # Verify quant showdown OG cards include non-empty speed + weight bars even for speculative-only groups
+            from harness import og as og_mod
+            q_by_id = {g["id"]: g for g in summary["quant_groups"]}
+            for qid in ("hy41-flash-quants", "glm54-quants", "ling33-flash-quants"):
+                qrows = og_mod._quant_group_rows(q_by_id[qid], by_id)
+                self.assertEqual(len(qrows), 5, f"{qid} should render 5 comparison bars")
+                self.assertTrue(all("GiB" in r[4] for r in qrows), f"{qid} bars should include GiB weight/disk sizes")
+                base_id = q_by_id[qid].get("baseline")
+                if base_id:
+                    self.assertIn(base_id, [r[0] for r in qrows], f"{qid} should retain baseline {base_id}")
+
             hy41_tgt_html = (out / "target" / "hy41-flash-bf16-4x-dgx-spark-roce" / "index.html").read_text(encoding="utf-8")
             self.assertIn("292.3 GiB weights", hy41_tgt_html)
             self.assertIn("410.3 GiB disk", hy41_tgt_html)
@@ -423,6 +434,17 @@ class SiteBuildTest(unittest.TestCase):
             self.assertIn("hy41-flash-quants", qids)
             self.assertIn("glm54-quants", qids)
             self.assertTrue(all(r.get("weights") for r in summary["recent_runs"][:10]))
+
+            # Verify quant showdown OG cards include non-empty speed + weight bars even for speculative-only groups
+            from harness import og as og_mod
+            q_by_id = {g["id"]: g for g in summary["quant_groups"]}
+            for qid in ("hy41-flash-quants", "glm54-quants", "ling33-flash-quants"):
+                qrows = og_mod._quant_group_rows(q_by_id[qid], by_id)
+                self.assertEqual(len(qrows), 5, f"{qid} should render 5 comparison bars")
+                self.assertTrue(all("GiB" in r[4] for r in qrows), f"{qid} bars should include GiB weight/disk sizes")
+                base_id = q_by_id[qid].get("baseline")
+                if base_id:
+                    self.assertIn(base_id, [r[0] for r in qrows], f"{qid} should retain baseline {base_id}")
 
             hy41_tgt_html = (out / "target" / "hy41-flash-bf16-4x-dgx-spark-roce" / "index.html").read_text(encoding="utf-8")
             self.assertIn("292.3 GiB weights", hy41_tgt_html)

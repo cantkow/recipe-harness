@@ -1280,6 +1280,75 @@ def _render_logic_target(t: dict, questions: list[dict], out_path: Path) -> str:
     return _save_png(img, out_path)
 
 
+def _quant_group_rows(
+    g: dict, by_id: dict[str, dict]
+) -> list[tuple[str, str, float, str, str, tuple[int, int, int], str]]:
+    """Build up to 5 ranked comparison rows for a quant/drafting/hardware showdown card."""
+    members = [by_id[tid] for tid in (g.get("targets") or []) if tid in by_id]
+    hw_set = {str(t.get("hw_short") or "") for t in members if t.get("hw_short")}
+    multi_hw = len(hw_set) > 1
+    baseline_id = str(g.get("baseline") or "")
+
+    rows: list[tuple[str, str, float, str, str, tuple[int, int, int], str]] = []
+    for t in members:
+        tid = str(t.get("target") or "")
+        c1 = ((t.get("ruler") or {}).get("c1") or {})
+        val = c1.get("code") or c1.get("avg") or (t.get("ruler") or {}).get("peak_agg") or 0
+        src = "ruler"
+        if not val:
+            sp = t.get("speculative") or {}
+            val = sp.get("drafted_tps") or sp.get("plain_tps") or 0
+            src = "spec"
+        if not val:
+            lg = t.get("logic") or {}
+            lt = ((lg.get("thinking") or {}).get("avg_tps") or 0)
+            lo = ((lg.get("off") or {}).get("avg_tps") or 0)
+            val = max(float(lt), float(lo))
+            src = "logic"
+        if not val:
+            continue
+        col = HW_COLORS.get(t.get("hw_key") or "", C_M5)
+        name = str(t.get("model_name") or tid)
+        hw_short = str(t.get("hw_short") or "")
+        if multi_hw and hw_short and hw_short.lower() not in name.lower():
+            hw_norm = hw_short.lower().replace("dgx ", "").replace(" 512 gb", "").replace(" 256 gb", "")
+            if hw_norm not in name.lower():
+                name = f"{name} ({hw_short})"
+        w = t.get("weights") or {}
+        wg = w.get("weight_gib")
+        dg = w.get("disk_gib")
+        if wg is not None:
+            if dg is not None and abs(float(dg) - float(wg)) >= 0.5:
+                wt_str = f"{float(wg):.1f}/{float(dg):.1f} GiB"
+            else:
+                wt_str = f"{float(wg):.1f} GiB"
+        else:
+            wt_str = str(w.get("type_short") or "-")
+        rows.append((tid, name, float(val), f"{float(val):.1f} tok/s", wt_str, col, src))
+
+    rows.sort(key=lambda r: r[2], reverse=True)
+    shown = rows[:5]
+    if baseline_id and len(rows) > 5 and not any(r[0] == baseline_id for r in shown):
+        base_row = next((r for r in rows if r[0] == baseline_id), None)
+        if base_row is not None:
+            shown = rows[:4] + [base_row]
+            shown.sort(key=lambda r: r[2], reverse=True)
+
+    # Strip redundant model-family prefix (e.g. "Hy4.1-flash ") when already stated in the title
+    # so precision format and hardware tags remain visible without truncation.
+    title = str(g.get("title") or "")
+    prefix = title.split(":", 1)[0].strip() if ":" in title else ""
+    if prefix and shown and all(r[1].startswith(prefix + " ") or r[1].startswith(prefix + ",") for r in shown):
+        cleaned: list[tuple[str, str, float, str, str, tuple[int, int, int], str]] = []
+        for tid, name, val, vstr, wt_str, col, src in shown:
+            rest = name[len(prefix):].lstrip(" ,:-")
+            if rest.startswith("(") and rest.count("(") == 1 and rest.endswith(")"):
+                rest = rest[1:-1]
+            cleaned.append((tid, rest or name, val, vstr, wt_str, col, src))
+        shown = cleaned
+    return shown
+
+
 def _render_quant_group(g: dict, by_id: dict[str, dict], stamp: str, out_path: Path) -> str:
     gid = g["id"]
     cat = (g.get("category") or "showdown").upper()
@@ -1288,35 +1357,33 @@ def _render_quant_group(g: dict, by_id: dict[str, dict], stamp: str, out_path: P
     _draw_header(draw, right_pills=[(cat, accent, True), (f"{len(g.get('targets') or [])} Targets", C_INFO, False)], kicker=f"SHOWDOWN  /  {gid}")
     _draw_title_block(draw, g.get("title") or gid, g.get("subtitle") or "", y=108, max_lines=2)
 
-    # Render up to 5 ranked horizontal comparison bars right inside the body
-    rows: list[tuple[str, float, str, tuple[int, int, int]]] = []
-    for tid in g.get("targets") or []:
-        t = by_id.get(tid)
-        if not t:
-            continue
-        c1 = ((t.get("ruler") or {}).get("c1") or {})
-        val = c1.get("code") or c1.get("avg") or (t.get("ruler") or {}).get("peak_agg") or 0
-        if not val:
-            continue
-        col = HW_COLORS.get(t.get("hw_key") or "", C_M5)
-        rows.append((t.get("model_name") or tid, float(val), f"{val:.1f} tok/s", col))
-    rows.sort(key=lambda r: r[1], reverse=True)
-    shown = rows[:5]
+    shown = _quant_group_rows(g, by_id)
 
     box_y0, box_y1 = 252, 544
     draw.rounded_rectangle((54, box_y0, W - 54, box_y1), radius=16, fill=(*BG_CARD, 245), outline=(*BORDER, 255), width=1)
-    draw.text((78, box_y0 + 16), "1-STREAM CODE THROUGHPUT COMPARISON (TOK/S)", font=_font("mono_bold", 13), fill=(*INK_MUTED, 255))
-    max_v = max((v for _, v, _, _ in shown), default=1.0) or 1.0
+    all_ruler = bool(shown) and all(r[6] == "ruler" for r in shown)
+    hdr_left = "1-STREAM CODE THROUGHPUT & WEIGHTS" if all_ruler else "DECODE THROUGHPUT & WEIGHTS COMPARISON"
+    has_split_disk = any("/" in r[4] for r in shown)
+    hdr_wt = "WT / DISK" if has_split_disk else "WEIGHTS"
+    f_hdr = _font("mono_bold", 13)
+    draw.text((78, box_y0 + 16), hdr_left, font=f_hdr, fill=(*INK_MUTED, 255))
+    draw.text((976 - _text_w(draw, hdr_wt, f_hdr), box_y0 + 16), hdr_wt, font=f_hdr, fill=(*INK_MUTED, 255))
+    draw.text((W - 78 - _text_w(draw, "SPEED", f_hdr), box_y0 + 16), "SPEED", font=f_hdr, fill=(*INK_MUTED, 255))
+
+    max_v = max((r[2] for r in shown), default=1.0) or 1.0
     row_h = 46
-    f_name = _font("semibold", 18)
+    f_name = _font("semibold", 17)
+    f_wt = _font("mono", 14)
     f_val = _font("mono_bold", 18)
-    for i, (name, val, vstr, col) in enumerate(shown):
+    for i, (_tid, name, val, vstr, wt_str, col, _src) in enumerate(shown):
         ry = box_y0 + 48 + i * row_h
-        draw.text((78, ry + 6), _truncate(draw, name, f_name, 420), font=f_name, fill=(*INK, 255))
-        bx0, bx1 = 516, W - 210
+        draw.text((78, ry + 7), _truncate(draw, name, f_name, 415), font=f_name, fill=(*INK, 255))
+        bx0, bx1 = 508, 804
         draw.rounded_rectangle((bx0, ry + 8, bx1, ry + 28), radius=8, fill=(24, 32, 48, 255))
         fw = max(14, int((bx1 - bx0) * min(1.0, val / max_v)))
         draw.rounded_rectangle((bx0, ry + 8, bx0 + fw, ry + 28), radius=8, fill=(*col, 240))
+        wtw = _text_w(draw, wt_str, f_wt)
+        draw.text((976 - wtw, ry + 9), wt_str, font=f_wt, fill=(*INK_2, 255))
         vw = _text_w(draw, vstr, f_val)
         draw.text((W - 78 - vw, ry + 6), vstr, font=f_val, fill=(*col, 255))
 
