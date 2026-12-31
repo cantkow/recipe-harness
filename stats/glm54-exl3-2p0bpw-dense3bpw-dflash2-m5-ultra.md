@@ -1,6 +1,53 @@
 # GLM-5.4 EXL3 (2.0bpw MoE + 3bpw Dense + DFlash2) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `glm54-exl3-2p0bpw-dense3bpw-dflash2-m5-ultra`: BobClawblaw/GLM-5.4-EXL3-2.0bpw-dense3bpw-mcg (rev cc16377f5af5, EXL3 2.00 bpw uniform routed MoE + 3.0 bpw dense/attention/shared + 6.0 bpw lm_head + load-time OCP MXFP8 kv_b + verbatim BF16 vision/kv_a, mcg codebook, 184.46 GiB, from zai-org/GLM-5.4-BF16@a546af7b525a) + Inferact/GLM-5.4-DFlash2 Q8 SK=4 block-8 speculative drafter (rev 395bae955efe), K-repacked Metal 4 NAX Split-K dense + single-class NAX MoE + 16-split NAX Flash-MLA BF16 decode + NAX Flash-MLA BF16 prefill, BF16 KV, TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision --drafter) on one Apple M5 Ultra (512 GB). Engine: TensorFold native, Metal 4 NAX (glm_loop EXL3 mcg + Split-K NAX dense/MoE + MXFP8 kv_b + 16-split Flash-MLA + DFlash2 Q8 + BF16 KV + vision). Recipe: [github.com/cantkow/glm54-exl3-2p0bpw-m5-ultra](https://github.com/cantkow/glm54-exl3-2p0bpw-m5-ultra). Rendered from `stats/glm54-exl3-2p0bpw-dense3bpw-dflash2-m5-ultra.json` (2 runs); aggregate tok/s, total (a stream).
+Target `glm54-exl3-2p0bpw-dense3bpw-dflash2-m5-ultra`: BobClawblaw/GLM-5.4-EXL3-2.0bpw-dense3bpw-mcg (rev cc16377f5af5, EXL3 2.00 bpw uniform routed MoE + 3.0 bpw dense/attention/shared + 6.0 bpw lm_head + load-time OCP MXFP8 kv_b + verbatim BF16 vision/kv_a/indexer, mcg codebook, 184.46 GiB, from zai-org/GLM-5.4-BF16@a546af7b525a) + Inferact/GLM-5.4-DFlash2 Q8 SK=4 calibrated block-8 speculative drafter (rev 395bae955efe), K-repacked Metal 4 NAX Split-K dense + single-class NAX MoE SK=4/SK=2 + fused v_up+rot + 8-split NAX Flash-MLA BF16 decode + NAX Flash-MLA BF16 prefill, BF16 KV, TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision --drafter) on one Apple M5 Ultra (512 GB). Engine: TensorFold native, Metal 4 NAX (glm_loop EXL3 mcg + Split-K NAX dense/MoE SK=4/SK=2 + MXFP8 kv_b + fused v_up+rot + 8-split Flash-MLA + DFlash2 Q8 + BF16 KV + vision). Recipe: [github.com/cantkow/glm54-exl3-2p0bpw-m5-ultra](https://github.com/cantkow/glm54-exl3-2p0bpw-m5-ultra). Rendered from `stats/glm54-exl3-2p0bpw-dense3bpw-dflash2-m5-ultra.json` (3 runs); aggregate tok/s, total (a stream).
+
+## 2026-12-31 00:17: run `20261231-001707-logic`
+
+Plan logic, done; served as `GLM-5.4`.
+
+Serving: engine_commit `e5f1109a4b`; binary_sha256 `a8061cde0b009c8918a2ffefa4771a5ec5bf19db2e276d4311ac1face0f7838a`; served_model `{"object": "list", "data": [{"id": "GLM-5.4", "object": "model", "created": 1798676228, "o`; checkpoint `BobClawblaw/GLM-5.4-EXL3-2.0bpw-dense3bpw-mcg@cc16377f5af5 (mcg, 2.00 bpw uniform routed M`; chip `Apple M5 Ultra; 549755813888; 491520`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 50/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 51.7 | 16384 | 307.7 | 0.0 | 5.96 | modular-crt |
+| thinking on | 10/10 (100.0%) | 58.2 | 50176 | 627.2 | 1057.6 | 10.77 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 14.3 | 25.8 | 1.8 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 51.2 | 23.9 | 2.14x | 4/4 | 3.46 tok/rnd (64%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: modular-crt); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1057 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 50/57 (87.7%, 57 subj x 1); 0 errors, 0 cut, 35.2 tok/s (179s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 53.1 tok/s (159s) |
+| prefill | pass: 4392 tokens 379.9 tok/s (11.562 s), 17538 tokens 329.2 tok/s (53.282 s), 34980 tokens 284.0 tok/s (123.169 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21455 tokens; turn1 11977 tok @ 318.9 tok/s (37.555s), warm cache 0.0% (avg ttft 55.46s), 320.9 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 14.3 tok/s |
+| speculative | pass: drafted 51.2 vs plain 23.9 tok/s (2.14x); greedy parity 4/4 exact; engine 3.46 tok/rnd, 64% accept, 67.6 ms/rnd |
 
 ## 2026-12-30 18:03: run `20261230-180340-logic`
 
