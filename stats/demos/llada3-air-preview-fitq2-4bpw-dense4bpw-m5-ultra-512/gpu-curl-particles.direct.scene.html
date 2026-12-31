@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether Drift: 100K GPU Curl-Noise Particles</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#020308;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #app, #app canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:3;
+    background: radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 52%, rgba(2,4,10,0.55) 100%); }
+  /* bottom-left HUD — top-left kept clear for attribution badge */
+  #hud { position:fixed; left:14px; bottom:12px; z-index:5; color:#9fb6d8;
+    font-size:11px; letter-spacing:0.06em; line-height:1.7; pointer-events:none;
+    text-shadow:0 1px 6px rgba(0,0,0,0.9); user-select:none; }
+  #hud b { color:#eaf4ff; font-weight:600; }
+  #hud .dim { color:#5f7396; }
+  #hud .bar { display:inline-block; width:110px; height:3px; background:#1a2438;
+    border-radius:2px; vertical-align:middle; margin:0 6px; overflow:hidden; }
+  #hud .bar i { display:block; height:100%; width:0%;
+    background:linear-gradient(90deg,#37e6ff,#b56bff,#ffb347); transition:width 0.15s linear; }
+  #badge { position:fixed; top:10px; left:10px; z-index:6; pointer-events:none;
+    font-size:10px; line-height:1.5; letter-spacing:0.05em; color:#8fa8c8;
+    background:rgba(6,10,20,0.55); border:1px solid rgba(120,160,220,0.18);
+    border-radius:6px; padding:6px 9px; backdrop-filter: blur(4px); }
+  #badge b { color:#cfe6ff; }
+  #badge .g { color:#57e6c9; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="vignette"></div>
+<div id="badge"><b>AETHER DRIFT</b> &middot; 100K GPU curl-noise particles<br>
+  <span class="g">engine:</span> webgl2-gpgpu-particles &middot; ping-pong float FBO &middot; GLSL ES 3.00</div>
+<div id="hud">
+  <div><b id="formName">—</b><span class="bar"><i id="formBar"></i></span><span class="dim" id="clock">0.0s / 32.0s</span></div>
+  <div class="dim">drag &middot; orbit &nbsp;|&nbsp; shift+drag / wheel &middot; gravity vortex well &nbsp;|&nbsp; keys 1-4 forms &middot; space pause &nbsp;|&nbsp; R re-warm &nbsp;|&nbsp; H hud</div>
+  <div class="dim" id="metrics">—</div>
+</div>
+
+<script>
+'use strict';
+/* ============================================================
+   AETHER DRIFT — 100K GPU curl-noise particles
+   WebGL2 GPGPU · ping-pong float FBO · GLSL ES 3.00
+   ============================================================ */
+
+/* ------------------------- config ------------------------- */
+const CONFIG = {
+  particleCount: 102400,          // 100K-class simulation
+  texSize: 320,                   // 320*320 = 102400
+  simDt: 1.0 / 60.0,
+  curlEps: 0.12,
+  attractorStrength: 0.95,
+  mouseStrength: 34.0,
+  mouseRadius: 16.0,
+  floorY: -4.6,
+  trailFade: 0.968,
+  bloomStrength: 0.85,
+  exposure: 1.15,
+  choreography: 32.0,
+  warmupSeconds: 6.0,
+  fov: 55
+};
+
+/* ------------------------- tiny math ---------------------- */
+const clamp = (v,a,b)=> v<a?a : v>b?b : v;
+const lerp  = (a,b,t)=> a+(b-a)*t;
+const smooth= t => { t=clamp(t,0,1); return t*t*(3-2*t); };
+function segTime(t, a, b, fade){ return clamp((t-a)/(b-a), 0, 1); }
+
+/* ------------------------- shaders ------------------------ */
+const SIM_VERT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location=0) in vec4 aData;
+uniform sampler2D uPos;
+uniform sampler2D uVel;
+uniform sampler2D uMouse;
+uniform vec2 uTexSize;
+uniform float uTime;
+uniform float uDt;
+uniform float uCurlEps;
+uniform float uAttractorStrength;
+uniform float uMouseStrength;
+uniform float uMouseRadius;
+uniform float uFloorY;
+uniform float uFormMix;
+uniform float uMorphT;
+uniform float uSwirl;
+uniform float uPulsate;
+
+out vec4 vOut;
+
+vec3 curl(vec3 p){
+  const float e = uCurlEps;
+  vec3 p1 = p + vec3(0.0, e, 0.0);
+  vec3 p2 = p - vec3(0.0, e, 0.0);
+  vec3 p3 = p + vec3(0.0, 0.0, e);
+  vec3 p4 = p - vec3(0.0, 0.0, e);
+  vec3 p5 = p + vec3(e, 0.0, 0.0);
+  vec3 p6 = p - vec3(e, 0.0, 0.0);
+  float n1 = sin(p1.y*1.7 + uTime*0.45)*cos(p1.z*1.3 - uTime*0.35);
+  float n2 = sin(p2.y*1.7 + uTime*0.45)*cos(p2.z*1.3 - uTime*0.35);
+  float n3 = sin(p3.z*1.7 + uTime*0.40)*cos(p3.x*1.3 + uTime*0.30);
+  float n4 = sin(p4.z*1.7 + uTime*0.40)*cos(p4.x*1.3 + uTime*0.30);
+  float n5 = sin(p5.x*1.7 + uTime*0.50)*cos(p5.y*1.3 - uTime*0.40);
+  float n6 = sin(p6.x*1.7 + uTime*0.50)*cos(p6.y*1.3 - uTime*0.40);
+  float dF1 = n1 - n2;
+  float dF2 = n3 - n4;
+  float dF3 = n5 - n6;
+  return vec3(dF1, dF2, dF3) / (2.0*e);
+}
+
+vec3 attractors(vec3 p, float formMix, float morphT){
+  vec3 a = vec3(0.0);
+  a += vec3(sin(p.y*0.85 + uTime*0.55), sin(p.z*0.85 + uTime*0.42), cos(p.x*0.85 - uTime*0.38)) * 0.55;
+  a += vec3(sin(p.z*1.70 + uTime*0.33), cos(p.x*1.70 - uTime*0.27), sin(p.y*1.70 + uTime*0.47)) * 0.30;
+  float th = atan(p.z, p.x);
+  float rr = length(p.xz);
+  a += vec3(-sin(th), 0.0, cos(th)) * (cos(rr*0.85 - uTime*1.15) * 0.38 * formMix);
+  float r2 = length(p);
+  a += vec3(-p.y, p.x, 0.0) / (1.0 + r2*0.12) * 0.30 * formMix;
+  float th2 = atan(p.z, p.x);
+  float rr2 = length(p.xz);
+  a += vec3(-sin(th2), 0.0, cos(th2)) * (cos(rr2*1.35 - uTime*1.55) * 0.32 * (1.0 - formMix));
+  a += vec3(0.0, sin(p.x*0.9 + uTime*0.6)*cos(p.z*0.7 - uTime*0.4), 0.0) * 0.20 * (1.0 - formMix);
+  a += vec3(0.0, 0.30*cos(morphT*3.14159), 0.0) * (1.0 - formMix);
+  return a;
+}
+
+void main(){
+  ivec2 t = ivec2(aData.zw);
+  vec4 pos = texture(uPos, (vec2(t)+0.5)/uTexSize);
+  vec4 vel = texture(uVel, (vec3(t)+0.5)/uTexSize);
+  vec3 p = pos.xyz;
+  vec3 v = vel.xyz;
+  vec3 c = curl(p);
+  float cl = length(c);
+  c = cl > 1e-5 ? c / cl : vec3(0.0, 1.0, 0.0);
+  v += c * 1.05 * uDt;
+  v += attractors(p, uFormMix, uMorphT) * uAttractorStrength * uDt;
+  vec3 md = p - vec3(uMouse.x, uMouse.y, uMouse.z);
+  float mdist = length(md);
+  float mf = uMouseStrength * exp(-mdist*mdist/(uMouseRadius*uMouseRadius));
+  v += normalize(md + vec3(1e-4)) * mf * uDt;
+  v += cross(c, md) * mf * 0.55 * uDt;
+  v += cross(vec3(0.0,1.0,0.0), p) * uSwirl * uDt;
+  v *= 0.996;
+  float sp = length(v);
+  v *= 1.0 / (1.0 + 0.12*max(sp-2.6, 0.0));
+  if (uPulsate > 0.001){
+    float pulse = 1.0 + 0.22*uPulsate*sin(uTime*2.3);
+    p.xz *= pulse;
+    v.xz *= pulse;
+    v.y += 0.35*uPulsate*sin(uTime*2.3 + 0.6)*uDt;
+  }
+  p += v * uDt;
+  if (p.y < uFloorY){
+    p.y = uFloorY;
+    v.y = abs(v.y)*0.35;
+    v.xz *= 0.90;
+  }
+  float r2 = dot(p.xz, p.xz);
+  if (r2 > 3600.0){
+    p.xz *= 60.0/sqrt(r2);
+    v.xz *= 0.6;
+  }
+  vOut = vec4(p, clamp(sp, 0.0, 8.0));
+  gl_Position = vec4(aData.xy, 0.0, 1.0);
+}`;
+
+const SIM_FRAG = `#version 300 es
+precision highp float;
+layout(location=0) out vec4 col;
+void main(){ col = vec4(0.0); }`;
+
+const COPY_VERT = `#version 300 es
+precision highp float;
+layout(location=0) in vec4 aData;
+out vec2 vUv;
+void main(){ vUv = aData.xy; gl_Position = vec4(aData.xy, 0.0, 1.0); }`;
+
+const COPY_FRAG = `#version 300 es
+precision highp float;
+layout(location=0) out vec4 col;
+uniform sampler2D uSrc;
+uniform vec2 uTexSize;
+void main(){ col = texture(uSrc, vUv); }`;
+
+const DRAW_VERT = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aCorner;
+uniform sampler2D uPos;
+uniform sampler2D uEnergy;
+uniform vec2 uTexSize;
+uniform float uPointScale;
+uniform float uTime;
+uniform float uTrail;
+uniform float uFormMix;
+out vec3 vColor;
+out float vAlpha;
+void main(){
+  ivec2 t = ivec2(aCorner * 0.5 + 0.5);
+  vec4 pos = texture(uPos, (vec2(t)+0.5)/uTexSize);
+  vec4 en  = texture(uEnergy, (vec3(t)+0.5)/uTexSize);
+  vec3 p = pos.xyz;
+  float e = clamp(en.x, 0.0, 1.0);
+  float sp = clamp(en.y*0.35, 0.0, 1.0);
+  float th = atan(p.z, p.x);
+  float rr = length(p.xz);
+  float galaxy = smoothstep(14.0, 2.0, rr);
+  float knot   = smoothstep(6.0, 2.0, abs(p.y));
+  float dome   = smoothstep(0.4, 4.0, p.y) * smoothstep(16.0, 4.0, rr);
+  float lorenz = smoothstep(10.0, 3.0, abs(p.y - 1.0));
+  float morphT = en.z;
+  float w = galaxy*(1.0-morphT) + knot*morphT;
+  float streak = 0.0;
+  streak += w * (0.35 + 0.65*sp) * 0.30;
+  streak += galaxy * (0.30 + 0.70*sp) * 0.25;
+  streak += knot   * (0.25 + 0.75*sp) * 0.20;
+  streak += dome   * (0.20 + 0.80*sp) * 0.25;
+  streak += lorenz * (0.30 + 0.70*sp) * 0.25;
+  float ang = th + uTime*(0.10 + 0.55*sp)*(0.4 + 0.6*w);
+  float ca = cos(ang), sa = sin(ang);
+  p.xz = mat2(ca,-sa,sa,ca)*p.xz;
+  vec4 mv = vec4(p, 1.0);
+  mv = viewMatrix * mv;
+  gl_Position = projMatrix * mv;
+  float dist = max(length(mv.xyz), 0.001);
+  gl_PointSize = clamp(uPointScale*(0.5 + 1.3*e + streak*1.5)/dist, 1.0, 64.0);
+  vec3 cSapphire = vec3(0.14, 0.34, 1.00);
+  vec3 cCyan     = vec3(0.10, 0.95, 1.00);
+  vec3 cMagenta  = vec3(0.90, 0.25, 1.00);
+  vec3 cGold     = vec3(1.00, 0.62, 0.22);
+  vec3 col = mix(cSapphire, cCyan, e);
+  col = mix(col, cMagenta, e*e*0.85);
+  col = mix(col, cGold, pow(e, 3.0)*0.55);
+  col *= 0.7 + 1.6*sp;
+  col += cGold * pow(e, 4.0) * 0.8;
+  col += vec3(0.9, 0.95, 1.0) * pow(e, 6.0) * 0.6;
+  col = mix(col, col*vec3(0.75,0.95,1.10), 0.5);
+  vColor = col;
+  float a = 0.35 + 0.65*e + streak*0.5;
+  a *= smoothstep(120.0, 30.0, dist);
+  a *= 0.75 + 0.25*trail;
+  vAlpha = a;
+}`;
+
+const DRAW_FRAG = `#version 300 es
+precision highp float;
+layout(location=0) out vec4 col;
+in vec3 vColor;
+in float vAlpha;
+void main(){
+  vec2 uv = gl_PointCoord - 0.5;
+  float d = length(uv);
+  float disc = smoothstep(0.5, 0.05, d);
+  float glow = exp(-d*d*14.0);
+  float core = exp(-d*d*60.0);
+  vec3 c = vColor * (glow*0.7 + disc*0.9 + core*0.9);
+  col = vec4(c * vAlpha, 1.0);
+}`;
+
+const BLOOM_VERT = COPY_VERT;
+const BLOOM_FRAG = `#version 300 es
+precision highp float;
+layout(location=0) out vec4 col;
+uniform sampler2D uSrc;
+uniform vec2 uTexSize;
+void main(){
+  vec3 c = texture(uSrc, vUv).rgb;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  col = vec4(vec3(l)*1.6, 1.0);
+}`;
+
+const COMPOSITE_FRAG = `#version 300 es
+precision highp float;
+layout(location=0) out vec4 col;
+uniform sampler2D uScene;
+uniform sampler2D uBloomA;
+uniform sampler2D uBloomB;
+uniform sampler2D uTrail;
+uniform vec2 uTexSize;
+uniform float uTime;
+uniform float uExposure;
+uniform float uTrailAmt;
+uniform float uFloorY;
+uniform vec3 uCamPos;
+uniform vec3 uCamRight;
+uniform vec3 uCamUp;
+uniform vec3 uCamFwd;
+uniform float uFovTan;
+
+vec3 aces(vec3 x){
+  return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0);
+}
+
+void main(){
+  vec2 uv = vUv;
+  vec3 c = texture(uScene, uv).rgb;
+  vec3 bloom = texture(uBloomA, uv).rgb + texture(uBloomB, uv).rgb*0.6;
+  c += bloom * 0.85;
+  vec3 tr = texture(uTrail, uv).rgb;
+  c += tr * uTrailAmt;
+  vec3 n = normalize(vec3((uv.x-0.5)*2.0*uFovTan, (0.5-uv.y)*2.0, -1.0));
+  vec3 rd = normalize(n*uCamFwd + uCamRight*n.x + uCamUp*n.y);
+  float t = (-uFloorY - uCamPos.y)/min(rd.y, -0.0001);
+  if (t > 0.0 && t < 400.0){
+    vec2 fp = uCamPos.xz + rd.xz*t;
+    vec2 g = fract(fp*0.25);
+    float line = smoothstep(0.02, 0.0, min(g.x, 1.0-g.x)) + smoothstep(0.02, 0.0, min(g.y, 1.0-g.y));
+    float fade = exp(-t*0.03);
+    c += vec3(0.05, 0.10, 0.18) * line * 0.35 * fade;
+    c += vec3(0.012, 0.02, 0.035) * fade;
+  }
+  float vig = smoothstep(1.25, 0.35, length(uv-0.5)*1.6);
+  c *= 0.35 + 0.65*vig;
+  c = aces(c * uExposure);
+  c = pow(c, vec3(0.4545));
+  c += vec3(0.004, 0.006, 0.012);
+  col = vec4(c, 1.0);
+}`;
+
+/* ------------------------- GL helpers --------------------- */
+let gl = null, canvas = null;
+function makeShader(type, src){
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+    throw new Error('shader: '+gl.getShaderInfoLog(s));
+  return s;
+}
+function makeProgram(vs, fs){
+  const p = gl.createProgram();
+  gl.attachShader(p, makeShader(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, makeShader(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+    throw new Error('link: '+gl.getProgramInfoLog(p));
+  return p;
+}
+function makeTexture(w, h){
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function makeFBO(tex){
+  const f = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return f;
+}
+
+/* ------------------------- state -------------------------- */
+const N = CONFIG.particleCount, TS = CONFIG.texSize;
+const state = {
+  time: 0, paused: false, morphT: 0, formMix: 0,
+  orbitAngle: 0.6, orbitSpeed: 0.05, camDist: 30,
+  mouseWorld: [0, 2, 0], mouseActive: 0,
+  pointer: { down:false, sx:0, sy:0, orbit:false, well:false, lx:0, ly:0 },
+  metrics: { fps:0, frames:0 }
+};
+let posA, posB, velA, velB, energyTex, energyFBO, copyProg, copyPosLoc, copyVelLoc;
+let simProg, simPosLoc, simVelLoc, simPosTexLoc, simVelTexLoc, simPosFBO, simVelFBO;
+let drawProg, drawPosLoc, drawEnergyLoc, drawVAO, drawPosTexLoc, drawEnergyTexLoc;
+let bloomA, bloomB, bloomFBOA, bloomFBOB, bloomProg, bloomSrcLoc;
+let compProg, compSceneLoc, compBloomALoc, compBloomBLoc, compTrailLoc, compTexSizeLoc,
+    compTimeLoc, compExposureLoc, compTrailAmtLoc, compFloorLoc,
+    compCamPosLoc, compCamRightLoc, compCamUpLoc, compCamFwdLoc, compFovTanLoc;
+let sceneFBO, sceneTex, sceneDepth;
+let trailTex, trailFBO;
+let quadVAO;
+
+/* ------------------------- init GL ------------------------ */
+function initGL(){
+  canvas = document.createElement('canvas');
+  document.getElementById('app').appendChild(canvas);
+  gl = canvas.getContext('webgl2', { antialias:false, alpha:false, depth:false, powerPreference:'high-performance' });
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  copyProg = makeProgram(COPY_VERT, COPY_FRAG);
+  copyPosLoc = gl.getUniformLocation(copyProg, 'uSrc');
+  simProg = makeProgram(SIM_VERT, SIM_FRAG);
+  simPosTexLoc = gl.getUniformLocation(simProg, 'uPos');
+  simVelTexLoc = gl.getUniformLocation(simProg, 'uVel');
+  simPosLoc = gl.getUniformLocation(simProg, 'uPos');
+  simVelLoc = gl.getUniformLocation(simProg, 'uVel');
+  drawProg = makeProgram(DRAW_VERT, DRAW_FRAG);
+  drawPosLoc = gl.getUniformLocation(drawProg, 'uPos');
+  drawEnergyLoc = gl.getUniformLocation(drawProg, 'uEnergy');
+  bloomProg = makeProgram(BLOOM_VERT, BLOOM_FRAG);
+  bloomSrcLoc = gl.getUniformLocation(bloomProg, 'uSrc');
+  compProg = makeProgram(COPY_VERT, COMPOSITE_FRAG);
+  compSceneLoc = gl.getUniformLocation(compProg, 'uScene');
+  compBloomALoc = gl.getUniformLocation(compProg, 'uBloomA');
+  compBloomBLoc = gl.getUniformLocation(compProg, 'uBloomB');
+  compTrailLoc = gl.getUniformLocation(compProg, 'uTrail');
+  compTexSizeLoc = gl.getUniformLocation(compProg, 'uTexSize');
+  compTimeLoc = gl.getUniformLocation(compProg, 'uTime');
+  compExposureLoc = gl.getUniformLocation(compProg, 'uExposure');
+  compTrailAmtLoc = gl.getUniformLocation(compProg, 'uTrailAmt');
+  compFloorLoc = gl.getUniformLocation(compProg, 'uFloorY');
+  compCamPosLoc = gl.getUniformLocation(compProg, 'uCamPos');
+  compCamRightLoc = gl.getUniformLocation(compProg, 'uCamRight');
+  compCamUpLoc = gl.getUniformLocation(compProg, 'uCamUp');
+  compCamFwdLoc = gl.getUniformLocation(compProg, 'uCamFwd');
+  compFovTanLoc = gl.getUniformLocation(compProg, 'uFovTan');
+
+  posA = makeTexture(TS, TS); posB = makeTexture(TS, TS);
+  velA = makeTexture(TS, TS); velB = makeTexture(TS, TS);
+  energyTex = makeTexture(TS, TS); energyFBO = makeFBO(energyTex);
+  simPosFBO = makeFBO(posA); simVelFBO = makeFBO(velA);
+  sceneTex = makeTexture(TS, TS); sceneFBO = makeFBO(sceneTex);
+  sceneDepth = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, sceneDepth);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, TS, TS);
+  trailTex = makeTexture(TS, TS); trailFBO = makeFBO(trailTex);
+  bloomA = makeTexture(TS, TS); bloomB = makeTexture(TS, TS);
+  bloomFBOA = makeFBO(bloomA); bloomFBOB = makeFBO(bloomB);
+
+  const quad = new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]);
+  quadVAO = gl.createVertexArray();
+  gl.bindVertexArray(quadVAO);
+  const qb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, qb);
+  gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  const corners = new Float32Array([0,0, 1,0, 0,1, 0,1, 1,0, 1,1]);
+  drawVAO = gl.createVertexArray();
+  gl.bindVertexArray(drawVAO);
+  const cb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, cb);
+  gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.CULL_FACE);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
+}
+
+/* ------------------------- data init ---------------------- */
+function seedParticles(){
+  const pos = new Float32Array(N*4), vel = new Float32Array(N*4);
+  for (let i=0;i<N;i++){
+    const i4 = i*4;
+    const r = 2.0 + Math.pow(Math.random(), 0.7)*10.0;
+    const th = Math.random()*Math.PI*2;
+    const y = (Math.random()-0.5)*3.0*(1.0 - r/14.0);
+    pos[i4]   = Math.cos(th)*r;
+    pos[i4+1] = y;
+    pos[i4+2] = Math.sin(th)*r;
+    pos[i4+3] = i;
+    vel[i4]=0; vel[i4+1]=0; vel[i4+2]=0; vel[i4+3]=0;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, simPosFBO);
+  gl.viewport(0,0,TS,TS);
+  gl.useProgram(simProg);
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+  const tf = gl.createTransformFeedback();
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, tf);
+  const pb = gl.createBuffer();
+  gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, pb);
+  gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, pos.byteLength, gl.DYNAMIC_DRAW);
+  gl.bufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, pos);
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, pb);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, simVelFBO);
+  const tf2 = gl.createTransformFeedback();
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, tf2);
+  const vb = gl.createBuffer();
+  gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, vb);
+  gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, vel.byteLength, gl.DYNAMIC_DRAW);
+  gl.bufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, vel);
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, vb);
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+  gl.deleteBuffer(pb); gl.deleteBuffer(vb);
+  gl.deleteTransformFeedback(tf); gl.deleteTransformFeedback(tf2);
+}
+
+/* ------------------------- sim step ----------------------- */
+function stepSim(dt){
+  const t = state.time;
+  const mt = state.morphT;
+  const swirl = lerp(0.55, -0.45, mt);
+  const pulsate = 0.5 + 0.5*Math.sin(t*0.9);
+
+  gl.useProgram(simProg);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, simPosFBO);
+  gl.viewport(0,0,TS,TS);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, posB);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, velB);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, energyTex);
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, trailTex);
+  gl.uniform1i(simPosTexLoc, 1);
+  gl.uniform1i(simVelTexLoc, 2);
+  gl.uniform1i(gl.getUniformLocation(simProg,'uEnergy'), 3);
+  gl.uniform1i(gl.getUniformLocation(simProg,'uTrail'), 4);
+  gl.uniform2f(gl.getUniformLocation(simProg,'uTexSize'), TS, TS);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uTime'), t);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uDt'), dt);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uCurlEps'), CONFIG.curlEps);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uAttractorStrength'), CONFIG.attractorStrength);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uMouseStrength'), CONFIG.mouseStrength*state.mouseActive);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uMouseRadius'), CONFIG.mouseRadius);
+  gl.uniform3f(gl.getUniformLocation(simProg,'uMouse'), state.mouseWorld[0], state.mouseWorld[1], state.mouseWorld[2]);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uFloorY'), CONFIG.floorY);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uFormMix'), state.formMix);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uMorphT'), mt);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uSwirl'), swirl);
+  gl.uniform1f(gl.getUniformLocation(simProg,'uPulsate'), pulsate);
+
+  const tf = gl.createTransformFeedback();
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, tf);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, buf);
+  gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, N*16, gl.DYNAMIC_DRAW);
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buf);
+  gl.beginTransformFeedback(gl.POINTS);
+  gl.drawArrays(gl.POINTS, 0, N);
+  gl.endTransformFeedback();
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+  gl.deleteBuffer(buf); gl.deleteTransformFeedback(tf);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, simVelFBO);
+  const tf2 = gl.createTransformFeedback();
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, tf2);
+  const buf2 = gl.createBuffer();
+  gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, buf2);
+  gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, N*16, gl.DYNAMIC_DRAW);
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buf2);
+  gl.beginTransformFeedback(gl.POINTS);
+  gl.drawArrays(gl.POINTS, 0, N);
+  gl.endTransformFeedback();
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+  gl.deleteBuffer(buf2); gl.deleteTransformFeedback(tf2);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, energyFBO);
+  gl.useProgram(copyProg);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, posB);
+  gl.uniform1i(copyPosLoc, 0);
+  gl.viewport(0,0,TS,TS);
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.bindVertexArray(null);
+}
+
+/* ------------------------- render ------------------------- */
+function camera(){
+  const t = state.time;
+  state.orbitAngle += state.orbitSpeed * (state.paused ? 0 : 1/60);
+  const a = state.orbitAngle;
+  const dist = state.camDist;
+  const cy = 1.6 + Math.sin(t*0.13)*1.2;
+  const cx = Math.cos(a)*dist, cz = Math.sin(a)*dist;
+  const look = [0, 1.2 + Math.sin(t*0.07)*0.6, 0];
+  const fwd = norm3([look[0]-cx, look[1]-cy, look[2]-cz]);
+  const right = norm3(cross3([0,1,0], fwd));
+  const up = cross3(fwd, right);
+  return { pos:[cx,cy,cz], fwd, right, up,
+    proj: perspective(CONFIG.fov, canvas.width/canvas.height, 0.1, 500) };
+}
+function norm3(v){ const l=Math.hypot(v[0],v[1],v[2])||1; return [v[0]/l,v[1]/l,v[2]/l]; }
+function cross3(a,b){ return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+function perspective(fov, aspect, n, f){
+  const t = 1/Math.tan(fov*Math.PI/360), m = new Float32Array(16);
+  m[0]=t/aspect; m[5]=t; m[10]=(f+n)/(n-f); m[11]=-1; m[14]=2*f*n/(n-f);
+  return m;
+}
+
+function render(){
+  const cam = camera();
+  const halfH = Math.tan(CONFIG.fov*Math.PI/360);
+  const halfW = halfH * (canvas.width/canvas.height);
+
+  /* scene pass */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO);
+  gl.viewport(0,0,TS,TS);
+  gl.disable(gl.BLEND);
+  gl.useProgram(drawProg);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, posB);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, energyTex);
+  gl.uniform1i(drawPosLoc, 0);
+  gl.uniform1i(drawEnergyLoc, 1);
+  gl.uniform2f(gl.getUniformLocation(drawProg,'uTexSize'), TS, TS);
+  gl.uniform1f(gl.getUniformLocation(drawProg,'uPointScale'),
+    canvas.height / (2*halfH) * 0.014);
+  gl.uniform1f(gl.getUniformLocation(drawProg,'uTime'), state.time);
+  gl.uniform1f(gl.getUniformLocation(drawProg,'uTrail'), 1.0);
+  gl.uniform1f(gl.getUniformLocation(drawProg,'uFormMix'), state.formMix);
+  gl.uniform1f(gl.getUniformLocation(drawProg,'uMorphT'), state.morphT);
+  gl.uniformMatrix4fv(gl.getUniformLocation(drawProg,'viewMatrix'), false,
+    viewMatrix(cam));
+  gl.uniformMatrix4fv(gl.getUniformLocation(drawProg,'projMatrix'), false, cam.proj);
+  gl.bindVertexArray(drawVAO);
+  gl.drawArrays(gl.POINTS, 0, N);
+  gl.bindVertexArray(null);
+
+  /* bloom chain */
+  gl.useProgram(bloomProg);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+  gl.uniform1i(bloomSrcLoc, 0);
+  gl.viewport(0,0,TS,TS);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBOA);
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bloomA);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBOB);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.bindVertexArray(null);
+
+  /* composite */
+  gl.useProgram(compProg);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bloomA);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, bloomB);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, trailTex);
+  gl.uniform1i(compSceneLoc, 0);
+  gl.uniform1i(compBloomALoc, 1);
+  gl.uniform1i(compBloomBLoc, 2);
+  gl.uniform1i(compTrailLoc, 3);
+  gl.uniform2f(compTexSizeLoc, TS, TS);
+  gl.uniform1f(compTimeLoc, state.time);
+  gl.uniform1f(compExposureLoc, CONFIG.exposure);
+  gl.uniform1f(compTrailAmtLoc, 0.55);
+  gl.uniform1f(compFloorLoc, CONFIG.floorY);
+  gl.uniform3fv(compCamPosLoc, cam.pos);
+  gl.uniform3fv(compCamRightLoc, cam.right);
+  gl.uniform3fv(compCamUpLoc, cam.up);
+  gl.uniform3fv(compCamFwdLoc, cam.fwd);
+  gl.uniform1f(compFovTanLoc, halfW);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.bindVertexArray(null);
+}
+function viewMatrix(cam){
+  const [fx,fy,fz]=cam.fwd, [rx,ry,rz]=cam.right, [ux,uy,uz]=cam.up;
+  const [px,py,pz]=cam.pos;
+  return new Float32Array([
+    rx,ux,-fx,0,
+    ry,uy,-fy,0,
+    rz,uz,-fz,0,
+    -(rx*px+ry*py+rz*pz), -(ux*px+uy*py+uz*pz), (fx*px+fy*py+fz*pz), 1
+  ]);
+}
+
+/* ------------------------- trail -------------------------- */
+function updateTrail(){
+  gl.useProgram(copyProg);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+  gl.uniform1i(copyPosLoc, 0);
+  gl.viewport(0,0,TS,TS);
+  gl.disable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, trailFBO);
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.bindVertexArray(null);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
+}
+
+/* ------------------------- loop --------------------------- */
+let lastNow = performance.now(), fpsAcc = 0, fpsFrames = 0, hudTimer = 0;
+function frame(now){
+  requestAnimationFrame(frame);
+  const dtReal = Math.min((now-lastNow)/1000, 0.05);
+  lastNow = now;
+  if (!state.paused){
+    state.time += dtReal;
+    state.morphT = smooth(segTime(state.time, 6.4, 10.2));
+    state.formMix = smooth(segTime(state.time, 16.4, 20.2));
+    state.mouseActive = Math.max(0, state.mouseActive - dtReal*0.6);
+    for (let s=0;s<3;s++) stepSim(CONFIG.simDt);
+    updateTrail();
+  }
+  render();
+  fpsAcc += dtReal; fpsFrames++;
+  if (fpsAcc >= 0.5){
+    state.metrics.fps = Math.round(fpsFrames/fpsAcc);
+    fpsAcc = 0; fpsFrames = 0;
+  }
+  hudTimer += dtReal;
+  if (hudTimer > 0.15){ hudTimer = 0; updateHUD(); }
+}
+
+/* ------------------------- HUD ---------------------------- */
+const formNames = ['Spiral Galaxy Disk','Trefoil Knot Silk Nebula','Bioluminescent Jellyfish','Thomas Attractor Vortex'];
+function updateHUD(){
+  const t = state.time % CONFIG.choreography;
+  const idx = t < 8 ? 0 : t < 16 ? 1 : t < 24 ? 2 : 3;
+  document.getElementById('formName').textContent = formNames[idx];
+  document.getElementById('formBar').style.width = (t/CONFIG.choreography*100).toFixed(1)+'%';
+  document.getElementById('clock').textContent = t.toFixed(1)+'s / 32.0s';
+  document.getElementById('metrics').textContent =
+    state.metrics.fps+' fps · '+N.toLocaleString()+' particles · ping-pong float FBO · curl-noise GPGPU';
+}
+
+/* ------------------------- harness ------------------------ */
+window.__VOXEL_HARNESS = {
+  kind: 'demoscene',
+  engine: 'webgl2-gpgpu-particles',
+  canvas, gl,
+  duration: CONFIG.choreography,
+  setTime(sec){
+    state.time = Math.max(0, sec);
+    state.morphT = smooth(segTime(state.time, 6.4, 10.2));
+    state.formMix = smooth(segTime(state.time, 16.4, 20.2));
+    for (let i=0;i<CONFIG.warmupSeconds*60;i++) stepSim(CONFIG.simDt);
+    updateTrail();
+  },
+  setPaused(p){ state.paused = !!p; },
+  setOrbitAngle(rad){ state.orbitAngle = rad; },
+  setHudVisible(v){ document.getElementById('hud').style.display = v ? 'block' : 'none'; },
+  setSize(w, h){
+    const dpr = Math.min(window.devicePixelRatio||1, 2);
+    canvas.width = Math.max(1, Math.round(w*dpr));
+    canvas.height = Math.max(1, Math.round(h*dpr));
+  },
+  getMetrics(){ return Object.assign({}, state.metrics); }
+};
+
+/* ------------------------- input -------------------------- */
+function screenToWorld(mx, my){
+  const cam = camera();
+  const halfH = Math.tan(CONFIG.fov*Math.PI/360);
+  const halfW = halfH * (canvas.width/canvas.height);
+  const nx = (mx/canvas.width)*2-1, ny = 1-(my/canvas.height)*2;
+  const d = (cam.pos[1]-state.mouseWorld[1]) / Math.max(-cam.fwd[1], 0.2);
+  return [cam.pos[0]+cam.fwd[0]*d + cam.right[0]*nx*halfW*d + cam.up[0]*ny*halfH*d,
+          cam.pos[1]+cam.fwd[1]*d + cam.right[1]*nx*halfW*d + cam.up[1]*ny*halfH*d,
+          cam.pos[2]+cam.fwd[2]*d + cam.right[2]*nx*halfW*d + cam.up[2]*ny*halfH*d];
+}
+function bindInput(){
+  window.addEventListener('resize', ()=>{
+    const w = window.innerWidth, h = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio||1, 2);
+    canvas.width = Math.max(1, Math.round(w*dpr));
+    canvas.height = Math.max(1, Math.round(h*dpr));
+  });
+  canvas.addEventListener('pointerdown', e=>{
+    state.pointer.down = true;
+    state.pointer.sx = e.clientX; state.pointer.sy = e.clientY;
+    state.pointer.lx = e.clientX; state.pointer.ly = e.clientY;
+    state.pointer.orbit = !e.shiftKey;
+    state.pointer.well = e.shiftKey;
+    state.mouseActive = 1;
+    state.mouseWorld = screenToWorld(e.clientX, e.clientY);
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e=>{
+    if (!state.pointer.down) return;
+    const dx = e.clientX - state.pointer.lx, dy = e.clientY - state.pointer.ly;
+    state.pointer.lx = e.clientX; state.pointer.ly = e.clientY;
+    if (state.pointer.orbit) state.orbitAngle += dx*0.005;
+    if (state.pointer.well){
+      state.mouseWorld = screenToWorld(e.clientX, e.clientY);
+      state.mouseActive = 1;
+    }
+  });
+  const up = ()=>{ state.pointer.down = false; };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', e=>{
+    e.preventDefault();
+    state.camDist = clamp(state.camDist * (1 + e.deltaY*0.001), 12, 90);
+  }, { passive:false });
+  window.addEventListener('keydown', e=>{
+    if (e.code === 'Space'){ e.preventDefault(); state.paused = !state.paused; }
+    else if (e.key >= '1' && e.key <= '4'){
+      const targets = [0, 8, 16, 24];
+      window.__VOXEL_HARNESS.setTime(targets[Number(e.key)-1] + 0.01);
+    }
+    else if (e.key === 'r' || e.key === 'R'){
+      window.__VOXEL_HARNESS.setTime(0);
+    }
+    else if (e.key === 'h' || e.key === 'H'){
+      const hud = document.getElementById('hud');
+      hud.style.display = hud.style.display === 'none' ? 'block' : 'none';
+    }
+  });
+}
+
+/* ------------------------- boot --------------------------- */
+try {
+  initGL();
+  seedParticles();
+  bindInput();
+  window.__VOXEL_HARNESS.setSize(window.innerWidth, window.innerHeight);
+  window.__VOXEL_HARNESS.setTime(0);
+  requestAnimationFrame(frame);
+} catch (err){
+  document.getElementById('badge').innerHTML =
+    '<b style="color:#ff7b9c">INIT ERROR</b><br>' + String(err);
+  console.error(err);
+}
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking Off</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">LLaDA3.0-Air-Preview (FITQ 2.0 4bpw + dense 4bpw)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Aether Drift: 100K GPU Curl-Noise Particles &middot; 1x Apple M5 Ultra (512 GB unified), macOS &middot; <a href="/target/llada3-air-preview-fitq2-4bpw-dense4bpw-m5-ultra-512/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>
