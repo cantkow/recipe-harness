@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The Sunken Coral Metro Station</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; }
+  #app { position: fixed; inset: 0; }
+  #caption {
+    position: fixed; left: 14px; bottom: 12px; z-index: 10;
+    font: 600 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: .14em; text-transform: uppercase;
+    color: #9ff7ff; text-shadow: 0 0 8px #00e5ff, 0 0 18px #0077ff;
+    opacity: .92; pointer-events: none; user-select: none;
+  }
+  #caption small { display:block; font-size: 9px; letter-spacing:.22em; color:#7fd8ff; opacity:.7; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="caption">THE SUNKEN CORAL METRO STATION<small>voxel diorama · 32 × 24 × 32</small></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =========================================================================
+   THE SUNKEN CORAL METRO STATION
+   Strict 32 x 24 x 32 voxel diorama. Every integer cell goes through one
+   occupancy Map. Thin panels / rails / glass / water are quantized sub-blocks
+   offset >= 0.06 from backing faces. FrontSide only. near=0.5 far=220.
+   ========================================================================= */
+
+// ---------------------------------------------------------------------------
+// Renderer / scene / camera
+// ---------------------------------------------------------------------------
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070a18);
+scene.fog = new THREE.FogExp2(0x070a18, 0.0085);
+
+const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.5, 220);
+const TARGET = new THREE.Vector3(0, 6.5, 0);
+const ORBIT_RADIUS = 44;
+const ORBIT_ELEVATION = 26;
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(TARGET);
+controls.enableDamping = true;
+controls.dampingFactor = 0.075;
+controls.enablePan = false;
+controls.minDistance = 24;
+controls.maxDistance = 72;
+controls.minPolarAngle = 0.18;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.autoRotate = false;
+
+// initial camera placement
+function placeCameraAtAzimuth(az) {
+  const r = ORBIT_RADIUS;
+  const y = ORBIT_ELEVATION;
+  const horiz = Math.sqrt(Math.max(0.001, r * r - (y - TARGET.y) * (y - TARGET.y)));
+  camera.position.set(
+    TARGET.x + Math.cos(az) * horiz,
+    y,
+    TARGET.z + Math.sin(az) * horiz
+  );
+  camera.lookAt(TARGET);
+  controls.target.copy(TARGET);
+  controls.update();
+}
+placeCameraAtAzimuth(-Math.PI * 0.32);
+
+// ---------------------------------------------------------------------------
+// Sky gradient (deep midnight -> indigo) — not flat black
+// ---------------------------------------------------------------------------
+const skyGeo = new THREE.SphereGeometry(180, 32, 16);
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    topColor:    { value: new THREE.Color(0x02030a) },
+    midColor:    { value: new THREE.Color(0x0a1030) },
+    bottomColor: { value: new THREE.Color(0x1a0b2e) }
+  },
+  vertexShader: `
+    varying vec3 vWorldPosition;
+    void main() {
+      vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+      vWorldPosition = worldPosition.xyz;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 topColor;
+    uniform vec3 midColor;
+    uniform vec3 bottomColor;
+    varying vec3 vWorldPosition;
+    void main() {
+      float h = normalize(vWorldPosition).y;
+      vec3 c = mix(bottomColor, midColor, smoothstep(-0.25, 0.25, h));
+      c = mix(c, topColor, smoothstep(0.15, 0.85, h));
+      gl_FragColor = vec4(c, 1.0);
+    }
+  `
+});
+const sky = new THREE.Mesh(skyGeo, skyMat);
+scene.add(sky);
+
+// ---------------------------------------------------------------------------
+// 16x16 procedural pixel-art canvas textures
+// ---------------------------------------------------------------------------
+const texCache = new Map();
+
+function makePixelTexture(key, base, accent, opts = {}) {
+  if (texCache.has(key)) return texCache.get(key);
+  const size = 16;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  const baseCol = new THREE.Color(base);
+  const accentCol = new THREE.Color(accent);
+  const darkCol = baseCol.clone().multiplyScalar(0.55);
+  const lightCol = baseCol.clone().lerp(new THREE.Color(0xffffff), 0.22);
+
+  // base fill
+  ctx.fillStyle = `#${baseCol.getHexString()}`;
+  ctx.fillRect(0, 0, size, size);
+
+  // deterministic pseudo-random pixel noise
+  let seed = 0;
+  for (let i = 0; i < key.length; i++) seed = (seed * 31 + key.charCodeAt(i)) | 0;
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return (seed / 0x7fffffff);
+  };
+
+  const pattern = opts.pattern || 'noise';
+  if (pattern === 'noise') {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const r = rnd();
+        if (r < 0.16) {
+          ctx.fillStyle = `#${accentCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (r < 0.28) {
+          ctx.fillStyle = `#${darkCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (r > 0.92) {
+          ctx.fillStyle = `#${lightCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+  } else if (pattern === 'checker') {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const c = ((x >> 2) + (y >> 2)) % 2 === 0 ? baseCol : accentCol;
+        ctx.fillStyle = `#${c.getHexString()}`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    // grout lines
+    ctx.fillStyle = `#${darkCol.getHexString()}`;
+    for (let i = 0; i < size; i += 4) {
+      ctx.fillRect(i, 0, 1, size);
+      ctx.fillRect(0, i, size, 1);
+    }
+  } else if (pattern === 'rivets') {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const r = rnd();
+        if (r < 0.12) {
+          ctx.fillStyle = `#${accentCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (r < 0.22) {
+          ctx.fillStyle = `#${darkCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    // rivet dots
+    ctx.fillStyle = `#${lightCol.getHexString()}`;
+    const rivets = [[2,2],[13,2],[2,13],[13,13],[7,7]];
+    for (const [x,y] of rivets) {
+      ctx.fillRect(x, y, 2, 2);
+      ctx.fillStyle = `#${darkCol.getHexString()}`;
+      ctx.fillRect(x+1, y+1, 1, 1);
+      ctx.fillStyle = `#${lightCol.getHexString()}`;
+    }
+  } else if (pattern === 'stripes') {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const c = ((x + y) % 8 < 4) ? baseCol : accentCol;
+        ctx.fillStyle = `#${c.getHexString()}`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  } else if (pattern === 'coral') {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const r = rnd();
+        if (r < 0.35) {
+          ctx.fillStyle = `#${accentCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (r < 0.5) {
+          ctx.fillStyle = `#${lightCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    // little branch pixels
+    ctx.fillStyle = `#${accentCol.getHexString()}`;
+    ctx.fillRect(3, 4, 2, 2); ctx.fillRect(10, 6, 2, 2); ctx.fillRect(6, 11, 2, 2);
+  } else if (pattern === 'kelp') {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const r = rnd();
+        if (r < 0.2) {
+          ctx.fillStyle = `#${accentCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    ctx.fillStyle = `#${lightCol.getHexString()}`;
+    for (let y = 2; y < size; y += 4) {
+      ctx.fillRect(7, y, 2, 1);
+    }
+  } else if (pattern === 'water') {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const r = rnd();
+        if (r < 0.18) {
+          ctx.fillStyle = `#${accentCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (r > 0.9) {
+          ctx.fillStyle = `#${lightCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+  } else if (pattern === 'glass') {
+    ctx.fillStyle = `#${baseCol.getHexString()}`;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = `#${accentCol.getHexString()}`;
+    for (let i = 0; i < size; i += 4) {
+      ctx.fillRect(i, 0, 1, size);
+      ctx.fillRect(0, i, size, 1);
+    }
+    ctx.fillStyle = `#${lightCol.getHexString()}`;
+    ctx.fillRect(2, 2, 3, 1); ctx.fillRect(11, 12, 3, 1);
+  } else if (pattern === 'plinth') {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const r = rnd();
+        if (r < 0.1) {
+          ctx.fillStyle = `#${accentCol.getHexString()}`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  texCache.set(key, tex);
+  return tex;
+}
+
+// ---------------------------------------------------------------------------
+// Material palette
+// ---------------------------------------------------------------------------
+const MAT = {
+  bedrock:      { color: 0x1a1a2e, accent: 0x0d0d18, pattern: 'noise', rough: 0.95, metal: 0.0 },
+  concrete:     { color: 0x3a4a5a, accent: 0x5a6a7a, pattern: 'noise', rough: 0.9,  metal: 0.0 },
+  sand:         { color: 0xc2b280, accent: 0x9a8a60, pattern: 'noise', rough: 1.0,  metal: 0.0 },
+  tileDark:     { color: 0x0f3b3b, accent: 0x1a5a5a, pattern: 'checker', rough: 0.55, metal: 0.05 },
+  tileCream:    { color: 0xd8c8a0, accent: 0xb8a880, pattern: 'checker', rough: 0.55, metal: 0.05 },
+  stripeBlack:  { color: 0x111111, accent: 0x222222, pattern: 'noise', rough: 0.7,  metal: 0.0 },
+  stripeYellow: { color: 0xffcc00, accent: 0xffaa00, pattern: 'noise', rough: 0.6,  metal: 0.0 },
+  steelDark:    { color: 0x2a2a35, accent: 0x4a4a55, pattern: 'rivets', rough: 0.45, metal: 0.75 },
+  steelLight:   { color: 0x4a4a55, accent: 0x6a6a75, pattern: 'rivets', rough: 0.4,  metal: 0.8 },
+  brass:        { color: 0xb8860b, accent: 0xd4a017, pattern: 'noise', rough: 0.35, metal: 0.9 },
+  crimson:      { color: 0x8b1a1a, accent: 0x5a0a0a, pattern: 'noise', rough: 0.75, metal: 0.1 },
+  creamWindow:  { color: 0xe8d8b0, accent: 0xc8b880, pattern: 'noise', rough: 0.6,  metal: 0.0 },
+  glassCyan:    { color: 0x40e0d0, accent: 0x80ffff, pattern: 'glass', rough: 0.1,  metal: 0.0, transparent: true, opacity: 0.42, emissive: 0x00bbaa, emissiveIntensity: 0.35 },
+  glassWarm:    { color: 0xffb347, accent: 0xffd700, pattern: 'glass', rough: 0.1,  metal: 0.0, transparent: true, opacity: 0.55, emissive: 0xff8800, emissiveIntensity: 0.5 },
+  neonPink:     { color: 0xff2d95, accent: 0xff70b0, pattern: 'noise', rough: 0.2,  metal: 0.0, emissive: 0xff2d95, emissiveIntensity: 2.2 },
+  neonCyan:     { color: 0x00ffff, accent: 0x80ffff, pattern: 'noise', rough: 0.2,  metal: 0.0, emissive: 0x00ffff, emissiveIntensity: 2.2 },
+  neonYellow:   { color: 0xffd700, accent: 0xffff80, pattern: 'noise', rough: 0.2,  metal: 0.0, emissive: 0xffd700, emissiveIntensity: 2.0 },
+  coralPink:    { color: 0xff6f91, accent: 0xffa0b0, pattern: 'coral', rough: 0.6,  metal: 0.0, emissive: 0xff3060, emissiveIntensity: 0.45 },
+  coralOrange:  { color: 0xff8c42, accent: 0xffb070, pattern: 'coral', rough: 0.6,  metal: 0.0, emissive: 0xff6000, emissiveIntensity: 0.45 },
+  coralViolet:  { color: 0x9b59b6, accent: 0xb070d0, pattern: 'coral', rough: 0.6,  metal: 0.0, emissive: 0x7030a0, emissiveIntensity: 0.45 },
+  coralMint:    { color: 0x3ddc97, accent: 0x70ffb0, pattern: 'coral', rough: 0.6,  metal: 0.0, emissive: 0x00a060, emissiveIntensity: 0.45 },
+  kelp:         { color: 0x2e8b57, accent: 0x50b070, pattern: 'kelp', rough: 0.8,  metal: 0.0 },
+  bubble:       { color: 0xa0ffff, accent: 0xffffff, pattern: 'noise', rough: 0.1,  metal: 0.0, emissive: 0x80ffff, emissiveIntensity: 1.2, transparent: true, opacity: 0.7 },
+  lanternWarm:  { color: 0xffaa00, accent: 0xffdd80, pattern: 'noise', rough: 0.2,  metal: 0.0, emissive: 0xffaa00, emissiveIntensity: 2.5 },
+  water:        { color: 0x20b2aa, accent: 0x40d0c0, pattern: 'water', rough: 0.1,  metal: 0.0, transparent: true, opacity: 0.34, emissive: 0x008080, emissiveIntensity: 0.25, depthWrite: false },
+  plinthDark:   { color: 0x101018, accent: 0x202030, pattern: 'plinth', rough: 0.8, metal: 0.2 },
+  plinthRim:    { color: 0x00ffff, accent: 0x80ffff, pattern: 'noise', rough: 0.2,  metal: 0.0, emissive: 0x00ffff, emissiveIntensity: 1.8 },
+  roofTeal:     { color: 0x1a3a3a, accent: 0x2a5a5a, pattern: 'noise', rough: 0.6,  metal: 0.3 },
+  roofSteel:    { color: 0x3a3a45, accent: 0x5a5a65, pattern: 'rivets', rough: 0.45, metal: 0.7 },
+  seat:         { color: 0x8b4513, accent: 0xa0522d, pattern: 'noise', rough: 0.8,  metal: 0.0 },
+  interiorAmber:{ color: 0xffb347, accent: 0xffd700, pattern: 'noise', rough: 0.2,  metal: 0.0, emissive: 0xff8800, emissiveIntensity: 2.0 },
+  signBack:     { color: 0x0a0a0a, accent: 0x1a1a1a, pattern: 'noise', rough: 0.5,  metal: 0.2 },
+  routePlaque:  { color: 0x1a2a4a, accent: 0x3a5a8a, pattern: 'noise', rough: 0.5,  metal: 0.1 },
+  timber:       { color: 0x6b4423, accent: 0x8b5a2b, pattern: 'noise', rough: 0.9,  metal: 0.0 },
+  white:        { color: 0xffffff, accent: 0xcccccc, pattern: 'noise', rough: 0.5,  metal: 0.0 }
+};
+
+// Build THREE materials
+const threeMats = {};
+for (const [key, def] of Object.entries(MAT)) {
+  const tex = makePixelTexture(key, def.color, def.accent, { pattern: def.pattern });
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    color: 0xffffff,
+    roughness: def.rough ?? 0.8,
+    metalness: def.metal ?? 0.0,
+    emissive: def.emissive ?? 0x000000,
+    emissiveIntensity: def.emissiveIntensity ?? 0.0,
+    transparent: def.transparent ?? false,
+    opacity: def.opacity ?? 1.0,
+    depthWrite: def.depthWrite ?? true,
+    side: THREE.FrontSide
+  });
+  if (def.emissive) {
+    mat.emissiveMap = tex;
+    mat.emissive = new THREE.Color(def.emissive);
+  }
+  threeMats[key] = mat;
+}
+
+// Solid materials for geometry self-check (water-permeable / decorative excluded)
+const SOLID_MATS = new Set([
+  'bedrock','concrete','sand','tileDark','tileCream','stripeBlack','stripeYellow',
+  'steelDark','steelLight','brass','crimson','creamWindow','roofTeal','roofSteel',
+  'seat','timber','plinthDark','white'
+]);
+
+// ---------------------------------------------------------------------------
+// Voxel occupancy map + setVoxel
+// ---------------------------------------------------------------------------
+const VOX = new Map(); // key "x,y,z" -> material key
+const VOX_MIN = { x: -16, y: 0, z: -16 };
+const VOX_MAX = { x: 15, y: 23, z: 15 };
+
+function voxKey(x, y, z) { return `${x},${y},${z}`; }
+
+function inBounds(x, y, z) {
+  return x >= VOX_MIN.x && x <= VOX_MAX.x &&
+         y >= VOX_MIN.y && y <= VOX_MAX.y &&
+         z >= VOX_MIN.z && z <= VOX_MAX.z;
+}
+
+/**
+ * Route every integer voxel through this single occupancy map.
+ * Duplicate keys are skipped (or overwritten when opts.overwrite is true).
+ * Out-of-bounds coordinates are ignored, never throw.
+ */
+function setVoxel(x, y, z, matKey, opts = {}) {
+  if (!inBounds(x, y, z)) return false;
+  if (!MAT[matKey]) return false;
+  const k = voxKey(x, y, z);
+  const existing = VOX.get(k);
+  if (existing !== undefined) {
+    if (opts.overwrite) {
+      VOX.set(k, matKey);
+      return true;
+    }
+    return false; // skip duplicate
+  }
+  VOX.set(k, matKey);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Non-unit box registry + lightweight geometry self-check
+// ---------------------------------------------------------------------------
+const nonUnitBoxes = []; // { mesh, aabb: THREE.Box3, tag }
+
+function aabbFromCenterSize(cx, cy, cz, sx, sy, sz) {
+  return new THREE.Box3(
+    new THREE.Vector3(cx - sx/2, cy - sy/2, cz - sz/2),
+    new THREE.Vector3(cx + sx/2, cy + sy/2, cz + sz/2)
+  );
+}
+
+function boxIntersectsSolidVoxel(aabb) {
+  // Check only against solid materials (water-permeable decor excluded)
+  const min = aabb.min, max = aabb.max;
+  const x0 = Math.floor(min.x), x1 = Math.floor(max.x);
+  const y0 = Math.floor(min.y), y1 = Math.floor(max.y);
+  const z0 = Math.floor(min.z), z1 = Math.floor(max.z);
+  for (let x = x0; x <= x1; x++) {
+    for (let y = y0; y <= y1; y++) {
+      for (let z = z0; z <= z1; z++) {
+        const matKey = VOX.get(voxKey(x, y, z));
+        if (matKey && SOLID_MATS.has(matKey)) {
+          const vx0 = x, vx1 = x + 1;
+          const vy0 = y, vy1 = y + 1;
+          const vz0 = z, vz1 = z + 1;
+          if (max.x > vx0 && min.x < vx1 &&
+              max.y > vy0 && min.y < vy1 &&
+              max.z > vz0 && min.z < vz1) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function boxCoplanarWithOther(aabb, ignoreTag) {
+  const eps = 0.02;
+  for (const other of nonUnitBoxes) {
+    if (ignoreTag && other.tag === ignoreTag) continue;
+    const b = other.aabb;
+    // check face distances
+    const dxMin = Math.abs(aabb.min.x - b.max.x);
+    const dxMax = Math.abs(aabb.max.x - b.min.x);
+    const dyMin = Math.abs(aabb.min.y - b.max.y);
+    const dyMax = Math.abs(aabb.max.y - b.min.y);
+    const dzMin = Math.abs(aabb.min.z - b.max.z);
+    const dzMax = Math.abs(aabb.max.z - b.min.z);
+    if (dxMin < eps || dxMax < eps || dyMin < eps || dyMax < eps || dzMin < eps || dzMax < eps) {
+      // also require overlap in the other two axes to be a real coplanar face
+      const overlapX = aabb.max.x > b.min.x && aabb.min.x < b.max.x;
+      const overlapY = aabb.max.y > b.min.y && aabb.min.y < b.max.y;
+      const overlapZ = aabb.max.z > b.min.z && aabb.min.z < b.max.z;
+      if ((dxMin < eps || dxMax < eps) && overlapY && overlapZ) return true;
+      if ((dyMin < eps || dyMax < eps) && overlapX && overlapZ) return true;
+      if ((dzMin < eps || dzMax < eps) && overlapX && overlapY) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Add a non-unit quantized sub-block (thin panel, rail, glass, water, etc.)
+ * with a lightweight self-check: if it intersects a solid voxel or is coplanar
+ * with another non-unit box, shift it upward by 0.1 (up to 4 tries) or skip.
+ * Never throws.
+ */
+function addBox(cx, cy, cz, sx, sy, sz, matKey, tag = '', opts = {}) {
+  const mat = threeMats[matKey];
+  if (!mat) return null;
+  const geo = new THREE.BoxGeometry(sx, sy, sz);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = opts.castShadow ?? !mat.transparent;
+  mesh.receiveShadow = opts.receiveShadow ?? true;
+  mesh.renderOrder = opts.renderOrder ?? 0;
+
+  let px = cx, py = cy, pz = cz;
+  let aabb = aabbFromCenterSize(px, py, pz, sx, sy, sz);
+  let ok = false;
+
+  if (opts.skipCheck) {
+    ok = true;
+  } else {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      aabb = aabbFromCenterSize(px, py, pz, sx, sy, sz);
+      const hitSolid = boxIntersectsSolidVoxel(aabb);
+      const coplanar = boxCoplanarWithOther(aabb, tag);
+      if (!hitSolid && !coplanar) { ok = true; break; }
+      // shift upward and slightly outward
+      py += 0.1;
+      if (attempt === 4) {
+        // last resort: skip
+        ok = false;
+        break;
+      }
+    }
+  }
+  if (!ok) {
+    geo.dispose();
+    return null;
+  }
+
+  mesh.position.set(px, py, pz);
+  aabb = aabbFromCenterSize(px, py, pz, sx, sy, sz);
+  nonUnitBoxes.push({ mesh, aabb, tag });
+  scene.add(mesh);
+  return mesh;
+}
+
+// ---------------------------------------------------------------------------
+// Build the diorama
+// ---------------------------------------------------------------------------
+
+// ---- 1. Seabed plinth (y = 0..4, full 32x32 footprint) ----
+// Layers: y=0..1 bedrock, y=2..3 concrete, y=4 sandy rim.
+// Trench area (front half z=-1..13, x=-15..15) removes y=4 to expose y=3 floor.
+const TRENCH = { x0: -15, x1: 15, z0: -1, z1: 13 };
+
+for (let x = -16; x <= 15; x++) {
+  for (let z = -16; z <= 15; z++) {
+    // bedrock
+    setVoxel(x, 0, z, 'bedrock');
+    setVoxel(x, 1, z, 'bedrock');
+    // concrete / stone masonry
+    setVoxel(x, 2, z, 'concrete');
+    setVoxel(x, 3, z, 'concrete');
+    // sandy rim (skip in trench)
+    const inTrench = x >= TRENCH.x0 && x <= TRENCH.x1 && z >= TRENCH.z0 && z <= TRENCH.z1;
+    if (!inTrench) {
+      setVoxel(x, 4, z, 'sand');
+    }
+  }
+}
+
+// Platform edge wall at z=-2, y=4: replace sand with concrete/tile for a clean drop-off face
+for (let x = -15; x <= 14; x++) {
+  setVoxel(x, 4, -2, 'concrete', { overwrite: true });
+}
+
+// ---- 2. Platform deck (back half z=-15..-2, deck surface y=6 => voxels at y=5) ----
+// Checkered ceramic floor tiles (dark teal and cream)
+for (let x = -15; x <= 14; x++) {
+  for (let z = -15; z <= -2; z++) {
+    const checker = ((x + z) & 1) === 0;
+    setVoxel(x, 5, z, checker ? 'tileDark' : 'tileCream');
+  }
+}
+
+// Safety stripe along platform drop-off edge z=-2 (replace deck voxels at y=5, z=-2)
+for (let x = -15; x <= 14; x++) {
+  const stripe = ((x + (-2)) % 4 < 2) ? 'stripeYellow' : 'stripeBlack';
+  setVoxel(x, 5, -2, stripe, { overwrite: true });
+}
+
+// ---- 3. Station back wall at z=-15, y=6..16 ----
+// Tiled wall divided into 4 bays by stepped dark riveted-steel pilasters + lintels.
+const WALL_Z = -15;
+const WALL_Y0 = 6, WALL_Y1 = 16;
+const WALL_X0 = -15, WALL_X1 = 14;
+
+// base tiled wall
+for (let x = WALL_X0; x <= WALL_X1; x++) {
+  for (let y = WALL_Y0; y <= WALL_Y1; y++) {
+    const checker = ((x + y) & 1) === 0;
+    setVoxel(x, y, WALL_Z, checker ? 'tileCream' : 'tileDark');
+  }
+}
+
+// pilasters at x = -15, -8, -1, 6, 13 (5 pilasters -> 4 bays)
+const PILASTER_X = [-15, -8, -1, 6, 13];
+for (const px of PILASTER_X) {
+  for (let y = WALL_Y0; y <= WALL_Y1; y++) {
+    // stepped: wider at bottom, narrower at top
+    const wide = y <= 10;
+    setVoxel(px, y, WALL_Z, 'steelDark', { overwrite: true });
+    if (wide) {
+      const px2 = px + 1;
+      if (px2 <= WALL_X1) setVoxel(px2, y, WALL_Z, 'steelDark', { overwrite: true });
+    }
+    // rivet accents
+    if ((y % 3) === 0) {
+      setVoxel(px, y, WALL_Z, 'steelLight', { overwrite: true });
+    }
+  }
+}
+
+// overhead lintel at y=16 across the wall
+for (let x = WALL_X0; x <= WALL_X1; x++) {
+  setVoxel(x, 16, WALL_Z, 'steelDark', { overwrite: true });
+}
+// secondary lintel at y=11
+for (let x = WALL_X0; x <= WALL_X1; x++) {
+  setVoxel(x, 11, WALL_Z, 'steelDark', { overwrite: true });
+}
+
+// ---- 4. Neon signs + route plaques on the 4 bays ----
+// Wall front face is at z = WALL_Z + 1 = -14. Signs offset by 0.06 => back face at -13.94.
+const SIGN_Z_BACK = -14 + 0.06; // -13.94
+const SIGN_DEPTH = 0.04;
+const SIGN_Z_CENTER = SIGN_Z_BACK + SIGN_DEPTH / 2; // -13.92
+
+// 3x5 pixel font for readable neon signs
+const FONT_3x5 = {
+  'A': ['111','101','111','101','101'],
+  'B': ['110','101','110','101','110'],
+  'C': ['111','100','100','100','111'],
+  'D': ['110','101','101','101','110'],
+  'E': ['111','100','110','100','111'],
+  'F': ['111','100','110','100','100'],
+  'G': ['111','100','101','101','111'],
+  'H': ['101','101','111','101','101'],
+  'I': ['111','010','010','010','111'],
+  'J': ['001','001','001','101','111'],
+  'K': ['101','101','110','101','101'],
+  'L': ['100','100','100','100','111'],
+  'M': ['101','111','111','101','101'],
+  'N': ['101','111','111','111','101'],
+  'O': ['111','101','101','101','111'],
+  'P': ['111','101','111','100','100'],
+  'Q': ['111','101','101','111','001'],
+  'R': ['111','101','111','110','101'],
+  'S': ['111','100','111','001','111'],
+  'T': ['111','010','010','010','010'],
+  'U': ['101','101','101','101','111'],
+  'V': ['101','101','101','101','010'],
+  'W': ['101','101','111','111','101'],
+  'X': ['101','101','010','101','101'],
+  'Y': ['101','101','010','010','010'],
+  'Z': ['111','001','010','100','111'],
+  '0': ['111','101','101','101','111'],
+  '1': ['010','110','010','010','111'],
+  '2': ['111','001','111','100','111'],
+  '3': ['111','001','111','001','111'],
+  '4': ['101','101','111','001','001'],
+  '5': ['111','100','111','001','111'],
+  '6': ['111','100','111','101','111'],
+  '7': ['111','001','010','010','010'],
+  '8': ['111','101','111','101','111'],
+  '9': ['111','101','111','001','111'],
+  '-': ['000','000','111','000','000'],
+  ' ': ['000','000','000','000','000']
+};
+
+function drawPixelText(ctx, text, startX, startY, color, glowColor) {
+  // draw glow
+  ctx.fillStyle = glowColor;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const glyph = FONT_3x5[ch] || FONT_3x5[' '];
+    const ox = startX + i * 4;
+    for (let gy = 0; gy < 5; gy++) {
+      for (let gx = 0; gx < 3; gx++) {
+        if (glyph[gy][gx] === '1') {
+          ctx.fillRect(ox + gx - 1, startY + gy - 1, 5, 7);
+        }
+      }
+    }
+  }
+  // draw main
+  ctx.fillStyle = color;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const glyph = FONT_3x5[ch] || FONT_3x5[' '];
+    const ox = startX + i * 4;
+    for (let gy = 0; gy < 5; gy++) {
+      for (let gx = 0; gx < 3; gx++) {
+        if (glyph[gy][gx] === '1') {
+          ctx.fillRect(ox + gx, startY + gy, 1, 1);
+        }
+      }
+    }
+  }
+}
+
+function makeSignTexture(text1, text2, neonColor, glowColor) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 16; canvas.height = 16;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  // dark backing
+  ctx.fillStyle = '#05050a';
+  ctx.fillRect(0, 0, 16, 16);
+  // border
+  ctx.fillStyle = '#1a1a2a';
+  ctx.fillRect(0, 0, 16, 1);
+  ctx.fillRect(0, 15, 16, 1);
+  ctx.fillRect(0, 0, 1, 16);
+  ctx.fillRect(15, 0, 1, 16);
+  // text lines (3x5 font, 4px advance)
+  const t1 = text1;
+  const t2 = text2;
+  const w1 = t1.length * 4 - 1;
+  const w2 = t2.length * 4 - 1;
+  const x1 = Math.floor((16 - w1) / 2);
+  const x2 = Math.floor((16 - w2) / 2);
+  drawPixelText(ctx, t1, x1, 2, neonColor, glowColor);
+  drawPixelText(ctx, t2, x2, 9, neonColor, glowColor);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const signDefs = [
+  { x: -11.5, text1: 'METRO', text2: '04',   color: '#ff2d95', glow: '#ff70b0', mat: 'neonPink' },
+  { x: -4.5,  text1: 'CORAL', text2: 'BAY',  color: '#00ffff', glow: '#80ffff', mat: 'neonCyan' },
+  { x: 2.5,   text1: 'TIDE',  text2: 'LINE', color: '#ffd700', glow: '#ffff80', mat: 'neonYellow' },
+  { x: 9.5,   text1: 'SUB',   text2: '04',   color: '#ff2d95', glow: '#ff70b0', mat: 'neonPink' }
+];
+
+const signMeshes = [];
+for (const sd of signDefs) {
+  const tex = makeSignTexture(sd.text1, sd.text2, sd.color, sd.glow);
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    emissiveMap: tex,
+    emissive: new THREE.Color(sd.color),
+    emissiveIntensity: 2.0,
+    roughness: 0.3,
+    metalness: 0.0,
+    transparent: false,
+    side: THREE.FrontSide
+  });
+  const w = 4.0, h = 2.0, d = SIGN_DEPTH;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(sd.x, 12.0, SIGN_Z_CENTER);
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.renderOrder = 2;
+  scene.add(mesh);
+  signMeshes.push({ mesh, mat, baseIntensity: 2.0, phase: Math.random() * Math.PI * 2 });
+  // register as non-unit box for coplanar checks (tag 'sign')
+  nonUnitBoxes.push({
+    mesh,
+    aabb: aabbFromCenterSize(sd.x, 12.0, SIGN_Z_CENTER, w, h, d),
+    tag: 'sign'
+  });
+}
+
+// Route map plaques (small, offset from wall, below signs)
+const plaqueDefs = [
+  { x: -11.5, y: 9.0 },
+  { x: -4.5,  y: 9.0 },
+  { x: 2.5,   y: 9.0 },
+  { x: 9.5,   y: 9.0 }
+];
+for (const pd of plaqueDefs) {
+  const tex = makePixelTexture('routePlaque', 0x1a2a4a, 0x3a5a8a, { pattern: 'noise' });
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.5,
+    metalness: 0.1,
+    side: THREE.FrontSide
+  });
+  const w = 2.2, h = 1.2, d = 0.04;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const zc = SIGN_Z_BACK + d / 2;
+  mesh.position.set(pd.x, pd.y, zc);
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  scene.add(mesh);
+  nonUnitBoxes.push({
+    mesh,
+    aabb: aabbFromCenterSize(pd.x, pd.y, zc, w, h, d),
+    tag: 'plaque'
+  });
+}
+
+// ---- 5. Platform lanterns, bollards, bench ----
+// Hanging warm voxel platform lanterns (in front of wall, z=-14)
+const lanternPositions = [
+  { x: -12, y: 14, z: -14 },
+  { x: -5,  y: 14, z: -14 },
+  { x: 2,   y: 14, z: -14 },
+  { x: 9,   y: 14, z: -14 }
+];
+const lanternLights = [];
+for (const lp of lanternPositions) {
+  // chain
+  for (let y = 15; y <= 16; y++) {
+    setVoxel(lp.x, y, lp.z, 'steelDark');
+  }
+  // lantern body
+  setVoxel(lp.x, lp.y, lp.z, 'lanternWarm');
+  setVoxel(lp.x, lp.y - 1, lp.z, 'lanternWarm');
+  // point light
+  const light = new THREE.PointLight(0xffaa00, 8, 10, 2);
+  light.position.set(lp.x + 0.5, lp.y + 0.5, lp.z + 0.5);
+  scene.add(light);
+  lanternLights.push(light);
+}
+
+// Brass bollards along platform edge (z=-3..-4)
+const bollardXs = [-13, -9, -5, -1, 3, 7, 11];
+for (const bx of bollardXs) {
+  setVoxel(bx, 6, -3, 'brass');
+  setVoxel(bx, 7, -3, 'brass');
+  setVoxel(bx, 8, -3, 'brass');
+}
+
+// Timber station bench on platform
+// seat at y=6, backrest y=7..8, legs
+const benchX0 = -6, benchX1 = -2;
+const benchZ = -4;
+for (let x = benchX0; x <= benchX1; x++) {
+  setVoxel(x, 6, benchZ, 'timber');       // seat
+  setVoxel(x, 7, benchZ - 1, 'timber');   // backrest lower
+  setVoxel(x, 8, benchZ - 1, 'timber');   // backrest upper
+}
+// legs
+setVoxel(benchX0, 5, benchZ, 'steelDark');
+setVoxel(benchX1, 5, benchZ, 'steelDark');
+setVoxel(benchX0, 5, benchZ - 1, 'steelDark');
+setVoxel(benchX1, 5, benchZ - 1, 'steelDark');
+
+// ---- 6. Flooded trench: water box ----
+// Inset 0.06 horizontally from trench walls, top/bottom strictly between integer Y planes.
+// Trench interior: x=-15..16, z=-1..14. Water box:
+// x: -14.94 .. 15.94  (width 30.88)
+// z: -0.94 .. 13.94   (depth 14.88)
+// y: 4.08 .. 5.08     (height 1.00)
+const waterW = 30.88, waterH = 1.00, waterD = 14.88;
+const waterCX = 0.5, waterCY = 4.58, waterCZ = 6.5;
+const waterMesh = addBox(
+  waterCX, waterCY, waterCZ,
+  waterW, waterH, waterD,
+  'water', 'water',
+  { skipCheck: true, castShadow: false, receiveShadow: false, renderOrder: 1 }
+);
+if (waterMesh) {
+  waterMesh.material.depthWrite = false;
+  waterMesh.material.transparent = true;
+  waterMesh.material.opacity = 0.34;
+}
+
+// ---- 7. Twin steel rail tracks along x axis ----
+// Rails sit on trench floor (top y=4). Offset 0.06 above floor => bottom y=4.06.
+// Thin boxes, length inset from walls by 0.06.
+const railLength = 30.88;
+const railY = 4.10; // center, height 0.08 => 4.06..4.14
+const railZ1 = 3.0;
+const railZ2 = 6.0;
+addBox(0.5, railY, railZ1, railLength, 0.08, 0.08, 'steelLight', 'rail1', { castShadow: true });
+addBox(0.5, railY, railZ2, railLength, 0.08, 0.08, 'steelLight', 'rail2', { castShadow: true });
+
+// ---- 8. Coral clusters, kelp, bubbles in trench ----
+// Coral clusters on trench floor (y=3 top at 4) and rising into water (y=4..5)
+// Use setVoxel so they are part of occupancy map (water-permeable, excluded from solid check)
+const coralMats = ['coralPink', 'coralOrange', 'coralViolet', 'coralMint'];
+function addCoralCluster(cx, cz, baseY, height, matKey) {
+  // branching voxel coral
+  const offsets = [
+    [0,0,0], [1,0,0], [-1,0,0], [0,0,1], [0,0,-1],
+    [0,1,0], [1,1,0], [-1,1,0], [0,1,1], [0,1,-1],
+    [0,2,0], [1,2,0], [-1,2,0], [0,2,1], [0,2,-1],
+    [0,3,0], [1,3,0], [-1,3,0]
+  ];
+  for (let i = 0; i < Math.min(height, offsets.length); i++) {
+    const [ox, oy, oz] = offsets[i];
+    setVoxel(cx + ox, baseY + oy, cz + oz, matKey);
+  }
+  // extra branches
+  setVoxel(cx + 1, baseY + 1, cz + 1, matKey);
+  setVoxel(cx - 1, baseY + 2, cz - 1, matKey);
+  setVoxel(cx + 1, baseY + 2, cz - 1, matKey);
+}
+
+// place several coral clusters in the trench (avoid tram footprint x=-8..6, z=1..8)
+const coralSpots = [
+  { x: -13, z: 2,  mat: 'coralPink',   h: 4 },
+  { x: -12, z: 10, mat: 'coralOrange', h: 3 },
+  { x: -10, z: 5,  mat: 'coralViolet', h: 4 },
+  { x: 9,   z: 2,  mat: 'coralMint',   h: 3 },
+  { x: 11,  z: 9,  mat: 'coralPink',   h: 4 },
+  { x: 13,  z: 5,  mat: 'coralOrange', h: 3 },
+  { x: 7,   z: 11, mat: 'coralViolet', h: 3 },
+  { x: -14, z: 7,  mat: 'coralMint',   h: 3 },
+  { x: 14,  z: 11, mat: 'coralPink',   h: 3 }
+];
+for (const cs of coralSpots) {
+  addCoralCluster(cs.x, cs.z, 4, cs.h, cs.mat);
+}
+
+// Kelp stalks (vertical stacked voxels)
+const kelpSpots = [
+  { x: -14, z: 4,  h: 5 },
+  { x: -11, z: 12, h: 4 },
+  { x: 10,  z: 4,  h: 5 },
+  { x: 12,  z: 12, h: 4 },
+  { x: 8,   z: 7,  h: 3 },
+  { x: -9,  z: 11, h: 4 }
+];
+for (const ks of kelpSpots) {
+  for (let i = 0; i < ks.h; i++) {
+    setVoxel(ks.x, 4 + i, ks.z, 'kelp');
+    if (i % 2 === 0) {
+      setVoxel(ks.x + 1, 4 + i, ks.z, 'kelp');
+      setVoxel(ks.x, 4 + i, ks.z + 1, 'kelp');
+    }
+  }
+}
+
+// Bubbles (tiny voxel cubes rising)
+const bubbleSpots = [
+  { x: -13, z: 3,  y: 4 },
+  { x: -12, z: 9,  y: 5 },
+  { x: 10,  z: 3,  y: 4 },
+  { x: 11,  z: 10, y: 5 },
+  { x: 7,   z: 6,  y: 4 },
+  { x: -10, z: 6,  y: 5 },
+  { x: 13,  z: 7,  y: 4 },
+  { x: -14, z: 11, y: 5 }
+];
+for (const bs of bubbleSpots) {
+  setVoxel(bs.x, bs.y, bs.z, 'bubble');
+}
+
+// ---- 9. Recessed underwater ribbed voxel glass tunnel (right end x=8..15, z=-1..13) ----
+// 4 stepped arch ribs at x = 8, 10, 12, 14. Ribs are dark riveted steel voxels.
+// Arch height function: stepped arch over z=-1..13.
+function archY(z) {
+  const d = Math.abs(z - 6);
+  if (d <= 0) return 10;
+  if (d <= 1) return 9;
+  if (d <= 2) return 8;
+  if (d <= 3) return 8;
+  if (d <= 4) return 7;
+  if (d <= 5) return 7;
+  if (d <= 6) return 6;
+  return 6;
+}
+const RIB_X = [8, 10, 12, 14];
+for (const rx of RIB_X) {
+  for (let z = -1; z <= 13; z++) {
+    const y = archY(z);
+    setVoxel(rx, y, z, 'steelDark');
+    // add a second voxel below for thickness at the ends
+    if (z <= 0 || z >= 12) {
+      setVoxel(rx, y - 1, z, 'steelDark');
+    }
+    // rivet accents
+    if ((z % 3) === 0) {
+      setVoxel(rx, y, z, 'steelLight', { overwrite: true });
+    }
+  }
+  // vertical supports at z=-1 and z=13 down to water level
+  for (let y = 5; y < archY(-1); y++) {
+    setVoxel(rx, y, -1, 'steelDark');
+    setVoxel(rx, y, 13, 'steelDark');
+  }
+}
+
+// Recessed translucent cyan glass panes between ribs (thin boxes, offset 0.06 in x)
+// Ribs at x=8,10,12,14 occupy x..x+1. Glass panes at x = 9.08, 11.08, 13.08 (between ribs)
+const glassPanes = [
+  { x: 9.08,  y: 8.0, z: 6.0, w: 0.04, h: 2.0, d: 6.0 },
+  { x: 11.08, y: 8.0, z: 6.0, w: 0.04, h: 2.0, d: 6.0 },
+  { x: 13.08, y: 8.0, z: 6.0, w: 0.04, h: 2.0, d: 6.0 }
+];
+for (const gp of glassPanes) {
+  addBox(gp.x, gp.y, gp.z, gp.w, gp.h, gp.d, 'glassCyan', 'glass', {
+    castShadow: false, receiveShadow: false, renderOrder: 1
+  });
+}
+
+// ---- 10. Vintage voxel tram car (x=-8..6, z=1..8) ----
+// Half-submerged on rails. Lower hull crimson, cream window framing,
+// translucent windows, warm amber interior, dark steel bogies,
+// dark teal/steel roof with vents and brass pantograph.
+const TRAM = { x0: -8, x1: 6, z0: 1, z1: 8 };
+
+// y=4: hollow lower hull perimeter (avoids rails at z=3,6)
+for (let x = TRAM.x0; x <= TRAM.x1; x++) {
+  setVoxel(x, 4, TRAM.z0, 'crimson');
+  setVoxel(x, 4, TRAM.z1, 'crimson');
+}
+for (let z = TRAM.z0 + 1; z <= TRAM.z1 - 1; z++) {
+  setVoxel(TRAM.x0, 4, z, 'crimson');
+  setVoxel(TRAM.x1, 4, z, 'crimson');
+}
+
+// y=5: solid lower hull (half-submerged)
+for (let x = TRAM.x0; x <= TRAM.x1; x++) {
+  for (let z = TRAM.z0; z <= TRAM.z1; z++) {
+    setVoxel(x, 5, z, 'crimson');
+  }
+}
+
+// y=6..7: window band with cream framing and translucent glass
+// Long sides z=1 and z=8; short sides x=-8 and x=6
+for (let y = 6; y <= 7; y++) {
+  // long sides
+  for (let x = TRAM.x0; x <= TRAM.x1; x++) {
+    // cream frame at corners and every 3rd cell
+    const isFrame = (x === TRAM.x0 || x === TRAM.x1 || (x - TRAM.x0) % 3 === 0);
+    if (isFrame) {
+      setVoxel(x, y, TRAM.z0, 'creamWindow');
+      setVoxel(x, y, TRAM.z1, 'creamWindow');
+    } else {
+      setVoxel(x, y, TRAM.z0, 'glassWarm');
+      setVoxel(x, y, TRAM.z1, 'glassWarm');
+    }
+  }
+  // short sides
+  for (let z = TRAM.z0 + 1; z <= TRAM.z1 - 1; z++) {
+    const isFrame = (z === TRAM.z0 || z === TRAM.z1 || (z - TRAM.z0) % 3 === 0);
+    if (isFrame) {
+      setVoxel(TRAM.x0, y, z, 'creamWindow');
+      setVoxel(TRAM.x1, y, z, 'creamWindow');
+    } else {
+      setVoxel(TRAM.x0, y, z, 'glassWarm');
+      setVoxel(TRAM.x1, y, z, 'glassWarm');
+    }
+  }
+}
+
+// Interior: seats and warm amber lanterns (visible through glass)
+// Seats at y=6, inside footprint
+const seatPositions = [
+  { x: -6, z: 3 }, { x: -5, z: 3 }, { x: -4, z: 3 },
+  { x: 2,  z: 3 }, { x: 3,  z: 3 }, { x: 4,  z: 3 },
+  { x: -6, z: 6 }, { x: -5, z: 6 }, { x: -4, z: 6 },
+  { x: 2,  z: 6 }, { x: 3,  z: 6 }, { x: 4,  z: 6 }
+];
+for (const sp of seatPositions) {
+  setVoxel(sp.x, 6, sp.z, 'seat');
+  setVoxel(sp.x, 7, sp.z, 'seat');
+}
+
+// Interior lanterns (emissive amber) at y=7
+const interiorLanterns = [
+  { x: -2, z: 4 }, { x: 0, z: 4 }, { x: 2, z: 4 },
+  { x: -2, z: 5 }, { x: 0, z: 5 }, { x: 2, z: 5 }
+];
+for (const il of interiorLanterns) {
+  setVoxel(il.x, 7, il.z, 'interiorAmber');
+}
+
+// Point lights inside tram cabin
+const tramLights = [];
+for (const il of interiorLanterns) {
+  const light = new THREE.PointLight(0xffaa00, 5, 7, 2);
+  light.position.set(il.x + 0.5, 7.5, il.z + 0.5);
+  scene.add(light);
+  tramLights.push(light);
+}
+
+// y=8..9: dark teal/steel roof with overhang
+for (let x = TRAM.x0 - 1; x <= TRAM.x1 + 1; x++) {
+  for (let z = TRAM.z0 - 1; z <= TRAM.z1 + 1; z++) {
+    setVoxel(x, 8, z, 'roofTeal');
+    setVoxel(x, 9, z, 'roofSteel');
+  }
+}
+
+// Roof vents (small steel voxels on top)
+const ventPositions = [
+  { x: -5, z: 3 }, { x: -1, z: 3 }, { x: 3, z: 3 },
+  { x: -5, z: 6 }, { x: -1, z: 6 }, { x: 3, z: 6 }
+];
+for (const vp of ventPositions) {
+  setVoxel(vp.x, 10, vp.z, 'steelLight');
+  setVoxel(vp.x, 11, vp.z, 'steelDark');
+}
+
+// Brass roof pantograph (thin quantized sub-blocks, offset from roof)
+// Pantograph base at y=10, arms rising to y=12, offset from roof face
+const pantoBaseY = 10.06;
+const pantoX = -1;
+const pantoZ = 4.5;
+// base plate
+addBox(pantoX + 0.5, pantoBaseY, pantoZ, 2.0, 0.08, 1.0, 'brass', 'pantoBase', { castShadow: true });
+// arms (thin boxes angled? use small boxes stepped)
+addBox(pantoX + 0.5, pantoBaseY + 0.5, pantoZ - 0.4, 0.08, 1.0, 0.08, 'brass', 'pantoArm1', { castShadow: true });
+addBox(pantoX + 0.5, pantoBaseY + 0.5, pantoZ + 0.4, 0.08, 1.0, 0.08, 'brass', 'pantoArm2', { castShadow: true });
+addBox(pantoX + 0.5, pantoBaseY + 1.0, pantoZ, 1.2, 0.08, 0.08, 'brass', 'pantoBar', { castShadow: true });
+
+// Dark steel bogies under tram (at y=4, z=2 and z=7, avoiding rails at z=3,6)
+const bogiePositions = [
+  { x: -7, z: 2 }, { x: -6, z: 2 }, { x: -5, z: 2 },
+  { x: 3,  z: 2 }, { x: 4,  z: 2 }, { x: 5,  z: 2 },
+  { x: -7, z: 7 }, { x: -6, z: 7 }, { x: -5, z: 7 },
+  { x: 3,  z: 7 }, { x: 4,  z: 7 }, { x: 5,  z: 7 }
+];
+for (const bp of bogiePositions) {
+  setVoxel(bp.x, 4, bp.z, 'steelDark');
+  setVoxel(bp.x, 3, bp.z, 'steelDark'); // wheel-ish lower
+}
+
+// ---- 11. Display plinth at y=-1 with glowing cyan rim ----
+// Dark bevelled plinth (separate from voxel grid)
+const plinthGroup = new THREE.Group();
+const plinthMat = threeMats['plinthDark'];
+const rimMat = threeMats['plinthRim'];
+
+// main plinth body: 34 x 1 x 34 at y=-1..0
+const plinthBody = new THREE.Mesh(new THREE.BoxGeometry(34, 1, 34), plinthMat);
+plinthBody.position.set(0, -0.5, 0);
+plinthBody.castShadow = true;
+plinthBody.receiveShadow = true;
+plinthGroup.add(plinthBody);
+
+// bevel top: slightly smaller box on top
+const plinthTop = new THREE.Mesh(new THREE.BoxGeometry(33, 0.2, 33), plinthMat);
+plinthTop.position.set(0, 0.1, 0);
+plinthTop.castShadow = true;
+plinthTop.receiveShadow = true;
+plinthGroup.add(plinthTop);
+
+// glowing cyan rim: four thin boxes around the top edge, offset outward
+const rimY = -0.02;
+const rimThick = 0.08;
+const rimOffset = 17.05;
+const rimLength = 34.2;
+// front
+const rimFront = new THREE.Mesh(new THREE.BoxGeometry(rimLength, rimThick, rimThick), rimMat);
+rimFront.position.set(0, rimY, rimOffset);
+plinthGroup.add(rimFront);
+// back
+const rimBack = new THREE.Mesh(new THREE.BoxGeometry(rimLength, rimThick, rimThick), rimMat);
+rimBack.position.set(0, rimY, -rimOffset);
+plinthGroup.add(rimBack);
+// left
+const rimLeft = new THREE.Mesh(new THREE.BoxGeometry(rimThick, rimThick, rimLength), rimMat);
+rimLeft.position.set(-rimOffset, rimY, 0);
+plinthGroup.add(rimLeft);
+// right
+const rimRight = new THREE.Mesh(new THREE.BoxGeometry(rimThick, rimThick, rimLength), rimMat);
+rimRight.position.set(rimOffset, rimY, 0);
+plinthGroup.add(rimRight);
+
+// rim point lights for subtle glow
+const rimLight1 = new THREE.PointLight(0x00ffff, 3, 12, 2);
+rimLight1.position.set(0, 0.5, 17);
+plinthGroup.add(rimLight1);
+const rimLight2 = new THREE.PointLight(0x00ffff, 3, 12, 2);
+rimLight2.position.set(0, 0.5, -17);
+plinthGroup.add(rimLight2);
+
+scene.add(plinthGroup);
+
+// ---------------------------------------------------------------------------
+// Emit InstancedMesh batches from the occupancy Map
+// ---------------------------------------------------------------------------
+const voxelGroups = new Map(); // matKey -> array of {x,y,z}
+for (const [key, matKey] of VOX.entries()) {
+  const [xs, ys, zs] = key.split(',');
+  const x = parseInt(xs, 10), y = parseInt(ys, 10), z = parseInt(zs, 10);
+  if (!voxelGroups.has(matKey)) voxelGroups.set(matKey, []);
+  voxelGroups.get(matKey).push({ x, y, z });
+}
+
+const voxelMeshes = [];
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+for (const [matKey, list] of voxelGroups.entries()) {
+  const mat = threeMats[matKey];
+  if (!mat) continue;
+  const count = list.length;
+  const inst = new THREE.InstancedMesh(boxGeo, mat, count);
+  inst.castShadow = !mat.transparent;
+  inst.receiveShadow = true;
+  inst.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const v = list[i];
+    dummy.position.set(v.x + 0.5, v.y + 0.5, v.z + 0.5);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  inst.frustumCulled = false;
+  scene.add(inst);
+  voxelMeshes.push(inst);
+}
+
+// ---------------------------------------------------------------------------
+// Lighting
+// ---------------------------------------------------------------------------
+// Hemisphere fill so dark steel ribs and tram roof remain readable from all angles
+const hemi = new THREE.HemisphereLight(0x88aaff, 0x221144, 0.55);
+scene.add(hemi);
+
+// Cool bioluminescent turquoise underwater fill
+const underwaterFill = new THREE.PointLight(0x20e0d0, 12, 40, 2);
+underwaterFill.position.set(0, 3.5, 6);
+scene.add(underwaterFill);
+
+const underwaterFill2 = new THREE.PointLight(0x40c0ff, 8, 30, 2);
+underwaterFill2.position.set(-10, 4, 10);
+scene.add(underwaterFill2);
+
+// Directional rim sunlight casting crisp PCFSoft shadows
+const sun = new THREE.DirectionalLight(0xffd0a0, 2.2);
+sun.position.set(28, 38, 22);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 120;
+sun.shadow.camera.left = -30;
+sun.shadow.camera.right = 30;
+sun.shadow.camera.top = 30;
+sun.shadow.camera.bottom = -30;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
+scene.add(sun);
+
+// Cool rim light from opposite side
+const rimLight = new THREE.DirectionalLight(0x40aaff, 1.1);
+rimLight.position.set(-30, 20, -25);
+scene.add(rimLight);
+
+// Ambient fill
+const ambient = new THREE.AmbientLight(0x404060, 0.35);
+scene.add(ambient);
+
+// ---------------------------------------------------------------------------
+// Animation state
+// ---------------------------------------------------------------------------
+let paused = false;
+let orbitAngle = -Math.PI * 0.32;
+let autoOrbitSpeed = (Math.PI * 2) / 28; // 28 seconds per revolution
+let time = 0;
+
+// flicker state for neon signs
+const flickerData = signMeshes.map(s => ({
+  mat: s.mat,
+  base: s.baseIntensity,
+  phase: s.phase,
+  speed: 0.7 + Math.random() * 1.3
+}));
+
+// bubble animation (tiny voxel cubes rise) — we animate a few bubble meshes
+// Since bubbles are voxels in the occupancy map, we can't easily animate them individually.
+// Instead, add a few separate small bubble meshes that rise and loop.
+const bubbleMeshes = [];
+const bubbleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+const bubbleMat = threeMats['bubble'];
+for (let i = 0; i < 14; i++) {
+  const b = new THREE.Mesh(bubbleGeo, bubbleMat);
+  const angle = Math.random() * Math.PI * 2;
+  const radius = 4 + Math.random() * 10;
+  b.position.set(
+    Math.cos(angle) * radius,
+    4.2 + Math.random() * 1.0,
+    6 + Math.sin(angle) * radius * 0.6
+  );
+  b.userData = {
+    baseY: 4.2,
+    speed: 0.15 + Math.random() * 0.25,
+    phase: Math.random() * Math.PI * 2,
+    x: b.position.x,
+    z: b.position.z
+  };
+  b.castShadow = false;
+  b.receiveShadow = false;
+  scene.add(b);
+  bubbleMeshes.push(b);
+}
+
+// ---------------------------------------------------------------------------
+// Render loop
+// ---------------------------------------------------------------------------
+function animate() {
+  requestAnimationFrame(animate);
+  if (paused) {
+    renderer.render(scene, camera);
+    return;
+  }
+
+  const dt = 1 / 60;
+  time += dt;
+
+  // auto orbit
+  orbitAngle += autoOrbitSpeed * dt;
+  placeCameraAtAzimuth(orbitAngle);
+
+  // neon flicker
+  for (const fd of flickerData) {
+    const flicker = 0.75 + 0.25 * Math.sin(time * fd.speed * 6 + fd.phase) +
+                    0.15 * Math.sin(time * fd.speed * 17 + fd.phase * 2);
+    fd.mat.emissiveIntensity = fd.base * Math.max(0.35, flicker);
+  }
+
+  // lantern flicker
+  for (let i = 0; i < lanternLights.length; i++) {
+    const l = lanternLights[i];
+    l.intensity = 7 + Math.sin(time * 3 + i * 1.7) * 1.5 + Math.sin(time * 11 + i) * 0.5;
+  }
+  for (let i = 0; i < tramLights.length; i++) {
+    const l = tramLights[i];
+    l.intensity = 4.5 + Math.sin(time * 2.5 + i * 1.3) * 1.0;
+  }
+
+  // bubbles rise and loop
+  for (const b of bubbleMeshes) {
+    b.position.y += b.userData.speed * dt;
+    if (b.position.y > 5.6) {
+      b.position.y = b.userData.baseY;
+      b.position.x = b.userData.x + Math.sin(time * 0.7 + b.userData.phase) * 0.3;
+      b.position.z = b.userData.z + Math.cos(time * 0.5 + b.userData.phase) * 0.3;
+    }
+    b.position.x += Math.sin(time * 0.8 + b.userData.phase) * 0.002;
+  }
+
+  // water subtle shimmer (emissive pulse)
+  if (waterMesh) {
+    waterMesh.material.emissiveIntensity = 0.22 + Math.sin(time * 1.5) * 0.06;
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+// ---------------------------------------------------------------------------
+// Resize
+// ---------------------------------------------------------------------------
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------------------------------------------------------------------------
+// Harness API
+// ---------------------------------------------------------------------------
+window.__VOXEL_HARNESS = {
+  scene,
+  camera,
+  renderer,
+  controls,
+  setOrbitAngle(rad) {
+    orbitAngle = rad;
+    placeCameraAtAzimuth(rad);
+    controls.update();
+    renderer.render(scene, camera);
+  },
+  setPaused(p) {
+    paused = !!p;
+    if (paused) {
+      renderer.render(scene, camera);
+    }
+  }
+};
+
+// start
+animate();
+
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">The Sunken Coral Metro Station &middot; 1x Apple M5 Ultra (512 GB unified), macOS &middot; <a href="/target/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>
