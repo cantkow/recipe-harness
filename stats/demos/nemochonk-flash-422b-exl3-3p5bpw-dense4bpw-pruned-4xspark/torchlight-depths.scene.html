@@ -1,0 +1,2733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TORCHLIGHT DEPTHS</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#05070c;}
+  canvas{display:block;width:100%;height:100%;}
+  #hud{position:fixed;left:14px;top:12px;font-family:'Courier New',monospace;font-weight:bold;
+       color:#e8d9b0;text-shadow:0 2px 0 #000,0 0 8px #000;pointer-events:none;user-select:none;
+       font-size:15px;line-height:1.5;letter-spacing:1px;}
+  #hud .hearts{color:#ff5a4a;letter-spacing:2px;}
+  #hud .gold{color:#ffd257;}
+  #hud .dim{color:#8fa0b8;}
+  #msg{position:fixed;left:50%;top:16%;transform:translateX(-50%);font-family:'Courier New',monospace;
+       font-weight:bold;color:#ffd9a0;text-shadow:0 2px 0 #000,0 0 12px #000;font-size:18px;
+       letter-spacing:2px;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center;}
+  #title{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);font-family:'Courier New',monospace;
+         font-weight:bold;color:#ffcf8a;text-shadow:0 3px 0 #000,0 0 24px #000;font-size:34px;
+         letter-spacing:8px;pointer-events:none;opacity:1;transition:opacity 1s;text-align:center;}
+  #title small{display:block;font-size:13px;letter-spacing:4px;color:#9fb2c9;margin-top:10px;}
+  #sound{position:fixed;right:12px;bottom:12px;font-family:'Courier New',monospace;font-size:12px;
+         color:#8fa0b8;background:rgba(8,12,20,.7);border:1px solid #2a3a52;padding:6px 10px;
+         cursor:pointer;letter-spacing:1px;user-select:none;}
+  #sound:hover{color:#ffd9a0;border-color:#6a5a3a;}
+  #death{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font-family:'Courier New',monospace;
+         font-weight:bold;color:#e8d9b0;text-shadow:0 3px 0 #000,0 0 20px #000;font-size:26px;
+         letter-spacing:4px;text-align:center;pointer-events:none;opacity:0;transition:opacity .5s;}
+  #death small{display:block;font-size:15px;color:#9fb2c9;letter-spacing:2px;margin-top:12px;}
+  #bossbar{position:fixed;left:50%;top:26px;transform:translateX(-50%);width:280px;height:10px;
+           background:rgba(10,14,22,.8);border:1px solid #4a3a2a;display:none;}
+  #bossbar i{display:block;height:100%;background:linear-gradient(90deg,#8a2a1a,#ff6a3a);width:100%;}
+</style>
+</head>
+<body>
+<div id="hud"></div>
+<div id="msg"></div>
+<div id="title">TORCHLIGHT DEPTHS<small>descend forever</small></div>
+<div id="death"></div>
+<div id="bossbar"><i></i></div>
+<div id="sound">click for sound</div>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================================================
+   TORCHLIGHT DEPTHS — self-playing isometric dungeon action
+   ============================================================ */
+
+// ---------- utility ----------
+let seed = 1337;
+function rnd(){ seed = (seed*1664525 + 1013904223) & 0xffffffff; return (seed>>>0)/4294967296; }
+function rr(a,b){ return a + (b-a)*rnd(); }
+function ri(a,b){ return Math.floor(rr(a,b+1)); }
+function pick(arr){ return arr[Math.floor(rnd()*arr.length)]; }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function dist2(ax,az,bx,bz){ const dx=ax-bx, dz=az-bz; return dx*dx+dz*dz; }
+function angLerp(a,b,t){ let d=b-a; while(d>Math.PI)d-=Math.PI*2; while(d<-Math.PI)d+=Math.PI*2; return a+d*t; }
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({antialias:false, powerPreference:'high-performance'});
+renderer.setPixelRatio(1);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070a10);
+scene.fog = null;
+
+// low-res render target for chunky pixel feel
+const RT_SCALE = 0.5;
+let rtW = Math.max(2, Math.floor(window.innerWidth*RT_SCALE));
+let rtH = Math.max(2, Math.floor(window.innerHeight*RT_SCALE));
+const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
+  minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+  format: THREE.RGBAFormat, type: THREE.UnsignedByteType,
+  depthBuffer: true, stencilBuffer: false
+});
+rt.texture.colorSpace = THREE.SRGBColorSpace;
+
+// post-process quad
+const postScene = new THREE.Scene();
+const postCam = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+const postMat = new THREE.ShaderMaterial({
+  uniforms:{
+    tDiffuse:{value:rt.texture},
+    uRes:{value:new THREE.Vector2(rtW,rtH)},
+    uTime:{value:0},
+    uVig:{value:1.0},
+    uGrain:{value:0.045}
+  },
+  vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
+  fragmentShader:`
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D tDiffuse;
+    uniform vec2 uRes;
+    uniform float uTime;
+    uniform float uVig;
+    uniform float uGrain;
+
+    // 8x8 Bayer matrix
+    float bayer8(vec2 p){
+      int x = int(mod(p.x,8.0));
+      int y = int(mod(p.y,8.0));
+      int idx = x + y*8;
+      float m[64];
+      m[0]=0.;m[1]=32.;m[2]=8.;m[3]=40.;m[4]=2.;m[5]=34.;m[6]=10.;m[7]=42.;
+      m[8]=48.;m[9]=16.;m[10]=56.;m[11]=24.;m[12]=50.;m[13]=18.;m[14]=58.;m[15]=26.;
+      m[16]=12.;m[17]=44.;m[18]=4.;m[19]=36.;m[20]=14.;m[21]=46.;m[22]=6.;m[23]=38.;
+      m[24]=60.;m[25]=28.;m[26]=52.;m[27]=20.;m[28]=62.;m[29]=30.;m[30]=54.;m[31]=22.;
+      m[32]=3.;m[33]=35.;m[34]=11.;m[35]=43.;m[36]=1.;m[37]=33.;m[38]=9.;m[39]=41.;
+      m[40]=51.;m[41]=19.;m[42]=59.;m[43]=27.;m[44]=49.;m[45]=17.;m[46]=57.;m[47]=25.;
+      m[48]=15.;m[49]=47.;m[50]=7.;m[51]=39.;m[52]=13.;m[53]=45.;m[54]=5.;m[55]=37.;
+      m[56]=63.;m[57]=31.;m[58]=55.;m[59]=23.;m[60]=61.;m[61]=29.;m[62]=53.;m[63]=21.;
+      float v = 0.0;
+      for(int i=0;i<64;i++){ if(i==idx){ v = m[i]; } }
+      return v/64.0;
+    }
+
+    void main(){
+      vec2 uv = vUv;
+      // tilt-shift: blur only top/bottom edges, wide sharp band in middle
+      float d = abs(uv.y - 0.5);
+      float blurAmt = smoothstep(0.30, 0.5, d) * 0.0045;
+      vec3 col = vec3(0.0);
+      if(blurAmt > 0.0001){
+        vec2 px = blurAmt / uRes;
+        col  = texture2D(tDiffuse, uv + vec2(-px.x, -px.y)).rgb * 0.25;
+        col += texture2D(tDiffuse, uv + vec2( px.x, -px.y)).rgb * 0.25;
+        col += texture2D(tDiffuse, uv + vec2(-px.x,  px.y)).rgb * 0.25;
+        col += texture2D(tDiffuse, uv + vec2( px.x,  px.y)).rgb * 0.25;
+      } else {
+        col = texture2D(tDiffuse, uv).rgb;
+      }
+
+      // ordered dither across many tonal levels (subtle)
+      float b = bayer8(gl_FragCoord.xy);
+      float levels = 48.0;
+      col = floor(col * levels + b) / levels;
+
+      // gentle film grain
+      float g = fract(sin(dot(gl_FragCoord.xy + uTime*13.7, vec2(12.9898,78.233))) * 43758.5453);
+      col += (g - 0.5) * uGrain;
+
+      // vignette
+      vec2 q = uv - 0.5;
+      float vig = 1.0 - dot(q,q) * 1.15 * uVig;
+      col *= clamp(vig, 0.0, 1.0);
+
+      // slight cool lift in shadows, warm in highlights (keeps colour)
+      float lum = dot(col, vec3(0.299,0.587,0.114));
+      col = mix(col * vec3(0.92,0.97,1.08), col * vec3(1.06,1.0,0.92), smoothstep(0.15,0.75,lum));
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+const postQuad = new THREE.Mesh(new THREE.PlaneGeometry(2,2), postMat);
+postScene.add(postQuad);
+
+// ---------- camera (true isometric, close) ----------
+const CAM_DIR = new THREE.Vector3(1, 1.35, 1).normalize();
+const CAM_DIST = 15.5;
+const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,120);
+const camTarget = new THREE.Vector3();
+const camPos = new THREE.Vector3();
+let camZoom = 1;
+function updateCameraSize(){
+  const aspect = window.innerWidth/window.innerHeight;
+  const viewH = 13.5 / camZoom;   // hero ~1/10 screen height => view height ~ 13 units
+  camera.left = -viewH*aspect/2;
+  camera.right = viewH*aspect/2;
+  camera.top = viewH/2;
+  camera.bottom = -viewH/2;
+  camera.updateProjectionMatrix();
+}
+updateCameraSize();
+
+// ---------- lights ----------
+const ambient = new THREE.AmbientLight(0x2a3a52, 0.55);   // faint cold ambient
+scene.add(ambient);
+const hemi = new THREE.HemisphereLight(0x33445e, 0x0a0d14, 0.35);
+scene.add(hemi);
+
+// torch light (player)
+const torchLight = new THREE.PointLight(0xffb060, 3.2, 15, 1.6);
+torchLight.castShadow = true;
+torchLight.shadow.mapSize.set(1024,1024);
+torchLight.shadow.camera.near = 0.3;
+torchLight.shadow.camera.far = 22;
+torchLight.shadow.bias = -0.0015;
+torchLight.shadow.normalBias = 0.02;
+scene.add(torchLight);
+
+// ---------- materials (shared) ----------
+const MAT = {
+  stone:   new THREE.MeshStandardMaterial({color:0x4a4f5a, roughness:0.95, metalness:0.0}),
+  stoneD:  new THREE.MeshStandardMaterial({color:0x3a3f4a, roughness:0.98, metalness:0.0}),
+  floor:   new THREE.MeshStandardMaterial({color:0x3e434e, roughness:0.92, metalness:0.0}),
+  floorD:  new THREE.MeshStandardMaterial({color:0x333842, roughness:0.95, metalness:0.0}),
+  wood:    new THREE.MeshStandardMaterial({color:0x5a3f28, roughness:0.9, metalness:0.0}),
+  woodD:   new THREE.MeshStandardMaterial({color:0x3d2a1a, roughness:0.95, metalness:0.0}),
+  iron:    new THREE.MeshStandardMaterial({color:0x2a2e36, roughness:0.55, metalness:0.75}),
+  bone:    new THREE.MeshStandardMaterial({color:0xc8bfa8, roughness:0.85, metalness:0.0}),
+  cloth:   new THREE.MeshStandardMaterial({color:0x6a2a2a, roughness:0.95, metalness:0.0}),
+  moss:    new THREE.MeshStandardMaterial({color:0x2e4a2a, roughness:1.0, metalness:0.0}),
+  water:   new THREE.MeshStandardMaterial({color:0x1a2a3a, roughness:0.15, metalness:0.6, transparent:true, opacity:0.75}),
+  gold:    new THREE.MeshStandardMaterial({color:0xffc040, roughness:0.35, metalness:0.9, emissive:0x3a2a00, emissiveIntensity:0.6}),
+  ember:   new THREE.MeshBasicMaterial({color:0xff8a30}),
+  rune:    new THREE.MeshBasicMaterial({color:0x60c8ff}),
+  eye:     new THREE.MeshBasicMaterial({color:0xffcc55}),
+  eyeCold: new THREE.MeshBasicMaterial({color:0x88ddff}),
+  dark:    new THREE.MeshStandardMaterial({color:0x1a1e26, roughness:0.9, metalness:0.1}),
+  flesh:   new THREE.MeshStandardMaterial({color:0x8a5a4a, roughness:0.9, metalness:0.0}),
+  slime:   new THREE.MeshStandardMaterial({color:0x4a7a4a, roughness:0.4, metalness:0.1, transparent:true, opacity:0.9}),
+  rat:     new THREE.MeshStandardMaterial({color:0x4a4038, roughness:0.95, metalness:0.0}),
+  steel:   new THREE.MeshStandardMaterial({color:0x8a9098, roughness:0.35, metalness:0.85}),
+  cloak:   new THREE.MeshStandardMaterial({color:0x2a3a4a, roughness:0.95, metalness:0.0}),
+  leather: new THREE.MeshStandardMaterial({color:0x4a3524, roughness:0.9, metalness:0.0}),
+};
+
+// ---------- geometry helpers ----------
+function box(w,h,d,mat,x,y,z,parent){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.position.set(x,y,z);
+  m.castShadow = true; m.receiveShadow = true;
+  if(parent) parent.add(m);
+  return m;
+}
+function cyl(rt,rb,h,seg,mat,x,y,z,parent){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg), mat);
+  m.position.set(x,y,z);
+  m.castShadow = true; m.receiveShadow = true;
+  if(parent) parent.add(m);
+  return m;
+}
+
+// ---------- dungeon generation ----------
+const TILE = 1.0;
+const WALL_H = 2.6;
+let dungeon = null;      // { rooms, corridors, tiles, walls, props, torches, ... }
+let worldGroup = null;
+let colliders = [];      // {x,z,r} circles for props/pillars
+let wallTiles = new Set(); // "gx,gz" blocked
+let floorTiles = new Set();
+let depth = 1;
+let levelTheme = null;
+
+const THEMES = [
+  { name:'OLD HALLS',  stone:0x4a4f5a, floor:0x3e434e, light:0xffb060, amb:0x2a3a52, moss:0.25, water:0.0, bone:0.05 },
+  { name:'FLOODED CELLS', stone:0x3e4a52, floor:0x333e46, light:0xffa050, amb:0x24344a, moss:0.5, water:0.5, bone:0.1 },
+  { name:'BONE CRYPT', stone:0x4a4640, floor:0x3a3630, light:0xff9a48, amb:0x2a3040, moss:0.1, water:0.0, bone:0.6 },
+  { name:'EMBER FORGE', stone:0x4a3a34, floor:0x3a2e2a, light:0xff8030, amb:0x3a2a2a, moss:0.0, water:0.0, bone:0.15 },
+];
+
+function themeForDepth(d){
+  const t = THEMES[(d-1) % THEMES.length];
+  return t;
+}
+
+// grid-based room layout
+function generateDungeon(d){
+  seed = 1337 + d*7919 + Math.floor(Math.random()*100000);
+  const theme = themeForDepth(d);
+  levelTheme = theme;
+  const rooms = [];
+  const cols = 5, rows = 5;
+  const cellW = 6, cellH = 6;
+  // pick 4-6 rooms on a rough path
+  const roomCount = ri(4,6);
+  const used = new Set();
+  let cx = 2, cy = 2;
+  for(let i=0;i<roomCount;i++){
+    const key = cx+','+cy;
+    if(used.has(key)){ cx = clamp(cx+ri(-1,1),0,cols-1); cy = clamp(cy+ri(-1,1),0,rows-1); continue; }
+    used.add(key);
+    const w = ri(5,7), h = ri(5,7);
+    rooms.push({
+      gx: cx*cellW + ri(-1,1), gz: cy*cellH + ri(-1,1),
+      w, h,
+      id: i,
+      type: i===0 ? 'start' : (i===roomCount-1 ? 'stairs' : pick(['hall','cells','crypt','forge','hall']))
+    });
+    // move toward next
+    cx = clamp(cx + (rnd()<0.5?1:-1), 0, cols-1);
+    cy = clamp(cy + (rnd()<0.5?1:-1), 0, rows-1);
+  }
+  // ensure start and stairs are far apart
+  if(rooms.length>1){
+    const s = rooms[0], e = rooms[rooms.length-1];
+    if(Math.abs(s.gx-e.gx)+Math.abs(s.gz-e.gz) < 8){
+      e.gx = clamp(e.gx + 8, 0, cols*cellW);
+      e.gz = clamp(e.gz + 8, 0, rows*cellH);
+    }
+  }
+
+  // build tile map
+  wallTiles = new Set();
+  floorTiles = new Set();
+  const tileType = new Map(); // "x,z" -> 'floor'|'wall'|'door'|'corridor'
+  const addFloor = (x,z,t='floor')=>{ floorTiles.add(x+','+z); tileType.set(x+','+z,t); };
+  const addWall = (x,z)=>{ wallTiles.add(x+','+z); };
+
+  // carve rooms
+  for(const r of rooms){
+    for(let x=r.gx; x<r.gx+r.w; x++)
+      for(let z=r.gz; z<r.gz+r.h; z++)
+        addFloor(x,z, r.id===0?'start':(r.id===rooms.length-1?'stairs':'floor'));
+  }
+  // carve corridors between consecutive rooms (L-shaped)
+  const corridors = [];
+  for(let i=0;i<rooms.length-1;i++){
+    const a = rooms[i], b = rooms[i+1];
+    const ax = a.gx + Math.floor(a.w/2), az = a.gz + Math.floor(a.h/2);
+    const bx = b.gx + Math.floor(b.w/2), bz = b.gz + Math.floor(b.h/2);
+    let x = ax, z = az;
+    const path = [];
+    // horizontal then vertical (random order)
+    const horizFirst = rnd()<0.5;
+    const stepX = ()=>{ while(x!==bx){ x += Math.sign(bx-x); addFloor(x,z,'corridor'); path.push([x,z]); } };
+    const stepZ = ()=>{ while(z!==bz){ z += Math.sign(bz-z); addFloor(x,z,'corridor'); path.push([x,z]); } };
+    if(horizFirst){ stepX(); stepZ(); } else { stepZ(); stepX(); }
+    corridors.push({path, a, b});
+  }
+
+  // walls around all floor tiles
+  for(const key of floorTiles){
+    const [x,z] = key.split(',').map(Number);
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx = x+dx, nz = z+dz;
+      const nk = nx+','+nz;
+      if(!floorTiles.has(nk)) addWall(nx,nz);
+    }
+  }
+
+  // doors at room entrances (where corridor meets room edge)
+  const doors = [];
+  for(const c of corridors){
+    for(const [x,z] of c.path){
+      // check if adjacent to a room tile
+      for(const r of rooms){
+        if(x>=r.gx && x<r.gx+r.w && z>=r.gz && z<r.gz+r.h){
+          // this corridor tile is inside a room; find the boundary tile
+        }
+      }
+    }
+  }
+  // simpler: place doors at room boundary where corridor enters
+  for(const r of rooms){
+    for(let x=r.gx; x<r.gx+r.w; x++){
+      for(let z=r.gz; z<r.gz+r.h; z++){
+        const isEdgeX = (x===r.gx || x===r.gx+r.w-1);
+        const isEdgeZ = (z===r.gz || z===r.gz+r.h-1);
+        if(!isEdgeX && !isEdgeZ) continue;
+        // check outside tile is corridor
+        for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const nk = (x+dx)+','+(z+dz);
+          if(tileType.get(nk)==='corridor'){
+            doors.push({x, z, dx, dz, room:r});
+            break;
+          }
+        }
+      }
+    }
+  }
+  // dedupe doors
+  const doorSet = new Set();
+  const uniqDoors = [];
+  for(const d of doors){
+    const k = d.x+','+d.z;
+    if(doorSet.has(k)) continue;
+    doorSet.add(k); uniqDoors.push(d);
+  }
+
+  return { rooms, corridors, tileType, doors:uniqDoors, theme, depth:d };
+}
+
+// ---------- build 3D dungeon ----------
+function buildDungeon(d){
+  if(worldGroup){ scene.remove(worldGroup); disposeGroup(worldGroup); }
+  worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+  colliders = [];
+  dungeon = generateDungeon(d);
+  const th = dungeon.theme;
+
+  // update materials for theme
+  MAT.stone.color.setHex(th.stone);
+  MAT.stoneD.color.setHex(th.stone).multiplyScalar(0.8);
+  MAT.floor.color.setHex(th.floor);
+  MAT.floorD.color.setHex(th.floor).multiplyScalar(0.8);
+  MAT.moss.color.setHex(0x2e4a2a).multiplyScalar(0.8 + th.moss*0.4);
+  ambient.color.setHex(th.amb);
+  ambient.intensity = 0.55 - d*0.02;
+  hemi.intensity = 0.35 - d*0.01;
+
+  // floors
+  const floorGeo = new THREE.BoxGeometry(TILE, 0.2, TILE);
+  for(const key of floorTiles){
+    const [x,z] = key.split(',').map(Number);
+    const t = dungeon.tileType.get(key);
+    const mat = (t==='corridor') ? MAT.floorD : MAT.floor;
+    const m = new THREE.Mesh(floorGeo, mat);
+    m.position.set(x*TILE, -0.1, z*TILE);
+    m.receiveShadow = true;
+    m.castShadow = false;
+    worldGroup.add(m);
+    // cracks / moss / puddles
+    if(rnd() < 0.18){
+      const cr = box(rr(0.2,0.6), 0.02, rr(0.05,0.15), MAT.stoneD, x*TILE+rr(-0.3,0.3), 0.005, z*TILE+rr(-0.3,0.3), worldGroup);
+      cr.rotation.y = rr(0,Math.PI);
+      cr.castShadow = false;
+    }
+    if(rnd() < th.moss*0.4){
+      const mo = box(rr(0.2,0.5), 0.03, rr(0.2,0.5), MAT.moss, x*TILE+rr(-0.3,0.3), 0.01, z*TILE+rr(-0.3,0.3), worldGroup);
+      mo.castShadow = false;
+    }
+    if(rnd() < th.water*0.35){
+      const pu = new THREE.Mesh(new THREE.CircleGeometry(rr(0.25,0.45), 8), MAT.water);
+      pu.rotation.x = -Math.PI/2;
+      pu.position.set(x*TILE+rr(-0.2,0.2), 0.012, z*TILE+rr(-0.2,0.2));
+      pu.receiveShadow = true;
+      worldGroup.add(pu);
+    }
+  }
+
+  // walls
+  const wallGeo = new THREE.BoxGeometry(TILE, WALL_H, TILE);
+  for(const key of wallTiles){
+    const [x,z] = key.split(',').map(Number);
+    const m = new THREE.Mesh(wallGeo, MAT.stone);
+    m.position.set(x*TILE, WALL_H/2, z*TILE);
+    m.castShadow = true; m.receiveShadow = true;
+    m.userData.isWall = true;
+    worldGroup.add(m);
+    // stone block detail
+    if(rnd()<0.5){
+      const b = box(TILE*0.9, 0.12, TILE*0.9, MAT.stoneD, x*TILE, rr(0.4,WALL_H-0.3), z*TILE, worldGroup);
+      b.castShadow = false;
+    }
+  }
+
+  // doors (wooden, at room boundaries)
+  for(const d of dungeon.doors){
+    const doorGroup = new THREE.Group();
+    doorGroup.position.set(d.x*TILE, 0, d.z*TILE);
+    // door frame
+    box(0.15, 2.0, 0.15, MAT.woodD, -0.45, 1.0, 0, doorGroup);
+    box(0.15, 2.0, 0.15, MAT.woodD,  0.45, 1.0, 0, doorGroup);
+    box(1.05, 0.15, 0.15, MAT.woodD, 0, 2.0, 0, doorGroup);
+    // door panel
+    const panel = box(0.85, 1.9, 0.1, MAT.wood, 0, 0.95, 0, doorGroup);
+    panel.userData.isDoor = true;
+    // iron bands
+    box(0.85, 0.08, 0.12, MAT.iron, 0, 0.5, 0, doorGroup);
+    box(0.85, 0.08, 0.12, MAT.iron, 0, 1.4, 0, doorGroup);
+    doorGroup.rotation.y = (d.dx!==0) ? Math.PI/2 : 0;
+    worldGroup.add(doorGroup);
+    d.mesh = doorGroup;
+    d.panel = panel;
+    d.open = false;
+  }
+
+  // props per room
+  const props = [];
+  for(const r of dungeon.rooms){
+    const cx = r.gx + r.w/2, cz = r.gz + r.h/2;
+    // pillars
+    const pillarCount = ri(0,2);
+    for(let i=0;i<pillarCount;i++){
+      const px = r.gx + rr(1, r.w-1), pz = r.gz + rr(1, r.h-1);
+      if(Math.abs(px-cx)<1 && Math.abs(pz-cz)<1) continue;
+      const pg = new THREE.Group();
+      pg.position.set(px*TILE, 0, pz*TILE);
+      cyl(0.35, 0.45, WALL_H, 8, MAT.stone, 0, WALL_H/2, 0, pg);
+      box(0.9, 0.2, 0.9, MAT.stoneD, 0, 0.1, 0, pg);
+      box(0.9, 0.2, 0.9, MAT.stoneD, 0, WALL_H-0.1, 0, pg);
+      worldGroup.add(pg);
+      colliders.push({x:px*TILE, z:pz*TILE, r:0.55});
+      props.push({type:'pillar', x:px*TILE, z:pz*TILE});
+    }
+    // crates & barrels
+    const propCount = ri(2,5);
+    for(let i=0;i<propCount;i++){
+      const px = r.gx + rr(0.8, r.w-0.8), pz = r.gz + rr(0.8, r.h-0.8);
+      if(Math.abs(px-cx)<1.2 && Math.abs(pz-cz)<1.2) continue;
+      const type = pick(['crate','barrel','bones','rubble','chest']);
+      const pg = new THREE.Group();
+      pg.position.set(px*TILE, 0, pz*TILE);
+      if(type==='crate'){
+        box(0.7,0.7,0.7, MAT.wood, 0, 0.35, 0, pg);
+        box(0.72,0.08,0.72, MAT.woodD, 0, 0.7, 0, pg);
+        colliders.push({x:px*TILE, z:pz*TILE, r:0.45});
+      } else if(type==='barrel'){
+        cyl(0.35,0.35,0.8,8, MAT.wood, 0, 0.4, 0, pg);
+        cyl(0.37,0.37,0.08,8, MAT.iron, 0, 0.2, 0, pg);
+        cyl(0.37,0.37,0.08,8, MAT.iron, 0, 0.6, 0, pg);
+        colliders.push({x:px*TILE, z:pz*TILE, r:0.42});
+      } else if(type==='bones'){
+        for(let b=0;b<4;b++){
+          const bone = box(rr(0.1,0.3), 0.06, 0.06, MAT.bone, rr(-0.3,0.3), 0.03, rr(-0.3,0.3), pg);
+          bone.rotation.y = rr(0,Math.PI);
+        }
+      } else if(type==='rubble'){
+        for(let b=0;b<5;b++){
+          const rb = box(rr(0.15,0.4), rr(0.1,0.3), rr(0.15,0.4), MAT.stoneD, rr(-0.4,0.4), rr(0.05,0.2), rr(-0.4,0.4), pg);
+          rb.rotation.set(rr(0,1),rr(0,3),rr(0,1));
+        }
+      } else if(type==='chest'){
+        box(0.7,0.4,0.5, MAT.wood, 0, 0.2, 0, pg);
+        const lid = box(0.7,0.15,0.5, MAT.woodD, 0, 0.47, 0, pg);
+        lid.rotation.x = -0.2;
+        box(0.1,0.15,0.1, MAT.gold, 0, 0.35, 0.26, pg);
+        colliders.push({x:px*TILE, z:pz*TILE, r:0.4});
+        pg.userData.isChest = true;
+        pg.userData.opened = false;
+        chests.push(pg);
+      }
+      worldGroup.add(pg);
+      props.push({type, x:px*TILE, z:pz*TILE, mesh:pg});
+    }
+    // wall torches / braziers
+    const torchCount = ri(2,4);
+    for(let i=0;i<torchCount;i++){
+      // place on a wall adjacent to room
+      const side = ri(0,3);
+      let tx, tz, rot;
+      if(side===0){ tx = r.gx + rr(1,r.w-1); tz = r.gz - 0.5; rot = 0; }
+      else if(side===1){ tx = r.gx + r.w + 0.5; tz = r.gz + rr(1,r.h-1); rot = Math.PI/2; }
+      else if(side===2){ tx = r.gx + rr(1,r.w-1); tz = r.gz + r.h + 0.5; rot = Math.PI; }
+      else { tx = r.gx - 0.5; tz = r.gz + rr(1,r.h-1); rot = -Math.PI/2; }
+      const tg = new THREE.Group();
+      tg.position.set(tx*TILE, 0, tz*TILE);
+      tg.rotation.y = rot;
+      // bracket
+      box(0.1,0.5,0.1, MAT.iron, 0, 1.6, 0, tg);
+      // bowl
+      cyl(0.18,0.12,0.2,8, MAT.iron, 0, 1.85, 0, tg);
+      // flame (animated)
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.4, 6), MAT.ember);
+      flame.position.set(0, 2.1, 0);
+      tg.add(flame);
+      // light
+      const pl = new THREE.PointLight(th.light, 1.8, 9, 1.8);
+      pl.position.set(0, 2.1, 0);
+      pl.castShadow = false;
+      tg.add(pl);
+      worldGroup.add(tg);
+      torches.push({group:tg, flame, light:pl, base:1.8, phase:rr(0,10), x:tx*TILE, z:tz*TILE});
+    }
+    // banners
+    if(rnd()<0.5){
+      const bx = r.gx + rr(1,r.w-1), bz = r.gz - 0.45;
+      const bg = new THREE.Group();
+      bg.position.set(bx*TILE, 0, bz*TILE);
+      box(0.6, 1.4, 0.05, MAT.cloth, 0, 1.6, 0, bg);
+      box(0.7, 0.08, 0.08, MAT.woodD, 0, 2.3, 0, bg);
+      worldGroup.add(bg);
+    }
+    // cobwebs in corners
+    if(rnd()<0.6){
+      const cw = new THREE.Mesh(new THREE.CircleGeometry(0.4, 6), new THREE.MeshBasicMaterial({color:0x8a9098, transparent:true, opacity:0.15, side:THREE.DoubleSide}));
+      cw.position.set((r.gx+0.3)*TILE, 2.0, (r.gz+0.3)*TILE);
+      cw.rotation.set(-Math.PI/2, 0, 0);
+      worldGroup.add(cw);
+    }
+  }
+
+  // stairs down in last room
+  const lastRoom = dungeon.rooms[dungeon.rooms.length-1];
+  const sx = lastRoom.gx + lastRoom.w/2, sz = lastRoom.gz + lastRoom.h/2;
+  const stairGroup = new THREE.Group();
+  stairGroup.position.set(sx*TILE, 0, sz*TILE);
+  for(let i=0;i<4;i++){
+    box(1.6, 0.15, 0.4, MAT.stoneD, 0, -i*0.15, -i*0.4, stairGroup);
+  }
+  // dark hole
+  const hole = new THREE.Mesh(new THREE.PlaneGeometry(1.6,1.6), new THREE.MeshBasicMaterial({color:0x000000}));
+  hole.rotation.x = -Math.PI/2;
+  hole.position.set(0, -0.6, -1.6);
+  stairGroup.add(hole);
+  worldGroup.add(stairGroup);
+  dungeon.stairs = {x:sx*TILE, z:sz*TILE, mesh:stairGroup};
+
+  // key & locked door: place key in a middle room, lock the stairs room door
+  const keyRoom = dungeon.rooms[Math.floor(dungeon.rooms.length/2)];
+  const kx = keyRoom.gx + keyRoom.w/2 + rr(-1,1), kz = keyRoom.gz + keyRoom.h/2 + rr(-1,1);
+  const keyMesh = new THREE.Group();
+  keyMesh.position.set(kx*TILE, 0.5, kz*TILE);
+  box(0.08,0.3,0.08, MAT.gold, 0, 0, 0, keyMesh);
+  const keyRing = new THREE.Mesh(new THREE.TorusGeometry(0.12,0.03,6,10), MAT.gold);
+  keyRing.position.set(0,0.2,0);
+  keyMesh.add(keyRing);
+  worldGroup.add(keyMesh);
+  dungeon.key = {x:kx*TILE, z:kz*TILE, mesh:keyMesh, taken:false};
+
+  // locked door at stairs room entrance
+  const stairsRoom = dungeon.rooms[dungeon.rooms.length-1];
+  let lockedDoor = null;
+  for(const d of dungeon.doors){
+    if(d.room === stairsRoom){ lockedDoor = d; break; }
+  }
+  if(lockedDoor){
+    lockedDoor.locked = true;
+    // add lock visual
+    const lock = box(0.15,0.2,0.1, MAT.iron, 0, 1.0, 0.08, lockedDoor.mesh);
+    lockedDoor.lockMesh = lock;
+  }
+  dungeon.lockedDoor = lockedDoor;
+
+  // traps: spike plates and swinging blade
+  dungeon.traps = [];
+  for(const r of dungeon.rooms){
+    if(rnd()<0.5){
+      const tx = r.gx + rr(1.5, r.w-1.5), tz = r.gz + rr(1.5, r.h-1.5);
+      const tg = new THREE.Group();
+      tg.position.set(tx*TILE, 0, tz*TILE);
+      box(0.9,0.05,0.9, MAT.stoneD, 0, 0.02, 0, tg);
+      for(let i=0;i<4;i++){
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.06,0.3,4), MAT.steel);
+        sp.position.set(rr(-0.3,0.3), 0.15, rr(-0.3,0.3));
+        tg.add(sp);
+      }
+      worldGroup.add(tg);
+      dungeon.traps.push({type:'spike', x:tx*TILE, z:tz*TILE, mesh:tg, cooldown:0, active:false});
+    }
+    if(rnd()<0.35){
+      const tx = r.gx + rr(1.5, r.w-1.5), tz = r.gz + rr(1.5, r.h-1.5);
+      const tg = new THREE.Group();
+      tg.position.set(tx*TILE, 0, tz*TILE);
+      box(0.15, 2.4, 0.15, MAT.iron, 0, 1.2, 0, tg);
+      const arm = new THREE.Group();
+      arm.position.set(0, 2.2, 0);
+      box(1.6, 0.08, 0.08, MAT.iron, 0.8, 0, 0, arm);
+      const blade = box(0.6, 0.5, 0.06, MAT.steel, 1.5, -0.25, 0, arm);
+      tg.add(arm);
+      worldGroup.add(tg);
+      dungeon.traps.push({type:'blade', x:tx*TILE, z:tz*TILE, mesh:tg, arm, cooldown:0, angle:rr(0,6)});
+    }
+  }
+
+  // rune glow (cold accent)
+  if(rnd()<0.7){
+    const r = pick(dungeon.rooms);
+    const rx = r.gx + rr(1,r.w-1), rz = r.gz + rr(1,r.h-1);
+    const rune = new THREE.Mesh(new THREE.CircleGeometry(0.4, 6), MAT.rune);
+    rune.rotation.x = -Math.PI/2;
+    rune.position.set(rx*TILE, 0.02, rz*TILE);
+    worldGroup.add(rune);
+    const rl = new THREE.PointLight(0x60c8ff, 0.8, 5, 2);
+    rl.position.set(rx*TILE, 0.5, rz*TILE);
+    worldGroup.add(rl);
+    dungeon.rune = {x:rx*TILE, z:rz*TILE, mesh:rune, light:rl};
+  }
+
+  // moonlight grate (cold accent)
+  if(rnd()<0.5){
+    const r = pick(dungeon.rooms);
+    const gx = r.gx + rr(1,r.w-1), gz = r.gz + rr(1,r.h-1);
+    const grate = new THREE.Mesh(new THREE.PlaneGeometry(1.2,1.2), new THREE.MeshBasicMaterial({color:0x3a5a8a, transparent:true, opacity:0.3}));
+    grate.rotation.x = -Math.PI/2;
+    grate.position.set(gx*TILE, 0.03, gz*TILE);
+    worldGroup.add(grate);
+    const ml = new THREE.PointLight(0x6a9aff, 0.6, 6, 2);
+    ml.position.set(gx*TILE, 2.0, gz*TILE);
+    worldGroup.add(ml);
+  }
+}
+
+function disposeGroup(g){
+  g.traverse(o=>{
+    if(o.geometry) o.geometry.dispose();
+    // materials are shared, don't dispose
+  });
+}
+
+// ---------- entities ----------
+let hero = null;
+let enemies = [];
+let particles = [];
+let coins = [];
+let chests = [];
+let torches = [];
+let floatTexts = [];
+
+// hero state
+const heroState = {
+  x:0, z:0, y:0,
+  vx:0, vz:0,
+  facing:0,
+  hp:6, maxHp:6,
+  gold:0,
+  slain:0,
+  depth:1,
+  hasKey:false,
+  swordLevel:1,
+  torchLevel:1,
+  potions:0,
+  attackTimer:0,
+  attackPhase:0, // 0 none, 1 windup, 2 swing, 3 recover
+  comboStep:0,
+  comboTimer:0,
+  dodgeTimer:0,
+  dodgeDir:{x:0,z:0},
+  invuln:0,
+  flinch:0,
+  walkPhase:0,
+  moving:false,
+  dead:false,
+  deathTimer:0,
+  // AI
+  aiGoal:'explore',
+  aiTarget:null,
+  aiPath:[],
+  aiPathIdx:0,
+  aiRepathTimer:0,
+  aiAttackCooldown:0,
+  aiDodgeCooldown:0,
+  aiStuckTimer:0,
+  aiLastPos:{x:0,z:0},
+  aiProgressTimer:0,
+  aiLastProgress:0,
+  aiWanderAngle:0,
+  aiWanderTimer:0,
+  mode:'attract',
+  lastInputTime:0,
+  // upgrades
+  upgrades:{ hearts:0, sword:0, torch:0 },
+};
+
+// hero mesh
+let heroGroup = null;
+let heroParts = {};
+
+function buildHero(){
+  heroGroup = new THREE.Group();
+  const g = heroGroup;
+
+  // body group (for bobbing)
+  const body = new THREE.Group();
+  g.add(body);
+  heroParts.body = body;
+
+  // legs
+  const legL = new THREE.Group();
+  legL.position.set(-0.12, 0.45, 0);
+  box(0.14, 0.45, 0.16, MAT.leather, 0, -0.22, 0, legL);
+  body.add(legL);
+  heroParts.legL = legL;
+
+  const legR = new THREE.Group();
+  legR.position.set(0.12, 0.45, 0);
+  box(0.14, 0.45, 0.16, MAT.leather, 0, -0.22, 0, legR);
+  body.add(legR);
+  heroParts.legR = legR;
+
+  // torso
+  box(0.42, 0.5, 0.28, MAT.steel, 0, 0.72, 0, body);
+  // cloak
+  const cloak = box(0.5, 0.7, 0.1, MAT.cloak, 0, 0.65, -0.18, body);
+  cloak.rotation.x = 0.1;
+  heroParts.cloak = cloak;
+  // hood
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), MAT.cloak);
+  hood.position.set(0, 1.05, 0);
+  hood.scale.set(1, 1.1, 1);
+  hood.castShadow = true;
+  body.add(hood);
+  heroParts.hood = hood;
+  // face shadow
+  const face = new THREE.Mesh(new THREE.SphereGeometry(0.15, 6, 5), MAT.dark);
+  face.position.set(0, 1.02, 0.08);
+  body.add(face);
+  // eyes
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.025, 4, 4), MAT.eye);
+  eyeL.position.set(-0.06, 1.04, 0.18);
+  body.add(eyeL);
+  const eyeR = eyeL.clone();
+  eyeR.position.x = 0.06;
+  body.add(eyeR);
+
+  // left arm (torch)
+  const armL = new THREE.Group();
+  armL.position.set(-0.28, 0.9, 0);
+  box(0.12, 0.4, 0.12, MAT.leather, 0, -0.2, 0, armL);
+  body.add(armL);
+  heroParts.armL = armL;
+  // torch handle
+  const torchHandle = cyl(0.04, 0.05, 0.5, 6, MAT.woodD, 0, -0.45, 0.1, armL);
+  torchHandle.rotation.x = 0.3;
+  // torch flame
+  const torchFlame = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 6), MAT.ember);
+  torchFlame.position.set(0, -0.2, 0.25);
+  armL.add(torchFlame);
+  heroParts.torchFlame = torchFlame;
+  // torch light anchor
+  const torchAnchor = new THREE.Object3D();
+  torchAnchor.position.set(0, -0.15, 0.3);
+  armL.add(torchAnchor);
+  heroParts.torchAnchor = torchAnchor;
+
+  // right arm (sword)
+  const armR = new THREE.Group();
+  armR.position.set(0.28, 0.9, 0);
+  box(0.12, 0.4, 0.12, MAT.leather, 0, -0.2, 0, armR);
+  body.add(armR);
+  heroParts.armR = armR;
+  // sword
+  const swordGroup = new THREE.Group();
+  swordGroup.position.set(0, -0.4, 0.1);
+  box(0.06, 0.7, 0.02, MAT.steel, 0, 0.3, 0, swordGroup);
+  box(0.2, 0.05, 0.05, MAT.iron, 0, 0, 0, swordGroup);
+  box(0.05, 0.15, 0.05, MAT.woodD, 0, -0.1, 0, swordGroup);
+  armR.add(swordGroup);
+  heroParts.sword = swordGroup;
+
+  // shadow blob
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.35, 12), new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0.35}));
+  shadow.rotation.x = -Math.PI/2;
+  shadow.position.y = 0.01;
+  g.add(shadow);
+
+  scene.add(heroGroup);
+  return heroGroup;
+}
+
+// enemy factory
+function makeEnemy(type, x, z){
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const e = {
+    type, x, z, y:0, vx:0, vz:0,
+    hp:1, maxHp:1, speed:1,
+    facing:0, state:'idle', stateTimer:0,
+    attackTimer:0, attackPhase:0,
+    hitFlash:0, knockX:0, knockZ:0,
+    dead:false, deathTimer:0,
+    mesh:g, parts:{},
+    radius:0.35,
+    aggro:false,
+    // AI
+    wanderAngle:rr(0,6.28), wanderTimer:rr(0,2),
+    target:null,
+    // boss
+    isBoss:false,
+    telegraph:0,
+  };
+  if(type==='skeleton'){
+    e.hp = e.maxHp = 3 + Math.floor(depth/2);
+    e.speed = 1.4;
+    e.radius = 0.35;
+    // bones
+    box(0.3,0.5,0.2, MAT.bone, 0, 0.6, 0, g);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), MAT.bone);
+    skull.position.set(0, 1.0, 0);
+    skull.castShadow = true;
+    g.add(skull);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 4, 4), MAT.eye);
+    eyeL.position.set(-0.06, 1.02, 0.13);
+    g.add(eyeL);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.06; g.add(eyeR);
+    // arms
+    const armL = new THREE.Group(); armL.position.set(-0.2, 0.85, 0);
+    box(0.08,0.4,0.08, MAT.bone, 0, -0.2, 0, armL); g.add(armL); e.parts.armL = armL;
+    const armR = new THREE.Group(); armR.position.set(0.2, 0.85, 0);
+    box(0.08,0.4,0.08, MAT.bone, 0, -0.2, 0, armR); g.add(armR); e.parts.armR = armR;
+    // rusty sword
+    box(0.05,0.5,0.02, MAT.steel, 0, -0.5, 0.1, armR);
+    // legs
+    box(0.08,0.4,0.08, MAT.bone, -0.1, 0.2, 0, g);
+    box(0.08,0.4,0.08, MAT.bone, 0.1, 0.2, 0, g);
+    // shield (front block)
+    const shield = box(0.3,0.4,0.06, MAT.woodD, 0.25, 0.7, 0.15, g);
+    e.parts.shield = shield;
+  } else if(type==='rat'){
+    e.hp = e.maxHp = 1 + Math.floor(depth/3);
+    e.speed = 2.6;
+    e.radius = 0.25;
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), MAT.rat);
+    body.position.set(0, 0.2, 0);
+    body.scale.set(1, 0.8, 1.4);
+    body.castShadow = true;
+    g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 5, 4), MAT.rat);
+    head.position.set(0, 0.22, 0.3);
+    g.add(head);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.025, 4, 4), MAT.eye);
+    eyeL.position.set(-0.06, 0.26, 0.4);
+    g.add(eyeL);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.06; g.add(eyeR);
+    // tail
+    const tail = cyl(0.02,0.03,0.5,4, MAT.rat, 0, 0.2, -0.4, g);
+    tail.rotation.x = 1.2;
+    e.parts.tail = tail;
+    // legs
+    for(let i=0;i<4;i++){
+      box(0.05,0.15,0.05, MAT.rat, (i%2?0.12:-0.12), 0.08, (i<2?0.15:-0.15), g);
+    }
+  } else if(type==='slime'){
+    e.hp = e.maxHp = 2 + Math.floor(depth/2);
+    e.speed = 0.9;
+    e.radius = 0.35;
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), MAT.slime);
+    body.position.set(0, 0.3, 0);
+    body.scale.set(1, 0.8, 1);
+    body.castShadow = true;
+    g.add(body);
+    e.parts.body = body;
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 4, 4), MAT.eyeCold);
+    eyeL.position.set(-0.1, 0.4, 0.28);
+    g.add(eyeL);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.1; g.add(eyeR);
+  } else if(type==='boss'){
+    e.isBoss = true;
+    e.hp = e.maxHp = 20 + depth*4;
+    e.speed = 1.1;
+    e.radius = 0.7;
+    // big skeleton warlord
+    box(0.7,0.9,0.5, MAT.bone, 0, 1.1, 0, g);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), MAT.bone);
+    skull.position.set(0, 1.8, 0);
+    skull.castShadow = true;
+    g.add(skull);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 4, 4), new THREE.MeshBasicMaterial({color:0xff4a2a}));
+    eyeL.position.set(-0.1, 1.85, 0.25);
+    g.add(eyeL);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.1; g.add(eyeR);
+    // horns
+    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.06,0.3,5), MAT.bone);
+    hornL.position.set(-0.2, 2.0, 0); hornL.rotation.z = 0.5; g.add(hornL);
+    const hornR = hornL.clone(); hornR.position.x = 0.2; hornR.rotation.z = -0.5; g.add(hornR);
+    // big sword
+    const armR = new THREE.Group(); armR.position.set(0.4, 1.5, 0);
+    box(0.12,0.6,0.12, MAT.bone, 0, -0.3, 0, armR); g.add(armR); e.parts.armR = armR;
+    box(0.12,1.2,0.04, MAT.steel, 0, -0.9, 0.2, armR);
+    const armL = new THREE.Group(); armL.position.set(-0.4, 1.5, 0);
+    box(0.12,0.6,0.12, MAT.bone, 0, -0.3, 0, armL); g.add(armL); e.parts.armL = armL;
+    // legs
+    box(0.15,0.6,0.15, MAT.bone, -0.2, 0.3, 0, g);
+    box(0.15,0.6,0.15, MAT.bone, 0.2, 0.3, 0, g);
+    // cape
+    box(0.8,1.0,0.1, MAT.cloth, 0, 1.0, -0.3, g);
+  }
+
+  // rim light (faint) so enemies never vanish
+  const rim = new THREE.PointLight(0x88aaff, 0.25, 2.5, 2);
+  rim.position.set(0, 1.0, 0);
+  g.add(rim);
+  e.rimLight = rim;
+
+  // shadow blob
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(e.radius*1.2, 10), new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0.3}));
+  shadow.rotation.x = -Math.PI/2;
+  shadow.position.y = 0.01;
+  g.add(shadow);
+
+  scene.add(g);
+  return e;
+}
+
+// particles
+function spawnParticle(x,y,z, vx,vy,vz, color, size, life, gravity=1){
+  const geo = new THREE.BoxGeometry(size,size,size);
+  const mat = new THREE.MeshBasicMaterial({color});
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x,y,z);
+  scene.add(m);
+  particles.push({mesh:m, vx,vy,vz, life, maxLife:life, gravity});
+}
+
+function spawnSparks(x,y,z, count=8, color=0xffcc55){
+  for(let i=0;i<count;i++){
+    spawnParticle(x, y, z,
+      rr(-2,2), rr(1,4), rr(-2,2),
+      color, rr(0.03,0.07), rr(0.3,0.7), 1.5);
+  }
+}
+
+function spawnBoneChips(x,y,z, count=6){
+  for(let i=0;i<count;i++){
+    spawnParticle(x, y, z,
+      rr(-1.5,1.5), rr(1,3), rr(-1.5,1.5),
+      0xc8bfa8, rr(0.04,0.08), rr(0.5,1.0), 1.2);
+  }
+}
+
+function spawnGoo(x,y,z, count=6){
+  for(let i=0;i<count;i++){
+    spawnParticle(x, y, z,
+      rr(-1,1), rr(0.5,2), rr(-1,1),
+      0x4a7a4a, rr(0.05,0.1), rr(0.4,0.8), 1.0);
+  }
+}
+
+function spawnEmber(x,y,z){
+  spawnParticle(x, y, z,
+    rr(-0.2,0.2), rr(0.5,1.5), rr(-0.2,0.2),
+    pick([0xff8a30,0xffb060,0xffd060]), rr(0.02,0.05), rr(0.5,1.2), -0.3);
+}
+
+// coins
+function spawnCoin(x,z, value=1){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,0.03,8), MAT.gold);
+  m.rotation.x = Math.PI/2;
+  m.position.set(x, 0.1, z);
+  m.castShadow = true;
+  scene.add(m);
+  coins.push({mesh:m, x, z, y:0.1, vx:rr(-1,1), vz:rr(-1,1), vy:rr(1,3), value, life:8, collected:false});
+}
+
+// floating text
+function spawnFloatText(x,y,z, text, color='#ffd9a0'){
+  const div = document.createElement('div');
+  div.textContent = text;
+  div.style.cssText = `position:fixed;font-family:'Courier New',monospace;font-weight:bold;font-size:14px;color:${color};text-shadow:0 2px 0 #000;pointer-events:none;z-index:100;`;
+  document.body.appendChild(div);
+  floatTexts.push({el:div, x, y, z, life:1.0, maxLife:1.0});
+}
+
+// ---------- sound (Web Audio) ----------
+let audioCtx = null;
+let audioEnabled = false;
+let masterGain = null;
+let droneOsc = null;
+let droneGain = null;
+let torchNoise = null;
+let torchGain = null;
+
+function initAudio(){
+  if(audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.5;
+  masterGain.connect(audioCtx.destination);
+
+  // low dungeon drone
+  droneOsc = audioCtx.createOscillator();
+  droneOsc.type = 'sawtooth';
+  droneOsc.frequency.value = 55;
+  const droneFilter = audioCtx.createBiquadFilter();
+  droneFilter.type = 'lowpass';
+  droneFilter.frequency.value = 200;
+  droneGain = audioCtx.createGain();
+  droneGain.gain.value = 0.04;
+  droneOsc.connect(droneFilter);
+  droneFilter.connect(droneGain);
+  droneGain.connect(masterGain);
+  droneOsc.start();
+
+  // torch crackle noise
+  const bufferSize = audioCtx.sampleRate * 2;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<bufferSize;i++) data[i] = Math.random()*2-1;
+  torchNoise = audioCtx.createBufferSource();
+  torchNoise.buffer = buffer;
+  torchNoise.loop = true;
+  const torchFilter = audioCtx.createBiquadFilter();
+  torchFilter.type = 'bandpass';
+  torchFilter.frequency.value = 800;
+  torchFilter.Q.value = 0.5;
+  torchGain = audioCtx.createGain();
+  torchGain.gain.value = 0.015;
+  torchNoise.connect(torchFilter);
+  torchFilter.connect(torchGain);
+  torchGain.connect(masterGain);
+  torchNoise.start();
+}
+
+function playTone(freq, dur, type='square', vol=0.1, slideTo=null){
+  if(!audioEnabled || !audioCtx) return;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime+dur);
+  g.gain.setValueAtTime(vol, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+dur);
+  o.connect(g); g.connect(masterGain);
+  o.start(); o.stop(audioCtx.currentTime+dur);
+}
+
+function playNoise(dur, vol=0.1, filterFreq=1000){
+  if(!audioEnabled || !audioCtx) return;
+  const bufferSize = Math.floor(audioCtx.sampleRate * dur);
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<bufferSize;i++) data[i] = (Math.random()*2-1) * (1 - i/bufferSize);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = filterFreq;
+  const g = audioCtx.createGain();
+  g.gain.value = vol;
+  src.connect(filter); filter.connect(g); g.connect(masterGain);
+  src.start();
+}
+
+const SFX = {
+  step(){ playNoise(0.06, 0.05, 400); },
+  swing(){ playNoise(0.12, 0.08, 2000); playTone(400, 0.1, 'sawtooth', 0.03, 200); },
+  hit(){ playNoise(0.1, 0.15, 800); playTone(150, 0.12, 'square', 0.08, 80); },
+  kill(){ playNoise(0.2, 0.12, 600); playTone(200, 0.2, 'sawtooth', 0.06, 60); },
+  squeal(){ playTone(rr(600,900), 0.15, 'square', 0.05, rr(300,500)); },
+  coin(){ playTone(1200, 0.08, 'square', 0.05); setTimeout(()=>playTone(1600,0.08,'square',0.04), 60); },
+  potion(){ playTone(400, 0.2, 'sine', 0.08, 800); },
+  door(){ playNoise(0.3, 0.1, 300); playTone(100, 0.3, 'sawtooth', 0.05, 50); },
+  unlock(){ playTone(800, 0.1, 'square', 0.06); setTimeout(()=>playTone(1200,0.15,'square',0.05), 100); },
+  stairs(){ playTone(200, 0.5, 'sine', 0.08, 80); },
+  hurt(){ playTone(200, 0.15, 'sawtooth', 0.1, 100); },
+  dodge(){ playNoise(0.15, 0.06, 1500); },
+  boss(){ playTone(80, 0.6, 'sawtooth', 0.12, 40); },
+  upgrade(){ playTone(600, 0.1, 'square', 0.06); setTimeout(()=>playTone(900,0.1,'square',0.05),80); setTimeout(()=>playTone(1200,0.15,'square',0.05),160); },
+};
+
+// ---------- game state ----------
+const game = {
+  running:true,
+  paused:false,
+  time:0,
+  shake:0,
+  hitPause:0,
+  messageTimer:0,
+  deathTimer:0,
+  titleTimer:3.0,
+  bossActive:false,
+  bossEnemy:null,
+  currentRoom:null,
+  visitedRooms:new Set(),
+  keyFound:false,
+  doorUnlocked:false,
+  shrine:null,
+  shrineUsed:false,
+  runStartTime:0,
+  lastProgressTime:0,
+  lastProgressValue:0,
+  watchdogTimer:0,
+};
+
+// input
+const keys = {};
+let lastInputTime = 0;
+let inputActive = false;
+
+window.addEventListener('keydown', e=>{
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if(!inputActive){
+    inputActive = true;
+    heroState.mode = 'player';
+    lastInputTime = performance.now();
+    // hand-over: no action triggered, just control
+  } else {
+    lastInputTime = performance.now();
+  }
+});
+window.addEventListener('keyup', e=>{ keys[e.code] = false; });
+window.addEventListener('mousedown', e=>{
+  if(e.target.id === 'sound') return;
+  if(!inputActive){
+    inputActive = true;
+    heroState.mode = 'player';
+    lastInputTime = performance.now();
+  } else {
+    lastInputTime = performance.now();
+  }
+});
+window.addEventListener('touchstart', e=>{
+  if(e.target.id === 'sound') return;
+  if(!inputActive){
+    inputActive = true;
+    heroState.mode = 'player';
+    lastInputTime = performance.now();
+  } else {
+    lastInputTime = performance.now();
+  }
+}, {passive:true});
+
+// sound button
+document.getElementById('sound').addEventListener('click', ()=>{
+  if(!audioEnabled){
+    initAudio();
+    audioEnabled = true;
+    document.getElementById('sound').textContent = 'sound on';
+    document.getElementById('sound').style.color = '#ffd9a0';
+  }
+});
+
+// ---------- collision ----------
+function isWallAt(x, z){
+  const gx = Math.round(x/TILE), gz = Math.round(z/TILE);
+  return wallTiles.has(gx+','+gz);
+}
+function isFloorAt(x, z){
+  const gx = Math.round(x/TILE), gz = Math.round(z/TILE);
+  return floorTiles.has(gx+','+gz);
+}
+function collideCircle(x, z, r){
+  // walls
+  const gx = Math.round(x/TILE), gz = Math.round(z/TILE);
+  for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){
+    const cx = gx+dx, cz = gz+dz;
+    if(wallTiles.has(cx+','+cz)){
+      const wx = cx*TILE, wz = cz*TILE;
+      const ddx = x-wx, ddz = z-wz;
+      const d = Math.sqrt(ddx*ddx+ddz*ddz);
+      const minD = r + TILE*0.5;
+      if(d < minD && d > 0.0001){
+        return {x: wx + ddx/d*minD, z: wz + ddz/d*minD};
+      }
+    }
+  }
+  // props
+  for(const c of colliders){
+    const ddx = x-c.x, ddz = z-c.z;
+    const d = Math.sqrt(ddx*ddx+ddz*ddz);
+    const minD = r + c.r;
+    if(d < minD && d > 0.0001){
+      return {x: c.x + ddx/d*minD, z: c.z + ddz/d*minD};
+    }
+  }
+  return null;
+}
+
+// ---------- pathfinding (A* on grid) ----------
+function findPath(sx, sz, tx, tz){
+  const startX = Math.round(sx/TILE), startZ = Math.round(sz/TILE);
+  const goalX = Math.round(tx/TILE), goalZ = Math.round(tz/TILE);
+  if(!floorTiles.has(goalX+','+goalZ)) return null;
+  if(startX===goalX && startZ===goalZ) return [{x:tx,z:tz}];
+
+  const open = [];
+  const closed = new Set();
+  const cameFrom = new Map();
+  const gScore = new Map();
+  const fScore = new Map();
+
+  const key = (x,z)=>x+','+z;
+  const h = (x,z)=>Math.abs(x-goalX)+Math.abs(z-goalZ);
+
+  gScore.set(key(startX,startZ), 0);
+  fScore.set(key(startX,startZ), h(startX,startZ));
+  open.push({x:startX, z:startZ, f:fScore.get(key(startX,startZ))});
+
+  let iterations = 0;
+  while(open.length && iterations < 2000){
+    iterations++;
+    open.sort((a,b)=>a.f-b.f);
+    const cur = open.shift();
+    const ck = key(cur.x,cur.z);
+    if(cur.x===goalX && cur.z===goalZ){
+      // reconstruct
+      const path = [];
+      let cx = cur.x, cz = cur.z;
+      while(cx!==startX || cz!==startZ){
+        path.push({x:cx*TILE, z:cz*TILE});
+        const prev = cameFrom.get(key(cx,cz));
+        if(!prev) break;
+        cx = prev.x; cz = prev.z;
+      }
+      path.reverse();
+      // smooth: skip to furthest visible
+      return path;
+    }
+    closed.add(ck);
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx = cur.x+dx, nz = cur.z+dz;
+      const nk = key(nx,nz);
+      if(closed.has(nk)) continue;
+      if(!floorTiles.has(nk)) continue;
+      // check door locked
+      const door = dungeon.doors.find(d=>d.x===nx && d.z===nz && d.locked && !d.open);
+      if(door) continue;
+      const tentativeG = gScore.get(ck) + 1;
+      if(!gScore.has(nk) || tentativeG < gScore.get(nk)){
+        cameFrom.set(nk, {x:cur.x, z:cur.z});
+        gScore.set(nk, tentativeG);
+        fScore.set(nk, tentativeG + h(nx,nz));
+        if(!open.find(o=>o.x===nx && o.z===nz)){
+          open.push({x:nx, z:nz, f:fScore.get(nk)});
+        }
+      }
+    }
+  }
+  return null;
+}
+
+// ---------- hero update ----------
+function updateHero(dt){
+  const h = heroState;
+  if(h.dead){
+    h.deathTimer += dt;
+    if(h.deathTimer > 3.0){
+      // restart
+      restartRun();
+    }
+    return;
+  }
+
+  // input / AI
+  let moveX = 0, moveZ = 0;
+  let wantAttack = false, wantDodge = false;
+
+  const now = performance.now();
+  if(h.mode === 'player' && (now - lastInputTime) > 4000){
+    h.mode = 'attract';
+  }
+  if(h.mode === 'player'){
+    if(keys['KeyW']||keys['ArrowUp']) moveZ -= 1;
+    if(keys['KeyS']||keys['ArrowDown']) moveZ += 1;
+    if(keys['KeyA']||keys['ArrowLeft']) moveX -= 1;
+    if(keys['KeyD']||keys['ArrowRight']) moveX += 1;
+    if(keys['Space']) wantAttack = true;
+    if(keys['ShiftLeft']||keys['ShiftRight']) wantDodge = true;
+  } else {
+    // AI
+    const ai = updateAI(dt);
+    moveX = ai.moveX; moveZ = ai.moveZ;
+    wantAttack = ai.attack;
+    wantDodge = ai.dodge;
+  }
+
+  // normalize movement
+  const moveLen = Math.hypot(moveX, moveZ);
+  if(moveLen > 0.01){
+    moveX /= moveLen; moveZ /= moveLen;
+    h.moving = true;
+    h.facing = Math.atan2(moveX, moveZ);
+  } else {
+    h.moving = false;
+  }
+
+  // dodge
+  if(wantDodge && h.dodgeTimer <= 0 && h.attackPhase === 0){
+    h.dodgeTimer = 0.35;
+    h.invuln = 0.4;
+    if(moveLen > 0.01){
+      h.dodgeDir.x = moveX; h.dodgeDir.z = moveZ;
+    } else {
+      h.dodgeDir.x = Math.sin(h.facing); h.dodgeDir.z = Math.cos(h.facing);
+    }
+    SFX.dodge();
+  }
+
+  // attack
+  if(wantAttack && h.attackPhase === 0 && h.dodgeTimer <= 0 && h.attackTimer <= 0){
+    h.attackPhase = 1; // windup
+    h.attackTimer = 0.12;
+    h.comboStep = (h.comboStep % 3) + 1;
+    h.comboTimer = 0.8;
+    SFX.swing();
+  }
+
+  // timers
+  if(h.attackTimer > 0){
+    h.attackTimer -= dt;
+    if(h.attackTimer <= 0){
+      if(h.attackPhase === 1){
+        h.attackPhase = 2; // swing
+        h.attackTimer = 0.15;
+        doHeroAttack();
+      } else if(h.attackPhase === 2){
+        h.attackPhase = 3; // recover
+        h.attackTimer = 0.18;
+      } else if(h.attackPhase === 3){
+        h.attackPhase = 0;
+        h.attackTimer = 0;
+      }
+    }
+  }
+  if(h.comboTimer > 0){
+    h.comboTimer -= dt;
+    if(h.comboTimer <= 0) h.comboStep = 0;
+  }
+  if(h.dodgeTimer > 0) h.dodgeTimer -= dt;
+  if(h.invuln > 0) h.invuln -= dt;
+  if(h.flinch > 0) h.flinch -= dt;
+
+  // movement
+  let speed = 3.2;
+  if(h.dodgeTimer > 0){
+    speed = 8.0;
+    moveX = h.dodgeDir.x; moveZ = h.dodgeDir.z;
+  } else if(h.attackPhase === 2){
+    speed = 1.0; // slow during swing
+  } else if(h.attackPhase === 1){
+    speed = 0.5;
+  }
+
+  const targetVx = moveX * speed;
+  const targetVz = moveZ * speed;
+  h.vx = lerp(h.vx, targetVx, dt*12);
+  h.vz = lerp(h.vz, targetVz, dt*12);
+
+  let nx = h.x + h.vx * dt;
+  let nz = h.z + h.vz * dt;
+
+  // collision
+  const col = collideCircle(nx, nz, 0.3);
+  if(col){
+    nx = col.x; nz = col.z;
+    h.vx *= 0.3; h.vz *= 0.3;
+  }
+  // enemy collision
+  for(const e of enemies){
+    if(e.dead) continue;
+    const ddx = nx - e.x, ddz = nz - e.z;
+    const d = Math.hypot(ddx, ddz);
+    const minD = 0.3 + e.radius;
+    if(d < minD && d > 0.0001){
+      nx = e.x + ddx/d*minD;
+      nz = e.z + ddz/d*minD;
+    }
+  }
+  // keep on floor
+  if(!isFloorAt(nx, nz)){
+    // try sliding
+    if(isFloorAt(nx, h.z)) nz = h.z;
+    else if(isFloorAt(h.x, nz)) nx = h.x;
+    else { nx = h.x; nz = h.z; }
+  }
+
+  h.x = nx; h.z = nz;
+
+  // walk cycle
+  if(h.moving && h.dodgeTimer <= 0){
+    h.walkPhase += dt * 10;
+    // footstep sound
+    if(Math.floor(h.walkPhase/Math.PI) !== Math.floor((h.walkPhase-dt*10)/Math.PI)){
+      SFX.step();
+    }
+  }
+
+  // torch sway
+  const sway = Math.sin(h.walkPhase*0.5) * 0.1 * (h.moving?1:0.3);
+
+  // update hero mesh
+  heroGroup.position.set(h.x, 0, h.z);
+  heroGroup.rotation.y = h.facing;
+
+  // body bob
+  const bob = h.moving ? Math.abs(Math.sin(h.walkPhase)) * 0.06 : 0;
+  heroParts.body.position.y = bob;
+
+  // legs
+  const legSwing = h.moving ? Math.sin(h.walkPhase) * 0.5 : 0;
+  heroParts.legL.rotation.x = legSwing;
+  heroParts.legR.rotation.x = -legSwing;
+
+  // arms
+  const armSwing = h.moving ? Math.sin(h.walkPhase) * 0.3 : 0;
+  heroParts.armL.rotation.x = -0.5 + armSwing + sway;
+  heroParts.armL.rotation.z = 0.2;
+
+  // sword arm based on attack phase
+  if(h.attackPhase === 1){
+    heroParts.armR.rotation.x = -1.8;
+    heroParts.armR.rotation.z = -0.5;
+  } else if(h.attackPhase === 2){
+    heroParts.armR.rotation.x = 0.8;
+    heroParts.armR.rotation.z = 0.8;
+  } else if(h.attackPhase === 3){
+    heroParts.armR.rotation.x = 0.2;
+    heroParts.armR.rotation.z = 0.3;
+  } else {
+    heroParts.armR.rotation.x = -0.3 + armSwing;
+    heroParts.armR.rotation.z = 0.1;
+  }
+
+  // flinch
+  if(h.flinch > 0){
+    heroParts.body.rotation.z = Math.sin(h.flinch*40) * 0.2;
+  } else {
+    heroParts.body.rotation.z = 0;
+  }
+
+  // dodge roll
+  if(h.dodgeTimer > 0){
+    heroParts.body.rotation.x = (0.35 - h.dodgeTimer) * 6;
+  } else {
+    heroParts.body.rotation.x = 0;
+  }
+
+  // torch flame flicker
+  const flick = 0.8 + Math.sin(game.time*20 + h.walkPhase)*0.2 + Math.sin(game.time*37)*0.1;
+  heroParts.torchFlame.scale.set(flick, flick*1.2, flick);
+
+  // torch light position & flicker
+  const torchWorld = new THREE.Vector3();
+  heroParts.torchAnchor.getWorldPosition(torchWorld);
+  torchLight.position.copy(torchWorld);
+  const torchIntensity = (2.8 + h.torchLevel*0.6) * (0.85 + Math.sin(game.time*23)*0.1 + Math.sin(game.time*41)*0.05);
+  torchLight.intensity = torchIntensity;
+  torchLight.distance = 12 + h.torchLevel*2;
+
+  // invuln blink
+  if(h.invuln > 0){
+    heroGroup.visible = Math.floor(game.time*20) % 2 === 0;
+  } else {
+    heroGroup.visible = true;
+  }
+
+  // pickups
+  checkPickups();
+
+  // traps
+  checkTraps(dt);
+}
+
+function doHeroAttack(){
+  const h = heroState;
+  const range = 1.3 + h.swordLevel*0.15;
+  const arc = Math.PI * 0.7;
+  const dmg = 1 + h.swordLevel;
+
+  // swing arc visual
+  spawnSparks(h.x + Math.sin(h.facing)*0.8, 0.8, h.z + Math.cos(h.facing)*0.8, 6, 0xffd060);
+
+  let hitAny = false;
+  for(const e of enemies){
+    if(e.dead) continue;
+    const dx = e.x - h.x, dz = e.z - h.z;
+    const d = Math.hypot(dx, dz);
+    if(d > range + e.radius) continue;
+    const ang = Math.atan2(dx, dz);
+    let diff = ang - h.facing;
+    while(diff > Math.PI) diff -= Math.PI*2;
+    while(diff < -Math.PI) diff += Math.PI*2;
+    if(Math.abs(diff) > arc/2) continue;
+
+    // skeleton block from front
+    if(e.type === 'skeleton' && e.state === 'block'){
+      const eAng = Math.atan2(h.x - e.x, h.z - e.z);
+      let eDiff = eAng - e.facing;
+      while(eDiff > Math.PI) eDiff -= Math.PI*2;
+      while(eDiff < -Math.PI) eDiff += Math.PI*2;
+      if(Math.abs(eDiff) < Math.PI*0.4){
+        // blocked
+        spawnSparks(e.x, 0.8, e.z, 4, 0xaaaaaa);
+        SFX.hit();
+        game.shake = Math.max(game.shake, 0.1);
+        continue;
+      }
+    }
+
+    damageEnemy(e, dmg, h.facing);
+    hitAny = true;
+  }
+
+  if(hitAny){
+    game.hitPause = 0.06;
+    game.shake = Math.max(game.shake, 0.25);
+  }
+}
+
+function damageEnemy(e, dmg, fromAngle){
+  e.hp -= dmg;
+  e.hitFlash = 0.15;
+  e.knockX = Math.sin(fromAngle) * 3;
+  e.knockZ = Math.cos(fromAngle) * 3;
+  e.aggro = true;
+
+  // hit flash
+  e.mesh.traverse(o=>{
+    if(o.isMesh && o.material && o.material.emissive){
+      o.material.emissive.setHex(0xffffff);
+      o.material.emissiveIntensity = 1.0;
+    }
+  });
+
+  if(e.type === 'skeleton') spawnBoneChips(e.x, 0.8, e.z, 5);
+  else if(e.type === 'rat') spawnSparks(e.x, 0.3, e.z, 4, 0xaa3333);
+  else if(e.type === 'slime') spawnGoo(e.x, 0.4, e.z, 5);
+  else spawnBoneChips(e.x, 1.0, e.z, 8);
+
+  SFX.hit();
+
+  if(e.hp <= 0){
+    killEnemy(e);
+  } else {
+    // slime splits
+    if(e.type === 'slime' && e.maxHp > 2 && !e.split){
+      e.split = true;
+      const child = makeEnemy('slime', e.x + rr(-0.5,0.5), e.z + rr(-0.5,0.5));
+      child.hp = child.maxHp = 1;
+      child.split = true;
+      enemies.push(child);
+    }
+  }
+}
+
+function killEnemy(e){
+  e.dead = true;
+  e.deathTimer = 0;
+  heroState.slain++;
+  game.lastProgressTime = game.time;
+
+  // burst
+  if(e.type === 'skeleton' || e.isBoss) spawnBoneChips(e.x, 0.8, e.z, 12);
+  else if(e.type === 'rat') spawnSparks(e.x, 0.3, e.z, 8, 0xaa3333);
+  else spawnGoo(e.x, 0.4, e.z, 10);
+
+  // coins
+  const coinCount = e.isBoss ? 10 : ri(1,3);
+  for(let i=0;i<coinCount;i++){
+    spawnCoin(e.x + rr(-0.3,0.3), e.z + rr(-0.3,0.3), 1);
+  }
+  // potion chance
+  if(rnd() < 0.15){
+    spawnCoin(e.x, e.z, 0); // placeholder, will be potion
+    coins[coins.length-1].isPotion = true;
+    coins[coins.length-1].mesh.material = new THREE.MeshStandardMaterial({color:0xff4a6a, emissive:0x5a1a2a, emissiveIntensity:0.8, roughness:0.3});
+  }
+
+  SFX.kill();
+
+  // boss death
+  if(e.isBoss){
+    game.bossActive = false;
+    document.getElementById('bossbar').style.display = 'none';
+    showMessage('BOSS SLAIN');
+  }
+
+  // remove after delay
+  setTimeout(()=>{
+    scene.remove(e.mesh);
+    const idx = enemies.indexOf(e);
+    if(idx >= 0) enemies.splice(idx, 1);
+  }, 1500);
+}
+
+function checkPickups(){
+  const h = heroState;
+  // coins
+  for(let i=coins.length-1;i>=0;i--){
+    const c = coins[i];
+    const d = Math.hypot(c.x - h.x, c.z - h.z);
+    if(d < 0.8 && !c.collected){
+      c.collected = true;
+      if(c.isPotion){
+        h.potions++;
+        SFX.potion();
+        spawnFloatText(h.x, 1.5, h.z, '+POTION', '#ff6a8a');
+      } else {
+        h.gold += c.value;
+        SFX.coin();
+        game.lastProgressTime = game.time;
+      }
+      scene.remove(c.mesh);
+      coins.splice(i,1);
+    } else if(d < 3.0 && !c.collected){
+      // magnet pull
+      const pull = (3.0 - d) * 0.15;
+      c.vx += (h.x - c.x) * pull * 0.1;
+      c.vz += (h.z - c.z) * pull * 0.1;
+    }
+  }
+  // key
+  if(dungeon.key && !dungeon.key.taken){
+    const d = Math.hypot(dungeon.key.x - h.x, dungeon.key.z - h.z);
+    if(d < 0.8){
+      dungeon.key.taken = true;
+      h.hasKey = true;
+      scene.remove(dungeon.key.mesh);
+      SFX.unlock();
+      showMessage('KEY FOUND');
+      game.lastProgressTime = game.time;
+    }
+  }
+  // chests
+  for(const chest of chests){
+    if(chest.userData.opened) continue;
+    const d = Math.hypot(chest.position.x - h.x, chest.position.z - h.z);
+    if(d < 0.9){
+      chest.userData.opened = true;
+      // open lid
+      chest.children.forEach(c=>{
+        if(c.geometry && c.geometry.type === 'BoxGeometry' && c.position.y > 0.4){
+          c.rotation.x = -1.2;
+        }
+      });
+      const goldAmt = ri(5,15);
+      for(let i=0;i<goldAmt;i++){
+        spawnCoin(chest.position.x + rr(-0.3,0.3), chest.position.z + rr(-0.3,0.3), 1);
+      }
+      if(rnd()<0.5){
+        const p = spawnCoin(chest.position.x, chest.position.z, 0);
+        coins[coins.length-1].isPotion = true;
+        coins[coins.length-1].mesh.material = new THREE.MeshStandardMaterial({color:0xff4a6a, emissive:0x5a1a2a, emissiveIntensity:0.8, roughness:0.3});
+      }
+      SFX.door();
+      showMessage('CHEST OPENED');
+      game.lastProgressTime = game.time;
+    }
+  }
+  // stairs
+  if(dungeon.stairs){
+    const d = Math.hypot(dungeon.stairs.x - h.x, dungeon.stairs.z - h.z);
+    if(d < 0.8 && h.hasKey){
+      descend();
+    }
+  }
+  // shrine (between depths)
+  if(game.shrine && !game.shrineUsed){
+    const d = Math.hypot(game.shrine.x - h.x, game.shrine.z - h.z);
+    if(d < 1.0){
+      tryBuyUpgrade();
+    }
+  }
+}
+
+function checkTraps(dt){
+  const h = heroState;
+  for(const t of dungeon.traps){
+    if(t.cooldown > 0) t.cooldown -= dt;
+    const d = Math.hypot(t.x - h.x, t.z - h.z);
+    if(t.type === 'spike'){
+      if(d < 0.6 && t.cooldown <= 0){
+        t.cooldown = 2.0;
+        t.active = true;
+        // spikes up
+        t.mesh.children.forEach(c=>{
+          if(c.geometry && c.geometry.type === 'ConeGeometry'){
+            c.position.y = 0.3;
+          }
+        });
+        // damage hero and enemies
+        if(h.invuln <= 0){
+          damageHero(1);
+        }
+        for(const e of enemies){
+          if(e.dead) continue;
+          if(Math.hypot(t.x-e.x, t.z-e.z) < 0.6){
+            damageEnemy(e, 2, Math.atan2(e.x-t.x, e.z-t.z));
+          }
+        }
+        SFX.hit();
+        setTimeout(()=>{
+          t.mesh.children.forEach(c=>{
+            if(c.geometry && c.geometry.type === 'ConeGeometry'){
+              c.position.y = 0.15;
+            }
+          });
+          t.active = false;
+        }, 500);
+      }
+    } else if(t.type === 'blade'){
+      t.angle += dt * 2;
+      t.arm.rotation.y = t.angle;
+      // blade tip position
+      const bx = t.x + Math.cos(t.angle) * 1.5;
+      const bz = t.z + Math.sin(t.angle) * 1.5;
+      const bd = Math.hypot(bx - h.x, bz - h.z);
+      if(bd < 0.5 && t.cooldown <= 0 && h.invuln <= 0){
+        t.cooldown = 1.5;
+        damageHero(1);
+        SFX.hit();
+      }
+      for(const e of enemies){
+        if(e.dead) continue;
+        if(Math.hypot(bx-e.x, bz-e.z) < 0.5 && t.cooldown <= 0){
+          t.cooldown = 1.5;
+          damageEnemy(e, 2, Math.atan2(e.x-bx, e.z-bz));
+        }
+      }
+    }
+  }
+}
+
+function damageHero(dmg){
+  const h = heroState;
+  if(h.invuln > 0 || h.dead) return;
+  h.hp -= dmg;
+  h.invuln = 0.8;
+  h.flinch = 0.3;
+  game.shake = Math.max(game.shake, 0.4);
+  game.hitPause = 0.05;
+  SFX.hurt();
+  spawnSparks(h.x, 0.8, h.z, 6, 0xff4a4a);
+
+  if(h.hp <= 0){
+    h.hp = 0;
+    h.dead = true;
+    h.deathTimer = 0;
+    showDeath();
+  }
+}
+
+// ---------- AI ----------
+function updateAI(dt){
+  const h = heroState;
+  const ai = { moveX:0, moveZ:0, attack:false, dodge:false };
+
+  // watchdog: if no progress for 6s, pick new goal
+  if(game.time - game.lastProgressTime > 6.0){
+    game.lastProgressTime = game.time;
+    h.aiGoal = pick(['hunt','explore','chest','key','stairs']);
+    h.aiTarget = null;
+    h.aiPath = [];
+    h.aiPathIdx = 0;
+  }
+
+  // find nearest enemy
+  let nearestEnemy = null, nearestDist = Infinity;
+  for(const e of enemies){
+    if(e.dead) continue;
+    const d = Math.hypot(e.x - h.x, e.z - h.z);
+    if(d < nearestDist){ nearestDist = d; nearestEnemy = e; }
+  }
+
+  // decide goal
+  let goalX = null, goalZ = null;
+
+  if(nearestEnemy && nearestDist < 6.0){
+    h.aiGoal = 'hunt';
+    h.aiTarget = nearestEnemy;
+  } else if(h.hasKey && dungeon.stairs){
+    h.aiGoal = 'stairs';
+  } else if(!h.hasKey && dungeon.key && !dungeon.key.taken){
+    h.aiGoal = 'key';
+  } else {
+    // explore / chest
+    const unopened = chests.filter(c=>!c.userData.opened);
+    if(unopened.length > 0 && rnd() < 0.5){
+      h.aiGoal = 'chest';
+      h.aiTarget = unopened[0];
+    } else {
+      h.aiGoal = 'explore';
+    }
+  }
+
+  // set target position
+  if(h.aiGoal === 'hunt' && h.aiTarget){
+    goalX = h.aiTarget.x; goalZ = h.aiTarget.z;
+  } else if(h.aiGoal === 'key' && dungeon.key){
+    goalX = dungeon.key.x; goalZ = dungeon.key.z;
+  } else if(h.aiGoal === 'stairs' && dungeon.stairs){
+    goalX = dungeon.stairs.x; goalZ = dungeon.stairs.z;
+  } else if(h.aiGoal === 'chest' && h.aiTarget){
+    goalX = h.aiTarget.position.x; goalZ = h.aiTarget.position.z;
+  } else {
+    // explore: pick a random room
+    if(!h.aiTarget || h.aiRepathTimer <= 0){
+      const room = pick(dungeon.rooms);
+      h.aiTarget = {x: (room.gx + room.w/2)*TILE, z: (room.gz + room.h/2)*TILE};
+      h.aiRepathTimer = 3.0;
+    }
+    goalX = h.aiTarget.x; goalZ = h.aiTarget.z;
+  }
+
+  if(h.aiRepathTimer > 0) h.aiRepathTimer -= dt;
+
+  // pathfinding
+  if(goalX !== null && (h.aiPath.length === 0 || h.aiRepathTimer <= 0)){
+    h.aiPath = findPath(h.x, h.z, goalX, goalZ) || [];
+    h.aiPathIdx = 0;
+    h.aiRepathTimer = 0.8;
+  }
+
+  // follow path
+  let targetX = goalX, targetZ = goalZ;
+  if(h.aiPath.length > 0 && h.aiPathIdx < h.aiPath.length){
+    const node = h.aiPath[h.aiPathIdx];
+    const d = Math.hypot(node.x - h.x, node.z - h.z);
+    if(d < 0.5){
+      h.aiPathIdx++;
+      if(h.aiPathIdx >= h.aiPath.length){
+        h.aiPath = [];
+        h.aiPathIdx = 0;
+      }
+    } else {
+      targetX = node.x; targetZ = node.z;
+    }
+  }
+
+  // move toward target
+  if(targetX !== null){
+    const dx = targetX - h.x, dz = targetZ - h.z;
+    const d = Math.hypot(dx, dz);
+    if(d > 0.3){
+      ai.moveX = dx/d;
+      ai.moveZ = dz/d;
+    }
+  }
+
+  // stuck detection
+  const moved = Math.hypot(h.x - h.aiLastPos.x, h.z - h.aiLastPos.z);
+  if(moved < 0.05 && (ai.moveX !== 0 || ai.moveZ !== 0)){
+    h.aiStuckTimer += dt;
+    if(h.aiStuckTimer > 1.0){
+      // pick random direction
+      h.aiWanderAngle = rr(0, Math.PI*2);
+      h.aiStuckTimer = 0;
+      h.aiPath = [];
+      h.aiRepathTimer = 0;
+    }
+  } else {
+    h.aiStuckTimer = 0;
+  }
+  h.aiLastPos.x = h.x; h.aiLastPos.z = h.z;
+
+  // combat
+  if(nearestEnemy && nearestDist < 1.6){
+    // face enemy
+    h.facing = Math.atan2(nearestEnemy.x - h.x, nearestEnemy.z - h.z);
+    // attack
+    if(h.aiAttackCooldown <= 0 && h.attackPhase === 0){
+      ai.attack = true;
+      h.aiAttackCooldown = rr(0.3, 0.6);
+    }
+    // dodge if enemy is attacking
+    if(nearestEnemy.attackPhase === 1 && h.aiDodgeCooldown <= 0 && rnd() < 0.3){
+      ai.dodge = true;
+      h.aiDodgeCooldown = 1.5;
+    }
+  }
+  if(h.aiAttackCooldown > 0) h.aiAttackCooldown -= dt;
+  if(h.aiDodgeCooldown > 0) h.aiDodgeCooldown -= dt;
+
+  // drink potion when hurt
+  if(h.hp <= h.maxHp * 0.4 && h.potions > 0 && rnd() < 0.02){
+    h.potions--;
+    h.hp = Math.min(h.maxHp, h.hp + 3);
+    SFX.potion();
+    spawnFloatText(h.x, 1.5, h.z, '+HP', '#6aff8a');
+  }
+
+  // buy upgrade at shrine
+  if(game.shrine && !game.shrineUsed){
+    const d = Math.hypot(game.shrine.x - h.x, game.shrine.z - h.z);
+    if(d < 1.5 && h.gold >= 10){
+      tryBuyUpgrade();
+    }
+  }
+
+  return ai;
+}
+
+function tryBuyUpgrade(){
+  const h = heroState;
+  if(game.shrineUsed) return;
+  if(h.gold < 10) return;
+  // pick cheapest upgrade
+  const options = [];
+  if(h.upgrades.hearts < 3) options.push({type:'hearts', cost:10 + h.upgrades.hearts*5});
+  if(h.upgrades.sword < 3) options.push({type:'sword', cost:12 + h.upgrades.sword*6});
+  if(h.upgrades.torch < 3) options.push({type:'torch', cost:8 + h.upgrades.torch*4});
+  if(options.length === 0){ game.shrineUsed = true; return; }
+  options.sort((a,b)=>a.cost-b.cost);
+  const opt = options[0];
+  if(h.gold >= opt.cost){
+    h.gold -= opt.cost;
+    if(opt.type === 'hearts'){
+      h.upgrades.hearts++;
+      h.maxHp += 2;
+      h.hp = h.maxHp;
+    } else if(opt.type === 'sword'){
+      h.upgrades.sword++;
+      h.swordLevel++;
+    } else if(opt.type === 'torch'){
+      h.upgrades.torch++;
+      h.torchLevel++;
+    }
+    SFX.upgrade();
+    showMessage('UPGRADED: ' + opt.type.toUpperCase());
+    game.lastProgressTime = game.time;
+    game.shrineUsed = true;
+  }
+}
+
+// ---------- enemy update ----------
+function updateEnemies(dt){
+  const h = heroState;
+  for(const e of enemies){
+    if(e.dead){
+      e.deathTimer += dt;
+      // sink into floor
+      e.mesh.position.y = -e.deathTimer * 0.5;
+      e.mesh.rotation.z = e.deathTimer * 2;
+      continue;
+    }
+
+    // hit flash decay
+    if(e.hitFlash > 0){
+      e.hitFlash -= dt;
+      if(e.hitFlash <= 0){
+        e.mesh.traverse(o=>{
+          if(o.isMesh && o.material && o.material.emissive){
+            o.material.emissive.setHex(0x000000);
+            o.material.emissiveIntensity = 0;
+          }
+        });
+      }
+    }
+
+    // knockback
+    if(Math.abs(e.knockX) > 0.01 || Math.abs(e.knockZ) > 0.01){
+      e.x += e.knockX * dt;
+      e.z += e.knockZ * dt;
+      e.knockX *= 0.85;
+      e.knockZ *= 0.85;
+      const col = collideCircle(e.x, e.z, e.radius);
+      if(col){ e.x = col.x; e.z = col.z; }
+    }
+
+    const dx = h.x - e.x, dz = h.z - e.z;
+    const d = Math.hypot(dx, dz);
+
+    // aggro
+    if(d < 7.0) e.aggro = true;
+    if(d > 12.0) e.aggro = false;
+
+    if(!e.aggro){
+      // wander
+      e.wanderTimer -= dt;
+      if(e.wanderTimer <= 0){
+        e.wanderAngle = rr(0, Math.PI*2);
+        e.wanderTimer = rr(1,3);
+      }
+      const wx = Math.sin(e.wanderAngle) * e.speed * 0.3;
+      const wz = Math.cos(e.wanderAngle) * e.speed * 0.3;
+      e.x += wx * dt;
+      e.z += wz * dt;
+      e.facing = e.wanderAngle;
+      const col = collideCircle(e.x, e.z, e.radius);
+      if(col){ e.x = col.x; e.z = col.z; e.wanderAngle += Math.PI; }
+      if(!isFloorAt(e.x, e.z)){ e.x -= wx*dt; e.z -= wz*dt; e.wanderAngle += Math.PI; }
+    } else {
+      // chase / attack
+      e.facing = Math.atan2(dx, dz);
+
+      if(e.type === 'skeleton'){
+        updateSkeleton(e, dt, d, dx, dz);
+      } else if(e.type === 'rat'){
+        updateRat(e, dt, d, dx, dz);
+      } else if(e.type === 'slime'){
+        updateSlime(e, dt, d, dx, dz);
+      } else if(e.isBoss){
+        updateBoss(e, dt, d, dx, dz);
+      }
+    }
+
+    // apply movement
+    e.x += e.vx * dt;
+    e.z += e.vz * dt;
+    e.vx *= 0.9;
+    e.vz *= 0.9;
+
+    // collision with walls/props
+    const col = collideCircle(e.x, e.z, e.radius);
+    if(col){ e.x = col.x; e.z = col.z; }
+    if(!isFloorAt(e.x, e.z)){
+      e.x -= e.vx * dt; e.z -= e.vz * dt;
+    }
+
+    // collision with hero
+    const hd = Math.hypot(e.x - h.x, e.z - h.z);
+    const minD = e.radius + 0.3;
+    if(hd < minD && hd > 0.0001){
+      const push = (minD - hd);
+      e.x += (e.x - h.x)/hd * push * 0.5;
+      e.z += (e.z - h.z)/hd * push * 0.5;
+      h.x -= (e.x - h.x)/hd * push * 0.5;
+      h.z -= (e.z - h.z)/hd * push * 0.5;
+    }
+
+    // update mesh
+    e.mesh.position.set(e.x, e.y, e.z);
+    e.mesh.rotation.y = e.facing;
+
+    // rim light flicker
+    if(e.rimLight) e.rimLight.intensity = 0.2 + Math.sin(game.time*5 + e.x)*0.05;
+
+    // eye glow pulse
+    // (handled by material)
+
+    // attack hit detection
+    if(e.attackPhase === 2 && e.attackTimer > 0){
+      // check hit
+      const hitD = Math.hypot(e.x - h.x, e.z - h.z);
+      if(hitD < e.radius + 0.8 && h.invuln <= 0){
+        // check angle
+        const ang = Math.atan2(h.x - e.x, h.z - e.z);
+        let diff = ang - e.facing;
+        while(diff > Math.PI) diff -= Math.PI*2;
+        while(diff < -Math.PI) diff += Math.PI*2;
+        if(Math.abs(diff) < Math.PI*0.5){
+          damageHero(e.isBoss ? 2 : 1);
+          e.attackPhase = 3;
+          e.attackTimer = 0.3;
+        }
+      }
+    }
+  }
+}
+
+function updateSkeleton(e, dt, d, dx, dz){
+  if(e.attackPhase > 0){
+    e.attackTimer -= dt;
+    if(e.attackTimer <= 0){
+      if(e.attackPhase === 1){ e.attackPhase = 2; e.attackTimer = 0.15; }
+      else if(e.attackPhase === 2){ e.attackPhase = 3; e.attackTimer = 0.4; }
+      else { e.attackPhase = 0; e.attackTimer = 0; }
+    }
+    // telegraph windup
+    if(e.attackPhase === 1){
+      e.parts.armR.rotation.x = -2.0;
+      e.vx = 0; e.vz = 0;
+    } else if(e.attackPhase === 2){
+      e.parts.armR.rotation.x = 1.0;
+    } else {
+      e.parts.armR.rotation.x = 0;
+    }
+    return;
+  }
+
+  if(d > 1.2){
+    // approach
+    e.vx = dx/d * e.speed;
+    e.vz = dz/d * e.speed;
+    e.state = 'chase';
+    // block sometimes when close
+    if(d < 2.0 && rnd() < 0.01){
+      e.state = 'block';
+      e.stateTimer = 0.8;
+    }
+  } else {
+    // in range, attack
+    if(e.stateTimer > 0){
+      e.stateTimer -= dt;
+      if(e.state === 'block'){
+        e.parts.shield.position.z = 0.3;
+        e.vx = 0; e.vz = 0;
+        return;
+      }
+    }
+    e.parts.shield.position.z = 0.15;
+    if(rnd() < 0.02){
+      e.attackPhase = 1;
+      e.attackTimer = 0.4; // telegraph
+      e.state = 'attack';
+    }
+  }
+}
+
+function updateRat(e, dt, d, dx, dz){
+  if(e.attackPhase > 0){
+    e.attackTimer -= dt;
+    if(e.attackTimer <= 0){
+      if(e.attackPhase === 1){ e.attackPhase = 2; e.attackTimer = 0.1; }
+      else { e.attackPhase = 0; e.attackTimer = 0; }
+    }
+    return;
+  }
+
+  // dart in and out
+  e.stateTimer -= dt;
+  if(e.stateTimer <= 0){
+    e.state = pick(['dart','circle','wait']);
+    e.stateTimer = rr(0.3, 0.8);
+  }
+
+  if(e.state === 'dart' && d > 0.8){
+    e.vx = dx/d * e.speed;
+    e.vz = dz/d * e.speed;
+  } else if(e.state === 'circle'){
+    const perpX = -dz/d, perpZ = dx/d;
+    e.vx = perpX * e.speed * 0.7;
+    e.vz = perpZ * e.speed * 0.7;
+  } else {
+    e.vx = 0; e.vz = 0;
+  }
+
+  if(d < 0.8 && rnd() < 0.05){
+    e.attackPhase = 1;
+    e.attackTimer = 0.15;
+    SFX.squeal();
+  }
+}
+
+function updateSlime(e, dt, d, dx, dz){
+  // hop
+  e.stateTimer -= dt;
+  if(e.stateTimer <= 0){
+    e.stateTimer = rr(0.8, 1.5);
+    if(d < 4.0){
+      // hop toward hero
+      const hopDist = rr(0.5, 1.0);
+      e.vx = dx/d * e.speed * 2;
+      e.vz = dz/d * e.speed * 2;
+      e.y = 0.5;
+    }
+  }
+  // gravity
+  if(e.y > 0){
+    e.y -= dt * 3;
+    if(e.y < 0) e.y = 0;
+  }
+  // squash/stretch
+  if(e.parts.body){
+    const sq = 1 + Math.sin(game.time*10 + e.x)*0.1;
+    e.parts.body.scale.set(sq, 0.8/sq, sq);
+  }
+
+  if(d < 0.8 && rnd() < 0.02){
+    e.attackPhase = 1;
+    e.attackTimer = 0.2;
+  }
+  if(e.attackPhase > 0){
+    e.attackTimer -= dt;
+    if(e.attackTimer <= 0){
+      if(e.attackPhase === 1){ e.attackPhase = 2; e.attackTimer = 0.1; }
+      else { e.attackPhase = 0; e.attackTimer = 0; }
+    }
+  }
+}
+
+function updateBoss(e, dt, d, dx, dz){
+  if(e.attackPhase > 0){
+    e.attackTimer -= dt;
+    if(e.attackTimer <= 0){
+      if(e.attackPhase === 1){ e.attackPhase = 2; e.attackTimer = 0.2; }
+      else if(e.attackPhase === 2){ e.attackPhase = 3; e.attackTimer = 0.5; }
+      else { e.attackPhase = 0; e.attackTimer = 0; e.telegraph = 0; }
+    }
+    if(e.attackPhase === 1){
+      e.parts.armR.rotation.x = -2.2;
+      e.vx = 0; e.vz = 0;
+      // telegraph glow
+      e.telegraph = 1;
+    } else if(e.attackPhase === 2){
+      e.parts.armR.rotation.x = 1.2;
+    } else {
+      e.parts.armR.rotation.x = 0;
+      e.telegraph = 0;
+    }
+    return;
+  }
+
+  if(d > 1.8){
+    e.vx = dx/d * e.speed;
+    e.vz = dz/d * e.speed;
+  } else {
+    if(rnd() < 0.015){
+      e.attackPhase = 1;
+      e.attackTimer = 0.6; // long telegraph
+      SFX.boss();
+    }
+  }
+}
+
+// ---------- particles / coins / floats update ----------
+function updateParticles(dt){
+  for(let i=particles.length-1;i>=0;i--){
+    const p = particles[i];
+    p.life -= dt;
+    if(p.life <= 0){
+      scene.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
+      particles.splice(i,1);
+      continue;
+    }
+    p.vy -= p.gravity * dt * 9.8;
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.y += p.vy * dt;
+    p.mesh.position.z += p.vz * dt;
+    if(p.mesh.position.y < 0.02){
+      p.mesh.position.y = 0.02;
+      p.vy *= -0.3;
+      p.vx *= 0.7;
+      p.vz *= 0.7;
+    }
+    const s = p.life / p.maxLife;
+    p.mesh.scale.setScalar(s);
+  }
+}
+
+function updateCoins(dt){
+  const h = heroState;
+  for(let i=coins.length-1;i>=0;i--){
+    const c = coins[i];
+    c.life -= dt;
+    if(c.life <= 0){
+      scene.remove(c.mesh);
+      coins.splice(i,1);
+      continue;
+    }
+    // physics
+    c.vy -= 9.8 * dt;
+    c.y += c.vy * dt;
+    if(c.y < 0.1){ c.y = 0.1; c.vy *= -0.3; c.vx *= 0.7; c.vz *= 0.7; }
+    c.x += c.vx * dt;
+    c.z += c.vz * dt;
+    c.vx *= 0.95; c.vz *= 0.95;
+    // magnet
+    const d = Math.hypot(c.x - h.x, c.z - h.z);
+    if(d < 3.0 && !c.collected){
+      const pull = (3.0 - d) * 2.0;
+      c.vx += (h.x - c.x)/d * pull * dt;
+      c.vz += (h.z - c.z)/d * pull * dt;
+    }
+    c.mesh.position.set(c.x, c.y, c.z);
+    c.mesh.rotation.z += dt * 5;
+  }
+}
+
+function updateFloatTexts(dt){
+  for(let i=floatTexts.length-1;i>=0;i--){
+    const f = floatTexts[i];
+    f.life -= dt;
+    if(f.life <= 0){
+      f.el.remove();
+      floatTexts.splice(i,1);
+      continue;
+    }
+    // project to screen
+    const v = new THREE.Vector3(f.x, f.y + (1-f.life)*0.5, f.z);
+    v.project(camera);
+    const sx = (v.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+    f.el.style.left = sx + 'px';
+    f.el.style.top = sy + 'px';
+    f.el.style.opacity = f.life / f.maxLife;
+  }
+}
+
+// ---------- torches update ----------
+function updateTorches(dt){
+  for(const t of torches){
+    const flick = 0.8 + Math.sin(game.time*15 + t.phase)*0.15 + Math.sin(game.time*31 + t.phase*2)*0.1;
+    t.light.intensity = t.base * flick;
+    t.flame.scale.set(flick, flick*1.3, flick);
+    t.flame.rotation.y += dt * 2;
+    // embers
+    if(rnd() < 0.3){
+      spawnEmber(t.x + rr(-0.1,0.1), 2.1, t.z + rr(-0.1,0.1));
+    }
+  }
+  // hero torch embers
+  if(heroParts.torchAnchor && rnd() < 0.5){
+    const wp = new THREE.Vector3();
+    heroParts.torchAnchor.getWorldPosition(wp);
+    spawnEmber(wp.x, wp.y, wp.z);
+  }
+}
+
+// ---------- camera update ----------
+function updateCamera(dt){
+  const h = heroState;
+  // smooth follow
+  camTarget.x = lerp(camTarget.x, h.x, dt*4);
+  camTarget.z = lerp(camTarget.z, h.z, dt*4);
+  camTarget.y = lerp(camTarget.y, 0.8, dt*4);
+
+  camPos.copy(camTarget).addScaledVector(CAM_DIR, CAM_DIST);
+
+  // shake
+  if(game.shake > 0){
+    game.shake -= dt * 2;
+    const s = game.shake * 0.3;
+    camPos.x += rr(-s, s);
+    camPos.y += rr(-s, s);
+    camPos.z += rr(-s, s);
+  }
+
+  camera.position.copy(camPos);
+  camera.lookAt(camTarget);
+
+  // wall fade: walls between camera and hero
+  // (simple: fade walls near camera line)
+  // For performance, we just lower wall height visually by scaling
+  // Actually we'll use a simple approach: walls in front of hero (toward camera) get scaled down
+  const camDirXZ = new THREE.Vector2(CAM_DIR.x, CAM_DIR.z).normalize();
+  worldGroup.traverse(o=>{
+    if(o.userData.isWall){
+      const dx = o.position.x - h.x;
+      const dz = o.position.z - h.z;
+      const dot = dx*camDirXZ.x + dz*camDirXZ.y;
+      if(dot > 0 && Math.hypot(dx,dz) < 4){
+        // wall is between camera and hero
+        o.scale.y = lerp(o.scale.y, 0.3, dt*8);
+        o.position.y = WALL_H * 0.3 / 2;
+      } else {
+        o.scale.y = lerp(o.scale.y, 1.0, dt*8);
+        o.position.y = WALL_H / 2;
+      }
+    }
+  });
+}
+
+// ---------- level progression ----------
+function descend(){
+  if(game.transitioning) return;
+  game.transitioning = true;
+  SFX.stairs();
+  showMessage('DESCENDING...');
+
+  // fade out
+  setTimeout(()=>{
+    depth++;
+    heroState.depth = depth;
+    buildLevel();
+    game.transitioning = false;
+  }, 800);
+}
+
+function buildLevel(){
+  // clear entities
+  for(const e of enemies) scene.remove(e.mesh);
+  enemies = [];
+  for(const p of particles){ scene.remove(p.mesh); }
+  particles = [];
+  for(const c of coins){ scene.remove(c.mesh); }
+  coins = [];
+  chests = [];
+  torches = [];
+  for(const f of floatTexts) f.el.remove();
+  floatTexts = [];
+
+  buildDungeon(depth);
+
+  // place hero at start room
+  const startRoom = dungeon.rooms[0];
+  heroState.x = (startRoom.gx + startRoom.w/2) * TILE;
+  heroState.z = (startRoom.gz + startRoom.h/2) * TILE;
+  heroState.vx = 0; heroState.vz = 0;
+  heroState.hasKey = false;
+  heroState.aiPath = [];
+  heroState.aiTarget = null;
+  heroState.aiGoal = 'explore';
+
+  // spawn enemies
+  spawnEnemiesForLevel();
+
+  // spawn shrine between depths
+  if(depth > 1){
+    spawnShrine();
+  }
+
+  // reset camera
+  camTarget.set(heroState.x, 0.8, heroState.z);
+
+  // update HUD
+  updateHUD();
+
+  game.lastProgressTime = game.time;
+}
+
+function spawnEnemiesForLevel(){
+  const count = 4 + depth * 2;
+  for(const r of dungeon.rooms){
+    if(r.id === 0) continue; // no enemies in start room
+    const enemyCount = ri(1, 3);
+    for(let i=0;i<enemyCount;i++){
+      const ex = (r.gx + rr(1, r.w-1)) * TILE;
+      const ez = (r.gz + rr(1, r.h-1)) * TILE;
+      if(!isFloorAt(ex, ez)) continue;
+      let type;
+      const roll = rnd();
+      if(depth % 3 === 0 && r.id === dungeon.rooms.length-1 && i === 0){
+        type = 'boss';
+      } else if(roll < 0.4) type = 'skeleton';
+      else if(roll < 0.7) type = 'rat';
+      else type = 'slime';
+
+      const e = makeEnemy(type, ex, ez);
+      enemies.push(e);
+
+      if(type === 'boss'){
+        game.bossActive = true;
+        game.bossEnemy = e;
+        document.getElementById('bossbar').style.display = 'block';
+      }
+    }
+  }
+  // also spawn in corridors
+  for(const c of dungeon.corridors){
+    if(rnd() < 0.5){
+      const node = pick(c.path);
+      const ex = node[0]*TILE, ez = node[1]*TILE;
+      if(isFloorAt(ex, ez)){
+        const type = pick(['rat','skeleton','slime']);
+        enemies.push(makeEnemy(type, ex, ez));
+      }
+    }
+  }
+}
+
+function spawnShrine(){
+  const startRoom = dungeon.rooms[0];
+  const sx = (startRoom.gx + startRoom.w/2 + 1.5) * TILE;
+  const sz = (startRoom.gz + startRoom.h/2) * TILE;
+  const sg = new THREE.Group();
+  sg.position.set(sx, 0, sz);
+  // pedestal
+  box(0.8, 0.4, 0.8, MAT.stoneD, 0, 0.2, 0, sg);
+  box(0.6, 0.2, 0.6, MAT.stone, 0, 0.5, 0, sg);
+  // glowing orb
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({color:0x60c8ff}));
+  orb.position.set(0, 0.8, 0);
+  sg.add(orb);
+  const sl = new THREE.PointLight(0x60c8ff, 1.0, 4, 2);
+  sl.position.set(0, 0.8, 0);
+  sg.add(sl);
+  worldGroup.add(sg);
+  game.shrine = {x:sx, z:sz, mesh:sg, orb, light:sl};
+  game.shrineUsed = false;
+}
+
+function restartRun(){
+  depth = 1;
+  heroState.depth = 1;
+  heroState.hp = heroState.maxHp = 6;
+  heroState.gold = 0;
+  heroState.slain = 0;
+  heroState.hasKey = false;
+  heroState.swordLevel = 1;
+  heroState.torchLevel = 1;
+  heroState.potions = 0;
+  heroState.upgrades = {hearts:0, sword:0, torch:0};
+  heroState.dead = false;
+  heroState.deathTimer = 0;
+  heroState.mode = 'attract';
+  inputActive = false;
+  game.shrine = null;
+  game.shrineUsed = false;
+  document.getElementById('death').style.opacity = 0;
+  buildLevel();
+  showMessage('A NEW RUN BEGINS');
+}
+
+// ---------- HUD ----------
+function updateHUD(){
+  const h = heroState;
+  const hearts = '♥'.repeat(Math.ceil(h.hp/2)) + '♡'.repeat(Math.ceil((h.maxHp-h.hp)/2));
+  document.getElementById('hud').innerHTML = `
+    <div class="hearts">${hearts}</div>
+    <div><span class="gold">◆ ${h.gold}</span> <span class="dim">|</span> DEPTH ${h.depth} <span class="dim">|</span> SLAIN ${h.slain}</div>
+    <div class="dim" style="font-size:11px;">${h.hasKey?'� KEY':''} ${h.potions>0?'� x'+h.potions:''}</div>
+  `;
+  // boss bar
+  if(game.bossActive && game.bossEnemy && !game.bossEnemy.dead){
+    const pct = game.bossEnemy.hp / game.bossEnemy.maxHp;
+    document.querySelector('#bossbar i').style.width = (pct*100) + '%';
+  }
+}
+
+let msgTimer = 0;
+function showMessage(text){
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  el.style.opacity = 1;
+  msgTimer = 2.0;
+}
+
+function showDeath(){
+  const el = document.getElementById('death');
+  el.innerHTML = `YOU DIED<small>DEPTH ${heroState.depth} &nbsp;|&nbsp; SLAIN ${heroState.slain}</small>`;
+  el.style.opacity = 1;
+  setTimeout(()=>{ el.style.opacity = 0; }, 3000);
+}
+
+// ---------- main loop ----------
+let lastTime = performance.now();
+let frameCount = 0;
+
+function animate(){
+  requestAnimationFrame(animate);
+
+  const now = performance.now();
+  let dt = (now - lastTime) / 1000;
+  lastTime = now;
+  dt = Math.min(dt, 0.05); // cap
+
+  if(game.hitPause > 0){
+    game.hitPause -= dt;
+    dt *= 0.1;
+  }
+
+  game.time += dt;
+
+  // title fade
+  if(game.titleTimer > 0){
+    game.titleTimer -= dt;
+    if(game.titleTimer <= 0){
+      document.getElementById('title').style.opacity = 0;
+    }
+  }
+
+  // message fade
+  if(msgTimer > 0){
+    msgTimer -= dt;
+    if(msgTimer <= 0){
+      document.getElementById('msg').style.opacity = 0;
+    }
+  }
+
+  // update
+  if(!game.transitioning){
+    updateHero(dt);
+    updateEnemies(dt);
+    updateParticles(dt);
+    updateCoins(dt);
+    updateFloatTexts(dt);
+    updateTorches(dt);
+    updateCamera(dt);
+    updateHUD();
+  }
+
+  // shrine orb animation
+  if(game.shrine){
+    game.shrine.orb.rotation.y += dt * 2;
+    game.shrine.light.intensity = 0.8 + Math.sin(game.time*3)*0.3;
+  }
+
+  // rune pulse
+  if(dungeon && dungeon.rune){
+    dungeon.rune.light.intensity = 0.6 + Math.sin(game.time*2)*0.3;
+  }
+
+  // render to low-res target
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+
+  // post-process
+  postMat.uniforms.uTime.value = game.time;
+  renderer.render(postScene, postCam);
+
+  frameCount++;
+}
+
+// ---------- resize ----------
+function onResize(){
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  rtW = Math.max(2, Math.floor(w * RT_SCALE));
+  rtH = Math.max(2, Math.floor(h * RT_SCALE));
+  rt.setSize(rtW, rtH);
+  postMat.uniforms.uRes.value.set(rtW, rtH);
+  updateCameraSize();
+}
+window.addEventListener('resize', onResize);
+
+// ---------- init ----------
+function init(){
+  buildHero();
+  buildLevel();
+
+  // initial camera
+  camTarget.set(heroState.x, 0.8, heroState.z);
+  camPos.copy(camTarget).addScaledVector(CAM_DIR, CAM_DIST);
+  camera.position.copy(camPos);
+  camera.lookAt(camTarget);
+
+  // title
+  document.getElementById('title').style.opacity = 1;
+  setTimeout(()=>{ document.getElementById('title').style.opacity = 0; }, 2500);
+
+  animate();
+}
+
+init();
+
+// ---------- window.__game API ----------
+window.__game = {
+  state(){
+    return {
+      hero: { x: heroState.x, z: heroState.z, hp: heroState.hp, maxHp: heroState.maxHp },
+      depth: heroState.depth,
+      gold: heroState.gold,
+      slain: heroState.slain,
+      goal: heroState.aiGoal,
+      mode: heroState.mode,
+      hasKey: heroState.hasKey,
+      enemies: enemies.filter(e=>!e.dead).length,
+      dead: heroState.dead,
+    };
+  },
+  act(name, args){
+    args = args || {};
+    if(name === 'attack'){
+      heroState.attackPhase = 1;
+      heroState.attackTimer = 0.12;
+      heroState.comboStep = (heroState.comboStep % 3) + 1;
+      SFX.swing();
+    } else if(name === 'dodge'){
+      heroState.dodgeTimer = 0.35;
+      heroState.invuln = 0.4;
+      heroState.dodgeDir.x = Math.sin(heroState.facing);
+      heroState.dodgeDir.z = Math.cos(heroState.facing);
+      SFX.dodge();
+    } else if(name === 'move'){
+      heroState.x = args.x !== undefined ? args.x : heroState.x;
+      heroState.z = args.z !== undefined ? args.z : heroState.z;
+    } else if(name === 'damage'){
+      damageHero(args.amount || 1);
+    } else if(name === 'heal'){
+      heroState.hp = Math.min(heroState.maxHp, heroState.hp + (args.amount || 2));
+    } else if(name === 'gold'){
+      heroState.gold += args.amount || 10;
+    } else if(name === 'descend'){
+      descend();
+    } else if(name === 'restart'){
+      restartRun();
+    } else if(name === 'setMode'){
+      heroState.mode = args.mode || 'attract';
+    } else if(name === 'spawnEnemy'){
+      const e = makeEnemy(args.type || 'skeleton', args.x || heroState.x + 2, args.z || heroState.z);
+      enemies.push(e);
+    }
+    return this.state();
+  }
+};
+
+console.log('TORCHLIGHT DEPTHS ready');
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Torchlight Depths: Self-Playing 3D Isometric Dungeon &middot; 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux &middot; <a href="/target/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-4xspark/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

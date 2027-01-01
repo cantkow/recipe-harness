@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Second Voxelity '94</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#05030a;overflow:hidden;font-family:"Courier New",monospace}
+  #c{display:block;width:100vw;height:100vh;cursor:grab}
+  #c:active{cursor:grabbing}
+  #hud{position:fixed;left:0;right:0;bottom:0;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+       background:linear-gradient(180deg,rgba(5,3,10,0),rgba(5,3,10,.82) 40%);color:#9ff;font-size:11px;letter-spacing:.5px;
+       user-select:none;z-index:10;transition:opacity .25s}
+  #hud.hidden{opacity:0;pointer-events:none}
+  .btn{background:rgba(20,40,60,.7);border:1px solid #2a6;color:#9ff;padding:3px 8px;cursor:pointer;font-family:inherit;font-size:11px;
+       letter-spacing:.5px;border-radius:2px;transition:all .12s}
+  .btn:hover{background:rgba(40,90,120,.85);border-color:#4cf;color:#cff}
+  .btn.on{background:rgba(60,160,200,.5);border-color:#6ef;color:#fff;box-shadow:0 0 8px #4cf8}
+  .btn.act{font-weight:bold}
+  .sep{width:1px;height:16px;background:#246;margin:0 2px}
+  #title{color:#6ef;font-weight:bold;text-shadow:0 0 6px #4cf8}
+  #actname{color:#f6c;text-shadow:0 0 6px #f6c8;min-width:220px}
+  #timer{color:#ff9;min-width:52px}
+  #fps{color:#9f9;min-width:64px}
+  #spec{display:flex;gap:1px;align-items:flex-end;height:22px}
+  #spec i{display:block;width:3px;background:linear-gradient(180deg,#6ef,#26c);height:2px;transition:height .05s}
+  #badge{position:fixed;top:6px;right:8px;color:#456;font-size:10px;z-index:10;pointer-events:none;letter-spacing:1px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="badge">SECOND VOXELITY '94</div>
+<div id="hud">
+  <span id="title">VOXELITY'94</span>
+  <span class="sep"></span>
+  <span id="actname">ACT I</span>
+  <span id="timer">0.0s</span>
+  <span class="sep"></span>
+  <button class="btn act" data-act="0">I</button>
+  <button class="btn act" data-act="1">II</button>
+  <button class="btn act" data-act="2">III</button>
+  <button class="btn act" data-act="3">IV</button>
+  <span class="sep"></span>
+  <button class="btn" id="bAudio">AUDIO</button>
+  <button class="btn" id="bCRT">CRT</button>
+  <button class="btn" id="bPause">PAUSE</button>
+  <button class="btn" id="bReset">RESET CAM</button>
+  <span class="sep"></span>
+  <span>128 BPM</span>
+  <div id="spec"></div>
+  <span class="sep"></span>
+  <span id="fps">-- FPS</span>
+</div>
+<script>
+"use strict";
+/* =========================================================================
+   SECOND VOXELITY '94  —  single-file WebGL2 voxel demoscene
+   Pure WebGL2 (GLSL ES 3.00) + Web Audio. Zero external dependencies.
+   ========================================================================= */
+
+/* ------------------------- small math helpers ------------------------- */
+const clamp=(x,a,b)=>x<a?a:(x>b?b:x);
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(t)=>t*t*(3-2*t);
+const TAU=Math.PI*2;
+
+/* ------------------------- canvas / GL setup -------------------------- */
+const canvas=document.getElementById('c');
+const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+if(!gl){document.body.innerHTML='<p style="color:#f66;font:14px monospace;padding:2em">WebGL2 not available.</p>';throw new Error('no webgl2');}
+
+/* ------------------------- shader compile utils ----------------------- */
+function compile(type,src){
+  const s=gl.createShader(type);
+  gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
+    console.error(gl.getShaderInfoLog(s));console.error(src.split('\n').map((l,i)=>(i+1)+': '+l).join('\n'));
+    throw new Error('shader compile failed');
+  }
+  return s;
+}
+function program(vs,fs){
+  const p=gl.createProgram();
+  gl.attachShader(p,compile(gl.VERTEX_SHADER,vs));
+  gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.error(gl.getProgramInfoLog(p));throw new Error('link failed');}
+  return p;
+}
+
+/* =========================================================================
+   FULLSCREEN QUAD VERTEX SHADER (shared)
+   ========================================================================= */
+const VS_QUAD=`#version 300 es
+layout(location=0) in vec2 aPos;
+out vec2 vUV;
+void main(){ vUV=aPos*0.5+0.5; gl_Position=vec4(aPos,0.0,1.0); }`;
+
+/* =========================================================================
+   MAIN RAYMARCH / VOXEL DDA FRAGMENT SHADER
+   ========================================================================= */
+const FS_MAIN=`#version 300 es
+precision highp float;
+precision highp int;
+
+in vec2 vUV;
+layout(location=0) out vec4 outColor;
+layout(location=1) out vec4 outBloom;
+
+uniform vec2  uRes;
+uniform float uTime;        // seconds within act (0..15)
+uniform float uGlobal;      // global time 0..60
+uniform int   uAct;         // 0..3
+uniform float uBeat;        // 0..1 pulse envelope (kick)
+uniform float uBar;         // 0..1 bar envelope
+uniform vec3  uCamPos;
+uniform mat3  uCamMat;      // camera basis (right, up, forward)
+uniform float uFov;
+uniform float uOrbit;       // user orbit offset
+uniform float uZoom;        // user zoom factor
+uniform float uFlash;       // transition flash 0..1
+
+#define PI 3.14159265359
+#define TAU 6.28318530718
+
+/* ---------- hash / noise ---------- */
+float hash11(float p){ p=fract(p*0.1031); p*=p+33.33; p*=p+p; return fract(p); }
+float hash13(vec3 p3){
+  p3=fract(p3*0.1031);
+  p3+=dot(p3,p3.yzx+33.33);
+  return fract((p3.x+p3.y)*p3.z);
+}
+vec3 hash33(vec3 p3){
+  p3=fract(p3*vec3(0.1031,0.1030,0.0973));
+  p3+=dot(p3,p3.yxz+33.33);
+  return fract((p3.xxy+p3.yxx)*p3.zyx);
+}
+float vnoise(vec3 p){
+  vec3 i=floor(p), f=fract(p);
+  f=f*f*(3.0-2.0*f);
+  float n000=hash13(i+vec3(0,0,0));
+  float n100=hash13(i+vec3(1,0,0));
+  float n010=hash13(i+vec3(0,1,0));
+  float n110=hash13(i+vec3(1,1,0));
+  float n001=hash13(i+vec3(0,0,1));
+  float n101=hash13(i+vec3(1,0,1));
+  float n011=hash13(i+vec3(0,1,1));
+  float n111=hash13(i+vec3(1,1,1));
+  return mix(mix(mix(n000,n100,f.x),mix(n010,n110,f.x),f.y),
+             mix(mix(n001,n101,f.x),mix(n011,n111,f.x),f.y),f.z);
+}
+float fbm(vec3 p){
+  float s=0.0,a=0.5;
+  for(int i=0;i<4;i++){ s+=a*vnoise(p); p*=2.03; a*=0.5; }
+  return s;
+}
+
+/* ---------- rotation helpers ---------- */
+mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
+
+/* ---------- palette ---------- */
+vec3 pal(float t){
+  return 0.5+0.5*cos(TAU*(t+vec3(0.0,0.33,0.67)));
+}
+
+/* =========================================================================
+   ACT I — VOXEL SPACE OVERDRIVE  (canyon flight)
+   ========================================================================= */
+// stratified canyon height field (voxel-quantized)
+float canyonHeight(vec2 p){
+  float h=0.0;
+  h+=sin(p.x*0.08)*6.0;
+  h+=sin(p.x*0.021+1.7)*14.0;
+  h+=fbm(vec3(p*0.03,0.0))*22.0;
+  // stratify into voxel steps
+  h=floor(h*2.0)/2.0;
+  return h;
+}
+// canyon walls: distance to nearest wall along x (river runs along z)
+float canyonWall(vec2 p){
+  float w=18.0+sin(p.y*0.05)*6.0+fbm(vec3(p*0.04,3.0))*10.0;
+  return w;
+}
+// map for act I: returns vec2(dist, materialId)
+vec2 mapAct1(vec3 p){
+  // river surface (reflective plasma)
+  float riverY=-2.0+sin(p.z*0.15+uTime*2.0)*0.4;
+  float dRiver=p.y-riverY;
+  // canyon floor
+  float floorY=canyonHeight(p.xz)-8.0;
+  float dFloor=p.y-floorY;
+  // walls
+  float wallX=canyonWall(p.xz);
+  float dWall=abs(p.x)-wallX;
+  // quantize to voxel grid
+  float vox=0.5;
+  vec3 q=floor(p/vox)*vox;
+  float d=min(dRiver,min(dFloor,dWall));
+  // material: 0=rock,1=river,2=neon trim,3=magma
+  float mat=0.0;
+  if(dRiver<d && dRiver<dFloor && dRiver<dWall) mat=1.0;
+  else if(dFloor<dWall) mat=0.0;
+  else mat=0.0;
+  // magma veins in rock
+  if(mat<0.5){
+    float vein=fbm(q*0.15+vec3(0.0,uTime*0.1,0.0));
+    if(vein>0.72) mat=3.0;
+  }
+  // neon trim on wall tops
+  if(mat<0.5 && abs(dWall)<1.5 && p.y>floorY+4.0) mat=2.0;
+  return vec2(d,mat);
+}
+
+/* =========================================================================
+   ACT II — PLASMA WORMHOLE (tunnel)
+   ========================================================================= */
+vec2 mapAct2(vec3 p){
+  // tunnel along z, radius ~ 14, octagonal cross-section
+  float r=length(p.xy);
+  float ang=atan(p.y,p.x);
+  // octagonal radius modulation
+  float oct=14.0+2.0*cos(ang*8.0);
+  // wall protrusion via sinusoidal plasma interference
+  float protrude=sin(p.z*0.4-uTime*6.0+ang*3.0)*1.5
+                +sin(p.z*0.13+uTime*2.0)*2.0;
+  float dWall=r-(oct+protrude);
+  // bulkhead rings every 24 units
+  float ringZ=mod(p.z+uTime*40.0,24.0)-12.0;
+  float dRing=length(vec2(r-13.0,ringZ))-1.2;
+  // vector bobs: 12 luminous spheres spiraling
+  float dBob=1e9;
+  for(int i=0;i<12;i++){
+    float fi=float(i);
+    float a=fi/12.0*TAU+uTime*1.5+p.z*0.05;
+    vec3 bp=vec3(cos(a)*9.0,sin(a)*9.0,p.z+sin(uTime*2.0+fi)*4.0);
+    dBob=min(dBob,length(p-bp)-0.9);
+  }
+  float d=min(dWall,dRing);
+  d=min(d,dBob);
+  float mat=0.0;
+  if(dBob<dWall && dBob<dRing) mat=2.0;      // bob = emissive
+  else if(dRing<dWall) mat=1.0;              // ring = titanium
+  else mat=0.0;                              // wall
+  return vec2(d,mat);
+}
+
+/* =========================================================================
+   ACT III — GLENZ MONOLITH & MIRROR HALL
+   ========================================================================= */
+// voxel torus knot SDF
+float sdTorusKnot(vec3 p,float t){
+  // p in local space
+  float a=atan(p.z,p.x);
+  float r=length(p.xz);
+  float knotR=3.0+1.2*sin(3.0*a+t);
+  float d=length(vec2(r-knotR,p.y))-0.7;
+  return d;
+}
+// glenz crystal (faceted hollow)
+float sdGlenz(vec3 p,float t){
+  vec3 q=abs(p);
+  float d=max(max(q.x,q.y),q.z)-2.2;
+  d=max(d,-(max(max(q.x,q.y),q.z)-1.6)); // hollow
+  // facet cuts
+  d=max(d,dot(p,normalize(vec3(1,1,1)))-2.6);
+  d=max(d,dot(p,normalize(vec3(-1,1,1)))-2.6);
+  return d;
+}
+// metaball swarm
+float sdMeta(vec3 p,float t){
+  float d=1e9;
+  for(int i=0;i<7;i++){
+    float fi=float(i);
+    vec3 c=vec3(sin(t*1.3+fi*2.1)*2.5,cos(t*1.7+fi*1.3)*2.5,sin(t*0.9+fi*3.7)*2.5);
+    d=min(d,length(p-c)-0.9);
+  }
+  return d;
+}
+vec2 mapAct3(vec3 p){
+  // mirror floor at y=-4
+  float dFloor=p.y+4.0;
+  // cathedral columns (fluted)
+  float colR=length(p.xz);
+  float colAng=atan(p.z,p.x);
+  float colDist=abs(colR-16.0)-1.5;
+  // fluting
+  colDist+=0.3*sin(colAng*24.0);
+  // only place columns at intervals
+  float colMask=step(0.5,fract(colAng/TAU*8.0+0.5));
+  colDist=mix(1e9,colDist,colMask);
+  // vaulted ceiling
+  float dCeil=-(p.y-14.0+length(p.xz)*0.15);
+  // central sculpture
+  vec3 sp=p-vec3(0.0,2.0,0.0);
+  sp.xz=rot(uTime*0.5)*sp.xz;
+  float morph=sin(uTime*0.8)*0.5+0.5;
+  float dSculpt;
+  if(morph<0.33) dSculpt=sdTorusKnot(sp,uTime);
+  else if(morph<0.66) dSculpt=sdGlenz(sp,uTime);
+  else dSculpt=sdMeta(sp,uTime);
+  // gyro rings
+  vec3 rp=sp;
+  rp.xy=rot(uTime*1.1)*rp.xy;
+  float dRing1=abs(length(rp.xy)-4.5)-0.25;
+  rp=sp; rp.yz=rot(-uTime*0.9)*rp.yz;
+  float dRing2=abs(length(rp.yz)-5.0)-0.25;
+  float d=min(dFloor,min(colDist,min(dCeil,min(dSculpt,min(dRing1,dRing2)))));
+  float mat=0.0;
+  if(dFloor<d && dFloor<colDist && dFloor<dCeil) mat=1.0; // mirror floor
+  else if(dSculpt<d && dSculpt<dRing1 && dSculpt<dRing2) mat=2.0; // sculpture emissive
+  else if(dRing1<d || dRing2<d) mat=3.0; // rings
+  else mat=0.0;
+  return vec2(d,mat);
+}
+
+/* =========================================================================
+   ACT IV — COPPERBAR FINALE & SINE-SCROLLER
+   ========================================================================= */
+vec2 mapAct4(vec3 p){
+  // mirror sea at y=0
+  float dSea=p.y;
+  // distant mountains
+  float mtn=fbm(vec3(p.xz*0.02,0.0))*30.0-5.0;
+  float dMtn=p.y-mtn;
+  // ziggurat citadel
+  vec3 zp=p-vec3(0.0,0.0,-60.0);
+  float zig=1e9;
+  for(int i=0;i<6;i++){
+    float fi=float(i);
+    float s=8.0-fi*1.2;
+    float h=fi*2.0;
+    vec3 q=abs(zp-vec3(0.0,h,0.0))-vec3(s,h*0.5+1.0,s);
+    zig=min(zig,max(max(q.x,q.y),q.z));
+  }
+  // twin sky beams
+  float beam1=length(zp.xz-vec2(-3.0,0.0))-0.4;
+  float beam2=length(zp.xz-vec2( 3.0,0.0))-0.4;
+  beam1=max(beam1,-(zp.y-40.0));
+  beam2=max(beam2,-(zp.y-40.0));
+  float d=min(dSea,min(dMtn,min(zig,min(beam1,beam2))));
+  float mat=0.0;
+  if(dSea<d && dSea<dMtn) mat=1.0; // sea
+  else if(zig<d) mat=2.0;          // citadel
+  else if(beam1<d || beam2<d) mat=3.0; // beams
+  else mat=0.0;
+  return vec2(d,mat);
+}
+
+/* =========================================================================
+   DISPATCH MAP
+   ========================================================================= */
+vec2 mapScene(vec3 p){
+  if(uAct==0) return mapAct1(p);
+  if(uAct==1) return mapAct2(p);
+  if(uAct==2) return mapAct3(p);
+  return mapAct4(p);
+}
+
+/* ---------- voxel-quantized normal ---------- */
+vec3 calcNormal(vec3 p){
+  float e=0.15;
+  vec2 h=vec2(e,0.0);
+  return normalize(vec3(
+    mapScene(p+h.xyy).x-mapScene(p-h.xyy).x,
+    mapScene(p+h.yxy).x-mapScene(p-h.yxy).x,
+    mapScene(p+h.yyx).x-mapScene(p-h.yyx).x));
+}
+
+/* ---------- soft shadow ---------- */
+float softShadow(vec3 ro,vec3 rd,float mint,float maxt){
+  float res=1.0,t=mint;
+  for(int i=0;i<48;i++){
+    float h=mapScene(ro+rd*t).x;
+    res=min(res,10.0*h/t);
+    t+=clamp(h,0.05,1.5);
+    if(res<0.01||t>maxt) break;
+  }
+  return clamp(res,0.0,1.0);
+}
+
+/* ---------- ambient occlusion ---------- */
+float calcAO(vec3 p,vec3 n){
+  float occ=0.0,sca=1.0;
+  for(int i=0;i<5;i++){
+    float h=0.02+0.12*float(i)/4.0;
+    float d=mapScene(p+n*h).x;
+    occ+=(h-d)*sca;
+    sca*=0.85;
+  }
+  return clamp(1.0-2.0*occ,0.0,1.0);
+}
+
+/* ---------- material shading ---------- */
+vec3 shadeMaterial(vec3 p,vec3 n,vec3 rd,float mat,float ao,float shad){
+  vec3 col=vec3(0.0);
+  vec3 lightDir=normalize(vec3(0.6,0.8,0.3));
+  float diff=max(dot(n,lightDir),0.0);
+  float spec=pow(max(dot(reflect(-lightDir,n),-rd),0.0),32.0);
+
+  if(mat<0.5){
+    // rock / titanium
+    vec3 base=vec3(0.18,0.20,0.26);
+    if(uAct==1) base=vec3(0.25,0.28,0.34); // tunnel titanium
+    if(uAct==2) base=vec3(0.10,0.10,0.14); // cathedral dark stone
+    if(uAct==3) base=vec3(0.15,0.12,0.20); // mountains
+    // procedural 8x8 pixel-art surface detail
+    vec3 q=floor(p*2.0);
+    float px=hash13(q);
+    base*=0.7+0.6*px;
+    col=base*(0.25+0.75*diff)*ao*shad;
+    col+=vec3(0.4,0.5,0.7)*spec*0.3*shad;
+  }
+  else if(mat<1.5){
+    // reflective surface (river / mirror floor / sea)
+    vec3 refl=reflect(rd,n);
+    vec3 rcol=vec3(0.0);
+    // cheap secondary reflection: sample sky + scene color
+    float sky=clamp(refl.y*0.5+0.5,0.0,1.0);
+    rcol=mix(vec3(0.05,0.02,0.12),vec3(0.3,0.5,0.9),sky);
+    // add scene tint
+    rcol+=pal(uTime*0.1+refl.x*0.2)*0.3;
+    float fres=pow(1.0-max(dot(n,-rd),0.0),3.0);
+    col=mix(vec3(0.02,0.05,0.08),rcol,0.4+0.6*fres);
+    col+=vec3(0.2,0.6,0.8)*spec*0.5;
+    // turquoise plasma river tint for act I
+    if(uAct==0) col=mix(col,vec3(0.0,0.8,0.9),0.4);
+  }
+  else if(mat<2.5){
+    // emissive (neon trim, bobs, sculpture, citadel)
+    vec3 em=pal(uTime*0.3+p.x*0.05+p.y*0.03);
+    if(uAct==1) em=pal(float(int(p.z*0.5+uTime*2.0))/12.0);
+    if(uAct==2) em=mix(vec3(0.2,0.8,1.0),vec3(1.0,0.3,0.8),0.5+0.5*sin(uTime*2.0));
+    if(uAct==3) em=vec3(1.0,0.6,0.2);
+    col=em*(1.5+uBeat*2.0);
+  }
+  else{
+    // magma / beams / special
+    vec3 em=vec3(1.0,0.3,0.05)*(1.0+uBeat);
+    if(uAct==3) em=vec3(0.4,0.8,1.0)*(1.5+uBeat);
+    col=em*2.0;
+  }
+  return col;
+}
+
+/* ---------- sky / background ---------- */
+vec3 skyColor(vec3 rd){
+  float y=clamp(rd.y*0.5+0.5,0.0,1.0);
+  vec3 top=vec3(0.02,0.01,0.08);
+  vec3 hor=vec3(0.35,0.10,0.35);
+  vec3 col=mix(hor,top,pow(y,0.7));
+  // Amiga raster copperbars in twilight sky
+  if(uAct==0||uAct==3){
+    float bar=sin(rd.y*40.0-uGlobal*3.0);
+    float bars=smoothstep(0.7,1.0,bar);
+    vec3 barCol=pal(rd.y*2.0+uGlobal*0.1);
+    col+=barCol*bars*0.6;
+  }
+  // synthwave sun for act IV
+  if(uAct==3){
+    vec3 sunDir=normalize(vec3(0.0,0.15,-1.0));
+    float sd=max(dot(rd,sunDir),0.0);
+    float sun=smoothstep(0.995,0.999,sd);
+    // striped sun
+    float stripes=step(0.5,fract(rd.y*80.0-uGlobal*2.0));
+    col+=vec3(1.0,0.4,0.6)*sun*(0.5+0.5*stripes)*2.0;
+    col+=vec3(1.0,0.3,0.5)*pow(sd,64.0)*0.5;
+  }
+  // stars
+  vec3 sp=floor(rd*200.0);
+  float star=hash13(sp);
+  if(star>0.998) col+=vec3(0.8,0.9,1.0)*(star-0.998)*500.0;
+  return col;
+}
+
+/* ---------- volumetric searchlight beams (act I) ---------- */
+vec3 addBeams(vec3 ro,vec3 rd){
+  vec3 acc=vec3(0.0);
+  for(int i=0;i<3;i++){
+    float fi=float(i);
+    vec3 bp=vec3(sin(uTime*0.3+fi*2.1)*30.0,20.0,cos(uTime*0.2+fi*1.7)*40.0-20.0);
+    vec3 bd=normalize(vec3(sin(uTime*0.5+fi),-0.6,cos(uTime*0.4+fi*2.0)));
+    // distance from ray to beam line
+    vec3 w=ro-bp;
+    float b=dot(w,bd);
+    vec3 closest=w-b*bd;
+    float d=length(closest-rd*dot(closest,rd));
+    float beam=exp(-d*d*0.5)*0.15;
+    acc+=pal(fi*0.3+uTime*0.1)*beam;
+  }
+  return acc;
+}
+
+/* =========================================================================
+   MAIN
+   ========================================================================= */
+void main(){
+  vec2 uv=(vUV*2.0-1.0);
+  uv.x*=uRes.x/uRes.y;
+
+  // camera ray
+  vec3 ro=uCamPos;
+  vec3 rd=normalize(uCamMat*vec3(uv*uFov*uZoom,-1.0));
+
+  // user orbit offset applied to camera matrix already; add slight roll
+  float roll=sin(uGlobal*0.3)*0.05+uOrbit*0.1;
+  rd.xy=rot(roll)*rd.xy;
+
+  // raymarch
+  float t=0.1;
+  float mat=-1.0;
+  vec3 p=ro;
+  bool hit=false;
+  for(int i=0;i<128;i++){
+    p=ro+rd*t;
+    vec2 res=mapScene(p);
+    if(res.x<0.002*t){ hit=true; mat=res.y; break; }
+    t+=res.x*0.8;
+    if(t>120.0) break;
+  }
+
+  vec3 col;
+  if(hit){
+    vec3 n=calcNormal(p);
+    float ao=calcAO(p,n);
+    vec3 lightDir=normalize(vec3(0.6,0.8,0.3));
+    float shad=softShadow(p+n*0.05,lightDir,0.05,40.0);
+    col=shadeMaterial(p,n,rd,mat,ao,shad);
+    // fog
+    float fog=1.0-exp(-t*0.012);
+    col=mix(col,skyColor(rd),fog*0.7);
+    // distance fade
+    col*=exp(-t*0.008);
+  }else{
+    col=skyColor(rd);
+  }
+
+  // volumetric beams act I
+  if(uAct==0) col+=addBeams(ro,rd);
+
+  // beat pulse global tint
+  col*=1.0+uBeat*0.15;
+
+  // transition flash
+  col=mix(col,vec3(1.0),uFlash);
+
+  // vignette
+  float vig=1.0-0.35*dot(uv*0.5,uv*0.5);
+  col*=vig;
+
+  // HDR output + bloom extraction
+  outColor=vec4(col,1.0);
+  float lum=dot(col,vec3(0.299,0.587,0.114));
+  outBloom=vec4(col*smoothstep(0.7,1.5,lum),1.0);
+}`;
+
+/* =========================================================================
+   BLOOM PASSES (separable gaussian, 2 passes H + V)
+   ========================================================================= */
+const FS_BLOOM=`#version 300 es
+precision highp float;
+in vec2 vUV;
+layout(location=0) out vec4 outColor;
+uniform sampler2D uTex;
+uniform vec2 uDir;      // texel step direction
+uniform vec2 uRes;
+void main(){
+  vec2 texel=1.0/uRes;
+  vec3 sum=vec3(0.0);
+  float wsum=0.0;
+  for(int i=-6;i<=6;i++){
+    float fi=float(i);
+    float w=exp(-fi*fi/18.0);
+    vec2 off=uDir*texel*fi*2.0;
+    sum+=texture(uTex,vUV+off).rgb*w;
+    wsum+=w;
+  }
+  outColor=vec4(sum/wsum,1.0);
+}`;
+
+/* =========================================================================
+   COMPOSITE + CRT + TONEMAP PASS
+   ========================================================================= */
+const FS_COMP=`#version 300 es
+precision highp float;
+in vec2 vUV;
+layout(location=0) out vec4 outColor;
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+uniform float uTime;
+uniform float uCRT;      // 0..1 toggle
+uniform vec2  uRes;
+
+/* ACES filmic tonemap */
+vec3 aces(vec3 x){
+  const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14;
+  return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0);
+}
+
+float hash12(vec2 p){
+  vec3 p3=fract(vec3(p.xyx)*0.1031);
+  p3+=dot(p3,p3.yzx+33.33);
+  return fract((p3.x+p3.y)*p3.z);
+}
+
+void main(){
+  vec2 uv=vUV;
+  vec3 col=vec3(0.0);
+
+  if(uCRT>0.5){
+    // barrel distortion
+    vec2 cc=uv-0.5;
+    float dist=dot(cc,cc);
+    uv=uv+cc*dist*0.12;
+    // scanlines
+    float scan=sin(uv.y*uRes.y*3.14159)*0.5+0.5;
+    scan=mix(1.0,scan,0.35);
+    // chromatic aberration
+    float ca=0.0015+dist*0.004;
+    vec3 sc;
+    sc.r=texture(uScene,uv+vec2(ca,0.0)).r;
+    sc.g=texture(uScene,uv).g;
+    sc.b=texture(uScene,uv-vec2(ca,0.0)).b;
+    vec3 bl;
+    bl.r=texture(uBloom,uv+vec2(ca,0.0)).r;
+    bl.g=texture(uBloom,uv).g;
+    bl.b=texture(uBloom,uv-vec2(ca,0.0)).b;
+    col=sc+bl*0.8;
+    col*=scan;
+    // phosphor mask
+    float mask=mod(floor(uv.x*uRes.x/2.0),3.0);
+    vec3 maskCol=vec3(1.0);
+    if(mask<1.0) maskCol=vec3(1.0,0.85,0.85);
+    else if(mask<2.0) maskCol=vec3(0.85,1.0,0.85);
+    else maskCol=vec3(0.85,0.85,1.0);
+    col*=mix(vec3(1.0),maskCol,0.25);
+    // noise
+    col+=(hash12(uv*uRes+uTime)-0.5)*0.03;
+    // vignette + curvature black border
+    float vig=smoothstep(0.9,0.3,dist*1.6);
+    col*=vig;
+    if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) col=vec3(0.0);
+  }else{
+    col=texture(uScene,uv).rgb+texture(uBloom,uv).rgb*0.8;
+  }
+
+  // ACES tonemap + gamma
+  col=aces(col*1.1);
+  col=pow(col,vec3(1.0/2.2));
+
+  // subtle dither
+  col+=(hash12(uv*uRes+fract(uTime))-0.5)/255.0;
+
+  outColor=vec4(col,1.0);
+}`;
+
+/* =========================================================================
+   BUILD PROGRAMS
+   ========================================================================= */
+const progMain=program(VS_QUAD,FS_MAIN);
+const progBloom=program(VS_QUAD,FS_BLOOM);
+const progComp=program(VS_QUAD,FS_COMP);
+
+/* fullscreen quad VAO */
+const quadVAO=gl.createVertexArray();
+gl.bindVertexArray(quadVAO);
+const quadBuf=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1, 1,-1, -1,1, 1,1]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+gl.bindVertexArray(null);
+
+/* =========================================================================
+   RENDER TARGETS
+   ========================================================================= */
+let rtScene=null,rtBloomA=null,rtBloomB=null,rtW=0,rtH=0;
+
+function makeRT(w,h,mrt){
+  const tex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  if(mrt){
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+    const tex2=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,tex2);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    const fb=gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,tex2,0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    return {fb,tex,tex2,w,h};
+  }else{
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    const fb=gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    return {fb,tex,w,h};
+  }
+}
+function destroyRT(rt){ if(!rt)return; gl.deleteFramebuffer(rt.fb); gl.deleteTexture(rt.tex); if(rt.tex2)gl.deleteTexture(rt.tex2); }
+
+function resizeRT(w,h){
+  if(w===rtW&&h===rtH&&rtScene) return;
+  rtW=w;rtH=h;
+  destroyRT(rtScene);destroyRT(rtBloomA);destroyRT(rtBloomB);
+  const bw=Math.max(1,Math.floor(w/2)), bh=Math.max(1,Math.floor(h/2));
+  rtScene=makeRT(w,h,true);
+  rtBloomA=makeRT(bw,bh,false);
+  rtBloomB=makeRT(bw,bh,false);
+}
+
+/* =========================================================================
+   UNIFORM LOCATIONS (cached)
+   ========================================================================= */
+function U(p,name){ return gl.getUniformLocation(p,name); }
+const uM={
+  res:U(progMain,'uRes'), time:U(progMain,'uTime'), global:U(progMain,'uGlobal'),
+  act:U(progMain,'uAct'), beat:U(progMain,'uBeat'), bar:U(progMain,'uBar'),
+  camPos:U(progMain,'uCamPos'), camMat:U(progMain,'uCamMat'), fov:U(progMain,'uFov'),
+  orbit:U(progMain,'uOrbit'), zoom:U(progMain,'uZoom'), flash:U(progMain,'uFlash')
+};
+const uB={ tex:U(progBloom,'uTex'), dir:U(progBloom,'uDir'), res:U(progBloom,'uRes') };
+const uC={
+  scene:U(progComp,'uScene'), bloom:U(progComp,'uBloom'),
+  time:U(progComp,'uTime'), crt:U(progComp,'uCRT'), res:U(progComp,'uRes')
+};
+
+/* =========================================================================
+   CAMERA / ACT CHOREOGRAPHY
+   ========================================================================= */
+const ACT_NAMES=['VOXEL SPACE OVERDRIVE','THE PLASMA WORMHOLE','GLENZ MONOLITH & MIRROR HALL','COPPERBAR FINALE'];
+const ACT_DUR=15.0;
+const TOTAL_DUR=60.0;
+
+let state={
+  time:0,          // global time 0..60
+  act:0,
+  paused:false,
+  orbit:0,
+  zoom:1.0,
+  hudVisible:true,
+  crt:true,
+  audioOn:false,
+  dragging:false,
+  lastX:0,lastY:0,
+  camYaw:0,camPitch:0,
+  userYaw:0,userPitch:0,userDist:1.0
+};
+
+/* deterministic beat envelope from global time (128 BPM => beat = 60/128 = 0.46875s) */
+const BPM=128;
+const BEAT=60.0/BPM;
+function beatEnv(t){
+  const bt=t/BEAT;
+  const frac=bt-Math.floor(bt);
+  // kick envelope: sharp attack, exponential decay
+  return Math.exp(-frac*6.0);
+}
+function barEnv(t){
+  const bars=t/(BEAT*4.0);
+  const frac=bars-Math.floor(bars);
+  return Math.exp(-frac*3.0);
+}
+
+/* camera per act — returns {pos, target, fov} */
+function getCamera(act,lt,gt){
+  const beat=beatEnv(gt);
+  let pos=[0,0,0], tgt=[0,0,0], fov=1.2;
+
+  if(act===0){
+    // low-altitude banking flight down canyon (river along -z)
+    const speed=28.0;
+    const z=-lt*speed;
+    const x=Math.sin(lt*0.4)*6.0;
+    const y=2.0+Math.sin(lt*0.7)*1.5+beat*0.5;
+    pos=[x,y,z];
+    // look ahead with banking
+    const bank=Math.sin(lt*0.4)*0.3;
+    tgt=[x+Math.sin(lt*0.4+0.5)*8.0, y-1.0+bank*4.0, z-30.0];
+    fov=1.35;
+  }
+  else if(act===1){
+    // corkscrew plunge down tunnel
+    const z=-lt*45.0;
+    const a=lt*2.2;
+    const r=4.0+Math.sin(lt*1.3)*2.0;
+    pos=[Math.cos(a)*r,Math.sin(a)*r,z];
+    tgt=[Math.cos(a+0.6)*r*0.5,Math.sin(a+0.6)*r*0.5,z-20.0];
+    fov=1.5;
+  }
+  else if(act===2){
+    // low-angle orbit around central sculpture
+    const a=lt*0.5+0.5;
+    const r=14.0+Math.sin(lt*0.3)*3.0;
+    pos=[Math.cos(a)*r, 1.5+Math.sin(lt*0.4)*2.0, Math.sin(a)*r];
+    tgt=[0,2.0,0];
+    fov=1.1;
+  }
+  else{
+    // panoramic ocean vista, slow push-in
+    const z=-lt*3.0;
+    pos=[Math.sin(lt*0.2)*4.0, 3.0+Math.sin(lt*0.3)*1.0, z+10.0];
+    tgt=[0, 4.0, -60.0];
+    fov=1.25;
+  }
+
+  // apply user orbit / zoom offsets
+  const dx=pos[0]-tgt[0], dy=pos[1]-tgt[1], dz=pos[2]-tgt[2];
+  let dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
+  let yaw=Math.atan2(dx,dz)+state.userYaw+state.orbit;
+  let pitch=Math.asin(clamp(dy/dist,-1,1))+state.userPitch;
+  dist*=state.userDist*state.zoom;
+  pos=[
+    tgt[0]+Math.sin(yaw)*Math.cos(pitch)*dist,
+    tgt[1]+Math.sin(pitch)*dist,
+    tgt[2]+Math.cos(yaw)*Math.cos(pitch)*dist
+  ];
+  return {pos,tgt,fov};
+}
+
+/* build camera basis matrix (right, up, forward) as mat3 column-major */
+function camMatrix(pos,tgt){
+  let f=[tgt[0]-pos[0],tgt[1]-pos[1],tgt[2]-pos[2]];
+  let fl=Math.hypot(f[0],f[1],f[2]); f=[f[0]/fl,f[1]/fl,f[2]/fl];
+  let up=[0,1,0];
+  let r=[f[1]*up[2]-f[2]*up[1], f[2]*up[0]-f[0]*up[2], f[0]*up[1]-f[1]*up[0]];
+  let rl=Math.hypot(r[0],r[1],r[2]);
+  if(rl<1e-5){ r=[1,0,0]; rl=1; }
+  r=[r[0]/rl,r[1]/rl,r[2]/rl];
+  let u=[r[1]*f[2]-r[2]*f[1], r[2]*f[0]-r[0]*f[2], r[0]*f[1]-r[1]*f[0]];
+  // mat3 column-major: columns are right, up, -forward (camera looks down -z)
+  return new Float32Array([
+    r[0],r[1],r[2],
+    u[0],u[1],u[2],
+    -f[0],-f[1],-f[2]
+  ]);
+}
+
+/* =========================================================================
+   WEB AUDIO — 128 BPM tracker synth
+   ========================================================================= */
+const Audio={
+  ctx:null, master:null, started:false, enabled:false,
+  nextNoteTime:0, step:0, timer:null,
+  init(){
+    if(this.ctx) return;
+    const AC=window.AudioContext||window.webkitAudioContext;
+    this.ctx=new AC();
+    this.master=this.ctx.createGain();
+    this.master.gain.value=0.0;
+    this.master.connect(this.ctx.destination);
+    // simple reverb-ish delay
+    this.delay=this.ctx.createDelay(0.5);
+    this.delay.delayTime.value=BEAT*0.75;
+    this.fb=this.ctx.createGain(); this.fb.gain.value=0.25;
+    this.delay.connect(this.fb); this.fb.connect(this.delay);
+    this.delay.connect(this.master);
+  },
+  start(){
+    this.init();
+    if(this.ctx.state==='suspended') this.ctx.resume();
+    this.enabled=true;
+    this.master.gain.setTargetAtTime(0.5,this.ctx.currentTime,0.1);
+    this.nextNoteTime=this.ctx.currentTime+0.05;
+    this.step=0;
+    if(this.timer) clearInterval(this.timer);
+    this.timer=setInterval(()=>this.scheduler(),25);
+  },
+  stop(){
+    this.enabled=false;
+    if(this.master) this.master.gain.setTargetAtTime(0.0,this.ctx.currentTime,0.05);
+    if(this.timer){ clearInterval(this.timer); this.timer=null; }
+  },
+  scheduler(){
+    if(!this.enabled) return;
+    const spb=BEAT/4.0; // 16th note
+    while(this.nextNoteTime<this.ctx.currentTime+0.12){
+      this.playStep(this.step,this.nextNoteTime);
+      this.nextNoteTime+=spb;
+      this.step=(this.step+1)%(16*16); // 16 bars of 16 steps
+    }
+  },
+  /* --- instruments --- */
+  kick(t){
+    const c=this.ctx;
+    const o=c.createOscillator(), g=c.createGain();
+    o.type='sine';
+    o.frequency.setValueAtTime(150,t);
+    o.frequency.exponentialRampToValueAtTime(45,t+0.12);
+    g.gain.setValueAtTime(1.0,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.28);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t+0.3);
+  },
+  snare(t){
+    const c=this.ctx;
+    const len=0.18;
+    const buf=c.createBuffer(1,c.sampleRate*len,c.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.exp(-i/d.length*6);
+    const src=c.createBufferSource(); src.buffer=buf;
+    const f=c.createBiquadFilter(); f.type='highpass'; f.frequency.value=1200;
+    const g=c.createGain(); g.gain.value=0.5;
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t);
+    // body
+    const o=c.createOscillator(), og=c.createGain();
+    o.type='triangle'; o.frequency.setValueAtTime(180,t);
+    o.frequency.exponentialRampToValueAtTime(120,t+0.1);
+    og.gain.setValueAtTime(0.4,t); og.gain.exponentialRampToValueAtTime(0.001,t+0.12);
+    o.connect(og); og.connect(this.master);
+    o.start(t); o.stop(t+0.13);
+  },
+  hat(t,open){
+    const c=this.ctx;
+    const len=open?0.12:0.04;
+    const buf=c.createBuffer(1,c.sampleRate*len,c.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.exp(-i/d.length*(open?3:12));
+    const src=c.createBufferSource(); src.buffer=buf;
+    const f=c.createBiquadFilter(); f.type='highpass'; f.frequency.value=7000;
+    const g=c.createGain(); g.gain.value=open?0.18:0.12;
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t);
+  },
+  bass(t,freq,dur){
+    const c=this.ctx;
+    const o=c.createOscillator(), g=c.createGain(), f=c.createBiquadFilter();
+    o.type='sawtooth'; o.frequency.value=freq;
+    f.type='lowpass';
+    f.frequency.setValueAtTime(200,t);
+    f.frequency.exponentialRampToValueAtTime(1800,t+0.03);
+    f.frequency.exponentialRampToValueAtTime(300,t+dur);
+    f.Q.value=8;
+    g.gain.setValueAtTime(0.0,t);
+    g.gain.linearRampToValueAtTime(0.35,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    o.connect(f); f.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t+dur+0.02);
+  },
+  arp(t,freq,dur){
+    const c=this.ctx;
+    const o=c.createOscillator(), g=c.createGain();
+    o.type='square'; o.frequency.value=freq;
+    g.gain.setValueAtTime(0.0,t);
+    g.gain.linearRampToValueAtTime(0.09,t+0.005);
+    g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    o.connect(g); g.connect(this.master); g.connect(this.delay);
+    o.start(t); o.stop(t+dur+0.02);
+  },
+  lead(t,freq,dur){
+    const c=this.ctx;
+    for(let d=0;d<2;d++){
+      const o=c.createOscillator(), g=c.createGain();
+      o.type='sawtooth';
+      o.frequency.value=freq*(d===0?1.0:1.006);
+      g.gain.setValueAtTime(0.0,t);
+      g.gain.linearRampToValueAtTime(0.06,t+0.02);
+      g.gain.setValueAtTime(0.06,t+dur*0.7);
+      g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+      o.connect(g); g.connect(this.master); g.connect(this.delay);
+      o.start(t); o.stop(t+dur+0.02);
+    }
+  },
+  /* --- pattern --- */
+  playStep(step,t){
+    const bar=Math.floor(step/16)%16;
+    const s=step%16;
+    // chord progression (Am F C G) per 4 bars
+    const roots=[55.0,43.65,65.41,49.0]; // A1 F1 C2 G1
+    const root=roots[Math.floor(bar/4)%4];
+    const chordType=Math.floor(bar/4)%4;
+    const chords=[[0,3,7],[0,4,7],[0,4,7],[0,4,7]]; // min, maj, maj, maj
+    const chord=chords[chordType];
+
+    // kick on 0,4,8,12 (+ extra on 14 sometimes)
+    if(s%4===0) this.kick(t);
+    if(s===14&&bar%2===1) this.kick(t);
+
+    // snare on 4,12
+    if(s===4||s===12) this.snare(t);
+
+    // hats on every 2nd 16th, open on offbeats
+    if(s%2===0) this.hat(t,s%4===2);
+
+    // acid bassline — 16th note pattern
+    const bassPat=[0,0,12,0, 0,7,0,12, 0,0,12,0, 7,0,12,0];
+    if(s%2===0||s===7||s===15){
+      const semi=bassPat[s];
+      const f=root*Math.pow(2,semi/12);
+      this.bass(t,f,BEAT/4*0.9);
+    }
+
+    // fast 16th arpeggio
+    const arpNotes=[0,1,2,1, 0,1,2,1, 0,1,2,1, 2,1,0,1];
+    const ai=arpNotes[s];
+    const semi=chord[ai%chord.length]+12*(ai>=chord.length?1:0)+12;
+    const af=root*4*Math.pow(2,semi/12);
+    this.arp(t,af,BEAT/4*0.8);
+
+    // lead melody — sparse, every bar on certain steps
+    if(bar%2===0 && (s===0||s===6||s===10)){
+      const leadPat=[12,15,19,17, 12,15,19,22];
+      const li=(bar*3+s)%leadPat.length;
+      const lf=root*4*Math.pow(2,leadPat[li]/12);
+      this.lead(t,lf,BEAT*0.9);
+    }
+  }
+};
+
+/* =========================================================================
+   HUD
+   ========================================================================= */
+const hudEl=document.getElementById('hud');
+const actNameEl=document.getElementById('actname');
+const timerEl=document.getElementById('timer');
+const fpsEl=document.getElementById('fps');
+const specEl=document.getElementById('spec');
+const bAudio=document.getElementById('bAudio');
+const bCRT=document.getElementById('bCRT');
+const bPause=document.getElementById('bPause');
+const bReset=document.getElementById('bReset');
+
+// build spectrum bars
+const SPEC_BARS=8;
+const specBars=[];
+for(let i=0;i<SPEC_BARS;i++){
+  const b=document.createElement('i');
+  specEl.appendChild(b);
+  specBars.push(b);
+}
+
+document.querySelectorAll('.btn.act').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const idx=parseInt(btn.dataset.act,10);
+    setAct(idx);
+  });
+});
+bAudio.addEventListener('click',toggleAudio);
+bCRT.addEventListener('click',toggleCRT);
+bPause.addEventListener('click',togglePause);
+bReset.addEventListener('click',resetCam);
+
+function toggleAudio(){
+  state.audioOn=!state.audioOn;
+  if(state.audioOn) Audio.start(); else Audio.stop();
+  bAudio.classList.toggle('on',state.audioOn);
+}
+function toggleCRT(){
+  state.crt=!state.crt;
+  bCRT.classList.toggle('on',state.crt);
+}
+function togglePause(){
+  state.paused=!state.paused;
+  bPause.classList.toggle('on',state.paused);
+  bPause.textContent=state.paused?'RESUME':'PAUSE';
+}
+function resetCam(){
+  state.userYaw=0; state.userPitch=0; state.userDist=1.0; state.orbit=0; state.zoom=1.0;
+}
+function setAct(idx){
+  idx=clamp(idx,0,3);
+  state.act=idx;
+  state.time=idx*ACT_DUR;
+  document.querySelectorAll('.btn.act').forEach((b,i)=>b.classList.toggle('on',i===idx));
+}
+function setHudVisible(v){
+  state.hudVisible=v;
+  hudEl.classList.toggle('hidden',!v);
+}
+
+/* mouse drag / zoom free-cam */
+canvas.addEventListener('mousedown',e=>{
+  state.dragging=true; state.lastX=e.clientX; state.lastY=e.clientY;
+});
+window.addEventListener('mouseup',()=>{ state.dragging=false; });
+window.addEventListener('mousemove',e=>{
+  if(!state.dragging) return;
+  const dx=e.clientX-state.lastX, dy=e.clientY-state.lastY;
+  state.lastX=e.clientX; state.lastY=e.clientY;
+  state.userYaw-=dx*0.005;
+  state.userPitch=clamp(state.userPitch+dy*0.005,-1.2,1.2);
+});
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  state.userDist=clamp(state.userDist*(1.0+e.deltaY*0.001),0.3,4.0);
+},{passive:false});
+
+/* keyboard */
+window.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(k==='m') toggleAudio();
+  else if(k==='c') toggleCRT();
+  else if(k==='p'||k===' ') { e.preventDefault(); togglePause(); }
+  else if(k==='r') resetCam();
+  else if(k==='h') setHudVisible(!state.hudVisible);
+  else if(k>='1'&&k<='4') setAct(parseInt(k,10)-1);
+});
+
+/* =========================================================================
+   RESIZE
+   ========================================================================= */
+let cssW=0,cssH=0,dpr=1;
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  cssW=window.innerWidth; cssH=window.innerHeight;
+  const w=Math.floor(cssW*dpr), h=Math.floor(cssH*dpr);
+  if(canvas.width!==w||canvas.height!==h){
+    canvas.width=w; canvas.height=h;
+    resizeRT(w,h);
+  }
+}
+window.addEventListener('resize',resize);
+resize();
+
+/* =========================================================================
+   RENDER LOOP
+   ========================================================================= */
+let lastT=performance.now();
+let fpsAccum=0,fpsCount=0,fpsTimer=0;
+let smoothFps=60;
+
+function render(now){
+  requestAnimationFrame(render);
+  const dt=Math.min((now-lastT)/1000,0.1);
+  lastT=now;
+
+  // advance time
+  if(!state.paused){
+    state.time+=dt;
+    if(state.time>=TOTAL_DUR) state.time-=TOTAL_DUR;
+  }
+  const gt=state.time;
+  const act=Math.min(3,Math.floor(gt/ACT_DUR));
+  if(act!==state.act){
+    state.act=act;
+    document.querySelectorAll('.btn.act').forEach((b,i)=>b.classList.toggle('on',i===act));
+  }
+  const lt=gt-act*ACT_DUR; // local act time 0..15
+
+  // beat envelopes (deterministic from global time)
+  const beat=beatEnv(gt);
+  const bar=barEnv(gt);
+
+  // transition flash near act boundaries
+  let flash=0;
+  const boundaryDist=Math.min(lt,ACT_DUR-lt);
+  if(boundaryDist<0.35) flash=(1.0-boundaryDist/0.35)*0.85;
+
+  // camera
+  const cam=getCamera(act,lt,gt);
+  const camMat=camMatrix(cam.pos,cam.tgt);
+
+  const W=canvas.width,H=canvas.height;
+  gl.viewport(0,0,W,H);
+
+  /* ---- PASS 1: main scene (MRT: color + bloom extract) ---- */
+  gl.bindFramebuffer(gl.FRAMEBUFFER,rtScene.fb);
+  gl.viewport(0,0,W,H);
+  gl.useProgram(progMain);
+  gl.uniform2f(uM.res,W,H);
+  gl.uniform1f(uM.time,lt);
+  gl.uniform1f(uM.global,gt);
+  gl.uniform1i(uM.act,act);
+  gl.uniform1f(uM.beat,beat);
+  gl.uniform1f(uM.bar,bar);
+  gl.uniform3f(uM.camPos,cam.pos[0],cam.pos[1],cam.pos[2]);
+  gl.uniformMatrix3fv(uM.camMat,false,camMat);
+  gl.uniform1f(uM.fov,cam.fov);
+  gl.uniform1f(uM.orbit,state.orbit);
+  gl.uniform1f(uM.zoom,state.zoom);
+  gl.uniform1f(uM.flash,flash);
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+
+  /* ---- PASS 2: bloom horizontal ---- */
+  const bw=rtBloomA.w,bh=rtBloomA.h;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,rtBloomA.fb);
+  gl.viewport(0,0,bw,bh);
+  gl.useProgram(progBloom);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D,rtScene.tex2);
+  gl.uniform1i(uB.tex,0);
+  gl.uniform2f(uB.dir,1.0,0.0);
+  gl.uniform2f(uB.res,bw,bh);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+
+  /* ---- PASS 3: bloom vertical ---- */
+  gl.bindFramebuffer(gl.FRAMEBUFFER,rtBloomB.fb);
+  gl.viewport(0,0,bw,bh);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D,rtBloomA.tex);
+  gl.uniform1i(uB.tex,0);
+  gl.uniform2f(uB.dir,0.0,1.0);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+
+  /* ---- PASS 4: composite + CRT + tonemap to screen ---- */
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.viewport(0,0,W,H);
+  gl.useProgram(progComp);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D,rtScene.tex);
+  gl.uniform1i(uC.scene,0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D,rtBloomB.tex);
+  gl.uniform1i(uC.bloom,1);
+  gl.uniform1f(uC.time,gt);
+  gl.uniform1f(uC.crt,state.crt?1.0:0.0);
+  gl.uniform2f(uC.res,W,H);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  gl.bindVertexArray(null);
+
+  /* ---- HUD update ---- */
+  fpsAccum+=dt; fpsCount++; fpsTimer+=dt;
+  if(fpsTimer>0.5){
+    smoothFps=fpsCount/fpsAccum;
+    fpsAccum=0;fpsCount=0;fpsTimer=0;
+    fpsEl.textContent=Math.round(smoothFps)+' FPS';
+  }
+  actNameEl.textContent='ACT '+['I','II','III','IV'][act]+' — '+ACT_NAMES[act];
+  timerEl.textContent=gt.toFixed(1)+'s';
+
+  // spectrum visualizer (deterministic from beat + pseudo-random per bar)
+  for(let i=0;i<SPEC_BARS;i++){
+    const seed=Math.sin(Math.floor(gt/BEAT)*12.9898+i*78.233)*43758.5453;
+    const rnd=seed-Math.floor(seed);
+    const h=4+Math.floor((beat*0.7+rnd*0.5)*18);
+    specBars[i].style.height=Math.min(22,h)+'px';
+  }
+}
+requestAnimationFrame(render);
+
+/* =========================================================================
+   HARNESS CONTRACT
+   ========================================================================= */
+window.__VOXEL_HARNESS={
+  kind:'demoscene',
+  canvas:canvas,
+  gl:gl,
+  duration:60.0,
+  acts:ACT_NAMES,
+  setTime(sec){
+    state.time=clamp(sec,0,TOTAL_DUR-0.0001);
+    state.act=Math.min(3,Math.floor(state.time/ACT_DUR));
+    document.querySelectorAll('.btn.act').forEach((b,i)=>b.classList.toggle('on',i===state.act));
+  },
+  setAct(idx){ setAct(idx); },
+  setPaused(p){ state.paused=!!p; bPause.classList.toggle('on',state.paused); bPause.textContent=state.paused?'RESUME':'PAUSE'; },
+  setOrbitAngle(rad){ state.orbit=rad; },
+  setHudVisible(v){ setHudVisible(!!v); },
+  setSize(w,h){
+    cssW=w; cssH=h;
+    const ww=Math.floor(w*dpr), hh=Math.floor(h*dpr);
+    canvas.width=ww; canvas.height=hh;
+    canvas.style.width=w+'px'; canvas.style.height=h+'px';
+    resizeRT(ww,hh);
+  },
+  getMetrics(){
+    return {
+      fps:Math.round(smoothFps),
+      time:state.time,
+      act:state.act,
+      actName:ACT_NAMES[state.act],
+      paused:state.paused,
+      audio:state.audioOn,
+      crt:state.crt,
+      hudVisible:state.hudVisible,
+      width:canvas.width,
+      height:canvas.height,
+      drawCalls:4,
+      triangles:8
+    };
+  }
+};
+
+/* initial HUD state */
+bCRT.classList.toggle('on',state.crt);
+document.querySelectorAll('.btn.act')[0].classList.add('on');
+
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking Off</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Second Voxelity &#x27;94 (90s Voxel Demoscene) &middot; 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux &middot; <a href="/target/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-4xspark/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>
