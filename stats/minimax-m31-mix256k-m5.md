@@ -1,6 +1,6 @@
 # MiniMax-M3.1-Flash, MLX mixed 3-bit (mix256k), 144k context on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `minimax-m31-mix256k-m5`: MiniMax-M3.1-Flash, MLX mixed 3-bit (mix256k), 144k context, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX mixed 3/4-bit (mix256k), 431B params, 189.2 GiB weights, 189.2 GiB disk. Recipe: [github.com/cantkow/minimax-m31-flash-mlx-m5-ultra](https://github.com/cantkow/minimax-m31-flash-mlx-m5-ultra). Rendered from `stats/minimax-m31-mix256k-m5.json` (33 runs); aggregate tok/s, total (a stream).
+Target `minimax-m31-mix256k-m5`: MiniMax-M3.1-Flash, MLX mixed 3-bit (mix256k), 144k context, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX mixed 3/4-bit (mix256k), 431B params, 189.2 GiB weights. Recipe: [github.com/cantkow/minimax-m31-flash-mlx-m5-ultra](https://github.com/cantkow/minimax-m31-flash-mlx-m5-ultra). Rendered from `stats/minimax-m31-mix256k-m5.json` (33 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-27 23:38: run `20261027-233821-glm-vision`
 

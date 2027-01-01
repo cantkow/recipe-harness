@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B FITQ 2.0 (4.0 bpw fq4) on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `qwen4-35b-a3b-fitq2-4bpw-5090`: Qwen/Qwen4-35B-A3B FITQ 2.0 fq4 4.00 bpw (20,480 fq4 routed experts with Empirical Bayes shrunk causal Hessians, verbatim BF16 dense/attention/shared/lm_head/MTP/vision, verbatim host-mmap'd BF16 PLE; 61.03 GiB on disk), TensorFold native CUDA FITQ 2.0 on one RTX 5090 (64K BF16 KV, 1 stream, vision, thinking). Engine: TensorFold native, CUDA (FITQ 2.0). Weights: FITQ 2.0 4.0bpw (fq4), 35B-A3B params, 19.7 GiB weights, 61.0 GiB disk (19.68 GiB active GPU weights + 41.3 GiB mmap'd BF16 PLE). Rendered from `stats/qwen4-35b-a3b-fitq2-4bpw-5090.json` (1 runs); aggregate tok/s, total (a stream).
+Target `qwen4-35b-a3b-fitq2-4bpw-5090`: Qwen/Qwen4-35B-A3B FITQ 2.0 fq4 4.00 bpw (20,480 fq4 routed experts with Empirical Bayes shrunk causal Hessians, verbatim BF16 dense/attention/shared/lm_head/MTP/vision, verbatim host-mmap'd BF16 PLE; 61.03 GiB on disk), TensorFold native CUDA FITQ 2.0 on one RTX 5090 (64K BF16 KV, 1 stream, vision, thinking). Engine: TensorFold native, CUDA (FITQ 2.0). Weights: FITQ 2.0 4.0bpw (fq4), 35B-A3B params, 19.7 GiB weights (19.68 GiB active GPU weights + 41.3 GiB mmap'd BF16 PLE). Rendered from `stats/qwen4-35b-a3b-fitq2-4bpw-5090.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-23 00:44: run `20261223-004414-logic`
 

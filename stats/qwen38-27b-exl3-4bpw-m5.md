@@ -1,6 +1,6 @@
 # Qwen3.8-27B EXL3 4bpw + DFlash2 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-27b-exl3-4bpw-m5`: Qwen/Qwen3.8-27B EXL3 4bpw (mul1, native Metal quantizer, 6bpw lm_head, verbatim BF16 vision/embeddings) + z-lab DFlash2 drafter + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, 1 stream, vision). Engine: TensorFold native, Metal 4 NAX. Weights: EXL3 4.00bpw, 27.8B params, 15.7 GiB weights, 19.3 GiB disk (15.73 GiB EXL3 4.00bpw + 3.58 GiB DFlash2 drafter). Recipe: [github.com/cantkow/qwen38-27b-exl3-4bpw-metal](https://github.com/cantkow/qwen38-27b-exl3-4bpw-metal). Rendered from `stats/qwen38-27b-exl3-4bpw-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `qwen38-27b-exl3-4bpw-m5`: Qwen/Qwen3.8-27B EXL3 4bpw (mul1, native Metal quantizer, 6bpw lm_head, verbatim BF16 vision/embeddings) + z-lab DFlash2 drafter + vision, TensorFold native Metal 4 NAX on one Apple M5 Ultra (bf16 KV, 65k, 1 stream, vision). Engine: TensorFold native, Metal 4 NAX. Weights: EXL3 4.00bpw, 27.8B params, 15.7 GiB weights (15.73 GiB EXL3 4.00bpw + 3.58 GiB DFlash2 drafter). Recipe: [github.com/cantkow/qwen38-27b-exl3-4bpw-metal](https://github.com/cantkow/qwen38-27b-exl3-4bpw-metal). Rendered from `stats/qwen38-27b-exl3-4bpw-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-07 20:22: run `20261207-142258-logic`
 

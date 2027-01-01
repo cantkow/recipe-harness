@@ -1,6 +1,6 @@
 # Gemma 4 31B, MLX 4-bit + DFlash on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `gemma4-31b-m5`: Gemma 4 31B 4-bit (groups of 64), DFlash drafts, images, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX 4-bit (g64), 31B params, 17.1 GiB weights, 20.0 GiB disk (17.18 GiB 4-bit model + 2.86 GiB DFlash drafter). Rendered from `stats/gemma4-31b-m5.json` (6 runs); aggregate tok/s, total (a stream).
+Target `gemma4-31b-m5`: Gemma 4 31B 4-bit (groups of 64), DFlash drafts, images, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX 4-bit (g64), 31B params, 17.1 GiB weights (17.18 GiB 4-bit model + 2.86 GiB DFlash drafter). Rendered from `stats/gemma4-31b-m5.json` (6 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-16 08:54: run `20261016-085420-quick`
 

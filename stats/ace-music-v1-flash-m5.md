@@ -1,6 +1,6 @@
 # ACE-Music-V1-Flash on 1x Apple M5 Ultra (256 GB), macOS
 
-Target `ace-music-v1-flash-m5`: ACE-Music-V1-Flash BF16 (LM + DSpark drafter + 24L DiT + EAR-VAE2 48 kHz stereo + Music Studio UI), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: BF16 + FP32 VAE (Official), 12.7 GiB weights, 12.7 GiB disk, BF16 LM + DSpark + 24L DiT + FP32 EAR-VAE2. Recipe: [github.com/cantkow/ace-music-v1-flash-bf16-m5-ultra](https://github.com/cantkow/ace-music-v1-flash-bf16-m5-ultra). Rendered from `stats/ace-music-v1-flash-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `ace-music-v1-flash-m5`: ACE-Music-V1-Flash BF16 (LM + DSpark drafter + 24L DiT + EAR-VAE2 48 kHz stereo + Music Studio UI), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: BF16 + FP32 VAE (Official), 12.7 GiB weights (BF16 LM + DSpark + 24L DiT + FP32 EAR-VAE2). Recipe: [github.com/cantkow/ace-music-v1-flash-bf16-m5-ultra](https://github.com/cantkow/ace-music-v1-flash-bf16-m5-ultra). Rendered from `stats/ace-music-v1-flash-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-12 01:12: run `20261212-011213-ace-music`
 

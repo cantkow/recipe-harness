@@ -111,23 +111,12 @@
     return `<div class="mono" style="font-weight:600;white-space:nowrap" title="${esc(w.note || w.type || "")}">${esc(fmtGib(w.weight_gib))}</div>${sub}`;
   }
 
-  function diskSizeCell(w) {
-    if (!w || w.disk_gib === null || w.disk_gib === undefined) return `<span class="delta-neu">-</span>`;
-    const hasW = w.weight_gib !== null && w.weight_gib !== undefined;
-    const diff = hasW && (Number(w.disk_gib) - Number(w.weight_gib)) >= 1.0;
-    const sub = diff ? `<div class="mono" style="font-size:10px;color:var(--ink-muted)" title="${esc(w.note || "")}">+${esc(fmtGib(Number(w.disk_gib) - Number(w.weight_gib)))}</div>` : "";
-    return `<div class="mono" style="white-space:nowrap" title="${esc(w.note || "")}">${esc(fmtGib(w.disk_gib))}</div>${sub}`;
-  }
-
   function wtInlineSummary(w) {
     if (!w) return "";
     const parts = [];
     if (w.type_short && w.type_short !== "Unknown") parts.push(wtBadge(w));
     if (w.weight_gib !== null && w.weight_gib !== undefined) {
-      parts.push(`<span class="pill" title="${esc(w.note || "Loaded model weights")}">wt ${esc(fmtGib(w.weight_gib))}</span>`);
-    }
-    if (w.disk_gib !== null && w.disk_gib !== undefined && (w.weight_gib === null || w.weight_gib === undefined || Math.abs(Number(w.disk_gib) - Number(w.weight_gib)) >= 0.5)) {
-      parts.push(`<span class="pill" title="${esc(w.note || "Total on-disk storage")}">disk ${esc(fmtGib(w.disk_gib))}</span>`);
+      parts.push(`<span class="pill" title="${esc(w.note || "Model weights")}">wt ${esc(fmtGib(w.weight_gib))}</span>`);
     }
     return parts.join("");
   }
@@ -1012,7 +1001,6 @@
         </td>
         <td>${wtBadge(r.weights || (targetObj && targetObj.weights))}</td>
         <td class="num">${wtSizeCell(r.weights || (targetObj && targetObj.weights))}</td>
-        <td class="num">${diskSizeCell(r.weights || (targetObj && targetObj.weights))}</td>
         <td>${hwBadge({ hw_key: r.hw_key, hw_short: r.hw_short })}</td>
         <td style="white-space:nowrap"><span class="pill">${esc(r.plan)}</span> <span class="pill ${stCls}">${esc(r.status || "done")}</span></td>
         <td><div class="suite-pills">${pills.join("") || `<span class="delta-neu">-</span>`}</div></td>
@@ -1123,7 +1111,6 @@
                   <th>Model &amp; Run</th>
                   <th>Type</th>
                   <th class="num">Weights</th>
-                  <th class="num">Disk</th>
                   <th>Hardware</th>
                   <th>Plan / Status</th>
                   <th>Headline Results</th>
@@ -1440,7 +1427,6 @@
         case "model": return (t.model_name || "").toLowerCase();
         case "wtype": return ((t.weights && t.weights.type_short) || "").toLowerCase();
         case "weights": return t.weights && t.weights.weight_gib !== null && t.weights.weight_gib !== undefined ? Number(t.weights.weight_gib) : -1;
-        case "disk": return t.weights && t.weights.disk_gib !== null && t.weights.disk_gib !== undefined ? Number(t.weights.disk_gib) : -1;
         case "hw": return (t.hw_short || "").toLowerCase();
         case "c1": return primarySpeed(t, state.lbPhase) ?? (t.speech && t.speech.peak_rt ? t.speech.peak_rt : (t.speculative && t.speculative.drafted_tps ? t.speculative.drafted_tps : (t.logic ? (logicTps(t.logic.off) ?? logicTps(t.logic.thinking) ?? -1) : -1)));
         case "agg": return peakAggSpeed(t, state.lbPhase) ?? (t.speech && t.speech.peak_conc_rt ? t.speech.peak_conc_rt : -1);
@@ -1644,7 +1630,6 @@
             </td>
             <td>${wtBadge(t.weights)}</td>
             <td class="num">${wtSizeCell(t.weights)}</td>
-            <td class="num">${diskSizeCell(t.weights)}</td>
             <td>${hwBadge(t)}</td>
             <td class="num">${c1Cell}</td>
             <td class="num">${aggCell}</td>
@@ -1665,7 +1650,6 @@
             ${th("model", "Model &amp; Target", false)}
             ${th("wtype", "Type", false)}
             ${th("weights", "Weights", true)}
-            ${th("disk", "Disk", true)}
             ${th("hw", "Hardware", false)}
             ${th("c1", `1-Stream (${esc(state.lbPhase)})`, true)}
             ${th("agg", "Peak Aggregate", true)}
@@ -1676,7 +1660,7 @@
             ${th("date", "Measured", true)}
           </tr>
         </thead>
-        <tbody>${body || `<tr><td colspan="13" style="text-align:center;padding:32px;color:var(--ink-muted)">No targets match the active filters.</td></tr>`}</tbody>
+        <tbody>${body || `<tr><td colspan="12" style="text-align:center;padding:32px;color:var(--ink-muted)">No targets match the active filters.</td></tr>`}</tbody>
       </table>`;
 
       wrap.querySelectorAll("th.sortable").forEach((el) => {
@@ -2058,7 +2042,7 @@
       <div class="section-head" style="margin-top:0">
         <div>
           <h2>Quantization, Drafting &amp; Hardware Showdowns</h2>
-          <p>Controlled comparisons across precision formats (EXL3, FITQ 2.0, MLX 4/5/6/8-bit, NVFP4, MXFP8, FP8, QAT INT4, BF16), weight sizes, disk storage, speculative drafters, and hardware platforms.</p>
+          <p>Controlled comparisons across precision formats (EXL3, FITQ 2.0, MLX 4/5/6/8-bit, NVFP4, MXFP8, FP8, QAT INT4, BF16), weight sizes, speculative drafters, and hardware platforms.</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <div class="seg-group" id="q-cat">
@@ -2072,7 +2056,6 @@
             <option value="c1_avg" ${state.quantMetric === "c1_avg" ? "selected" : ""}>1-Stream Avg (tok/s)</option>
             <option value="peak_agg" ${state.quantMetric === "peak_agg" ? "selected" : ""}>Peak Aggregate (tok/s)</option>
             <option value="weight_gib" ${state.quantMetric === "weight_gib" ? "selected" : ""}>Weight Size (GiB)</option>
-            <option value="disk_gib" ${state.quantMetric === "disk_gib" ? "selected" : ""}>Disk Storage (GiB)</option>
             <option value="composite" ${state.quantMetric === "composite" ? "selected" : ""}>Composite Quality (%)</option>
           </select>
         </div>
@@ -2108,7 +2091,6 @@
                   <th>Target &amp; Format</th>
                   <th>Type</th>
                   <th class="num">Weights</th>
-                  <th class="num">Disk</th>
                   <th>Hardware</th>
                   <th class="num">1s Code</th>
                   <th class="num">1s Prose</th>
@@ -2134,7 +2116,6 @@
                       </td>
                       <td>${wtBadge(t.weights)}</td>
                       <td class="num">${wtSizeCell(t.weights)}</td>
-                      <td class="num">${diskSizeCell(t.weights)}</td>
                       <td>${hwBadge(t)}</td>
                       <td class="num">${c1.code ? fmt(c1.code, 1) : (t.speculative && t.speculative.drafted_tps ? `${fmt(t.speculative.drafted_tps, 1)} <span class="pill">spec</span>` : "-")}</td>
                       <td class="num">${c1.prose ? fmt(c1.prose, 1) : "-"}</td>
@@ -2169,7 +2150,6 @@
       }
       if (state.quantMetric === "peak_agg") return peakAggSpeed(t, "max");
       if (state.quantMetric === "weight_gib") return t.weights && t.weights.weight_gib !== null && t.weights.weight_gib !== undefined ? Number(t.weights.weight_gib) : null;
-      if (state.quantMetric === "disk_gib") return t.weights && t.weights.disk_gib !== null && t.weights.disk_gib !== undefined ? Number(t.weights.disk_gib) : null;
       return t.composite_quality;
     }
 
@@ -2178,7 +2158,7 @@
       const baseT = state.byId[g.baseline] || members[0];
       const baseV = baseT ? getMetric(baseT) : null;
       const isPct = state.quantMetric === "composite";
-      const isGib = state.quantMetric === "weight_gib" || state.quantMetric === "disk_gib";
+      const isGib = state.quantMetric === "weight_gib";
 
       const rows = members
         .map((t) => {
@@ -2215,7 +2195,6 @@
             tooltip: `<div class="tt-title">${esc(t.model_name)}</div>
                       ${t.weights && t.weights.type ? `<div class="tt-row"><span>Type</span><strong>${esc(t.weights.type)}</strong></div>` : ""}
                       ${t.weights && t.weights.weight_gib !== null && t.weights.weight_gib !== undefined ? `<div class="tt-row"><span>Weight Size</span><strong>${esc(fmtGib(t.weights.weight_gib))}</strong></div>` : ""}
-                      ${t.weights && t.weights.disk_gib !== null && t.weights.disk_gib !== undefined ? `<div class="tt-row"><span>Disk Storage</span><strong>${esc(fmtGib(t.weights.disk_gib))}</strong></div>` : ""}
                       <div class="tt-row"><span>Hardware</span><strong>${esc(t.hw_short)}</strong></div>
                       <div class="tt-row"><span>Value</span><strong>${esc(valText)}</strong></div>
                       ${deltaText ? `<div class="tt-row"><span>vs baseline</span><strong>${esc(deltaText)}</strong></div>` : ""}`,
@@ -3128,8 +3107,7 @@
               <tbody>
                 <tr><td>Model</td>${selected.map((t) => `<td style="font-weight:600">${esc(t.model_name)}</td>`).join("")}</tr>
                 <tr><td>Weight Type</td>${selected.map((t) => `<td>${wtBadge(t.weights)}${t.weights && t.weights.type && t.weights.type !== t.weights.type_short ? ` <span class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(t.weights.type)}</span>` : ""}</td>`).join("")}</tr>
-                <tr><td>Weight Size (Loaded)</td>${selected.map((t) => `<td>${wtSizeCell(t.weights)}</td>`).join("")}</tr>
-                <tr><td>Disk Storage Space</td>${selected.map((t) => `<td>${diskSizeCell(t.weights)}${t.weights && t.weights.note ? `<div class="mono" style="font-size:10.5px;color:var(--ink-muted)">${esc(t.weights.note)}</div>` : ""}</td>`).join("")}</tr>
+                <tr><td>Weight Size</td>${selected.map((t) => `<td>${wtSizeCell(t.weights)}</td>`).join("")}</tr>
                 <tr><td>GitHub Recipe</td>${selected.map((t) => `<td>${t.recipe_url ? recipePill(t.recipe_url, t.recipe_repo, t.recipe_repo) : `<span class="delta-neu">-</span>`}</td>`).join("")}</tr>
                 <tr><td>Hardware</td>${selected.map((t) => `<td>${hwBadge(t)}</td>`).join("")}</tr>
                 <tr><td>Engine</td>${selected.map((t) => `<td class="mono" style="font-size:12px">${esc(t.engine_short)}</td>`).join("")}</tr>
@@ -5111,8 +5089,7 @@
               ${hwBadge(t)}
               ${t.weights ? wtBadge(t.weights) : ""}
               ${t.weights && t.weights.params ? `<span class="pill">${esc(t.weights.params)} params</span>` : ""}
-              ${t.weights && t.weights.weight_gib !== null && t.weights.weight_gib !== undefined ? `<span class="pill" title="${esc(t.weights.note || "Resident model weights")}">weights: ${esc(fmtGib(t.weights.weight_gib))}</span>` : ""}
-              ${t.weights && t.weights.disk_gib !== null && t.weights.disk_gib !== undefined ? `<span class="pill" title="${esc(t.weights.note || "Total on-disk storage space")}">disk: ${esc(fmtGib(t.weights.disk_gib))}</span>` : ""}
+              ${t.weights && t.weights.weight_gib !== null && t.weights.weight_gib !== undefined ? `<span class="pill" title="${esc(t.weights.note || "Model weights")}">weights: ${esc(fmtGib(t.weights.weight_gib))}</span>` : ""}
               <span class="pill">${esc(t.engine)}</span>
               ${t.recipe_url ? recipePill(t.recipe_url, t.recipe_repo, t.recipe_repo) : ""}
               ${t.served_model ? `<span class="pill">model: ${esc(t.served_model)}</span>` : ""}
@@ -5193,9 +5170,9 @@
         </div>
         ${t.weights ? `
         <div class="kpi-card">
-          <span class="kpi-label">Weights &amp; Disk Storage</span>
+          <span class="kpi-label">Weight Size</span>
           <span class="kpi-value">${t.weights.weight_gib !== null && t.weights.weight_gib !== undefined ? esc(fmtGib(t.weights.weight_gib)) : esc(t.weights.type_short || "-")}</span>
-          <span class="kpi-sub">${esc(t.weights.type || "")}${t.weights.disk_gib !== null && t.weights.disk_gib !== undefined ? ` &middot; ${esc(fmtGib(t.weights.disk_gib))} on disk` : ""}</span>
+          <span class="kpi-sub">${esc(t.weights.type || "")}${t.weights.params ? ` &middot; ${esc(t.weights.params)}` : ""}</span>
         </div>` : ""}
         <div class="kpi-card">
           <span class="kpi-label">Ledger History</span>
@@ -5267,11 +5244,6 @@
           <span class="kpi-label">Weight Size &amp; Type</span>
           <span class="kpi-value">${t.weights && t.weights.weight_gib !== null && t.weights.weight_gib !== undefined ? esc(fmtGib(t.weights.weight_gib)) : (t.weights && t.weights.type_short ? esc(t.weights.type_short) : "-")}</span>
           <span class="kpi-sub">${esc((t.weights && t.weights.type) || "unmeasured")}${t.weights && t.weights.params ? ` &middot; ${esc(t.weights.params)}` : ""}</span>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Disk Storage Space</span>
-          <span class="kpi-value">${t.weights && t.weights.disk_gib !== null && t.weights.disk_gib !== undefined ? esc(fmtGib(t.weights.disk_gib)) : "-"}</span>
-          <span class="kpi-sub">${esc((t.weights && t.weights.note) || (t.weights && t.weights.disk_gib !== null && t.weights.disk_gib !== undefined ? "total checkpoint files on disk" : "no local storage footprint"))}</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Ledger History</span>
@@ -6563,8 +6535,7 @@
             <tr>
               <th>Model</th>
               <th>Type / Quants</th>
-              <th class="num">Weight Size</th>
-              <th class="num">Disk Storage</th>
+              <th class="num">Weights</th>
               <th>Hardware Tested</th>
               <th class="num">Best 1-Stream</th>
               <th class="num">Speculative</th>
@@ -6615,7 +6586,6 @@
                 ? `<div class="suite-pills">${mTypes.slice(0, 3).map((x) => `<span class="wt-badge wt-${esc(x.kind || "other")}" title="${esc(x.label || x.short)}">${esc(x.short)}</span>`).join("")}${mTypes.length > 3 ? `<span class="pill">+${mTypes.length - 3}</span>` : ""}</div>`
                 : `<span class="delta-neu">-</span>`;
               const wtRange = fmtGibRange(mw.weight_min_gib, mw.weight_max_gib);
-              const diskRange = fmtGibRange(mw.disk_min_gib, mw.disk_max_gib);
               return `<tr class="row-clickable" data-mslug="${esc(mod.slug)}">
                 <td style="max-width:240px">
                   <div class="model-cell">
@@ -6628,7 +6598,6 @@
                   <div class="mono" style="font-weight:600">${esc(wtRange)}</div>
                   ${mw.params ? `<div class="mono" style="font-size:10.5px;color:var(--ink-muted)">${esc(mw.params)}</div>` : ""}
                 </td>
-                <td class="num mono" style="white-space:nowrap">${esc(diskRange)}</td>
                 <td style="max-width:200px"><div class="model-hw-row">${(mod.hardware || []).map((h) => hwBadge(h)).join("")}</div></td>
                 <td class="num" style="font-weight:700;white-space:nowrap">${bs ? `${fmt(bs.value, bs.source === "ocr" ? 0 : 1)} <span style="font-size:11px;color:var(--ink-muted)">${esc(bs.unit)}</span>` : "-"}</td>
                 <td class="num">${specCell}</td>
@@ -6722,7 +6691,6 @@
             const mw = mod.weights || {};
             const mTypes = Array.isArray(mw.types) ? mw.types : [];
             const wtRange = fmtGibRange(mw.weight_min_gib, mw.weight_max_gib);
-            const diskRange = fmtGibRange(mw.disk_min_gib, mw.disk_max_gib);
             return `<article class="model-card" data-mslug="${esc(mod.slug)}">
               <div class="model-card-top">
                 <div>
@@ -6746,11 +6714,9 @@
                 ${mTypes.length > 4 ? `<span class="pill" style="font-size:10px;padding:1px 6px">+${mTypes.length - 4} quants</span>` : ""}
               </div>
 
-              ${(wtRange !== "-" || diskRange !== "-") ? `
+              ${wtRange !== "-" ? `
               <div class="model-storage-strip">
                 <span class="storage-kv"><span class="storage-k">Weights</span> <span class="storage-v">${esc(wtRange)}</span></span>
-                <span class="storage-sep">&middot;</span>
-                <span class="storage-kv"><span class="storage-k">Disk</span> <span class="storage-v">${esc(diskRange)}</span></span>
               </div>` : ""}
 
               <div class="model-mini-kpis">
@@ -6905,7 +6871,6 @@
                     <div class="tt-row"><span>Target</span><strong>${esc(t.target)}</strong></div>
                     ${t.weights && t.weights.type ? `<div class="tt-row"><span>Type</span><strong>${esc(t.weights.type)}</strong></div>` : ""}
                     ${t.weights && t.weights.weight_gib !== null && t.weights.weight_gib !== undefined ? `<div class="tt-row"><span>Weight Size</span><strong>${esc(fmtGib(t.weights.weight_gib))}</strong></div>` : ""}
-                    ${t.weights && t.weights.disk_gib !== null && t.weights.disk_gib !== undefined ? `<div class="tt-row"><span>Disk Storage</span><strong>${esc(fmtGib(t.weights.disk_gib))}</strong></div>` : ""}
                     <div class="tt-row"><span>Hardware</span><strong>${esc(t.hw_short)}</strong></div>
                     <div class="tt-row"><span>1-Stream</span><strong>${fmt(hs.value, 1)} ${esc(hs.unit)}</strong></div>`,
         };
@@ -6917,7 +6882,6 @@
     const mw = mod.weights || {};
     const mTypes = Array.isArray(mw.types) ? mw.types : [];
     const mWtRange = fmtGibRange(mw.weight_min_gib, mw.weight_max_gib);
-    const mDiskRange = fmtGibRange(mw.disk_min_gib, mw.disk_max_gib);
 
     app.innerHTML = `<div class="view-enter">
       <section class="dossier-hero">
@@ -6933,7 +6897,6 @@
               ${mTypes.map((x) => `<span class="wt-badge wt-${esc(x.kind || "other")}" title="${esc(x.label || x.short)}">${esc(x.short)}</span>`).join("")}
               ${mw.params ? `<span class="pill">${esc(mw.params)} params</span>` : ""}
               ${mWtRange !== "-" ? `<span class="pill">weights: ${esc(mWtRange)}</span>` : ""}
-              ${mDiskRange !== "-" ? `<span class="pill">disk: ${esc(mDiskRange)}</span>` : ""}
               ${(mod.engines || []).map((e) => `<span class="pill">${esc(e)}</span>`).join("")}
               ${caps.join("")}
             </div>
@@ -6993,9 +6956,9 @@
           }</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Weight Size &amp; Disk Storage</span>
+          <span class="kpi-label">Weight Size</span>
           <span class="kpi-value">${esc(mWtRange)}</span>
-          <span class="kpi-sub">${mDiskRange !== "-" ? `disk ${esc(mDiskRange)}` : "no local storage"}${mw.params ? ` &middot; ${esc(mw.params)}` : ""}${mTypes.length ? ` &middot; ${mTypes.length} ${mTypes.length === 1 ? "type" : "types"}` : ""}</span>
+          <span class="kpi-sub">${[mw.params ? esc(mw.params) : "", mTypes.length ? `${mTypes.length} ${mTypes.length === 1 ? "type" : "types"}` : ""].filter(Boolean).join(" &middot; ") || "unmeasured"}</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Tested Configurations</span>
@@ -7023,7 +6986,6 @@
                 <th>Configuration &amp; Target</th>
                 <th>Type</th>
                 <th class="num">Weights</th>
-                <th class="num">Disk</th>
                 <th>Hardware</th>
                 <th class="num">1-Stream</th>
                 <th class="num">Speculative</th>
@@ -7089,7 +7051,6 @@
                   </td>
                   <td>${wtBadge(t.weights)}</td>
                   <td class="num">${wtSizeCell(t.weights)}</td>
-                  <td class="num">${diskSizeCell(t.weights)}</td>
                   <td>${hwBadge(t)}</td>
                   <td class="num" style="font-weight:700">${hs ? `${fmt(hs.value, t.modality === "ocr" ? 0 : 1)} <span style="font-size:11px;color:var(--ink-muted)">${esc(hs.unit)}</span>` : "-"}</td>
                   <td class="num">${specPill}</td>
@@ -7893,12 +7854,10 @@
               const cloneCmd = r.mirror_clone_cmd || r.clone_cmd;
               const rw = r.weights || {};
               const rWt = fmtGibRange(rw.weight_min_gib, rw.weight_max_gib);
-              const rDisk = fmtGibRange(rw.disk_min_gib, rw.disk_max_gib);
               const tags = [
                 ...(r.hardware || []).slice(0, 2).map((h) => `<span class="pill pill-info">${esc(h)}</span>`),
                 ...(rw.types ? rw.types.slice(0, 2).map((x) => `<span class="wt-badge wt-${esc(x.kind || "other")}" title="${esc(x.label || x.short)}">${esc(x.short)}</span>`) : (r.formats || []).slice(0, 3).map((f) => `<span class="pill">${esc(f)}</span>`)),
                 rWt !== "-" ? `<span class="pill">wt ${esc(rWt)}</span>` : "",
-                rDisk !== "-" && rDisk !== rWt ? `<span class="pill">disk ${esc(rDisk)}</span>` : "",
                 r.has_toml ? `<span class="pill pill-pass">recipe.toml</span>` : "",
                 r.mirrored && r.files_count ? `<span class="pill">${r.files_count} files</span>` : "",
               ].join("");
@@ -8208,7 +8167,6 @@
                   <th>Target</th>
                   <th>Type</th>
                   <th class="num">Weights</th>
-                  <th class="num">Disk</th>
                   <th>Hardware</th>
                   <th>1-Stream Speed</th>
                   <th>Cold Prefill</th>
@@ -8229,7 +8187,6 @@
                       <td><strong>${esc(t.target)}</strong><div style="font-size:11.5px;color:var(--ink-muted)">${esc(t.model_name)}</div></td>
                       <td>${wtBadge(t.weights)}</td>
                       <td class="num">${wtSizeCell(t.weights)}</td>
-                      <td class="num">${diskSizeCell(t.weights)}</td>
                       <td>${hwBadge(t)}</td>
                       <td class="num">${hs ? `${fmt(hs.value, 1)} ${esc(hs.unit)}` : "-"}</td>
                       <td class="num">${esc(pf)}</td>

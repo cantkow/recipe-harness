@@ -1,6 +1,6 @@
 # Cyber-Frost-35B-NVFP4 (Qwen4-35B-A3B) + DFlash2 on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `cyber-frost-35b-nvfp4-5090-dflash2`: Cyber-Frost-35B-NVFP4 (Blackfrost-AI/Cyber-Frost-35B-NVFP4, Qwen4-35B-A3B DERISKED) + Cyber-Frost-35B-DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 196k, 1 stream, vision). Engine: TensorFold native, CUDA. Weights: NVFP4 (ModelOpt), 35B-A3B params, 25.3 GiB weights, 45.2 GiB disk (25.33 GiB GPU weights + 19.07 GiB FP8 PLE + 0.74 GiB DFlash2). Recipe: [github.com/cantkow/cyber-frost-35b-nvfp4-5090-dflash2](https://github.com/cantkow/cyber-frost-35b-nvfp4-5090-dflash2). Rendered from `stats/cyber-frost-35b-nvfp4-5090-dflash2.json` (2 runs); aggregate tok/s, total (a stream).
+Target `cyber-frost-35b-nvfp4-5090-dflash2`: Cyber-Frost-35B-NVFP4 (Blackfrost-AI/Cyber-Frost-35B-NVFP4, Qwen4-35B-A3B DERISKED) + Cyber-Frost-35B-DFlash2 block-8 drafter + vision, TensorFold native CUDA on one RTX 5090 (bf16 KV, 196k, 1 stream, vision). Engine: TensorFold native, CUDA. Weights: NVFP4 (ModelOpt), 35B-A3B params, 25.3 GiB weights (25.33 GiB GPU weights + 19.07 GiB FP8 PLE + 0.74 GiB DFlash2). Recipe: [github.com/cantkow/cyber-frost-35b-nvfp4-5090-dflash2](https://github.com/cantkow/cyber-frost-35b-nvfp4-5090-dflash2). Rendered from `stats/cyber-frost-35b-nvfp4-5090-dflash2.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-09 23:16: run `20261209-231611-refusal`
 

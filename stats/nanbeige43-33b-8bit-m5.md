@@ -1,6 +1,6 @@
 # Nanbeige4.3-33B, affine 8bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-8bit-m5`: Nanbeige4.3-33B MLX affine 8bit (llama_convert.py), TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal. Weights: MLX Affine 8-bit, 33.1B params, 32.8 GiB weights, 32.8 GiB disk. Rendered from `stats/nanbeige43-33b-8bit-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `nanbeige43-33b-8bit-m5`: Nanbeige4.3-33B MLX affine 8bit (llama_convert.py), TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal. Weights: MLX Affine 8-bit, 33.1B params, 32.8 GiB weights. Rendered from `stats/nanbeige43-33b-8bit-m5.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-26 08:30: run `20261026-083001-prefill-64k`
 

@@ -1,6 +1,6 @@
 # LTX-2.5 on 1x NVIDIA DGX Spark GB10 (128 GB), Linux
 
-Target `ltx-2.5-bf16-dgx-spark`: LTX-2.5 Official BF16 (22B dual-stream audio-video DiT full-resident + Gemma 4 12B + Diffusion Video VAE + 48 kHz stereo vocoder), TensorFold native CUDA sm_121 on 1x DGX Spark GB10. Engine: TensorFold native, CUDA. Weights: BF16 (Official), 22B DiT + 12B Gemma 4 params, 66.2 GiB weights, 67.6 GiB disk (39.13 GiB 22B DiT + 24.46 GiB Gemma 4 + 2.64 GiB VAEs (unified resident)). Recipe: [github.com/cantkow/ltx-2.5-bf16-tensorfold](https://github.com/cantkow/ltx-2.5-bf16-tensorfold). Rendered from `stats/ltx-2.5-bf16-dgx-spark.json` (1 runs); aggregate tok/s, total (a stream).
+Target `ltx-2.5-bf16-dgx-spark`: LTX-2.5 Official BF16 (22B dual-stream audio-video DiT full-resident + Gemma 4 12B + Diffusion Video VAE + 48 kHz stereo vocoder), TensorFold native CUDA sm_121 on 1x DGX Spark GB10. Engine: TensorFold native, CUDA. Weights: BF16 (Official), 22B DiT + 12B Gemma 4 params, 66.2 GiB weights (39.13 GiB 22B DiT + 24.46 GiB Gemma 4 + 2.64 GiB VAEs (unified resident)). Recipe: [github.com/cantkow/ltx-2.5-bf16-tensorfold](https://github.com/cantkow/ltx-2.5-bf16-tensorfold). Rendered from `stats/ltx-2.5-bf16-dgx-spark.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-31 20:45: run `20261231-204501-videos-ltx25`
 

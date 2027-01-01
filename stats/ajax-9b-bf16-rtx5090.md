@@ -1,6 +1,6 @@
 # Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP) on 1x NVIDIA RTX 5090 (32 GB), Ubuntu 24.04
 
-Target `ajax-9b-bf16-rtx5090`: pewdsiepie/Ajax-9B (Official Weights BF16 rev 9a1334a670f8 + runtime PEFT LoRA ajax-adapter r=32 scale=2.0 + MTP + vision, 65,536 context, 2 streams) on TensorFold native CUDA sm_120 (RTX 5090). Engine: TensorFold native, CUDA sm_120 (qwen3_5 BF16 + runtime PEFT LoRA + MTP + vision). Weights: BF16 + PEFT LoRA (Official), 9B params, 18.2 GiB weights, 18.4 GiB disk (18.06 GiB BF16 base+vision+MTP + 0.16 GiB packed BF16 ajax-adapter (0.32 GiB F32 on disk)). Rendered from `stats/ajax-9b-bf16-rtx5090.json` (9 runs); aggregate tok/s, total (a stream).
+Target `ajax-9b-bf16-rtx5090`: pewdsiepie/Ajax-9B (Official Weights BF16 rev 9a1334a670f8 + runtime PEFT LoRA ajax-adapter r=32 scale=2.0 + MTP + vision, 65,536 context, 2 streams) on TensorFold native CUDA sm_120 (RTX 5090). Engine: TensorFold native, CUDA sm_120 (qwen3_5 BF16 + runtime PEFT LoRA + MTP + vision). Weights: BF16 + PEFT LoRA (Official), 9B params, 18.2 GiB weights (18.06 GiB BF16 base+vision+MTP + 0.16 GiB packed BF16 ajax-adapter (0.32 GiB F32 on disk)). Rendered from `stats/ajax-9b-bf16-rtx5090.json` (9 runs); aggregate tok/s, total (a stream).
 
 ## 2027-01-01 15:26: run `20270101-152628-voxel-demo94`
 

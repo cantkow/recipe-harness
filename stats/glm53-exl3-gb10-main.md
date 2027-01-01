@@ -1,6 +1,6 @@
 # GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-main`: TensorFold main 76aafcf2 (with #855, #979, #984, #995 merged): GLM-5.3-Flash EXL3 4bpw, DFlash2, 16 streams, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm (main). Weights: EXL3 4.0bpw, 321B params, 163.6 GiB weights, 163.7 GiB disk. Recipe: [github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks). Rendered from `stats/glm53-exl3-gb10-main.json` (1 runs); aggregate tok/s, total (a stream).
+Target `glm53-exl3-gb10-main`: TensorFold main 76aafcf2 (with #855, #979, #984, #995 merged): GLM-5.3-Flash EXL3 4bpw, DFlash2, 16 streams, TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm (main). Weights: EXL3 4.0bpw, 321B params, 163.6 GiB weights. Recipe: [github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks). Rendered from `stats/glm53-exl3-gb10-main.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-18 13:12: run `20261018-131205-glm-qual1014`
 

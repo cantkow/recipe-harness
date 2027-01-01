@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-1214-DERISKED (EXL3 2.5bpw mcg + 6bpw dense + DSpark) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra`: DeepSeek-V4.1-Flash-1214-DERISKED EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M context, Metal 4 NAX Wave 5+) on one 512 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX Wave 5+ + hybrid DSpark). Weights: EXL3 2.5bpw mcg + 6bpw dense, 763B params, 175.3 GiB weights, 364.2 GiB disk (175.35 GiB EXL3 2.5bpw + 188.83 GiB packed Engram). Recipe: [github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra.json` (5 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra`: DeepSeek-V4.1-Flash-1214-DERISKED EXL3 2.5bpw mcg + 6bpw dense + 8bpw head + hybrid DSpark + vision (1M context, Metal 4 NAX Wave 5+) on one 512 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX (dsv41_metal EXL3 NAX Wave 5+ + hybrid DSpark). Weights: EXL3 2.5bpw mcg + 6bpw dense, 763B params, 175.3 GiB weights (175.35 GiB EXL3 2.5bpw + 188.83 GiB packed Engram). Recipe: [github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra](https://github.com/cantkow/deepseek-v41-flash-1214-exl3-m5-ultra). Rendered from `stats/dsv41-1214-derisked-exl3-2p5bpw-mcg-m5-ultra.json` (5 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-22 01:28: run `20261222-voxel-demo94`
 

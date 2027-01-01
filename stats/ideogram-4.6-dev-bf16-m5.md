@@ -1,6 +1,6 @@
 # Ideogram-4.6-Dev on 1x Apple M5 Ultra (256 GB), macOS
 
-Target `ideogram-4.6-dev-bf16-m5`: Ideogram 4.6 Dev BF16 (Qwen3-VL-8B DeepStack TE + 34-layer DiT + Flux.2 2D VAE), TensorFold native Metal 4 NAX on one M5 Ultra. Engine: TensorFold native, Metal. Weights: BF16 (Official), 9.3B + 8B TE params, 35.3 GiB weights, 35.4 GiB disk (Qwen3-VL-8B TE + 34L DiT + Flux.2 2D VAE). Recipe: [github.com/cantkow/ideogram-4.6-dev-bf16-m5-ultra](https://github.com/cantkow/ideogram-4.6-dev-bf16-m5-ultra). Rendered from `stats/ideogram-4.6-dev-bf16-m5.json` (2 runs); aggregate tok/s, total (a stream).
+Target `ideogram-4.6-dev-bf16-m5`: Ideogram 4.6 Dev BF16 (Qwen3-VL-8B DeepStack TE + 34-layer DiT + Flux.2 2D VAE), TensorFold native Metal 4 NAX on one M5 Ultra. Engine: TensorFold native, Metal. Weights: BF16 (Official), 9.3B + 8B TE params, 35.3 GiB weights (Qwen3-VL-8B TE + 34L DiT + Flux.2 2D VAE). Recipe: [github.com/cantkow/ideogram-4.6-dev-bf16-m5-ultra](https://github.com/cantkow/ideogram-4.6-dev-bf16-m5-ultra). Rendered from `stats/ideogram-4.6-dev-bf16-m5.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-22 15:10: run `20261222-151015-images-ideogram46`
 

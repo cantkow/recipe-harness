@@ -1,6 +1,6 @@
 # LLaDA3.0-Air-Preview Official Weights (BF16) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `llada3-air-preview-bf16-m5-ultra-512`: inclusionAI/LLaDA3.0-Air-Preview Official Weights (verbatim lossless BF16, revision 153b62502953, 232.63 GiB, 42L hybrid 35 KDA + 7 MLA + 512E top-8 MoE + 27L Qwen3-VL vision tower), TensorFold native Metal 4 NAX + native Self-Spec Block Diffusion (--context 262144 --parallel 1 --vision) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX (llada3_moe_vl lossless BF16 + Self-Spec BiKDA/TVCE + vision). Weights: BF16 (Official), 124.9B params, 232.6 GiB weights, 232.6 GiB disk. Rendered from `stats/llada3-air-preview-bf16-m5-ultra-512.json` (2 runs); aggregate tok/s, total (a stream).
+Target `llada3-air-preview-bf16-m5-ultra-512`: inclusionAI/LLaDA3.0-Air-Preview Official Weights (verbatim lossless BF16, revision 153b62502953, 232.63 GiB, 42L hybrid 35 KDA + 7 MLA + 512E top-8 MoE + 27L Qwen3-VL vision tower), TensorFold native Metal 4 NAX + native Self-Spec Block Diffusion (--context 262144 --parallel 1 --vision) on one Apple M5 Ultra (512 GB unified, macOS). Engine: TensorFold native, Metal 4 NAX (llada3_moe_vl lossless BF16 + Self-Spec BiKDA/TVCE + vision). Weights: BF16 (Official), 124.9B params, 232.6 GiB weights. Rendered from `stats/llada3-air-preview-bf16-m5-ultra-512.json` (2 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-31 10:31: run `20261231-103144-logic`
 

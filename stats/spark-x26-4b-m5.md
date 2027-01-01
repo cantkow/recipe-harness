@@ -1,6 +1,6 @@
 # Spark-X2.6-4B, bf16 on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `spark-x26-4b-m5`: Spark-X2.6-4B bf16 as released, TensorFold native Metal (spark2_5) on one M5 Ultra (262144-token window, 4 streams). Engine: TensorFold native, Metal. Weights: BF16 (Official), 4.1B params, 7.66 GiB weights, 7.67 GiB disk. Recipe: [github.com/cantkow/spark-x26-4b-bf16-m5-ultra](https://github.com/cantkow/spark-x26-4b-bf16-m5-ultra). Rendered from `stats/spark-x26-4b-m5.json` (16 runs); aggregate tok/s, total (a stream).
+Target `spark-x26-4b-m5`: Spark-X2.6-4B bf16 as released, TensorFold native Metal (spark2_5) on one M5 Ultra (262144-token window, 4 streams). Engine: TensorFold native, Metal. Weights: BF16 (Official), 4.1B params, 7.66 GiB weights. Recipe: [github.com/cantkow/spark-x26-4b-bf16-m5-ultra](https://github.com/cantkow/spark-x26-4b-bf16-m5-ultra). Rendered from `stats/spark-x26-4b-m5.json` (16 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-30 10:15: run `20261030-101524-mlx-speed`
 

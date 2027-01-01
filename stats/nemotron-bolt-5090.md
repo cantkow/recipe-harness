@@ -1,6 +1,6 @@
 # NVIDIA Nemotron 3.5 Bolt 74B-A9B (24 GB: IQ2_XXS experts, Q8_0, NVFP4 Mamba) + vision on 1x NVIDIA RTX 5090 (32 GB)
 
-Target `nemotron-bolt-5090`: Nemotron 3.5 Bolt 74B-A9B ModelOpt IQ2_XXS/Q8_0/NVFP4, TensorFold native CUDA on one RTX 5090 (262144, two streams, vision, host prompt cache). Engine: TensorFold native, CUDA. Weights: IQ2_XXS / NVFP4 / Q8_0, 74B-A9B params, 24.0 GiB weights, 24.0 GiB disk. Recipe: [github.com/cantkow/nemotron-bolt-74b-vision-rtx-5090](https://github.com/cantkow/nemotron-bolt-74b-vision-rtx-5090). Rendered from `stats/nemotron-bolt-5090.json` (4 runs); aggregate tok/s, total (a stream).
+Target `nemotron-bolt-5090`: Nemotron 3.5 Bolt 74B-A9B ModelOpt IQ2_XXS/Q8_0/NVFP4, TensorFold native CUDA on one RTX 5090 (262144, two streams, vision, host prompt cache). Engine: TensorFold native, CUDA. Weights: IQ2_XXS / NVFP4 / Q8_0, 74B-A9B params, 24.0 GiB weights. Recipe: [github.com/cantkow/nemotron-bolt-74b-vision-rtx-5090](https://github.com/cantkow/nemotron-bolt-74b-vision-rtx-5090). Rendered from `stats/nemotron-bolt-5090.json` (4 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-15 17:56: run `20261015-175621-full`
 

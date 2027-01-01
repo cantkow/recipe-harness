@@ -1,6 +1,6 @@
 # GLM-5.3-Flash EXL3 4bpw on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `glm53-exl3-gb10-dflash2`: GLM-5.3-Flash EXL3 4bpw, families/glm with DFlash2 drafts (--drafter, 4-bit), TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm + DFlash2 (incoai/GLM-5.3-Flash-DFlash2, opt-in). Weights: EXL3 4.0bpw, 321B params, 163.6 GiB weights, 165.8 GiB disk (163.65 GiB EXL3 4bpw + 2.18 GiB DFlash2 drafter). Recipe: [github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks). Rendered from `stats/glm53-exl3-gb10-dflash2.json` (1 runs); aggregate tok/s, total (a stream).
+Target `glm53-exl3-gb10-dflash2`: GLM-5.3-Flash EXL3 4bpw, families/glm with DFlash2 drafts (--drafter, 4-bit), TP=2 on two DGX Sparks. Engine: TensorFold native, CUDA: families/glm + DFlash2 (incoai/GLM-5.3-Flash-DFlash2, opt-in). Weights: EXL3 4.0bpw, 321B params, 163.6 GiB weights (163.65 GiB EXL3 4bpw + 2.18 GiB DFlash2 drafter). Recipe: [github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks](https://github.com/cantkow/glm53-flash-exl3-2x-dgx-sparks). Rendered from `stats/glm53-exl3-gb10-dflash2.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-17 00:32: run `20261017-003221-glm-streams8`
 

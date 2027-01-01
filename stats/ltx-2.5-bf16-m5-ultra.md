@@ -1,6 +1,6 @@
 # LTX-2.5 on 1x Apple M5 Ultra (256 GB), macOS
 
-Target `ltx-2.5-bf16-m5-ultra`: LTX-2.5 Official BF16 (22B dual-stream audio-video DiT + Gemma 4 12B + Diffusion Video VAE + 48 kHz stereo vocoder), TensorFold native Metal on 1x Apple M5 Ultra. Engine: TensorFold native, Metal. Weights: BF16 (Official), 22B DiT + 12B Gemma 4 params, 66.2 GiB weights, 67.6 GiB disk (39.13 GiB 22B DiT + 24.46 GiB Gemma 4 + 2.64 GiB VAEs/Upsampler (phase-unloaded)). Recipe: [github.com/cantkow/ltx-2.5-bf16-tensorfold](https://github.com/cantkow/ltx-2.5-bf16-tensorfold). Rendered from `stats/ltx-2.5-bf16-m5-ultra.json` (1 runs); aggregate tok/s, total (a stream).
+Target `ltx-2.5-bf16-m5-ultra`: LTX-2.5 Official BF16 (22B dual-stream audio-video DiT + Gemma 4 12B + Diffusion Video VAE + 48 kHz stereo vocoder), TensorFold native Metal on 1x Apple M5 Ultra. Engine: TensorFold native, Metal. Weights: BF16 (Official), 22B DiT + 12B Gemma 4 params, 66.2 GiB weights (39.13 GiB 22B DiT + 24.46 GiB Gemma 4 + 2.64 GiB VAEs/Upsampler (phase-unloaded)). Recipe: [github.com/cantkow/ltx-2.5-bf16-tensorfold](https://github.com/cantkow/ltx-2.5-bf16-tensorfold). Rendered from `stats/ltx-2.5-bf16-m5-ultra.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-31 20:22: run `20261231-202240-videos-ltx25`
 

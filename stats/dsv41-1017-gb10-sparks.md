@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-1017 (1M context) on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 
-Target `dsv41-1017-gb10-sparks`: DeepSeek-V4.1-Flash-1017 (1M context window), TensorFold native CUDA on 2x NVIDIA DGX Spark (TP=2 over RoCE). Engine: TensorFold native, CUDA. Weights: EXL3 2.9bpw, 763B params, 196.3 GiB weights, 385.2 GiB disk (196.34 GiB EXL3 2.9bpw + 188.83 GiB Engram). Recipe: [github.com/cantkow/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/cantkow/deepseek-v41-flash-1017-2x-dgx-sparks). Rendered from `stats/dsv41-1017-gb10-sparks.json` (1 runs); aggregate tok/s, total (a stream).
+Target `dsv41-1017-gb10-sparks`: DeepSeek-V4.1-Flash-1017 (1M context window), TensorFold native CUDA on 2x NVIDIA DGX Spark (TP=2 over RoCE). Engine: TensorFold native, CUDA. Weights: EXL3 2.9bpw, 763B params, 196.3 GiB weights (196.34 GiB EXL3 2.9bpw + 188.83 GiB Engram). Recipe: [github.com/cantkow/deepseek-v41-flash-1017-2x-dgx-sparks](https://github.com/cantkow/deepseek-v41-flash-1017-2x-dgx-sparks). Rendered from `stats/dsv41-1017-gb10-sparks.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-05 22:46: run `20261205-164649-logic`
 

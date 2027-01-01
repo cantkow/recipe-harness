@@ -54,7 +54,7 @@ QUANT_GROUPS = [
     {
         "id": "ajax-9b-hw",
         "title": "Ajax-9B (Official BF16 + PEFT LoRA): M5 Ultra Metal vs RTX 5090 CUDA",
-        "subtitle": "Official lossless BF16 (18.22 GiB resident / 18.40 GiB disk) with runtime PEFT LoRA (ajax-adapter, r=32, scale=2.0), vision, and BF16 MTP drafting across Apple M5 Ultra Metal and NVIDIA RTX 5090 CUDA.",
+        "subtitle": "Official lossless BF16 (18.22 GiB) with runtime PEFT LoRA (ajax-adapter, r=32, scale=2.0), vision, and BF16 MTP drafting across Apple M5 Ultra Metal and NVIDIA RTX 5090 CUDA.",
         "category": "hardware",
         "baseline": "ajax-9b-bf16-m5-ultra",
         "targets": [
@@ -65,7 +65,7 @@ QUANT_GROUPS = [
     {
         "id": "hy41-flash-quants",
         "title": "Hy4.1-flash: Official BF16 vs EXL3 & FITQ 2.0 (2.5/3.0bpw)",
-        "subtitle": "Official lossless BF16 (292.3 GiB resident / 410.3 GiB disk) on M5 Ultra 512 GB and 4x DGX Spark vs EXL3 and FITQ 2.0 2.5bpw dense4 (86.8 GiB) and 3.0bpw variants across 1x/2x DGX Spark and M5 Ultra.",
+        "subtitle": "Official lossless BF16 (292.3 GiB) on M5 Ultra 512 GB and 4x DGX Spark vs EXL3 and FITQ 2.0 2.5bpw dense4 (86.8 GiB) and 3.0bpw variants across 1x/2x DGX Spark and M5 Ultra.",
         "category": "quantization",
         "baseline": "hy41-flash-bf16-m5-ultra-512",
         "targets": [
@@ -2853,8 +2853,6 @@ def _build_permalinks(
             w_bits.append("/".join(x["short"] for x in mw["types"][:3]))
         if mw.get("weight_range") and mw["weight_range"] != "-":
             w_bits.append(f"{mw['weight_range']} weights")
-        if mw.get("disk_range") and mw["disk_range"] != "-":
-            w_bits.append(f"{mw['disk_range']} disk")
         w_clause = f" ({', '.join(w_bits)})" if w_bits else ""
         bits = [f"{mod['name']}{w_clause} tested across {mod['target_count']} config(s) and {mod['runs_count']} run(s) on {hws}."]
         bs = mod.get("best_speed")
@@ -2899,8 +2897,6 @@ def _build_permalinks(
             tw_parts.append(tw["type_short"])
         if tw.get("weight_gib") is not None:
             tw_parts.append(f"{weight_meta.format_gib(tw['weight_gib'])} weights")
-        if tw.get("disk_gib") is not None:
-            tw_parts.append(f"{weight_meta.format_gib(tw['disk_gib'])} disk")
         tw_clause = f" [{', '.join(tw_parts)}]" if tw_parts else ""
         t_parts = [f"{model}{tw_clause} on {hw}."]
         if t.get("logic"):

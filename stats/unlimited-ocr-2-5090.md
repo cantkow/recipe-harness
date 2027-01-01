@@ -1,6 +1,6 @@
 # Unlimited-OCR-2, bf16 on 1x NVIDIA RTX 5090 (32 GB), Linux
 
-Target `unlimited-ocr-2-5090`: Unlimited-OCR-2 bf16 as released, TensorFold native CUDA (unlimited-ocr) on one RTX 5090 (131072-token window, one stream). Engine: TensorFold native, CUDA. Weights: BF16 (Official), 3.3B params, 6.23 GiB weights, 6.4 GiB disk. Rendered from `stats/unlimited-ocr-2-5090.json` (17 runs); aggregate tok/s, total (a stream).
+Target `unlimited-ocr-2-5090`: Unlimited-OCR-2 bf16 as released, TensorFold native CUDA (unlimited-ocr) on one RTX 5090 (131072-token window, one stream). Engine: TensorFold native, CUDA. Weights: BF16 (Official), 3.3B params, 6.23 GiB weights. Rendered from `stats/unlimited-ocr-2-5090.json` (17 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-17 21:19: run `20261117-211939-ocr-match`
 

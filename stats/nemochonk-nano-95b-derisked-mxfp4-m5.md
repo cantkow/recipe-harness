@@ -1,6 +1,6 @@
 # Blackfrost NemoChonk-Nano-95B-A7B-Preview-Derisked (MXFP4/LBF11 + Tree-DFlash2) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nemochonk-nano-95b-derisked-mxfp4-m5`: Blackfrost NemoChonk-Nano-95B-A7B-Preview-Derisked (MXFP4 + lossless LBF11 BF16, Tree-DFlash2 + copies 100% lossless speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, --thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk MXFP4 + lossless LBF11 BF16, Tree-DFlash2 + copies, Pixtral vision, Tekken v15, origin/main 30a38f33a8). Weights: MXFP4 (DERISKED), 95B-A7B params, 59.0 GiB weights, 59.0 GiB disk. Rendered from `stats/nemochonk-nano-95b-derisked-mxfp4-m5.json` (11 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-nano-95b-derisked-mxfp4-m5`: Blackfrost NemoChonk-Nano-95B-A7B-Preview-Derisked (MXFP4 + lossless LBF11 BF16, Tree-DFlash2 + copies 100% lossless speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, --thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk MXFP4 + lossless LBF11 BF16, Tree-DFlash2 + copies, Pixtral vision, Tekken v15, origin/main 30a38f33a8). Weights: MXFP4 (DERISKED), 95B-A7B params, 59.0 GiB weights. Rendered from `stats/nemochonk-nano-95b-derisked-mxfp4-m5.json` (11 runs); aggregate tok/s, total (a stream).
 
 ## 2027-01-01 06:14: run `20270101-061455-voxel-demo94`
 

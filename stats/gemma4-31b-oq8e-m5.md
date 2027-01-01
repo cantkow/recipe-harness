@@ -1,6 +1,6 @@
 # Gemma 4 31B, oQ8e (8-bit) + DFlash on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `gemma4-31b-oq8e-m5`: Gemma 4 31B oQ8e (8-bit, groups of 64), DFlash drafts, images, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: oQ8e 8-bit (g64), 31B params, 31.4 GiB weights, 34.3 GiB disk (31.47 GiB oQ8e 8-bit model + 2.86 GiB DFlash drafter). Rendered from `stats/gemma4-31b-oq8e-m5.json` (1 runs); aggregate tok/s, total (a stream).
+Target `gemma4-31b-oq8e-m5`: Gemma 4 31B oQ8e (8-bit, groups of 64), DFlash drafts, images, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: oQ8e 8-bit (g64), 31B params, 31.4 GiB weights (31.47 GiB oQ8e 8-bit model + 2.86 GiB DFlash drafter). Rendered from `stats/gemma4-31b-oq8e-m5.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-16 18:02: run `20261016-180201-speed`
 

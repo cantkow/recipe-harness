@@ -1,6 +1,6 @@
 # Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ajax-9b-bf16-m5-ultra`: pewdsiepie/Ajax-9B (Official Weights BF16 rev 9a1334a670f8 + runtime PEFT LoRA ajax-adapter r=32 scale=2.0 + MTP + vision, 131,072 context, 2 streams) on TensorFold native Metal 4 (Apple M5 Ultra). Engine: TensorFold native, Metal 4 (qwen27 BF16 + runtime PEFT LoRA + MTP + vision). Weights: BF16 + PEFT LoRA (Official), 9B params, 18.2 GiB weights, 18.4 GiB disk (18.06 GiB BF16 base+vision+MTP + 0.16 GiB packed BF16 ajax-adapter (0.32 GiB F32 on disk)). Rendered from `stats/ajax-9b-bf16-m5-ultra.json` (9 runs); aggregate tok/s, total (a stream).
+Target `ajax-9b-bf16-m5-ultra`: pewdsiepie/Ajax-9B (Official Weights BF16 rev 9a1334a670f8 + runtime PEFT LoRA ajax-adapter r=32 scale=2.0 + MTP + vision, 131,072 context, 2 streams) on TensorFold native Metal 4 (Apple M5 Ultra). Engine: TensorFold native, Metal 4 (qwen27 BF16 + runtime PEFT LoRA + MTP + vision). Weights: BF16 + PEFT LoRA (Official), 9B params, 18.2 GiB weights (18.06 GiB BF16 base+vision+MTP + 0.16 GiB packed BF16 ajax-adapter (0.32 GiB F32 on disk)). Rendered from `stats/ajax-9b-bf16-m5-ultra.json` (9 runs); aggregate tok/s, total (a stream).
 
 ## 2027-01-01 14:50: run `20270101-145043-speed`
 

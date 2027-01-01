@@ -1,6 +1,6 @@
 # Qwen3.8-Flash-Next Official (EXL3 4.0 bpw v3) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `qwen38-flashnext-exl3-4bpw-v3-m5`: Qwen3.8-Flash-Next Official EXL3 4.00 bpw v3 (mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, Q8 backbone, DFlash2 drafts, vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Weights: EXL3 4.0bpw (v3), 180B params, 71.6 GiB weights, 120.5 GiB disk (71.64 GiB GPU weights + 47.68 GiB mmap'd PLE + 1.12 GiB DFlash2). Recipe: [github.com/cantkow/qwen38-flashnext-exl3-4bpw-m5-ultra](https://github.com/cantkow/qwen38-flashnext-exl3-4bpw-m5-ultra). Rendered from `stats/qwen38-flashnext-exl3-4bpw-v3-m5.json` (10 runs); aggregate tok/s, total (a stream).
+Target `qwen38-flashnext-exl3-4bpw-v3-m5`: Qwen3.8-Flash-Next Official EXL3 4.00 bpw v3 (mul1, exact SRAM, per-group-g, intra-tile-weights, block-actorder, Metal 4 NAX, Q8 backbone, DFlash2 drafts, vision, disk-mapped FP8 PLE, 1M context, 1 stream) on one 256 GB Apple M5 Ultra. Engine: TensorFold native, Metal 4 NAX. Weights: EXL3 4.0bpw (v3), 180B params, 71.6 GiB weights (71.64 GiB GPU weights + 47.68 GiB mmap'd PLE + 1.12 GiB DFlash2). Recipe: [github.com/cantkow/qwen38-flashnext-exl3-4bpw-m5-ultra](https://github.com/cantkow/qwen38-flashnext-exl3-4bpw-m5-ultra). Rendered from `stats/qwen38-flashnext-exl3-4bpw-v3-m5.json` (10 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-17 08:39: run `20261217-083919-logic`
 

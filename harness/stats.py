@@ -64,11 +64,8 @@ def _weights_line(target: str, facts: dict) -> str:
         bits.append(f"{w['params']} params")
     if w.get("weight_gib") is not None:
         bits.append(f"{weight_meta.format_gib(w['weight_gib'])} weights")
-    if w.get("disk_gib") is not None:
-        bits.append(f"{weight_meta.format_gib(w['disk_gib'])} disk")
-    if w.get("note"):
-        bits.append(w["note"])
-    return f" Weights: {', '.join(bits[:4])}" + (f" ({bits[4]})." if len(bits) > 4 else ".") if bits else ""
+    note = w.get("note")
+    return f" Weights: {', '.join(bits)}" + (f" ({note})." if note else ".") if bits else ""
 
 
 def _recipe_for(book: dict, facts: dict) -> dict[str, str] | None:
@@ -1515,18 +1512,17 @@ def overview(books: list[dict]) -> list[str]:
         )
         wt_type = w.get("type_short") or "-"
         wt_sz = weight_meta.format_gib(w.get("weight_gib"))
-        disk_sz = weight_meta.format_gib(w.get("disk_gib"))
         rows.append((m_label, facts.get("hardware") or "?",
-                     f"| {m_cell} | {wt_type} | {wt_sz} | {disk_sz} | {facts.get('hardware', '?')} | {one_stream} | "
+                     f"| {m_cell} | {wt_type} | {wt_sz} | {facts.get('hardware', '?')} | {one_stream} | "
                      f"{f'{top}: ' + fmt(top) if top and top > 1 else ''} | {f'{min(t1):.2f}' if t1 else ''}{f' / {min(tt):.2f}-{max(tt):.2f}' if tt and top and top > 1 else ''} | "
                      f"{head} | {_when(_utc_stamp(last))[:10]} |"))
     if not rows:
         return []
     rows.sort(key=lambda r: (r[0], r[1]))
     return ["## Overview: by model and hardware", "",
-            "Aggregate tok/s as prose/code/structured/list; first token in seconds (one stream / the most streams); weights = resident model weights, disk = total on-disk storage.", "",
-            "| model | type | weights | disk | hardware | one stream | most streams: total | first token (s) | suite | measured |",
-            "|---|---|---:|---:|---|---:|---:|---:|---|---|"] + [r[2] for r in rows] + [""]
+            "Aggregate tok/s as prose/code/structured/list; first token in seconds (one stream / the most streams); weights = resident model weights.", "",
+            "| model | type | weights | hardware | one stream | most streams: total | first token (s) | suite | measured |",
+            "|---|---|---:|---|---:|---:|---:|---|---|"] + [r[2] for r in rows] + [""]
 
 
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")

@@ -1,6 +1,6 @@
 # Gemini Neon on Cloud Reference (Frontier)
 
-Target `gemini-4-neon`: Gemini Neon frontier reference benchmark for the 3D voxel diorama & 90s voxel demoscene suite, the 5-demo Real-Time WebGL2 GPU Shaders & Simulation suite, and the Torchlight Depths 3D isometric game benchmark. Engine: Google DeepMind Gemini Neon. Weights: Cloud API, Cloud frontier reference endpoint. Rendered from `stats/gemini-4-neon.json` (9 runs); aggregate tok/s, total (a stream).
+Target `gemini-4-neon`: Gemini Neon frontier reference benchmark for the 3D voxel diorama & 90s voxel demoscene suite, the 5-demo Real-Time WebGL2 GPU Shaders & Simulation suite, and the Torchlight Depths 3D isometric game benchmark. Engine: Google DeepMind Gemini Neon. Weights: Cloud API (Cloud frontier reference endpoint). Rendered from `stats/gemini-4-neon.json` (9 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-22 14:18: run `20261222-141805-demo-torchlight-depths`
 

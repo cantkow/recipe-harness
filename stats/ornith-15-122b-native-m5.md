@@ -1,6 +1,6 @@
 # Ornith-1.5-122B, 4-bit MLX affine (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ornith-15-122b-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX 4-bit (g64), 122.6B params, 64.8 GiB weights, 64.9 GiB disk. Recipe: [github.com/cantkow/ornith-15-122b-mlx-m5-ultra](https://github.com/cantkow/ornith-15-122b-mlx-m5-ultra). Rendered from `stats/ornith-15-122b-native-m5.json` (79 runs); aggregate tok/s, total (a stream).
+Target `ornith-15-122b-native-m5`: Ornith-1.5-122B, 4-bit MLX affine, TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX 4-bit (g64), 122.6B params, 64.8 GiB weights. Recipe: [github.com/cantkow/ornith-15-122b-mlx-m5-ultra](https://github.com/cantkow/ornith-15-122b-mlx-m5-ultra). Rendered from `stats/ornith-15-122b-native-m5.json` (79 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-05 22:40: run `20261205-164026-logic`
 

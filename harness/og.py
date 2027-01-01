@@ -958,13 +958,7 @@ def _render_target(
     wt_bits = []
     if tw.get("type_short") and tw["type_short"] != "Unknown":
         wt_bits.append(str(tw["type_short"]))
-    if tw.get("weight_gib") is not None and tw.get("disk_gib") is not None:
-        w_v, d_v = float(tw["weight_gib"]), float(tw["disk_gib"])
-        if abs(d_v - w_v) >= 0.5:
-            wt_bits.append(f"{w_v:.1f} GiB wt / {d_v:.1f} GiB disk")
-        else:
-            wt_bits.append(f"{d_v:.1f} GiB")
-    elif tw.get("weight_gib") is not None:
+    if tw.get("weight_gib") is not None:
         wt_bits.append(f"{float(tw['weight_gib']):.1f} GiB")
     wt_s = " · ".join(wt_bits)
     sub_bits = [b for b in (wt_s, engine, ctx_s, f"{t.get('runs_count', 0)} run(s)", f"latest {t.get('last_date', '')}") if b]
@@ -1230,8 +1224,6 @@ def _render_model(
         m_wt.append(str(mw["params"]))
     if mw.get("weight_range") and mw["weight_range"] != "-":
         m_wt.append(f"weights {mw['weight_range']}")
-    if mw.get("disk_range") and mw["disk_range"] != "-":
-        m_wt.append(f"disk {mw['disk_range']}")
     m_sub = f"{' | '.join(m_wt)}  |  {mod.get('target_count', 0)} config(s) on {hw_names}." if m_wt else f"Tested across {mod.get('target_count', 0)} configuration(s) on {hw_names}."
     _draw_title_block(draw, f"{mod['name']} Benchmarks", m_sub, y=108, max_lines=2)
 
@@ -1389,12 +1381,8 @@ def _quant_group_rows(
                 name = f"{name} ({hw_short})"
         w = t.get("weights") or {}
         wg = w.get("weight_gib")
-        dg = w.get("disk_gib")
         if wg is not None:
-            if dg is not None and abs(float(dg) - float(wg)) >= 0.5:
-                wt_str = f"{float(wg):.1f}/{float(dg):.1f} GiB"
-            else:
-                wt_str = f"{float(wg):.1f} GiB"
+            wt_str = f"{float(wg):.1f} GiB"
         else:
             wt_str = str(w.get("type_short") or "-")
         rows.append((tid, name, float(val), f"{float(val):.1f} tok/s", wt_str, col, src))
@@ -1436,8 +1424,7 @@ def _render_quant_group(g: dict, by_id: dict[str, dict], stamp: str, out_path: P
     draw.rounded_rectangle((54, box_y0, W - 54, box_y1), radius=16, fill=(*BG_CARD, 245), outline=(*BORDER, 255), width=1)
     all_ruler = bool(shown) and all(r[6] == "ruler" for r in shown)
     hdr_left = "1-STREAM CODE THROUGHPUT & WEIGHTS" if all_ruler else "DECODE THROUGHPUT & WEIGHTS COMPARISON"
-    has_split_disk = any("/" in r[4] for r in shown)
-    hdr_wt = "WT / DISK" if has_split_disk else "WEIGHTS"
+    hdr_wt = "WEIGHTS"
     f_hdr = _font("mono_bold", 13)
     draw.text((78, box_y0 + 16), hdr_left, font=f_hdr, fill=(*INK_MUTED, 255))
     draw.text((976 - _text_w(draw, hdr_wt, f_hdr), box_y0 + 16), hdr_wt, font=f_hdr, fill=(*INK_MUTED, 255))
@@ -3309,12 +3296,8 @@ def _render_run(
     rw_bits = []
     if tw.get("type_short") and tw["type_short"] != "Unknown":
         rw_bits.append(str(tw["type_short"]))
-    if tw.get("weight_gib") is not None and tw.get("disk_gib") is not None:
-        w_v, d_v = float(tw["weight_gib"]), float(tw["disk_gib"])
-        if abs(d_v - w_v) >= 0.5:
-            rw_bits.append(f"{w_v:.1f} GiB wt / {d_v:.1f} GiB disk")
-        else:
-            rw_bits.append(f"{d_v:.1f} GiB")
+    if tw.get("weight_gib") is not None:
+        rw_bits.append(f"{float(tw['weight_gib']):.1f} GiB")
     sub_bits = [
         b
         for b in (

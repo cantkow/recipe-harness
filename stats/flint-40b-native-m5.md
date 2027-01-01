@@ -1,6 +1,6 @@
 # Recursive Flint 40B-A2.5B, MLX INT4 (g64) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `flint-40b-native-m5`: Recursive Flint 40B-A2.5B, MLX INT4 (g64), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX INT4 (g64), 40B-A2.5B params, 21.0 GiB weights, 21.0 GiB disk. Recipe: [github.com/cantkow/flint-40b-mlx-int4-m5-ultra](https://github.com/cantkow/flint-40b-mlx-int4-m5-ultra). Rendered from `stats/flint-40b-native-m5.json` (30 runs); aggregate tok/s, total (a stream).
+Target `flint-40b-native-m5`: Recursive Flint 40B-A2.5B, MLX INT4 (g64), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: MLX INT4 (g64), 40B-A2.5B params, 21.0 GiB weights. Recipe: [github.com/cantkow/flint-40b-mlx-int4-m5-ultra](https://github.com/cantkow/flint-40b-mlx-int4-m5-ultra). Rendered from `stats/flint-40b-native-m5.json` (30 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-09 10:52: run `20261109-105247-quick`
 

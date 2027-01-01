@@ -1,6 +1,6 @@
 # Nanbeige4.3-33B-INT4, int4 g32 (QAT) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-int4-m5`: Nanbeige4.3-33B-INT4 as released (QAT int4 g32), TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal. Weights: QAT INT4 (g32), 33.1B params, 21.0 GiB weights, 21.0 GiB disk. Recipe: [github.com/cantkow/nanbeige43-33b-int4-m5-ultra](https://github.com/cantkow/nanbeige43-33b-int4-m5-ultra). Rendered from `stats/nanbeige43-33b-int4-m5.json` (12 runs); aggregate tok/s, total (a stream).
+Target `nanbeige43-33b-int4-m5`: Nanbeige4.3-33B-INT4 as released (QAT int4 g32), TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal. Weights: QAT INT4 (g32), 33.1B params, 21.0 GiB weights. Recipe: [github.com/cantkow/nanbeige43-33b-int4-m5-ultra](https://github.com/cantkow/nanbeige43-33b-int4-m5-ultra). Rendered from `stats/nanbeige43-33b-int4-m5.json` (12 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-04 12:06: run `20261104-120652-prefill-64k`
 

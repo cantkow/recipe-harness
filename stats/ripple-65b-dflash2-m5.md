@@ -1,6 +1,6 @@
 # ricursiveAI Ripple-65B-Preview (bf16) + DFlash2 drafter on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ripple-65b-dflash2-m5`: ricursiveAI Ripple-65B-Preview (bf16 release) + its DFlash2 drafter (bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: BF16 (Official), 64.8B params, 120.7 GiB weights, 128.2 GiB disk (120.67 GiB BF16 model + 7.52 GiB DFlash2 drafter). Rendered from `stats/ripple-65b-dflash2-m5.json` (3 runs); aggregate tok/s, total (a stream).
+Target `ripple-65b-dflash2-m5`: ricursiveAI Ripple-65B-Preview (bf16 release) + its DFlash2 drafter (bf16), TensorFold native Metal on one M5 Ultra. Engine: TensorFold native, Metal. Weights: BF16 (Official), 64.8B params, 120.7 GiB weights (120.67 GiB BF16 model + 7.52 GiB DFlash2 drafter). Rendered from `stats/ripple-65b-dflash2-m5.json` (3 runs); aggregate tok/s, total (a stream).
 
 ## 2026-11-10 10:52: run `20261110-105238-structured`
 

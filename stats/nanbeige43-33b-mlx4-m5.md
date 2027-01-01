@@ -1,6 +1,6 @@
 # Nanbeige4.3-33B, MLX 4-bit on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nanbeige43-33b-mlx4-m5`: Nanbeige4.3-33B MLX 4-bit as published (pratikgx/Nanbeige4.3-33B-MLX-4bit), TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal. Weights: MLX 4-bit, 33.1B params, 17.4 GiB weights, 17.4 GiB disk. Rendered from `stats/nanbeige43-33b-mlx4-m5.json` (6 runs); aggregate tok/s, total (a stream).
+Target `nanbeige43-33b-mlx4-m5`: Nanbeige4.3-33B MLX 4-bit as published (pratikgx/Nanbeige4.3-33B-MLX-4bit), TensorFold native Metal (llama) on one M5 Ultra (131072-token window, 2 streams). Engine: TensorFold native, Metal. Weights: MLX 4-bit, 33.1B params, 17.4 GiB weights. Rendered from `stats/nanbeige43-33b-mlx4-m5.json` (6 runs); aggregate tok/s, total (a stream).
 
 ## 2026-10-27 10:59: run `20261027-105907-structured`
 

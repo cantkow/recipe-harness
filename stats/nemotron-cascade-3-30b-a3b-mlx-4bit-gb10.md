@@ -1,6 +1,6 @@
 # NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX 4-bit g64) on 1x NVIDIA DGX Spark (GB10, sm_121, 128 GB unified), Linux aarch64
 
-Target `nemotron-cascade-3-30b-a3b-mlx-4bit-gb10`: NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX affine 4-bit g64 from canonical BF16, 1M context, 2 streams, thinking default, tools, xgrammar structured output) on TensorFold native CUDA (1x NVIDIA DGX Spark GB10). Engine: TensorFold native, CUDA (nemotron_h MLX 4-bit g64, origin/main 0659703654). Weights: MLX 4-bit (g64), 31.6B-A3B params, 16.6 GiB weights, 16.6 GiB disk. Recipe: [github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx](https://github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx). Rendered from `stats/nemotron-cascade-3-30b-a3b-mlx-4bit-gb10.json` (1 runs); aggregate tok/s, total (a stream).
+Target `nemotron-cascade-3-30b-a3b-mlx-4bit-gb10`: NVIDIA Nemotron-Labs-Cascade-3-30B-A3B (MLX affine 4-bit g64 from canonical BF16, 1M context, 2 streams, thinking default, tools, xgrammar structured output) on TensorFold native CUDA (1x NVIDIA DGX Spark GB10). Engine: TensorFold native, CUDA (nemotron_h MLX 4-bit g64, origin/main 0659703654). Weights: MLX 4-bit (g64), 31.6B-A3B params, 16.6 GiB weights. Recipe: [github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx](https://github.com/cantkow/nemotron-cascade-3-30b-a3b-mlx). Rendered from `stats/nemotron-cascade-3-30b-a3b-mlx-4bit-gb10.json` (1 runs); aggregate tok/s, total (a stream).
 
 ## 2026-12-21 05:53: run `20261221-055301-logic`
 
