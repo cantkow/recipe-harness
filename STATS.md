@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2026-12-31 23:30 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2027-01-01 00:51 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -50,7 +50,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | GLM-5.4 EXL3 (2.5bpw MoE + 4bpw Dense + DFlash2) | EXL3 2.5bpw | - | - | 1x Apple M5 Ultra (512 GB unified), macOS | spec 35.9 (2.23x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6 | 2026-12-30 |
 | GLM-5.4 EXL3 (4.00 bpw, 1M Q8 KV) | EXL3 4bpw | 357.0 GiB | 357.0 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | spec 22.6 (1.74x) |  |  | logic 10/10 -> 9/10, gsm8k 50/50, mmlu 49/57, vis 6/6 | 2026-12-25 |
 | GLM-5.4 FITQ 2.0 (1.85 bpw mixed, 1M Q4 KV) | FITQ2 1.85bpw | 176.3 GiB | 176.3 GiB | 1x Apple M5 Ultra (512 GB unified; 216 GiB footprint fits 256 GB), macOS | spec 18.4 (1.36x) |  |  | logic 9/10 -> 10/10, gsm8k 50/50, mmlu 48/57, vis 6/6 | 2026-12-25 |
-| [GLM-5.4 FITQ 2.0 (2.0bpw MoE + 3bpw Dense + DFlash2)](https://github.com/cantkow/glm54-fitq2-2p0bpw-m5-ultra) | FITQ2 2.0bpw | 184.1 GiB | 187.7 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | spec 56.8 (2.28x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6 | 2026-12-31 |
+| [GLM-5.4 FITQ 2.0 (2.0bpw MoE + 3bpw Dense + DFlash2)](https://github.com/cantkow/glm54-fitq2-2p0bpw-m5-ultra) | FITQ2 2.0bpw | 184.1 GiB | 187.7 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | spec 56.8 (2.28x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6, voxel FAIL (0px), gpu-demos 0/6 | 2026-12-31 |
 | GLM-5.4 Official Weights (MXFP8 + DFlash2) | MXFP8 | 726.6 GiB | 730.3 GiB | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | spec 16.7 (2.35x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 50/57, vis 6/6 | 2026-12-30 |
 | GLM-5.4 Official Weights (MXFP8) | MXFP8 | 726.6 GiB | 726.7 GiB | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | spec 13.6 (1.89x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 49/57, vis 6/6 | 2026-12-23 |
 | Gemini Neon | Cloud API | - | - | Cloud Reference (Frontier) | reference |  |  | voxel PASS (0px), gpu-demos 6/6 | 2026-12-22 |
@@ -2343,55 +2343,37 @@ Serving: engine_commit `d5538c3881`; binary_sha256 `0cd02f17a13ff90c0fb778634251
 
 ## GLM-5.4 FITQ 2.0 (2.0bpw MoE + 3bpw Dense + DFlash2) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `glm54-fitq2-2p0bpw-dense3bpw-dflash2-m5-ultra`: BobClawblaw/GLM-5.4-FITQ2-2.0bpw-dense3bpw (rev c01575decf15, FITQ 2.0 fq2 2.00 bpw uniform routed MoE + fq3 3.0 bpw dense/attention/shared + fq6 6.0 bpw lm_head + load-time OCP MXFP8 kv_b + verbatim BF16 vision/kv_a/indexer, 184.04 GiB on disk / 184.63 GiB wired, from zai-org/GLM-5.4-BF16@a546af7b525a) + Inferact/GLM-5.4-DFlash2 Q8 SK=4 confidence-gated 2-step chained speculative drafter (rev 395bae955efe), K-contiguous Metal 4 NAX Split-K m8/m16 dense + direct-to-register NAX MoE SK=4/SK=2 + Metal 4 NAX INT8 p128 MoE R=4096 prefill + Q64 NAX DSA indexer + M64 NAX Flash-MLA + DFlash2-compatible prefix KV cache, BF16 KV, TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision --drafter) on one Apple M5 Ultra (512 GB). Engine: TensorFold native, Metal 4 NAX (glm_loop FITQ 2.0 fq2/fq3 + Split-K m8/m16 NAX decode + NAX INT8 p128 MoE R=4096 prefill + M64 Flash-MLA + Q64 NAX DSA indexer + 2-step DFlash2 Q8 + prefix KV cache + BF16 KV + vision); served as `GLM-5.4`. Weights: FITQ 2.0 2.0bpw + 3bpw dense, 754B params, 184.1 GiB weights, 187.7 GiB disk (184.14 GiB FITQ 2.0 checkpoint + 3.58 GiB DFlash2 drafter). Recipe: [github.com/cantkow/glm54-fitq2-2p0bpw-m5-ultra](https://github.com/cantkow/glm54-fitq2-2p0bpw-m5-ultra). Latest: run `20261231-141642-logic` (2026-12-31 14:16, plan logic, done).
+Target `glm54-fitq2-2p0bpw-dense3bpw-dflash2-m5-ultra`: BobClawblaw/GLM-5.4-FITQ2-2.0bpw-dense3bpw (rev c01575decf15, FITQ 2.0 fq2 2.00 bpw uniform routed MoE + fq3 3.0 bpw dense/attention/shared + fq6 6.0 bpw lm_head + load-time OCP MXFP8 kv_b + verbatim BF16 vision/kv_a/indexer, 184.04 GiB on disk / 184.63 GiB wired, from zai-org/GLM-5.4-BF16@a546af7b525a) + Inferact/GLM-5.4-DFlash2 Q8 SK=4 confidence-gated 2-step chained speculative drafter (rev 395bae955efe), K-contiguous Metal 4 NAX Split-K m8/m16 dense + direct-to-register NAX MoE SK=4/SK=2 + Metal 4 NAX INT8 p128 MoE R=4096 prefill + Q64 NAX DSA indexer + M64 NAX Flash-MLA + DFlash2-compatible prefix KV cache, BF16 KV, TensorFold native Metal 4 NAX (--context 131072 --parallel 1 --vision --drafter) on one Apple M5 Ultra (512 GB). Engine: TensorFold native, Metal 4 NAX (glm_loop FITQ 2.0 fq2/fq3 + Split-K m8/m16 NAX decode + NAX INT8 p128 MoE R=4096 prefill + M64 Flash-MLA + Q64 NAX DSA indexer + 2-step DFlash2 Q8 + prefix KV cache + BF16 KV + vision); served as `GLM-5.4`. Weights: FITQ 2.0 2.0bpw + 3bpw dense, 754B params, 184.1 GiB weights, 187.7 GiB disk (184.14 GiB FITQ 2.0 checkpoint + 3.58 GiB DFlash2 drafter). Recipe: [github.com/cantkow/glm54-fitq2-2p0bpw-m5-ultra](https://github.com/cantkow/glm54-fitq2-2p0bpw-m5-ultra). Latest: run `20261231-234156-voxel-demo94` (2026-12-31 23:41, plan voxel-demo94, done).
 
 Serving: engine_commit `f45779f447`; binary_sha256 `b3a921624368c53281241ce32f9318a207fa7d0354661c50542c0e0a817a080c`; served_model `{"object": "list", "data": [{"id": "GLM-5.4-FITQ2-2.0bpw-dense3bpw", "object": "model", "c`; checkpoint `BobClawblaw/GLM-5.4-FITQ2-2.0bpw-dense3bpw@c01575decf15 (FITQ 2.0 fq2 2.00 bpw uniform rou`; chip `Apple M5 Ultra; 549755813888; 471040`
 
-### suite
+### voxel
 
-| check | passed |
-|---|---:|
-| mmlu | 48/57 |
-| gsm8k | 49/50 |
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | - | 37.5 |
 
-### logic
+![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/glm54-fitq2-2p0bpw-dense3bpw-dflash2-m5-ultra/second-voxelity-94.hero.png)
 
-| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
-|---|---:|---:|---:|---:|---:|---:|---|
-| thinking off | 10/10 (100.0%) | 55.0 | 16384 | 334.5 | 0.0 | 6.08 | - |
-| thinking on | 10/10 (100.0%) | 56.6 | 50176 | 583.6 | 1201.5 | 10.31 | - |
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/glm54-fitq2-2p0bpw-dense3bpw-dflash2-m5-ultra/second-voxelity-94.scene.html) · [local scene html](stats/voxel/glm54-fitq2-2p0bpw-dense3bpw-dflash2-m5-ultra/second-voxelity-94.scene.html).
 
-### vision
-
-| score | tok/s | avg tok | avg s | missed |
-|---:|---:|---:|---:|---|
-| 6/6 (100.0%) | 7.5 | 11.0 | 1.46 | - |
-
-### speculative
-
-| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
-|---:|---:|---:|---|---|
-| 56.8 | 24.9 | 2.28x | 4/4 | 3.66 tok/rnd (69%) |
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
 
 ### checks
 
 | check | result |
 |---|---|
-| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
-| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1201 chars), 0 leaks |
-| mmlu | measured: mmlu (thinking off): 48/57 (84.2%, 57 subj x 1); 0 errors, 1 cut, 40.4 tok/s (208s) |
-| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 54.2 tok/s (147s) |
-| prefill | pass: 4384 tokens 575.8 tok/s (7.614 s), 17473 tokens 570.2 tok/s (30.642 s), 35063 tokens 564.7 tok/s (62.091 s) |
-| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21517 tokens; turn1 12020 tok @ 550.1 tok/s (21.85s), warm cache 88.7% (avg ttft 4.16s), 49.7 s |
-| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
-| tools | pass: 5/5 tool cases right |
-| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 7.5 tok/s |
-| speculative | pass: drafted 56.8 vs plain 24.9 tok/s (2.28x); greedy parity 4/4 exact; engine 3.66 tok/rnd, 69% accept, 64.4 ms/rnd |
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 0/2 rendered (37.5 tok/s); failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: shader; at sh (voxel-second-voxelity-94.direct.scene.html:66:94); at prog (voxel-second-voxelity-94.direct.scene.html:68:20); at voxel-second-voxelity-94.direct.scene.html:524:15); thinking: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: ERROR: 0:2: 'location' : invalid layout qualifier: only valid on program inputs and outputs; ERROR: 0:4: 'gl' : undeclared identifier; ERROR: 0:4: 'VertexID' :  field selection requires structure, vector, or interface block on left han) |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-31 23:41 | voxel-demo94 | done |  |  |  |  |
+| 2026-12-31 22:47 | voxel-coral | done |  |  |  |  |
+| 2026-12-31 22:13 | voxel | done |  |  |  |  |
+| 2026-12-31 20:42 | torchlight-depths | done |  |  |  |  |
+| 2026-12-31 18:19 | demo-suite | done |  |  |  |  |
 | 2026-12-31 14:16 | logic | done |  |  |  | 97/107 |
 | 2026-12-31 11:31 | logic | done |  |  |  | 99/107 |
 | 2026-12-31 10:56 | logic | done |  |  |  | 97/107 |
