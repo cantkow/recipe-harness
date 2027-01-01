@@ -52,6 +52,17 @@ CORE_SUITE_ORDER = (
 # Curated quantization, drafting, and cross-hardware comparison groups.
 QUANT_GROUPS = [
     {
+        "id": "ajax-9b-hw",
+        "title": "Ajax-9B (Official BF16 + PEFT LoRA): M5 Ultra Metal vs RTX 5090 CUDA",
+        "subtitle": "Official lossless BF16 (18.22 GiB resident / 18.40 GiB disk) with runtime PEFT LoRA (ajax-adapter, r=32, scale=2.0), vision, and BF16 MTP drafting across Apple M5 Ultra Metal and NVIDIA RTX 5090 CUDA.",
+        "category": "hardware",
+        "baseline": "ajax-9b-bf16-m5-ultra",
+        "targets": [
+            "ajax-9b-bf16-m5-ultra",
+            "ajax-9b-bf16-rtx5090",
+        ],
+    },
+    {
         "id": "hy41-flash-quants",
         "title": "Hy4.1-flash: Official BF16 vs EXL3 & FITQ 2.0 (2.5/3.0bpw)",
         "subtitle": "Official lossless BF16 (292.3 GiB resident / 410.3 GiB disk) on M5 Ultra 512 GB and 4x DGX Spark vs EXL3 and FITQ 2.0 2.5bpw dense4 (86.8 GiB) and 3.0bpw variants across 1x/2x DGX Spark and M5 Ultra.",
@@ -369,6 +380,8 @@ def _slugify(text: str) -> str:
 def _infer_family(target: str, model_name: str) -> str:
     s = f"{target} {model_name}".lower()
     rules = [
+        ("ajax-9b", "Ajax-9B"),
+        ("ajax 9b", "Ajax-9B"),
         ("gemini-4-neon", "Gemini Neon"),
         ("gemini 4 neon", "Gemini Neon"),
         ("gemini neon", "Gemini Neon"),

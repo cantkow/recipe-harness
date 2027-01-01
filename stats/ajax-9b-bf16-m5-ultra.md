@@ -1,6 +1,46 @@
 # Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `ajax-9b-bf16-m5-ultra`: pewdsiepie/Ajax-9B (Official Weights BF16 rev 9a1334a670f8 + runtime PEFT LoRA ajax-adapter r=32 scale=2.0 + MTP + vision, 131,072 context, 2 streams) on TensorFold native Metal 4 (Apple M5 Ultra). Engine: TensorFold native, Metal 4 (qwen27 BF16 + runtime PEFT LoRA + MTP + vision). Weights: BF16 (Official), 9B params. Rendered from `stats/ajax-9b-bf16-m5-ultra.json` (8 runs); aggregate tok/s, total (a stream).
+Target `ajax-9b-bf16-m5-ultra`: pewdsiepie/Ajax-9B (Official Weights BF16 rev 9a1334a670f8 + runtime PEFT LoRA ajax-adapter r=32 scale=2.0 + MTP + vision, 131,072 context, 2 streams) on TensorFold native Metal 4 (Apple M5 Ultra). Engine: TensorFold native, Metal 4 (qwen27 BF16 + runtime PEFT LoRA + MTP + vision). Weights: BF16 + PEFT LoRA (Official), 9B params, 18.2 GiB weights, 18.4 GiB disk (18.06 GiB BF16 base+vision+MTP + 0.16 GiB packed BF16 ajax-adapter (0.32 GiB F32 on disk)). Rendered from `stats/ajax-9b-bf16-m5-ultra.json` (9 runs); aggregate tok/s, total (a stream).
+
+## 2027-01-01 14:50: run `20270101-145043-speed`
+
+Plan speed, done; served as `Ajax-9B`.
+
+Serving: engine_commit `c8fd9f93fd`; binary_sha256 `08354e992fe2070525227fa62f683e73767fcbefc1ff4f7421d86e8aca2d6036`; served_model `{"object": "list", "data": [{"id": "Ajax-9B", "object": "model", "created": 1798815043, "o`; chip `Apple M5 Ultra; 274877906944`; suite_commit `9d39dccadad6`
+
+### ruler-fresh
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 54.5 (54.5) | 62.9 (62.9) | 63.5 (63.5) | 65.0 (65.0) | 0.10-0.10 s |
+| 2 | 73.3 (36.6) | 203.7 (101.9) | 202.1 (101.0) | 240.9 (120.4) | 0.14-0.27 s |
+
+Engine rounds (ruler-fresh):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.027 | 3.0 | 67% | 49.26 | 1 |
+| 2 | 3.027 | 3.0 | 67% | 33.63 | 1 |
+
+### ruler-after
+
+| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 90.6 (90.6) | 68.1 (68.1) | 69.5 (69.5) | 68.9 (68.9) | 0.08-0.35 s |
+
+Engine rounds (ruler-after):
+
+| streams | tokens a round | drafts a round | accepted | ms a round | requests |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.027 | 3.0 | 67% | 40.74 | 1 |
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 26%; total = 2048.00M  us |
+| turns | pass: resumed == again: True; cold (padded): True; cached 5502 of 5567; ttft resumed 0.209s, cold 0.13s |
+| memory-busy | measured: mac: System-wide memory free percentage: 23%; total = 2048.00M  us |
 
 ## 2027-01-01 12:57: run `20270101-125707-voxel-demo94`
 

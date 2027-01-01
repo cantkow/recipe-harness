@@ -38,6 +38,21 @@ KIND_LABELS: dict[str, str] = {
 #   params      (str | None): parameter count (e.g. "220.3B", "35B-A3B", "1.1T / 55B")
 #   note        (str | None): concise breakdown when disk storage differs from loaded weights
 VERIFIED_TARGETS: dict[str, dict[str, Any]] = {
+    # --- Ajax-9B (Official BF16 + PEFT LoRA + MTP + Vision) ---
+    "ajax-9b-bf16-m5-ultra": {
+        "type": "BF16 + PEFT LoRA (Official)",
+        "weight_gib": 18.22,
+        "disk_gib": 18.40,
+        "params": "9B",
+        "note": "18.06 GiB BF16 base+vision+MTP + 0.16 GiB packed BF16 ajax-adapter (0.32 GiB F32 on disk)",
+    },
+    "ajax-9b-bf16-rtx5090": {
+        "type": "BF16 + PEFT LoRA (Official)",
+        "weight_gib": 18.22,
+        "disk_gib": 18.40,
+        "params": "9B",
+        "note": "18.06 GiB BF16 base+vision+MTP + 0.16 GiB packed BF16 ajax-adapter (0.32 GiB F32 on disk)",
+    },
     # --- ACE-Music-V1-Flash ---
     "ace-music-v1-flash-m5": {
         "type": "BF16 + FP32 VAE (Official)",
