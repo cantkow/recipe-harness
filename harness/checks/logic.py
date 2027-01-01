@@ -265,7 +265,12 @@ def extract_answer(text: str, item: dict) -> int | str | None:
         m = re.findall(r"answer\s*[:=]\s*\$?(-?\d[\d,]*)", cleaned, re.I)
         if not m:
             m = re.findall(r"(?<![A-Za-z0-9_])(-?\d[\d,]*)\s*(?:%|gb|hours?|marbles?|socks?|crossings?)?\b", cleaned, re.I)
-        return int(m[-1].replace(",", "")) if m else None
+        if not m:
+            return None
+        try:
+            return int(m[-1].replace(",", ""))
+        except ValueError:
+            return None
 
     if kind == "choice":
         allowed = {c.upper() for c in item["choices"]}
