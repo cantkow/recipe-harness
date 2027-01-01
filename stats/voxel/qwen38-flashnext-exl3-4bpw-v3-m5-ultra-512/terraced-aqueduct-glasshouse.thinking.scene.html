@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Terraced Aqueduct &amp; Botanical Glasshouse</title>
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;background:#141021;font-family:Georgia,'Times New Roman',serif;}
+  #app{position:fixed;inset:0;}
+  #caption{position:fixed;left:16px;bottom:14px;color:#f2e6c8;pointer-events:none;
+    text-shadow:0 2px 6px rgba(0,0,0,.7);opacity:.92;}
+  #caption h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.06em;}
+  #caption p{font-size:11px;margin:3px 0 0;font-style:italic;color:#c9bda0;}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="caption"><h1>The Terraced Aqueduct &amp; Botanical Glasshouse</h1><p>a voxel diorama &mdash; drag to orbit &middot; scroll to zoom</p></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============================== CORE STATE ============================== */
+const occupancy = new Map();          // 'x,y,z' -> matKey  (single source of truth)
+const byMat = new Map();              // matKey -> array of [x,y,z]
+const detailBoxes = [];               // sub-voxel decorative boxes (audited)
+const waterBoxes = [];                // translucent water boxes (audited)
+const VMIN = { x:-16, y:0,  z:-16 };
+const VMAX = { x: 15, y:23, z: 15 };
+const CENTER = new THREE.Vector3(0, 6.5, 0);
+const ORBIT_R = 44, ORBIT_Y = 26;
+let paused = false, simTime = 0;
+const waterMaterials = [];
+const fireflies = [], mists = [], flickerLights = [];
+let wheel = null;
+let axleMesh = null;                  // added to scene once scene exists
+
+/* ============================== OCCUPANCY =============================== */
+function setVoxel(x, y, z, matKey){
+  try{
+    if(!Number.isInteger(x)||!Number.isInteger(y)||!Number.isInteger(z)) return;
+    if(x<VMIN.x||x>VMAX.x||y<VMIN.y||y>VMAX.y||z<VMIN.z||z>VMAX.z) return; // ignore OOB
+    const key = x+','+y+','+z;
+    if(occupancy.has(key)){ occupancy.set(key, matKey); return; }           // overwrite dup
+    occupancy.set(key, matKey);
+    if(!byMat.has(matKey)) byMat.set(matKey, []);
+    byMat.get(matKey).push([x,y,z]);
+  }catch(e){ /* never throw */ }
+}
+function delVoxel(x,y,z){
+  const key=x+','+y+','+z;
+  const mk=occupancy.get(key);
+  if(!mk) return;
+  occupancy.delete(key);
+  const arr=byMat.get(mk);
+  if(arr){ const i=arr.findIndex(v=>v[0]===x&&v[1]===y&&v[2]===z); if(i>=0) arr.splice(i,1); }
+}
+function isVoxelSolid(cx,cy,cz){
+  const mk = occupancy.get(cx+','+cy+','+cz);
+  return !!(mk && mk!=='glass'); // glass voxels are recessed (0.88) -> not solid shell
+}
+/* Lightweight geometry self-check: skip (never throw) boxes overlapping occupied
+   integer cells or sitting coplanar (dist<0.02) with an adjacent solid voxel face. */
+function boxIsClean(cx,cy,cz,w,h,d){
+  const EPS=0.02, GAP=0.06;
+  const x0=cx-w/2, x1=cx+w/2, y0=cy-h/2, y1=cy+h/2, z0=cz-d/2, z1=cz+d/2;
+  if(w<=0||h<=0||d<=0) return false;
+  const cxMin=Math.floor(x0-0.5), cxMax=Math.floor(x1-0.5);
+  const cyMin=Math.floor(y0-0.5), cyMax=Math.floor(y1-0.5);
+  const czMin=Math.floor(z0-0.5), czMax=Math.floor(z1-0.5);
+  for(let vx=cxMin;vx<=cxMax;vx++)for(let vy=cyMin;vy<=cyMax;vy++)for(let vz=czMin;vz<=czMax;vz++){
+    if(!isVoxelSolid(vx,vy,vz)) continue;
+    const v0x=vx-0.5,v1x=vx+0.5,v0y=vy-0.5,v1y=vy+0.5,v0z=vz-0.5,v1z=vz+0.5;
+    const ox=Math.min(x1,v1x)-Math.max(x0,v0x);
+    const oy=Math.min(y1,v1y)-Math.max(y0,v0y);
+    const oz=Math.min(z1,v1z)-Math.max(z0,v0z);
+    if(ox>EPS&&oy>EPS&&oz>EPS) return false;                 // real overlap
+    if(ox<=EPS&&oy>EPS&&oz>EPS&&(Math.abs(x0-v1x)<GAP||Math.abs(x1-v0x)<GAP)) return false;
+    if(oy<=EPS&&ox>EPS&&oz>EPS&&(Math.abs(y0-v1y)<GAP||Math.abs(y1-v0y)<GAP)) return false;
+    if(oz<=EPS&&ox>EPS&&oy>EPS&&(Math.abs(z0-v1z)<GAP||Math.abs(z1-v0z)<GAP)) return false;
+  }
+  return true;
+}
+function addDetailBox(cx,cy,cz,w,h,d,matKey,opts={}){
+  try{
+    if(!boxIsClean(cx,cy,cz,w,h,d)) return null;             // skip, never fatal
+    detailBoxes.push({cx,cy,cz,w,h,d,matKey,opts});
+    return true;
+  }catch(e){ return null; }
+}
+function addWater(cx,cy,cz,w,h,d){
+  try{
+    if(!boxIsClean(cx,cy,cz,w,h,d)) return;
+    waterBoxes.push({cx,cy,cz,w,h,d});
+  }catch(e){}
+}
+
+/* ====================== PROCEDURAL 16x16 TEXTURES ======================= */
+function px(fn){
+  const c=document.createElement('canvas'); c.width=16; c.height=16;
+  const g=c.getContext('2d'); fn(g);
+  const t=new THREE.CanvasTexture(c);
+  t.magFilter=THREE.NearestFilter; t.minFilter=THREE.NearestFilter;
+  t.colorSpace=THREE.SRGBColorSpace; t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.generateMipmaps=false;
+  return t;
+}
+function fill(g,hex){ g.fillStyle=hex; g.fillRect(0,0,16,16); }
+function noise(g,palette,n){
+  for(let i=0;i<n;i++){ g.fillStyle=palette[(Math.random()*palette.length)|0];
+    g.fillRect((Math.random()*16)|0,(Math.random()*16)|0,1,1); }
+}
+const tex = {
+  brick: px(g=>{ fill(g,'#8d8577');
+    g.fillStyle='#6c655a';
+    for(let y=0;y<16;y+=4){ g.fillRect(0,y,16,1); }
+    for(let y=0;y<16;y+=8){ for(let x=0;x<16;x+=8) g.fillRect(x,y,1,4); }
+    for(let y=4;y<16;y+=8){ for(let x=4;x<16;x+=8) g.fillRect(x,y,1,4); }
+    noise(g,['#9a9284','#7e776b','#a89f8e','#5f594e'],42); }),
+  cobble: px(g=>{ fill(g,'#6f7365');
+    for(let y=0;y<16;y+=4)for(let x=0;x<16;x+=4){
+      const p=['#7d8172','#686c5e','#878a76','#5d6154'][(Math.random()*4)|0];
+      g.fillStyle=p; g.fillRect(x+((y/4)%2?1:0),y,3,3); }
+    noise(g,['#4e6a3c','#57713f','#43582f'],26); }),
+  basalt: px(g=>{ fill(g,'#3a3742');
+    noise(g,['#2c2a33','#46424f','#242229','#4d4a58'],70);
+    g.fillStyle='#26242c'; g.fillRect(3,0,1,16); g.fillRect(11,4,1,16); }),
+  sandstone: px(g=>{ fill(g,'#b98a58');
+    g.fillStyle='#a97a4c'; g.fillRect(0,2,16,1); g.fillRect(0,6,16,2); g.fillRect(0,12,16,1);
+    g.fillStyle='#caa06e'; g.fillRect(0,4,16,1); g.fillRect(0,9,16,1); g.fillRect(0,15,16,1);
+    noise(g,['#c99a66','#a5744a','#d3ab7c'],30); }),
+  grass: px(g=>{ fill(g,'#4c6b34'); noise(g,['#5a7c3e','#3f5a2b','#678a4a','#36501f'],80);
+    g.fillStyle='#7c9a4e'; g.fillRect(2,5,1,1); g.fillRect(12,10,1,1); g.fillRect(7,2,1,1); }),
+  wood: px(g=>{ fill(g,'#7b5433');
+    for(let x=0;x<16;x+=4){ g.fillStyle='#5f3f26'; g.fillRect(x,0,1,16); }
+    noise(g,['#8a6039','#6b472b','#96703f'],34); }),
+  copper: px(g=>{ fill(g,'#4f9184');
+    noise(g,['#3d7a6e','#5fa896','#2f665c','#6fc0aa'],55);
+    g.fillStyle='#c9a86a'; g.fillRect(1,1,1,1); g.fillRect(14,1,1,1); g.fillRect(1,14,1,1); g.fillRect(14,14,1,1); }),
+  terracotta: px(g=>{ fill(g,'#b45f3c'); noise(g,['#c26b45','#a45234','#cf7a52'],40); }),
+  cream: px(g=>{ fill(g,'#e6d9bd'); noise(g,['#f0e6cd','#d6c8a8','#efe2c6'],30); }),
+  paving: px(g=>{ fill(g,'#95907f');
+    g.fillStyle='#7a756a'; g.fillRect(0,7,16,1); g.fillRect(7,0,1,16);
+    noise(g,['#a29d8b','#847f72','#ada794'],36); }),
+  rubble: px(g=>{ fill(g,'#6e675c'); noise(g,['#7d766a','#5d574d','#8a8375','#524c44'],60); }),
+  dark: px(g=>{ fill(g,'#2b2833'); noise(g,['#211f28','#36323e','#1a1820'],40); }),
+  water: px(g=>{ fill(g,'#2e6f80');
+    g.fillStyle='#3f8fa2'; g.fillRect(0,3,16,1); g.fillRect(0,9,16,1); g.fillRect(0,14,16,1);
+    g.fillStyle='#63b6c6'; g.fillRect(2,3,4,1); g.fillRect(9,9,5,1); g.fillRect(4,14,4,1);
+    noise(g,['#276274','#4aa0b2'],24); }),
+  brass: px(g=>{ fill(g,'#b8912f'); noise(g,['#d0aa48','#9a7626','#e0c066'],36); }),
+  leaf: px(g=>{ fill(g,'#3f7a35'); noise(g,['#4c8f3e','#356a2c','#59a04a','#2d5a24'],60); }),
+  darkbrick: px(g=>{ fill(g,'#5a544a'); noise(g,['#4c473e','#655f53','#403b34'],44); }),
+};
+function std(t,extra={}){
+  return new THREE.MeshStandardMaterial(Object.assign({ map:t, roughness:0.9, metalness:0.0, side:THREE.FrontSide }, extra));
+}
+const MATS = {
+  basalt:    std(tex.basalt,{roughness:1}),
+  sandstone: std(tex.sandstone),
+  cobble:    std(tex.cobble),
+  grass:     std(tex.grass),
+  brick:     std(tex.brick),
+  paving:    std(tex.paving),
+  rubble:    std(tex.rubble),
+  darkbrick: std(tex.darkbrick),
+  dark:      std(tex.dark,{roughness:1}),
+  wood:      std(tex.wood),
+  copper:    std(tex.copper,{metalness:0.55,roughness:0.5}),
+  brass:     std(tex.brass,{metalness:0.8,roughness:0.35}),
+  terracotta:std(tex.terracotta),
+  cream:     std(tex.cream),
+  leaf:      std(tex.leaf,{roughness:1}),
+  leafDark:  std(tex.leaf,{color:0x9fc4ff,roughness:1}),
+  fruit:     std(tex.terracotta,{color:0xffa64d,roughness:0.6}),
+  flowerR:   std(tex.cream,{color:0xff7a6b}),
+  flowerY:   std(tex.cream,{color:0xffe066}),
+  flowerP:   std(tex.cream,{color:0xc79aff}),
+  glass:     new THREE.MeshStandardMaterial({ map:tex.cream, color:0x9fd8cf, transparent:true, opacity:0.36, roughness:0.15, metalness:0.1, side:THREE.FrontSide, depthWrite:false }),
+  water:     new THREE.MeshStandardMaterial({ map:tex.water, color:0xbfeef5, transparent:true, opacity:0.72, roughness:0.2, metalness:0.25, side:THREE.FrontSide }),
+  glow:      new THREE.MeshStandardMaterial({ color:0xffd9a0, emissive:0xffb457, emissiveIntensity:1.6, side:THREE.FrontSide }),
+  firefly:   new THREE.MeshBasicMaterial({ color:0xffe9a0, transparent:true, opacity:0.9, side:THREE.FrontSide }),
+  mist:      new THREE.MeshBasicMaterial({ color:0xbcd0e8, transparent:true, opacity:0.13, depthWrite:false, side:THREE.FrontSide }),
+};
+waterMaterials.push(MATS.water);
+
+/* ============================ BUILD THE DIORAMA ========================= */
+// --- Geological cutaway strata (full 32x32 footprint) ---
+for(let x=-16;x<=15;x++)for(let z=-16;z<=15;z++){
+  for(let y=0;y<=2;y++) setVoxel(x,y,z,'basalt');
+  for(let y=3;y<=4;y++) setVoxel(x,y,z,'sandstone');
+}
+// --- y=5 surface: cobble plaza, grass border, canal void ---
+const inCanal=(x,z)=>x>=-11&&x<=7&&z>=2&&z<=12;
+for(let x=-16;x<=15;x++)for(let z=-16;z<=15;z++){
+  if(inCanal(x,z)) continue;
+  const border=(x<=-15||x>=14||z<=-15||z>=14);
+  if(border) setVoxel(x,5,z,'grass');
+  else{
+    const n=((x*7+z*13)%23+23)%23;
+    setVoxel(x,5,z, n<3?'darkbrick':(n>20?'paving':'cobble'));
+  }
+}
+// grass tufts + flowers on border
+for(let x=-16;x<=15;x++)for(let z=-16;z<=15;z++){
+  if(!((x<=-15||x>=14||z<=-15||z>=14))) continue;
+  const n=((x*11+z*5)%9+9)%9;
+  if(n===0) setVoxel(x,6,z,'leaf');
+  else if(n===3) setVoxel(x,6,z,'flowerY');
+  else if(n===6) setVoxel(x,6,z,'flowerP');
+}
+// --- Upper terrace body (z=-15..-2, y=6..11) ---
+for(let x=-16;x<=15;x++)for(let z=-15;z<=-2;z++)for(let y=6;y<=11;y++){
+  let m='rubble';
+  if(y===11) m='paving';
+  if(z===-2) m=(y===11?'paving':'brick');           // retaining wall face +Z
+  if(x===-16||x===15||z===-15) m=(y===11?'paving':'brick');
+  setVoxel(x,y,z,m);
+}
+// pilasters on retaining wall
+for(const px_ of [-8,-2,4,8,14]) for(let y=7;y<=10;y++) setVoxel(px_,y,-2,'darkbrick');
+// --- Three recessed arched niches with framed guild plaques ---
+for(const nx of [-5,1,6]){
+  for(let y=8;y<=9;y++){ delVoxel(nx,y,-2); delVoxel(nx+1,y,-2); }
+  delVoxel(nx+1,10,-2);
+  for(let y=8;y<=9;y++){ setVoxel(nx,y,-3,'dark'); setVoxel(nx+1,y,-3,'dark'); }
+  setVoxel(nx+1,10,-3,'dark');
+  setVoxel(nx,10,-2,'brick'); setVoxel(nx+2,10,-2,'brick'); // arch shoulders
+  // framed plaque, offset 0.10 forward from recess back face (z=-2.5)
+  addDetailBox(nx+1, 9, -2.40, 1.5, 2.1, 0.12, 'brass');
+  addDetailBox(nx+1, 9, -2.30, 1.1, 1.7, 0.10, 'cream');
+}
+// --- Stepped stone staircase x=9..13 (plaza -> terrace) ---
+for(let x=9;x<=13;x++)for(let z=4;z>=-1;z--){
+  const top=12-(z+1);                                // z=4 -> top 7 ... z=-1 -> top 12
+  for(let y=6;y<top;y++) setVoxel(x,y,z,(y===top-1?'paving':'rubble'));
+}
+// stair brass edge runners (offset 0.07 above each tread)
+for(let x=9;x<=13;x++)for(let z=4;z>=-1;z--){
+  const top=12-(z+1);
+  addDetailBox(x, top+0.10, z, 1.0, 0.12, 0.20, 'brass');
+}
+// --- Terrace railings + potted plants along front edge (z=-2 top plane 12) ---
+for(let x=-16;x<=15;x++){
+  if(x>=9&&x<=13) continue;                          // stair opening
+  if(x>=-9&&x<=-7) continue;                         // cascade opening
+  if(x%2===0) addDetailBox(x, 12.63, -2, 0.18, 1.06, 0.18, 'brass');
+}
+addDetailBox(0.5, 13.26, -2, 32, 0.14, 0.24, 'wood'); // top rail
+for(const [pxx,pzz] of [[-14,-3],[-12,-3],[-1,-3],[6,-3],[8,-3],[12,-6]]){
+  addDetailBox(pxx, 12.43, pzz, 0.6, 0.7, 0.6, 'terracotta');
+  setVoxel(pxx,13,pzz,'leaf'); setVoxel(pxx,14,pzz,'leafDark');
+}
+// --- Two-tier aqueduct: upper reservoir (y=12..14) ---
+for(let x=-13;x<=-3;x++)for(let z=-10;z<=-4;z++){
+  const edge=(x===-13||x===-3||z===-10||z===-4);
+  for(let y=12;y<=14;y++) setVoxel(x,y,z, edge?'brick':'dark');
+}
+// reservoir water: inset 0.06 from walls, strictly between Y planes
+addWater(-8, 13.5, -7, 9.88, 0.84, 5.88);            // x[-12.94,-3.06] z[-9.94,-4.06]
+// aqueduct arcade along z=-10 (two-tier arches)
+for(const ax of [-12,-9,-6]){ for(let y=12;y<=14;y++) setVoxel(ax,y,-11,'brick'); }
+setVoxel(-10.5|0,14,-11,'brick');
+// --- Framed timber sluice gate on reservoir front (z=-4 face at -3.5) ---
+addDetailBox(-9.5, 13, -3.36, 0.5, 2.6, 0.22, 'wood');
+addDetailBox(-6.5, 13, -3.36, 0.5, 2.6, 0.22, 'wood');
+addDetailBox(-8, 14.4, -3.36, 3.2, 0.4, 0.22, 'wood');
+addDetailBox(-8, 12.9, -3.30, 1.3, 1.9, 0.16, 'wood');   // gate panel
+addDetailBox(-8, 12.9, -3.18, 1.5, 0.16, 0.10, 'brass');
+addDetailBox(-8, 13.6, -3.18, 0.16, 1.6, 0.10, 'brass');
+// --- Stepped cascade channel + buttress steps ---
+for(let y=12;y<=13;y++){ setVoxel(-10,y,-3,'brick'); setVoxel(-6,y,-3,'brick'); }
+for(let y=6;y<=10;y++){ setVoxel(-10,y,-1,'brick'); setVoxel(-10,y,0,'brick'); setVoxel(-10,y,1,'brick');
+                        setVoxel(-6,y,-1,'brick'); setVoxel(-6,y,0,'brick'); setVoxel(-6,y,1,'brick'); }
+for(let x=-9;x<=-7;x++){
+  for(let y=6;y<=10;y++) setVoxel(x,y,-1,'rubble');
+  for(let y=6;y<=8;y++)  setVoxel(x,y, 0,'rubble');
+  setVoxel(x,6,1,'rubble');
+}
+// cascade water sheets (all between integer Y planes, inset from channel walls)
+addWater(-8, 12.50, -3, 2.88, 0.84, 0.88);   // channel at z=-3
+addWater(-8, 12.50, -2, 2.88, 0.84, 0.88);   // over wall coping
+addWater(-8, 11.50, -1, 2.88, 0.84, 0.88);   // step 1
+addWater(-8,  9.50,  0, 2.88, 0.84, 0.88);   // step 2
+addWater(-8,  7.50,  1, 2.88, 0.84, 0.88);   // step 3
+// --- Lower canal basin water (z=2..12), split around bridge corridor ---
+addWater(-2,  5.50,  2, 18.88, 0.84, 0.88);              // north strip
+addWater(-2,  5.50, 12, 18.88, 0.84, 0.88);              // south strip
+addWater(-7,  5.50, 7,  8.88, 0.84, 8.88);               // west of bridge
+addWater( 6,  5.50, 7,  2.88, 0.84, 8.88);               // east of bridge
+// canal coping
+for(let x=-11;x<=7;x++){ setVoxel(x,5,1,'paving'); setVoxel(x,5,13,'paving'); }
+for(let z=2;z<=12;z++){ setVoxel(-12,5,z,'paving'); setVoxel(8,5,z,'paving'); }
+// --- Downstream timber canal lock gate (offset from wall face z=12.5) ---
+addDetailBox(-2, 6.05, 12.62, 5.4, 1.5, 0.24, 'wood');
+addDetailBox(-2, 6.62, 12.68, 5.8, 0.16, 0.14, 'brass');
+addDetailBox(-4.7, 6.05, 12.62, 0.3, 1.9, 0.5, 'wood');
+addDetailBox(0.7,  6.05, 12.62, 0.3, 1.9, 0.5, 'wood');
+// --- Arched stepped footbridge (x=-2..4, z=4..10) ---
+const bridgeH={4:7,5:8,6:8,7:9,8:8,9:7,10:7};
+for(let x=-2;x<=4;x++)for(const z in bridgeH){
+  const top=bridgeH[z];
+  for(let y=6;y<top;y++) setVoxel(x,y,+z,(y===top-1?'paving':'darkbrick'));
+}
+// bridge approach steps
+for(let x=-2;x<=4;x++){ setVoxel(x,6,3,'paving'); setVoxel(x,6,11,'paving'); }
+// inlaid terracotta-and-cream tile runner (0.06 above each tread)
+for(let x=-2;x<=4;x++)for(const z in bridgeH){
+  const top=bridgeH[z];
+  addDetailBox(x, top+0.11, +z, 1.0, 0.10, 0.9, ((+z+x)%2===0)?'terracotta':'cream');
+}
+// bridge railings + lanterns
+for(let z=4;z<=10;z++){
+  const top=bridgeH[z];
+  addDetailBox(-2.42, top+0.56, z, 0.16, 0.9, 0.16, 'brass');
+  addDetailBox( 4.42, top+0.56, z, 0.16, 0.9, 0.16, 'brass');
+}
+addDetailBox(-2.42, 9.66, 7, 0.14, 0.14, 6.4, 'wood');
+addDetailBox( 4.42, 9.66, 7, 0.14, 0.14, 6.4, 'wood');
+addDetailBox(-2.42, 10.05, 4, 0.34, 0.5, 0.34, 'glow');
+addDetailBox( 4.42, 10.05, 4, 0.34, 0.5, 0.34, 'glow');
+// brass bollards along canal edges
+for(const [bx,bz] of [[-6,0],[0,0],[4,0],[-10,14],[-4,14],[2,14],[9,4],[9,9]])
+  addDetailBox(bx, 6.42, bz, 0.28, 0.72, 0.28, 'brass');
+
+/* ===================== BOTANICAL GLASSHOUSE (x0..13) ==================== */
+// checkered mosaic floor at y=12
+for(let x=0;x<=13;x++)for(let z=-13;z<=-3;z++)
+  setVoxel(x,12,z,((x+z)%2===0)?'terracotta':'cream');
+// walls y=12..14: glass fill + copper posts + timber plinth
+for(let x=0;x<=13;x++)for(let z=-13;z<=-3;z++){
+  const edge=(x===0||x===13||z===-13||z===-3);
+  if(!edge) continue;
+  for(let y=12;y<=14;y++){
+    const isPost=((z===-13||z===-3)&&(x%4===0||x===13))||((x===0||x===13)&&(z%4===1));
+    setVoxel(x,y,z, isPost?'copper':(y===12?'darkbrick':'glass'));
+  }
+}
+// stepped vaulted ribs of verdigris copper
+const ribH=[12,12,13,14,15,16,17,17,16,15,14,13,12,12];
+for(let z=-13;z<=-3;z+=2) for(let i=0;i<14;i++){
+  const h=ribH[i];
+  for(let y=12;y<=h;y++) setVoxel(i,z,y,(y===h?'copper':'glass'));
+}
+// purlins
+for(const y of [14,16]) for(let x=0;x<=13;x+=4) for(let z=-13;z<=-3;z+=2){
+  if(y<=ribH[x]) addDetailBox(x,y+0.10,z,0.22,0.20,9.6,'copper');
+}
+// interior: citrus trees, ferns, lanterns
+function citrus(x,z){
+  setVoxel(x,13,z,'wood'); setVoxel(x,14,z,'wood');
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(let y=15;y<=16;y++)
+    if(!(dx&&dz&&y===16)) setVoxel(x+dx,y,z+dz,((dx+dz+y)%2)?'leaf':'leafDark');
+  setVoxel(x+1,15,z,'fruit'); setVoxel(x-1,16,z+1,'fruit'); setVoxel(x,16,z-1,'fruit');
+}
+function fern(x,z){
+  setVoxel(x,13,z,'leafDark'); setVoxel(x,14,z,'leaf'); setVoxel(x,15,z,'leaf');
+  setVoxel(x-1,13,z,'leaf'); setVoxel(x+1,13,z,'leaf'); setVoxel(x,13,z-1,'leaf'); setVoxel(x,13,z+1,'leaf');
+}
+citrus(3,-10); citrus(10,-6);
+fern(2,-5); fern(5,-11); fern(8,-5); fern(11,-11); fern(6,-8); fern(4,-7);
+// --- Turning brass-and-timber waterwheel (beside cascade, x ~ -9) ---
+wheel = new THREE.Group();
+{
+  const R=2.9, CY=9.2, CX=-11.4, CZ=0.5;
+  const woodM=MATS.wood, brassM=MATS.brass;
+  const mk=(w,h,d,x,y,z,m)=>{ const g=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); g.position.set(x,y,z); g.castShadow=true; wheel.add(g); };
+  mk(0.5,0.5,0.5,0,0,0,brassM);                       // brass hub
+  for(let i=0;i<6;i++){                                // timber spokes
+    const a=i*Math.PI/3;
+    const sp=new THREE.Mesh(new THREE.BoxGeometry(0.22,R,0.26),woodM);
+    sp.position.set(0, Math.cos(a)*R/2, Math.sin(a)*R/2);
+    sp.rotation.x=-a; sp.castShadow=true; wheel.add(sp);
+  }
+  for(let i=0;i<12;i++){                               // rim blocks + paddles
+    const a=i*Math.PI/6;
+    const rim=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.5,0.9),woodM);
+    rim.position.set(0,Math.cos(a)*R,Math.sin(a)*R); rim.rotation.x=-a; rim.castShadow=true; wheel.add(rim);
+    const pd=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.14,0.8),woodM);
+    pd.position.set(0,Math.cos(a)*(R-0.55),Math.sin(a)*(R-0.55)); pd.rotation.x=-a+0.5; pd.castShadow=true; wheel.add(pd);
+  }
+  wheel.position.set(CX,CY,CZ);
+  const axle=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.3,0.3),brassM);
+  axle.position.set(CX+0.6,CY,CZ);
+  axleMesh=axle;                                       // added to scene after scene exists
+}
+
+/* ============================ RENDERER / SCENE ========================== */
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+{ // twilight dusk gradient sky
+  const c=document.createElement('canvas'); c.width=16; c.height=256;
+  const g=c.getContext('2d'); const gr=g.createLinearGradient(0,0,0,256);
+  gr.addColorStop(0,'#1c1a3e'); gr.addColorStop(0.45,'#4a3160');
+  gr.addColorStop(0.72,'#a4552f'); gr.addColorStop(1,'#e8a05c');
+  g.fillStyle=gr; g.fillRect(0,0,16,256);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
+  t.mapping=THREE.EquirectangularReflectionMapping;
+  scene.background=t;
+}
+if(axleMesh) scene.add(axleMesh);
+const camera=new THREE.PerspectiveCamera(36, innerWidth/innerHeight, 0.5, 220);
+const controls=new OrbitControls(camera, renderer.domElement);
+controls.target.copy(CENTER);
+controls.enableDamping=true; controls.dampingFactor=0.08;
+controls.autoRotate=true; controls.autoRotateSpeed=60/28;
+controls.minDistance=18; controls.maxDistance=90;
+controls.maxPolarAngle=1.45; controls.minPolarAngle=0.35;
+
+/* lighting */
+scene.add(new THREE.HemisphereLight(0x7f8cc8, 0x3a2f28, 0.75));
+scene.add(new THREE.AmbientLight(0x40465f, 0.5));
+const sun=new THREE.DirectionalLight(0xffc27d, 3.0);
+sun.position.set(-26, 34, 20);
+sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-26; sun.shadow.camera.right=26;
+sun.shadow.camera.top=26; sun.shadow.camera.bottom=-26;
+sun.shadow.camera.near=5; sun.shadow.camera.far=110;
+sun.shadow.bias=-0.0006;
+scene.add(sun);
+const rim=new THREE.DirectionalLight(0x6f7fd8, 0.5); rim.position.set(24,18,-26); scene.add(rim);
+
+/* plinth + shadow catcher */
+{
+  const p1=new THREE.Mesh(new THREE.BoxGeometry(34.6,0.5,34.6),
+    new THREE.MeshStandardMaterial({color:0x14121a,roughness:0.85,side:THREE.FrontSide}));
+  p1.position.set(0,-0.75,0); p1.receiveShadow=true; scene.add(p1);
+  const p2=new THREE.Mesh(new THREE.BoxGeometry(33.6,0.5,33.6),
+    new THREE.MeshStandardMaterial({color:0x211d2b,roughness:0.7,side:THREE.FrontSide}));
+  p2.position.set(0,-0.25,0); p2.receiveShadow=true; scene.add(p2);
+}
+
+/* ============================ EMIT GEOMETRY ============================= */
+const unitGeo=new THREE.BoxGeometry(1,1,1);
+for(const [matKey,cells] of byMat){
+  const mat=MATS[matKey]||MATS.rubble;
+  const geo=(matKey==='glass')?new THREE.BoxGeometry(0.88,0.88,0.88):unitGeo;
+  const im=new THREE.InstancedMesh(geo,mat,cells.length);
+  const m4=new THREE.Matrix4();
+  cells.forEach((c,i)=>{ m4.setPosition(c[0],c[1],c[2]); im.setMatrixAt(i,m4); });
+  im.instanceMatrix.needsUpdate=true;
+  if(matKey!=='glass'&&matKey!=='water'){ im.castShadow=true; }
+  im.receiveShadow=true;
+  scene.add(im);
+}
+// detail boxes (audited sub-voxel decor)
+for(const b of detailBoxes){
+  const mat=MATS[b.matKey]||MATS.wood;
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(b.w,b.h,b.d),mat);
+  mesh.position.set(b.cx,b.cy,b.cz);
+  mesh.castShadow=!b.opts.noShadow; mesh.receiveShadow=true;
+  scene.add(mesh);
+}
+// water boxes
+for(const b of waterBoxes){
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(b.w,b.h,b.d),MATS.water);
+  mesh.position.set(b.cx,b.cy,b.cz); mesh.receiveShadow=true;
+  scene.add(mesh);
+}
+if(wheel) scene.add(wheel);
+
+/* glasshouse + bridge lantern point lights */
+function lantern(x,y,z,parent){
+  addDetailBox(x,y,z,0.36,0.5,0.36,'glow');
+  const l=new THREE.PointLight(0xffb45e,14,15,2); l.position.set(x,y,z); parent.add(l);
+  flickerLights.push({light:l,base:14});
+}
+lantern(4,14.6,-8,scene); lantern(9,14.6,-6,scene);
+{ const l=new THREE.PointLight(0xffb45e,10,12,2); l.position.set(-2.42,10.2,4); scene.add(l); flickerLights.push({light:l,base:10}); }
+{ const l=new THREE.PointLight(0xffb45e,10,12,2); l.position.set(4.42,10.2,4); scene.add(l); flickerLights.push({light:l,base:10}); }
+
+/* plaza props: bench + crates */
+addDetailBox(11,6.45,8,2.4,0.18,0.8,'wood');
+addDetailBox(10.1,6.15,8,0.2,0.5,0.7,'wood');
+addDetailBox(11.9,6.15,8,0.2,0.5,0.7,'wood');
+addDetailBox(11,6.95,7.7,2.4,0.7,0.16,'wood');
+addDetailBox(12.5,6.5,10,0.9,0.9,0.9,'wood');
+addDetailBox(12.5,7.42,10,0.7,0.85,0.7,'wood');
+addDetailBox(-14,6.5,10,0.9,0.9,0.9,'wood');
+// small plaza trees
+for(const [tx,tz] of [[-13,7],[13,-1],[10,12]]){
+  setVoxel(tx,6,tz,'wood'); setVoxel(tx,7,tz,'wood');
+  setVoxel(tx,8,tz,'leaf'); setVoxel(tx-1,8,tz,'leafDark'); setVoxel(tx+1,8,tz,'leafDark');
+  setVoxel(tx,8,tz-1,'leafDark'); setVoxel(tx,8,tz+1,'leafDark'); setVoxel(tx,9,tz,'leaf');
+}
+/* drifting mist + fireflies */
+for(let i=0;i<7;i++){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(3.4,0.5,2.2),MATS.mist);
+  m.position.set(-14+Math.random()*28, 6.4+Math.random()*2.2, -8+Math.random()*20);
+  scene.add(m); mists.push({mesh:m,sp:0.25+Math.random()*0.35,ph:Math.random()*7});
+}
+for(let i=0;i<16;i++){
+  const f=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.16,0.16),MATS.firefly);
+  const bx=-12+Math.random()*24, by=6.5+Math.random()*5, bz=-6+Math.random()*18;
+  f.position.set(bx,by,bz); scene.add(f);
+  fireflies.push({mesh:f,bx,by,bz,ph:Math.random()*7,sp:0.6+Math.random()*0.9});
+}
+
+/* ============================ HARNESS / LOOP ============================ */
+function positionCamera(az){
+  const dy=ORBIT_Y-CENTER.y;
+  const horiz=Math.sqrt(Math.max(ORBIT_R*ORBIT_R-dy*dy,1));
+  camera.position.set(CENTER.x+horiz*Math.cos(az), ORBIT_Y, CENTER.z+horiz*Math.sin(az));
+  camera.lookAt(CENTER);
+  controls.update();
+}
+positionCamera(0.7);
+
+window.__VOXEL_HARNESS={
+  scene, camera, renderer, controls,
+  setOrbitAngle(rad){
+    positionCamera(rad);
+    renderer.render(scene,camera);
+  },
+  setPaused(p){ paused=!!p; controls.autoRotate=!paused; }
+};
+
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05);
+  if(!paused){
+    simTime+=dt;
+    if(wheel) wheel.rotation.x=simTime*0.45;
+    for(const wm of waterMaterials){ wm.map.offset.y=(simTime*0.05)%1; wm.map.offset.x=Math.sin(simTime*0.2)*0.03; }
+    for(const f of fireflies){
+      f.mesh.position.set(f.bx+Math.sin(simTime*f.sp+f.ph)*0.9,
+                          f.by+Math.sin(simTime*f.sp*1.3+f.ph*2)*0.6,
+                          f.bz+Math.cos(simTime*f.sp*0.8+f.ph)*0.9);
+      f.mesh.material.opacity=0.55+0.4*Math.sin(simTime*3+f.ph);
+    }
+    for(const mi of mists){
+      mi.mesh.position.x+=dt*mi.sp;
+      if(mi.mesh.position.x>17) mi.mesh.position.x=-17;
+      mi.mesh.position.y+=Math.sin(simTime*0.6+mi.ph)*0.002;
+    }
+    for(const fl of flickerLights) fl.light.intensity=fl.base*(0.9+0.12*Math.sin(simTime*7+fl.base));
+  }
+  controls.update();
+  renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Qwen3.8-Flash-Next Official (EXL3 4.0 bpw v3)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">The Terraced Aqueduct &amp; Botanical Glasshouse &middot; 1x Apple M5 Ultra (512 GB unified), macOS &middot; <a href="/target/qwen38-flashnext-exl3-4bpw-v3-m5-ultra-512/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>
