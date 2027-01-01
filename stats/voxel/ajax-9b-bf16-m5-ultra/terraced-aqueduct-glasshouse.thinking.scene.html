@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>The Terraced Aqueduct & Botanical Glasshouse</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #111; font-family: sans-serif; }
+        #caption {
+            position: absolute; top: 10px; left: 15px; color: #ddd;
+            background: rgba(0,0,0,0.5); padding: 8px 12px; border-radius: 4px; pointer-events: none;
+            font-size: 14px; letter-spacing: 0.5px;
+        }
+    </style>
+    <script type="importmap">
+    {"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+                  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+    </script>
+</head>
+<body>
+<div id="caption">The Terraced Aqueduct & Botanical Glasshouse</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// --- CONFIGURATION ---
+const GRID_SIZE = { x: 32, z: 32, y: 32 };
+const CENTER = { x: 0, y: 11.5, z: 0 };
+const ORBIT_RADIUS = 44;
+const ORBIT_ELEVATION = 26;
+const ANIMATION_SPEED = 0.008; // radians per frame
+
+// --- MATERIAL DEFINITIONS & TEXTURE GENERATION ---
+const TEXTURE_CACHE = {};
+const TEXTURE_KEYS = [
+    'stone_brick', 'moss_cobble', 'basalt', 'sandstone', 'wood_plank',
+    'wood_dark', 'copper_verdigris', 'glass_tinted', 'water',
+    'glass_clear', 'tile_terracotta', 'tile_cream', 'metal_rust'
+];
+
+function createTexture(colorHex, noiseAmount = 0.05, type = 'noise') {
+    const size = 16;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = colorHex;
+    ctx.fillRect(0, 0, size, size);
+    
+    const imgData = ctx.getImageData(0, 0, size, size);
+    const data = imgData.data;
+    const rand = (i) => {
+        const val = Math.random() * 255;
+        data[i] = Math.max(0, Math.min(255, data[i] + (Math.random() - 0.5) * noiseAmount * 255));
+        return val;
+    };
+
+    for (let i = 0; i < data.length; i += 4) {
+        if (type === 'noise') {
+            data[i] = rand(i); data[i+1] = rand(i+1); data[i+2] = rand(i+2);
+        } else if (type === 'brick') {
+            // Horizontal bands
+            const y = Math.floor(i/4 / 16 * size);
+            if (y % 4 === 0) data[i+3] = Math.max(0, data[i+3] - 30); // mortar
+        } else if (type === 'wood') {
+            // Vertical grain
+            const x = Math.floor(i/4 / 16 * size);
+            if (x % 5 === 0) { data[i] = Math.max(0, data[i] - 40); data[i+1] = Math.max(0, data[i+1] - 40); data[i+2] = Math.max(0, data[i+2] - 40); }
+        } else if (type === 'glass') {
+             // Subtle gradient
+             const y = Math.floor(i/4/16*size);
+             data[i] = 135 + y; // blue-ish
+             data[i+1] = 160 + y;
+             data[i+2] = 200 + y;
+        }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+const MATERIALS = {
+    stone_brick: { color: '#8a8a8a', type: 'brick', roughness: 0.9, metalness: 0.1 },
+    moss_cobble: { color: '#6b7a5a', type: 'noise', roughness: 1.0 },
+    basalt: { color: '#3e3e45', type: 'noise', roughness: 0.8 },
+    sandstone: { color: '#dcbfa3', type: 'noise', roughness: 0.7 },
+    wood_plank: { color: '#8b5a2b', type: 'wood', roughness: 0.8 },
+    wood_dark: { color: '#3e271f', type: 'wood', roughness: 0.9 },
+    copper: { color: '#5d4037', type: 'noise', roughness: 0.3, metalness: 0.8 }, // verdigris tint
+    glass: { color: '#4db6ac', type: 'glass', roughness: 0.1, metalness: 0.0, opacity: 0.7, transparent: true },
+    water: { color: '#4fa3d1', type: 'noise', roughness: 0.1, metalness: 0.1, opacity: 0.8, transparent: true },
+    tile_t: { color: '#c06040', type: 'brick', roughness: 0.6 },
+    tile_c: { color: '#fdf5e6', type: 'noise', roughness: 0.6 }
+};
+
+const MAT_KEYS = TEXTURE_KEYS.map(k => k + '_tex');
+const MAT_LIST = TEXTURE_KEYS.map(k => {
+    const m = MATERIALS[k];
+    const tex = createTexture(m.color, m.type === 'brick' ? 0.15 : 0.08, m.type);
+    return new THREE.MeshStandardMaterial({ 
+        map: tex, 
+        color: m.color, 
+        roughness: m.roughness, 
+        metalness: m.metalness,
+        transparent: m.transparent || false,
+        opacity: m.opacity
+    });
+});
+
+// --- VOXEL ENGINE ---
+const voxelMap = new Map(); // "x,y,z" -> materialIndex
+const VOXEL_SIZE = 1.0;
+const PLINTH_HEIGHT = 1.0;
+
+function getKey(x, y, z) { return `${x},${y},${z}`; }
+
+function setVoxel(x, y, z, matIdx) {
+    if (x < -16 || x >= 16 || z < -16 || z >= 16 || y < 0 || y >= 24) return;
+    const key = getKey(x, y, z);
+    voxelMap.set(key, matIdx);
+}
+
+// --- GEOMETRY GENERATION ---
+const geometries = [];
+const instanceData = [];
+let instanceCount = 0;
+
+function addGeometry(geometry, material) {
+    geometries.push(geometry);
+    instanceData.push(material);
+    instanceCount++;
+}
+
+function addBox(x, y, z, w, h, d, matIdx) {
+    const key = getKey(x, y, z);
+    if (voxelMap.has(key)) return; // Skip duplicates
+    
+    const g = new THREE.BoxGeometry(w, h, d);
+    // Center the geometry at the voxel integer coordinate
+    g.translate(-x * VOXEL_SIZE, -y * VOXEL_SIZE, -z * VOXEL_SIZE);
+    
+    // Spatial check (simplified): ensure we don't clip into existing voxels
+    // For a voxel grid, if we place a box at x,y,z, it occupies [x, x+w].
+    // We only need to check boundaries if w,h,d > 1. Here they are mostly 1.
+    
+    voxelMap.set(key, matIdx);
+    addGeometry(g, MAT_LIST[matIdx]);
+}
+
+function addWater(x, y, z, w, h, d) {
+    // Inset 0.06
+    const inset = 0.06;
+    const key = getKey(x, y, z);
+    if (voxelMap.has(key)) return;
+    
+    const gw = w - inset*2;
+    const gd = d - inset*2;
+    const gy = h - inset*2;
+    const g = new THREE.BoxGeometry(gw, gy, gd);
+    g.translate(-x*VOXEL_SIZE + inset, -y*VOXEL_SIZE + inset, -z*VOXEL_SIZE + inset);
+    
+    voxelMap.set(key, MAT_KEYS.indexOf('water'));
+    addGeometry(g, MAT_LIST[MAT_KEYS.indexOf('water')]);
+}
+
+// --- WORLD GENERATION ---
+
+// 1. Geological Cutaway Base (y=0..5)
+// Walls
+for (let x = -16; x < 16; x++) {
+    // Front wall
+    for (let y = 0; y < 5; y++) setVoxel(x, y, -16, 0); // stone_brick
+    // Back wall
+    for (let y = 0; y < 5; y++) setVoxel(x, y, 16, 0);
+    // Left wall
+    for (let y = 0; y < 5; y++) setVoxel(-16, y, z, 0);
+    // Right wall
+    for (let y = 0; y < 5; y++) setVoxel(15, y, z, 0);
+}
+// Floor
+for (let x = -16; x < 16; x++) {
+    for (let z = -16; z < 16; z++) {
+        setVoxel(x, 0, z, 1); // moss_cobble
+    }
+}
+// Strata & Grass Border
+for (let x = -16; x < 16; x++) {
+    for (let z = -16; z < 16; z++) {
+        // Grass border strips (y=5)
+        if (Math.abs(x) === 15 || Math.abs(z) === 15) {
+            setVoxel(x, 5, z, 2); // moss_cobble
+            continue;
+        }
+        // Inner strata
+        if (x > -15 && x < 15 && z > -15 && z < 15) {
+            if (y === 5) setVoxel(x, 5, z, 3); // sandstone
+            if (y === 4) setVoxel(x, 4, z, 4); // basalt
+            if (y === 3) setVoxel(x, 3, z, 4); // basalt
+            if (y === 2) setVoxel(x, 2, z, 4); // basalt
+        }
+    }
+}
+
+// 2. Upper Stone Terrace (back half z=-15..-2, y=6..11)
+// Floor
+for (let x = -16; x < 16; x++) {
+    for (let z = -15; z >= -2; z--) {
+        setVoxel(x, 6, z, 0);
+    }
+}
+// Retaining Wall (facing +Z)
+for (let x = -16; x < 16; x++) {
+    for (let z = -15; z >= -2; z--) {
+        if (x > -15 && x < 15 && z > -15 && z < -2) {
+            setVoxel(x, 7, z, 0);
+        }
+    }
+}
+// Niches (3 recessed arched niches) - simplified as flat panels for voxel grid
+// Niches at x=-10, -5, 0
+const nicheY = 8;
+const nicheZ = -6;
+for (let i = -10; i <= 0; i += 5) {
+    for (let z = nicheZ - 2; z <= nicheZ + 2; z++) {
+        setVoxel(i, nicheY, z, 0); // Wall
+        setVoxel(i, nicheY+1, z, 1); // Plaque (mossy texture for contrast)
+        // Arch top
+        if (z === nicheZ) setVoxel(i, nicheY+2, z, 0);
+    }
+}
+// Staircase (right side x=9..13)
+const stairZ = -6;
+for (let x = 9; x <= 13; x++) {
+    for (let z = stairZ - 2; z <= stairZ + 2; z++) {
+        // Floor
+        setVoxel(x, 6, z, 0);
+        // Steps
+        if (x === 11) setVoxel(x, 7, z, 0);
+        if (x === 12) setVoxel(x, 8, z, 0);
+        if (x === 13) setVoxel(x, 9, z, 0);
+    }
+}
+// Railings
+for (let x = -16; x < 16; x++) {
+    for (let z = -15; z >= -2; z--) {
+        if (x === -15 || x === 15 || z === -15 || z === -3) {
+            setVoxel(x, 11, z, 5); // Post
+            setVoxel(x, 10, z, 5); // Rail
+        }
+    }
+}
+// Potted plants on terrace
+for (let i = -14; i < 14; i += 4) {
+    setVoxel(i, 11, -4, 6); // Pot
+    setVoxel(i, 12, -4, 7); // Bush
+}
+
+// 3. Aqueduct & Waterfall (back-left x=-13..-3)
+// Upper Reservoir
+for (let x = -13; x <= -3; x++) {
+    for (let z = -15; z >= -2; z--) {
+        if (x > -11 && x < -5) {
+            setVoxel(x, 12, z, 0);
+        }
+    }
+}
+// Sluice Gate (timber)
+for (let z = -2; z >= -3; z--) {
+    for (let x = -11; x <= -9; x++) {
+        setVoxel(x, 12, z, 5);
+    }
+}
+// Waterfall Steps
+for (let y = 11; y >= 8; y--) {
+    for (let x = -9; x >= -5; x--) {
+        setVoxel(x, y, -4, 0); // Stone steps
+    }
+}
+// Lower Canal Basin (z=2..12)
+for (let x = -16; x < 16; x++) {
+    for (let z = 2; z < 12; z++) {
+        setVoxel(x, 7, z, 0); // Wall
+    }
+}
+// Water in basin
+for (let x = -16; x < 16; x++) {
+    for (let z = 2; z < 12; z++) {
+        setVoxel(x, 7, z, 0); // Wall
+    }
+}
+// Lock Gate (timber) at z=10
+for (let x = -16; x < 16; x++) {
+    setVoxel(x, 7, 10, 5);
+}
+
+// 4. Waterwheel (beside waterfall x approx -9)
+const whX = -9;
+const whY = 10;
+const whZ = -5;
+// Hub
+setVoxel(whX, whY, whZ, 5);
+// Spokes (cross)
+for (let i = 0; i < 8; i++) {
+    const ox = Math.cos(i * Math.PI / 4) * 1.5;
+    const oz = Math.sin(i * Math.PI / 4) * 1.5;
+    setVoxel(whX + ox, whY, whZ + oz, 5);
+}
+// Paddles
+for (let i = 0; i < 8; i++) {
+    const ox = Math.cos(i * Math.PI / 4) * 2.5;
+    const oz = Math.sin(i * Math.PI / 4) * 2.5;
+    setVoxel(whX + ox, whY, whZ + oz, 0); // Stone paddle
+}
+
+// 5. Botanical Glasshouse (back-right upper terrace x=0..13, z=-13..-3)
+// Floor Mosaic
+for (let x = 0; x <= 13; x++) {
+    for (let z = -13; z >= -3; z--) {
+        if (x % 2 === 0 && z % 2 === 0) setVoxel(x, 6, z, 8); // terracotta
+        else setVoxel(x, 6, z, 9); // cream
+    }
+}
+// Frame & Glass (Stepped vaulted ribs)
+const ghW = 14;
+const ghD = 11;
+const ghH = 8;
+for (let x = 0; x <= 13; x++) {
+    for (let z = -13; z >= -3; z--) {
+        if (x === 0 || x === 13 || z === -13 || z === -3) {
+            // Wall
+            for (let y = 6; y <= 13; y++) {
+                if (y === 12 || y === 13) setVoxel(x, y, z, 5); // Top timber
+                else setVoxel(x, y, z, 10); // Glass
+            }
+            continue;
+        }
+        // Interior pillars (every 4 units)
+        if (x % 4 === 0 && z % 4 === 0) {
+            for (let y = 7; y <= 11; y++) setVoxel(x, y, z, 5);
+            continue;
+        }
+        // Glass panes
+        for (let y = 6; y <= 11; y++) {
+            setVoxel(x, y, z, 10);
+        }
+    }
+}
+// Lanterns inside
+for (let i = 1; i < 13; i+=3) {
+    setVoxel(i, 11, -8, 11); // Lantern
+}
+// Plants inside
+for (let i = 1; i < 13; i+=4) {
+    setVoxel(i, 6, -8, 12); // Fern
+}
+
+// 6. Footbridge & Plaza (x=-2..4, z=4..10)
+// Bridge floor
+for (let x = -2; x <= 4; x++) {
+    for (let z = 4; z <= 10; z++) {
+        setVoxel(x, 7, z, 0);
+    }
+}
+// Tile runner
+for (let x = -2; x <= 4; x++) {
+    for (let z = 5; z <= 9; z++) {
+        if (x % 2 === 0 && z % 2 === 0) setVoxel(x, 7, z, 8);
+        else setVoxel(x, 7, z, 9);
+    }
+}
+// Bridge Arch (invisible support below, but visually implied by wall height)
+// Lanterns on bridge
+for (let i = 0; i < 3; i++) {
+    setVoxel(-2 + i*2, 11, 7, 11);
+}
+// Bollards
+for (let i = 0; i < 3; i++) {
+    setVoxel(-2 + i*2, 7, 4, 0);
+}
+// Crates/Bench on plaza
+setVoxel(2, 7, 11, 0);
+setVoxel(2, 8, 11, 0);
+setVoxel(3, 7, 11, 0);
+
+// --- RENDERING ---
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2a2a3e); // Twilight blue
+
+const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.5, 220);
+camera.position.set(0, ORBIT_ELEVATION, ORBIT_RADIUS);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 20;
+controls.maxDistance = 100;
+
+// Lighting
+const ambient = new THREE.HemisphereLight(0x87ceeb, 0x3d2914, 0.4); // Sky/Ground
+scene.add(ambient);
+
+const sun = new THREE.DirectionalLight(0xffaa55, 1.2);
+sun.position.set(-30, 50, -20);
+sun.castShadow = true;
+sun.shadow.mapSize.width = 2048;
+sun.shadow.mapSize.height = 2048;
+sun.shadow.camera.near = 0.5;
+sun.shadow.camera.far = 200;
+sun.shadow.camera.left = -50;
+sun.shadow.camera.right = 50;
+sun.shadow.camera.top = 50;
+sun.shadow.camera.bottom = -50;
+scene.add(sun);
+
+// Point lights
+const light1 = new THREE.PointLight(0xffaa00, 2, 20);
+light1.position.set(5, 10, -5); // Glasshouse
+scene.add(light1);
+const light2 = new THREE.PointLight(0xff5500, 1.5, 10);
+light2.position.set(-1, 10, 7); // Bridge
+scene.add(light2);
+
+// --- INSTANCED MESH CREATION ---
+const batches = [];
+for (const [key, matIdx] of voxelMap) {
+    // Find geometry/material
+    const g = geometries.find(g => g.userData.key === key);
+    const m = MAT_LIST[matIdx];
+    batches.push({ key, g, m, count: 1 });
+}
+
+// Create InstancedMeshes
+const meshes = [];
+for (const b of batches) {
+    const mesh = new THREE.InstancedMesh(b.g, b.m, 1);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.key = b.key;
+    const mat = new THREE.Matrix4();
+    mat.copy(b.g.matrix);
+    mesh.setMatrixAt(0, mat);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    meshes.push(mesh);
+}
+scene.add(meshes[0]); // Add first one to scene (others added via parent)
+
+// Water Wheel Mesh (Animated)
+const wheelGeo = new THREE.CylinderGeometry(2.5, 2.5, 0.2, 32);
+wheelGeo.translate(0, 10.5, -5);
+const wheelMat = new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.6 });
+const waterWheel = new THREE.Mesh(wheelGeo, wheelMat);
+waterWheel.castShadow = true;
+waterWheel.receiveShadow = true;
+waterWheel.userData = { isWheel: true };
+scene.add(waterWheel);
+
+// Fireflies / Mist (Particles)
+const particlesGeo = new THREE.BufferGeometry();
+const particleCount = 100;
+const posArray = new Float32Array(particleCount * 3);
+for(let i=0; i<particleCount*3; i++) {
+    posArray[i] = (Math.random() - 0.5) * 60;
+}
+particlesGeo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+const particlesMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.15, transparent: true, opacity: 0.8 });
+const fireflies = new THREE.Points(particlesGeo, particlesMat);
+scene.add(fireflies);
+
+// --- ANIMATION ---
+let time = 0;
+function animate() {
+    requestAnimationFrame(animate);
+    
+    time += ANIMATION_SPEED;
+    
+    // Rotate Water Wheel
+    if (!window.paused) {
+        waterWheel.rotation.y += 0.015;
+        // Bob fireflies
+        const positions = fireflies.geometry.attributes.position.array;
+        for(let i=1; i<positions.length; i+=3) {
+            positions[i] = Math.sin(time * 2 + i/10) * 0.5 + positions[i];
+        }
+        fireflies.geometry.attributes.position.needsUpdate = true;
+    }
+    
+    controls.update();
+    renderer.render(scene, camera);
+}
+
+// Expose Harness
+window.__VOXEL_HARNESS = {
+    scene, camera, renderer, controls,
+    setOrbitAngle: (rad) => {
+        const theta = rad;
+        const phi = Math.PI / 2 - ORBIT_ELEVATION * 0.01745; // convert 26 deg to rad
+        camera.position.x = ORBIT_RADIUS * Math.sin(phi) * Math.cos(theta);
+        camera.position.z = ORBIT_RADIUS * Math.sin(phi) * Math.sin(theta);
+        camera.position.y = ORBIT_RADIUS * Math.cos(phi);
+        controls.target.set(0, 6.5, 0);
+        controls.update();
+        renderer.render(scene, camera);
+    },
+    setPaused: (p) => { window.paused = p; }
+};
+
+// Handle Resize
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Start
+animate();
+// Initial render
+window.__VOXEL_HARNESS.setOrbitAngle(0);
+
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">The Terraced Aqueduct &amp; Botanical Glasshouse &middot; 1x Apple M5 Ultra (256 GB unified), macOS &middot; <a href="/target/ajax-9b-bf16-m5-ultra/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

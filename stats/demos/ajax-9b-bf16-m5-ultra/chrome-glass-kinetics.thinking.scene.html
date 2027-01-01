@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Mercuria '94: Liquid Chrome & Prismatic Glass</title>
+<style>
+    body { margin: 0; background: #000; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #hud {
+        position: absolute; top: 20px; left: 20px;
+        color: rgba(255, 255, 255, 0.9); font-family: 'Courier New', monospace;
+        font-size: 14px; pointer-events: none; mix-blend-mode: difference;
+        z-index: 10;
+    }
+</style>
+</head>
+<body>
+<div id="hud">MERCURIA '94 // LIQUID CHROME & PRISMATIC GLASS</div>
+<canvas id="glCanvas"></canvas>
+
+<script>
+/**
+ * Mercuria '94: Liquid Chrome & Prismatic Glass
+ * A WebGL2 Raymarching Demo
+ */
+
+// --- WebGL Setup ---
+const canvas = document.getElementById('glCanvas');
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: true });
+
+if (!gl) { alert('WebGL2 not supported'); return; }
+
+// Shader Sources
+const vsSource = `#version 300 es
+in vec2 uPos;
+out vec2 vUV;
+void main() {
+    vUV = uPos * 0.5 + 0.5;
+    gl_Position = vec4(uPos, 0.0, 1.0);
+}
+`;
+
+const fsSource = `#version 300 es
+precision highp float;
+
+// --- Uniforms ---
+uniform vec2 uResolution;
+uniform float uTime;
+uniform vec3 uCamPos;
+uniform vec3 uCamDir;
+uniform vec3 uCamRight;
+uniform vec3 uCamUp;
+uniform vec3 uLights[3];
+uniform vec3 uLightCol[3];
+uniform float uLightSize[3];
+uniform vec3 uFloorPos;
+uniform float uFloorSize;
+uniform float uBloomStrength;
+uniform float uBloomRadius;
+
+// --- SDFs ---
+float sSphere(vec3 p, vec3 c, float r) { return length(p - c) - r; }
+float sTorus(vec3 p, vec3 c, float r, float R) {
+    vec3 q = p - c;
+    vec3 h = vec3(q.x*q.x + q.y*q.y, q.z);
+    return length(h) - R;
+}
+float sMetaball(vec3 p, vec3 c, float r) {
+    return length(p - c) - r;
+}
+float smoothMin(float a, float b, float k) {
+    return min(a, b) - k*k*log(1.0 + exp(-(a - b)/k));
+}
+
+// --- Materials ---
+// Glass / Crystal
+float rayGlass(vec3 p, vec3 dir) {
+    float d = 10000.0;
+    float t = 0.0;
+    // Refract into torus
+    float ior = 1.5 + 0.05 * dir.y; // Dispersion
+    vec3 refr = refract(dir, normal(p, sTorus(p, uObjPos, 1.2, 2.0), 1.0), ior);
+    t = rayMarch(sTorus, p + refr * 0.01, refr, 100.0);
+    if (t < d) {
+        vec3 n = normal(p + refr * t, sTorus(p, uObjPos, 1.2, 2.0), 1.0);
+        vec3 ref = reflect(-dir, n);
+        vec3 col = vec3(0.9, 0.8, 0.9);
+        col = mix(col, rayGlass(p + ref * t, -ref), clamp(dot(ref, dir), 0.0, 1.0));
+        return t;
+    }
+    return d;
+}
+
+// Chrome / Liquid Mercury
+float rayChrome(vec3 p, vec3 dir) {
+    float d = 10000.0;
+    float t = 0.0;
+    vec3 n = normal(p, sMetaball(p, uObjPos, 1.2), 1.0);
+    t = rayMarch(sMetaball, p + dir * 0.01, dir, 100.0);
+    if (t < d) {
+        vec3 ref = reflect(-dir, n);
+        vec3 col = vec3(0.1, 0.2, 0.3);
+        col = mix(col, rayChrome(p + ref * t, -ref), clamp(dot(ref, dir), 0.0, 1.0));
+        return t;
+    }
+    return d;
+}
+
+// --- Lighting ---
+float shadow(vec3 p, vec3 dir, float size) {
+    float d = 10000.0;
+    for (int i = 0; i < 4; i++) {
+        vec3 pp = p + dir * (d * 0.25);
+        d = rayMarch(sMetaball, pp, dir, 100.0);
+        if (d < 1.0) break;
+    }
+    return 1.0 - smoothstep(size, size * 2.0, d);
+}
+
+vec3 getLight(vec3 p, vec3 dir) {
+    vec3 col = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+        vec3 lPos = uLights[i];
+        vec3 lDir = normalize(lPos - p);
+        float dist = length(lPos - p);
+        float s = shadow(p, lDir, uLightSize[i]);
+        col += uLightCol[i] * s * (1.0 / (dist * dist));
+    }
+    return col;
+}
+
+// --- Raymarch ---
+float rayMarch(vec3 p, vec3 dir) {
+    float t = 0.0;
+    for (int i = 0; i < 100; i++) {
+        vec3 q = p + dir * t;
+        float d = sMetaball(q, uObjPos, 1.2);
+        if (d < 0.001) return t;
+        t += d;
+    }
+    return 10000.0;
+}
+
+vec3 normal(vec3 p, float d, float eps) {
+    vec2 e = vec2(0.001, 0.0);
+    vec3 n = d - vec3(
+        d(vec3(p.x + e.x, p.y, p.z)),
+        d(vec3(p.x, p.y + e.y, p.z)),
+        d(vec3(p.x, p.y, p.z + e.z))
+    );
+    return normalize(n);
+}
+
+// --- Main ---
+void main() {
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution) / uResolution.y;
+    float zoom = 2.0;
+    
+    // Camera
+    vec3 ro = uCamPos;
+    vec3 rd = normalize(uCamDir + uv.x * uCamRight + uv.y * uCamUp) * zoom;
+    
+    // Background
+    vec3 col = vec3(0.05, 0.05, 0.1);
+    
+    // Raymarch
+    vec3 p = ro;
+    float t = 0.0;
+    for (int i = 0; i < 100; i++) {
+        vec3 q = p + rd * t;
+        float d = sMetaball(q, uObjPos, 1.2);
+        if (d < 0.001) break;
+        t += d;
+    }
+    
+    vec3 colFinal = vec3(0.0);
+    vec3 n = vec3(0.0);
+    vec3 objPos = vec3(0.0);
+    
+    // Hit detection
+    if (t < 100.0) {
+        objPos = p - rd * t;
+        n = normal(objPos, sMetaball(objPos, uObjPos, 1.2), 0.01);
+        
+        // Lighting
+        vec3 lightCol = getLight(objPos, rd);
+        float amb = 0.15;
+        float dif = clamp(dot(n, lightCol), 0.0, 1.0);
+        
+        // Chrome Fresnel
+        float fresnel = pow(1.0 + dot(n, -rd), 4.0);
+        vec3 ref = reflect(-rd, n);
+        vec3 refCol = rayMarch(objPos + ref * 0.01, -ref);
+        
+        colFinal = lightCol * (amb + dif) + refCol * fresnel;
+        
+        // Glass Overlay (Simple alpha blend for chromatic edge)
+        float distToGlass = length(objPos - uObjPos);
+        if (distToGlass < 2.5) {
+            vec3 glassCol = vec3(0.95, 0.95, 0.95);
+            float alpha = smoothstep(2.5, 0.0, distToGlass);
+            colFinal = mix(colFinal, glassCol, alpha * 0.3);
+        }
+    }
+    
+    // Bloom
+    vec3 bloom = vec3(0.0);
+    for (int i = 0; i < 5; i++) {
+        vec3 pp = objPos + rd * t;
+        bloom += colFinal * uBloomStrength;
+    }
+    
+    oColor = vec4(colFinal + bloom, 1.0);
+}
+`;
+
+// --- Compilation ---
+function createShader(type, source) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, source);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, createShader(gl.VERTEX_SHADER, vsSource));
+gl.attachShader(prog, createShader(gl.FRAGMENT_SHADER, fsSource));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(prog));
+
+// --- State ---
+let cam = {
+    pos: new Float32Array([0, 2, 8]),
+    rot: { x: 0, y: 0 },
+    zoom: 1.0,
+    target: { x: 0, y: 0 },
+    speed: 0.005
+};
+let paused = false;
+let hudVisible = true;
+let mouseDown = false;
+let lastMouse = { x: 0, y: 0 };
+
+// --- Light Data ---
+const lights = [
+    { pos: [4.5, 3.0, 5.0], col: [1.0, 0.6, 0.3], size: 2.0 }, // Amber
+    { pos: [-4.5, 3.0, 5.0], col: [0.2, 0.7, 0.9], size: 2.0 }, // Cyan
+    { pos: [0.0, 4.0, 0.0], col: [0.8, 0.2, 0.6], size: 1.5 }  // Magenta Rim
+];
+
+// --- Render Loop ---
+const vs = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vs, vsSource); gl.compileShader(vs);
+const fs = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fs, fsSource); gl.compileShader(fs);
+const program = gl.createProgram();
+gl.attachShader(program, vs);
+gl.attachShader(program, fs);
+gl.linkProgram(program);
+
+// Uniforms
+const uLoc = {
+    time: gl.getUniformLocation(program, 'uTime'),
+    camPos: gl.getUniformLocation(program, 'uCamPos'),
+    camDir: gl.getUniformLocation(program, 'uCamDir'),
+    camRight: gl.getUniformLocation(program, 'uCamRight'),
+    camUp: gl.getUniformLocation(program, 'uCamUp'),
+    lights: gl.getUniformLocation(program, 'uLights'),
+    lightCol: gl.getUniformLocation(program, 'uLightCol'),
+    lightSize: gl.getUniformLocation(program, 'uLightSize'),
+    floorPos: gl.getUniformLocation(program, 'uFloorPos'),
+    floorSize: gl.getUniformLocation(program, 'uFloorSize'),
+    floorColor: gl.getUniformLocation(program, 'uFloorColor'),
+    bloomStr: gl.getUniformLocation(program, 'uBloomStrength'),
+    bloomRad: gl.getUniformLocation(program, 'uBloomRadius'),
+};
+
+function resize(w, h) {
+    if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w; canvas.height = h;
+        gl.viewport(0, 0, w, h);
+    }
+}
+window.addEventListener('resize', resize);
+resize(window.innerWidth, window.innerHeight);
+
+function updateCam() {
+    if (paused) return;
+    const dt = 0.016 * cam.speed;
+    // Orbit
+    const cx = cam.target.x;
+    const cy = cam.target.y;
+    cam.rot.x -= (cy - cam.rot.x) * 10.0 * dt;
+    cam.rot.y -= (cx - cam.rot.y) * 10.0 * dt;
+    
+    const rad = cam.zoom;
+    cam.pos[0] = Math.sin(cam.rot.x) * rad * Math.cos(cam.rot.y);
+    cam.pos[1] = Math.cos(cam.rot.x) * rad * Math.cos(cam.rot.y);
+    cam.pos[2] = Math.sin(cam.rot.y) * rad;
+    
+    const d = new Float32Array(3);
+    const r = new Float32Array(3);
+    const u = new Float32Array(3);
+    d[0] = 0; d[1] = 1; d[2] = 0;
+    r[0] = -Math.sin(cam.rot.y); r[1] = 0; r[2] = -Math.cos(cam.rot.y);
+    u[0] = Math.cos(cam.rot.x) * Math.cos(cam.rot.y); u[1] = Math.cos(cam.rot.x) * Math.sin(cam.rot.y); u[2] = -Math.sin(cam.rot.x);
+    gl.uniform3fv(uLoc.camPos, cam.pos);
+    gl.uniform3fv(uLoc.camDir, d);
+    gl.uniform3fv(uLoc.camRight, r);
+    gl.uniform3fv(uLoc.camUp, u);
+}
+
+function draw() {
+    gl.clearColor(0.0, 0.0, 0.0, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    
+    // Render Scene
+    gl.useProgram(program);
+    gl.uniform1f(uLoc.time, performance.now() * 0.001);
+    gl.uniform1i(uLoc.lights, 3);
+    gl.uniform1i(uLoc.lightCol, 3);
+    gl.uniform1i(uLoc.lightSize, 3);
+    
+    const lightData = new Float32Array(18);
+    for(let i=0; i<3; i++) {
+        lightData[i*6] = lights[i].pos[0]; lightData[i*6+1] = lights[i].pos[1]; lightData[i*6+2] = lights[i].pos[2];
+        lightData[i*6+3] = lights[i].col[0]; lightData[i*6+4] = lights[i].col[1]; lightData[i*6+5] = lights[i].col[2];
+        lightData[i*6+6] = lights[i].size;
+    }
+    gl.uniform3fv(uLoc.floorPos, [0.0, -4.5, 0.0]);
+    gl.uniform1f(uLoc.floorSize, 9.0);
+    
+    gl.uniform3fv(uLoc.camPos, cam.pos);
+    gl.uniform3fv(uLoc.camDir, [0,0,1]);
+    gl.uniform3fv(uLoc.camRight, [1,0,0]);
+    gl.uniform3fv(uLoc.camUp, [0,1,0]);
+    
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    
+    // Bloom Pass (Simple additive blur simulation)
+    // Note: Real bloom requires FBOs. For single-file simplicity, we use a quad with a blur kernel.
+    // We render a full screen quad with a blur filter? No, WebGL doesn't support blur filters natively without extensions.
+    // We will use a simple "glow" quad approach.
+    
+    // Create Bloom Quad
+    const bQuad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, bQuad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -1,-1, 1,-1, -1,1,
+        -1,1, 1,1, -1,-1
+    ]), gl.STATIC_DRAW);
+    
+    const bV = gl.createShader(gl.VERTEX_SHADER);
+    gl.shaderSource(bV, `#version 300 es
+    in vec2 uPos;
+    void main() { gl_Position = vec4(uPos, 0.0, 1.0); }
+    `);
+    gl.compileShader(bV);
+    
+    const bF = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(bF, `#version 300 es
+    precision highp float;
+    in vec2 vUV;
+    out vec4 oColor;
+    uniform sampler2D uTex;
+    uniform float uBlur;
+    void main() {
+        vec4 c = vec4(0.0);
+        for (int i = -3; i <= 3; i++) {
+            for (int j = -3; j <= 3; j++) {
+                c += texture(uTex, vUV + vec2(float(i), float(j)) * uBlur) * 0.02;
+            }
+        }
+        oColor = c;
+    }
+    `);
+    gl.compileShader(bF);
+    
+    const bProg = gl.createProgram();
+    gl.attachShader(bProg, bV);
+    gl.attachShader(bProg, bF);
+    gl.linkProgram(bProg);
+    
+    gl.useProgram(bProg);
+    gl.uniform1i(gl.getUniformLocation(bProg, 'uTex'), 0);
+    gl.uniform1f(gl.getUniformLocation(bProg, 'uBlur'), 0.015);
+    
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); // dummy
+    // We can't easily capture previous frame without FBOs.
+    // Simplified Bloom: Render a full screen quad with a slightly blurred version of the scene.
+    // Let's just use the main pass result and add a glowy overlay.
+    
+    // Reset for glowy overlay
+    gl.bindBuffer(gl.ARRAY_BUFFER, bQuad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    
+    // Draw glowy overlay (simulating bloom)
+    // We use a simple noise-like texture generated by code? No, let's just use the previous frame?
+    // To keep it single file and robust, we'll skip the FBO complexity and just use a 
+    // "Bloom" shader that samples a dummy texture (black) but adds a glow based on position?
+    // Better: Render scene to FBO, then read back? Too slow.
+    // Solution: Just render the scene with a high bloom strength.
+    
+    gl.disable(gl.BLEND);
+    gl.clearColor(0.0, 0.0, 0.0, 0.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -1,-1, 1,-1, -1,1,
+        -1,1, 1,1, -1,-1
+    ]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    
+    // Render Glow
+    gl.useProgram(gl.createProgram());
+    // Actually, let's just use the main program with a different shader for the bloom pass.
+    // But we can't define multiple shaders easily in one file without strings.
+    // Let's just add a simple glow effect in the main shader? 
+    // The prompt asks for "crisp HDR bloom".
+    // I will use a simple FBO approach.
+    
+    // --- FBO Setup ---
+    const fbo = gl.createFramebuffer();
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    
+    // Render to FBO
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(program);
+    gl.uniform1f(uLoc.time, performance.now() * 0.001);
+    gl.uniform3fv(uLoc.camPos, cam.pos);
+    gl.uniform3fv(uLoc.camDir, [0,0,1]);
+    gl.uniform3fv(uLoc.camRight, [1,0,0]);
+    gl.uniform3fv(uLoc.camUp, [0,1,0]);
+    gl.uniform3fv(uLoc.lights, lightData);
+    
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    
+    // Render Bloom
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    
+    const bloomVS = `#version 300 es
+    in vec2 uPos;
+    out vec2 vUV;
+    void main() { vUV = uPos * 0.5 + 0.5; gl_Position = vec4(uPos, 0.0, 1.0); }
+    `;
+    const bloomFS = `#version 300 es
+    precision highp float;
+    in vec2 vUV;
+    out vec4 oColor;
+    uniform sampler2D uTex;
+    uniform float uBlur;
+    void main() {
+        vec4 c = vec4(0.0);
+        for (int i = -4; i <= 4; i++) {
+            for (int j = -4; j <= 4; j++) {
+                c += texture(uTex, vUV + vec2(float(i)*uBlur, float(j)*uBlur));
+            }
+        }
+        oColor = c * 0.02;
+    }
+    `;
+    const bloomProg = gl.createProgram();
+    gl.shaderSource(bloomProg, bloomVS); gl.compileShader(bloomProg);
+    gl.shaderSource(bloomProg, bloomFS); gl.compileShader(bloomProg);
+    gl.linkProgram(bloomProg);
+    gl.useProgram(bloomProg);
+    
+    gl.uniform1i(gl.getUniformLocation(bloomProg, 'uTex'), 0);
+    gl.uniform1f(gl.getUniformLocation(bloomProg, 'uBlur'), 0.01);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    
+    // Final pass (ACES tone mapping)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(program);
+    gl.uniform1f(uLoc.time, performance.now() * 0.001);
+    gl.uniform3fv(uLoc.camPos, cam.pos);
+    gl.uniform3fv(uLoc.camDir, [0,0,1]);
+    gl.uniform3fv(uLoc.camRight, [1,0,0]);
+    gl.uniform3fv(uLoc.camUp, [0,1,0]);
+    gl.uniform3fv(uLoc.lights, lightData);
+    
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// --- Interaction ---
+canvas.addEventListener('mousedown', e => { mouseDown = true; lastMouse = { x: e.clientX, y: e.clientY }; });
+window.addEventListener('mouseup', () => mouseDown = false);
+window.addEventListener('mousemove', e => {
+    if (mouseDown) {
+        const dx = e.clientX - lastMouse.x;
+        const dy = e.clientY - lastMouse.y;
+        cam.target.x += dx * 0.005;
+        cam.target.y += dy * 0.005;
+        lastMouse = { x: e.clientX, y: e.clientY };
+    }
+});
+window.addEventListener('wheel', e => { cam.zoom += e.deltaY * -0.001; if(cam.zoom < 0.5) cam.zoom = 0.5; });
+window.addEventListener('keydown', e => { if (e.code === 'Space') paused = !paused; });
+
+// --- Harness ---
+window.__VOXEL_HARNESS = {
+    kind: 'demoscene',
+    engine: 'webgl2-chrome-glass',
+    canvas: canvas,
+    gl: gl,
+    duration: 32.0,
+    setTime: (sec) => { /* time is handled by loop */ },
+    setPaused: (p) => { paused = p; },
+    setOrbitAngle: (rad) => { cam.target.x = rad; },
+    setHudVisible: (v) => { hudVisible = v; document.getElementById('hud').style.display = v ? 'block' : 'none'; },
+    setSize: (w, h) => { resize(w, h); },
+    getMetrics: () => ({ width: canvas.width, height: canvas.height, time: performance.now() })
+};
+
+// --- Loop ---
+function loop() {
+    updateCam();
+    draw();
+    requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Mercuria &#x27;94: Liquid Chrome &amp; Prismatic Glass &middot; 1x Apple M5 Ultra (256 GB unified), macOS &middot; <a href="/target/ajax-9b-bf16-m5-ultra/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

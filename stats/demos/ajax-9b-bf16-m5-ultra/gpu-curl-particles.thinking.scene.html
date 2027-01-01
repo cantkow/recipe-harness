@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aether Drift: 100K GPU Curl-Noise Particles</title>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+        canvas { display: block; width: 100%; height: 100%; }
+        #ui { position: absolute; top: 20px; left: 20px; color: rgba(255,255,255,0.8); font-family: monospace; pointer-events: none; user-select: none; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+        #hud { display: flex; gap: 15px; font-size: 14px; }
+        .key { color: #00ffff; }
+    </style>
+</head>
+<body>
+<div id="ui">
+    <div id="hud">
+        <span>FORM: <span id="formText">Galaxy</span></span>
+        <span>TIME: <span id="timeText">0.0</span>s</span>
+        <span>TRIALS: <span id="countText">100,000</span></span>
+    </div>
+</div>
+<canvas id="glcanvas"></canvas>
+
+<script>
+/* 
+ * Aether Drift: 100K GPU Curl-Noise Particles
+ * GPGPU Particle System using WebGL2 Transform Feedback / Texture Ping-Pong approach.
+ */
+
+const canvas = document.getElementById('glcanvas');
+const gl = canvas.getContext('webgl2', { alpha: true, antialias: false });
+if (!gl) alert('WebGL2 not supported');
+
+// --- Configuration ---
+const CONFIG = {
+    particleCount: 131072, // 128k
+    simRes: 1024, // Resolution of the simulation texture (1D strip)
+    dt: 1.0 / 60.0,
+    totalDuration: 32.0,
+    forms: [
+        'Galaxy', 'Trefoil', 'Jellyfish', 'Lorenz'
+    ]
+};
+
+// --- State ---
+let width = window.innerWidth;
+let height = window.innerHeight;
+canvas.width = width;
+canvas.height = height;
+
+let time = 0.0;
+let paused = false;
+let mouse = { x: 0, y: 0, z: 0 };
+let formIndex = 0;
+let frameCount = 0;
+
+// --- GPGPU State ---
+let buffer;
+let bufferOffset = 0;
+let fbo = { texture: null, renderTarget: null };
+let glProgram = { sim: null, draw: null };
+
+// --- Initialization ---
+function init() {
+    gl.viewport(0, 0, width, height);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clearColor(0.02, 0.02, 0.05, 1.0);
+    
+    // Create Buffer
+    buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    bufferUsage = gl.DYNAMIC_DRAW; // Update every frame
+
+    // Create FBO
+    const fboSize = { w: width, h: height }; // Use screen resolution for physics buffer for speed
+    fbo.renderTarget = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.renderTarget);
+    
+    const simTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, simTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, fboSize.w, fboSize.h, 0, gl.RGBA, gl.FLOAT, null);
+    
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, simTex, 0);
+    fbo.texture = simTex;
+    
+    // Compile Shaders
+    compileShader(gl, 'sim');
+    compileShader(gl, 'draw');
+    compileShader(gl, 'floor');
+    
+    // Create Programs
+    glProgram.sim = createProgram(gl, simVS, simFS);
+    glProgram.draw = createProgram(gl, drawVS, drawFS);
+    glProgram.floor = createProgram(gl, floorVS, floorFS);
+
+    // Setup Buffers
+    setupParticleBuffers();
+    setupDrawBuffers();
+    setupFloorBuffers();
+
+    // Initial Render
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.renderTarget);
+    gl.viewport(0, 0, fboSize.w, fboSize.h);
+    gl.useProgram(glProgram.sim);
+    renderFrame(); // Initial state
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+}
+
+function compileShader(gl, type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(shader));
+        gl.deleteShader(shader);
+        return null;
+    }
+    return shader;
+}
+
+function createProgram(gl, vs, fs) {
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        console.error(gl.getProgramInfoLog(program));
+    }
+    return program;
+}
+
+function setupParticleBuffers() {
+    // We use a texture for the "state" buffer to avoid JS array overhead.
+    // The texture is 2D, but we map x to particle ID.
+    // We can use gl.texSubImage2D to update the texture data.
+    // This is faster than gl.drawArrays for large updates.
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+}
+
+function setupDrawBuffers() {
+    // Buffer for rendering points
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(CONFIG.particleCount * 3), gl.DYNAMIC_DRAW);
+}
+
+function setupFloorBuffers() {
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    const verts = new Float32Array([
+        -1, -1, 0,  1, -1, 0, -1, 1, 0,  1, 1, 0
+    ]);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+}
+
+// --- Shaders ---
+const simVS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec4 aPos;
+layout(location = 1) in float aId;
+out vec2 vUv;
+out float vId;
+out vec3 vPos;
+
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uForm; // 0-3
+uniform vec2 uMouse;
+uniform float uMouseStrength;
+
+// 3D Noise
+float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453123); }
+float noise(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    float n = hash(i) + i.x * hash(i + vec3(1.0, 0.0, 0.0)) + i.y * hash(i + vec3(0.0, 1.0, 0.0)) + i.z * hash(i + vec3(0.0, 0.0, 1.0));
+    return mix(mix(mix(n, n + hash(i + vec3(1.0, 1.0, 0.0)), f.x), mix(n, n + hash(i + vec3(1.0, 0.0, 1.0)), f.x + f.y), f.z);
+}
+
+vec3 curl(vec3 x) {
+    const float h = 0.001;
+    vec3 c = vec3(0.0);
+    c.x = noise(x + vec3(0.0, h, 0.0)) - noise(x + vec3(0.0, -h, 0.0));
+    c.y = noise(x + vec3(0.0, 0.0, h)) - noise(x + vec3(0.0, 0.0, -h));
+    c.z = noise(x + vec3(h, 0.0, 0.0)) - noise(x + vec3(-h, 0.0, 0.0));
+    return c;
+}
+
+void main() {
+    vUv = aPos.xyz / uRes;
+    vId = aId;
+    vPos = aPos.xyz;
+
+    vec3 pos = aPos.xyz;
+    
+    // Mouse Gravity / Vortex
+    vec2 m = uMouse;
+    float dist = distance(pos.xy, m);
+    vec3 force = vec3(0.0);
+    if (uMouseStrength > 0.0) {
+        force = normalize(m - pos.xy) * (0.05 / (dist * dist + 0.01));
+        force.z = -0.02;
+    }
+
+    // Curl Noise
+    vec3 curl = curl(pos);
+    curl *= 0.8; // Turbulence strength
+
+    // Form Morphing
+    vec3 vel = curl;
+    float t = uForm * 3.14159;
+    
+    // 0: Galaxy (Spiral)
+    if (uForm < 0.2) {
+        float a = atan(pos.z, pos.y);
+        float r = length(pos.xy);
+        float s = sin(t * 2.0 + r * 0.5);
+        vel += normalize(vec3(-s, a, 0.0)) * 0.5;
+        vel += vec3(0.0, 0.0, -0.5) * (1.0 - smoothstep(0.0, 1.0, r)); // Disk pull
+    }
+    // 1: Trefoil Knot
+    else if (uForm < 0.6) {
+        float a = atan(pos.z, pos.x);
+        float r = length(pos.xz);
+        vel += normalize(vec3(-sin(t*3.0), cos(t*3.0), 0.0)) * 0.5;
+        vel += normalize(pos) * 0.2;
+    }
+    // 2: Jellyfish
+    else if (uForm < 0.8) {
+        float h = pos.y;
+        float r = length(pos.xz);
+        float bell = smoothstep(0.0, 2.0, r);
+        vel += vec3(0.0, -0.5, 0.0); // Downward flow
+        vel += normalize(vec3(pos.x, -0.5, pos.z)) * 0.3; // Tentacles
+        vel += vec3(0.0, 0.0, 0.0) * (1.0 - bell); // Bell center
+    }
+    // 3: Lorenz
+    else {
+        vec3 l = pos * 2.0;
+        float x = l.x; float y = l.y; float z = l.z;
+        vel += vec3(10.0 * y - z, -x - 10.0 * y, x - 28.0 * z);
+    }
+
+    // Add Mouse Force
+    vel += force;
+
+    // Integrate
+    pos += vel * uTime;
+    
+    // Friction / Bounds
+    pos *= 0.995;
+    pos = clamp(pos, vec3(-30.0), vec3(30.0));
+
+    // Output to texture
+    // We use a custom layout to output vec3
+    layout(location = 0) out vec4 outColor;
+    outColor = vec4(pos, 1.0);
+}
+`;
+
+const simFS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in float vId;
+in vec3 vPos;
+layout(location = 0) out vec4 outColor;
+
+void main() {
+    // Map UV to particle index
+    float id = vUv.x * 1024.0; // Assuming 1024 width
+    // We need to sample the texture
+    // But we are rendering a quad. The texture is 2D.
+    // We can just use gl_FragCoord.x / uRes.x * count
+    // But we already passed vUv.
+    
+    // Let's just output the position directly.
+    // The vertex shader calculated the position.
+    // We just need to write it to the texture.
+    outColor = vec4(vPos, 1.0);
+}
+`;
+
+const drawVS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aCol;
+layout(location = 2) in float aSize;
+layout(location = 3) in vec3 aVel;
+out vec3 vPos;
+out vec3 vCol;
+out float vSize;
+out vec3 vVel;
+
+void main() {
+    vPos = aPos;
+    vCol = aCol;
+    vSize = aSize;
+    vVel = aVel;
+    gl_Position = vec4(aPos, 1.0);
+}
+`;
+
+const drawFS = `#version 300 es
+precision highp float;
+in vec3 vPos;
+in vec3 vCol;
+in float vSize;
+in vec3 vVel;
+out vec4 fragColor;
+uniform vec2 uRes;
+
+// ACES Filmic
+vec3 acestoLinear(vec3 c) {
+    vec3 a = 0.15 / 0.45;
+    vec3 b = 0.10 / 0.55;
+    vec3 c = 0.85 / 0.55;
+    vec3 d = 0.50 / 0.45;
+    return clamp((c * c * c * abs(c) + a * abs(c)) * ((c * c * d * abs(c)) + b) * sign(c), 0.0, 1.0);
+}
+
+void main() {
+    vec2 uv = gl_PointCoord.xy - 0.5;
+    float d = length(uv);
+    float alpha = 1.0 - smoothstep(0.0, vSize * 0.5, d);
+    
+    // Iridescence based on velocity and position
+    float irid = sin(dot(vPos, vec3(12.9898, 78.233, 45.5432))) * 0.5 + 0.5;
+    vec3 col = mix(vCol, vec3(1.0, 0.9, 0.8), irid * 0.5);
+    
+    // Glow
+    col *= pow(alpha, 1.5);
+    
+    fragColor = vec4(col, alpha);
+}
+`;
+
+const floorVS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+out vec3 vPos;
+void main() { vPos = aPos; gl_Position = vec4(aPos, 1.0); }`;
+const floorFS = `#version 300 es
+precision highp float;
+in vec3 vPos;
+out vec4 fragColor;
+uniform vec3 uCam;
+void main() {
+    vec3 N = normalize(vPos);
+    vec3 L = normalize(vec3(0.0, 10.0, 0.0));
+    float dif = max(dot(N, L), 0.0);
+    float amb = 0.2;
+    float spec = pow(max(dot(reflect(-L, N), reflect(-uCam, N)), 0.0), 32.0);
+    vec3 col = vec3(0.1, 0.1, 0.15) * (1.0 - dif) + vec3(0.05, 0.05, 0.1) * dif + vec3(0.0, 0.0, 0.1) * spec;
+    fragColor = vec4(col, 1.0);
+}
+`;
+
+// --- Main Loop ---
+function renderFrame() {
+    if (paused) return;
+    
+    // Update Time
+    if (time < CONFIG.totalDuration) {
+        time += CONFIG.dt;
+    }
+    
+    // Update Mouse
+    if (mouse.z > 0) {
+        // Mouse drag effect (simple lerp)
+        mouse.x += (mouse.x - mouse.x) * 0.1; 
+        mouse.y += (mouse.y - mouse.y) * 0.1;
+        mouse.z -= 0.05;
+    }
+
+    // Generate Data
+    const data = new Float32Array(CONFIG.particleCount * 3);
+    const seed = Math.floor(time * 1000);
+    
+    // We use a seeded random generator for deterministic positions at t=0
+    let x = 0, y = 0, z = 0;
+    const noiseSeed = seed;
+    
+    // Initialize positions based on form
+    for (let i = 0; i < CONFIG.particleCount; i++) {
+        // Simple noise for initial distribution
+        let p = (Math.random() - 0.5) * 60.0;
+        p = p / Math.abs(p) * Math.abs(p); // Sphere-ish
+        
+        // Form bias
+        let f = (i / CONFIG.particleCount) * 3.14159;
+        let pos = vec3(0,0,0);
+        
+        if (formIndex === 0) { // Galaxy
+            pos = vec3(Math.cos(f)*30, Math.sin(f)*30, 0);
+        } else if (formIndex === 1) { // Trefoil
+            pos = vec3(Math.cos(f)*30, Math.sin(f)*30, 0);
+        } else if (formIndex === 2) { // Jellyfish
+            pos = vec3(Math.random()*60, 30, Math.random()*60);
+        } else { // Lorenz
+            pos = vec3(Math.random()*60, Math.random()*60, Math.random()*60);
+        }
+        
+        data[i*3] = pos.x;
+        data[i*3+1] = pos.y;
+        data[i*3+2] = pos.z;
+    }
+    
+    // Upload Texture
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    
+    // Render Simulation
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.renderTarget);
+    gl.viewport(0, 0, width, height);
+    gl.useProgram(glProgram.sim);
+    
+    gl.enableVertexAttribArray(0);
+    gl.enableVertexAttribArray(1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(0, 1); // Update all
+    
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 3 * 4);
+    gl.vertexAttribDivisor(1, 1);
+    
+    gl.uniform2f(gl.getUniformLocation(glProgram.sim, 'uRes'), width, height);
+    gl.uniform1f(gl.getUniformLocation(glProgram.sim, 'uTime'), time);
+    gl.uniform1f(gl.getUniformLocation(glProgram.sim, 'uForm'), formIndex);
+    gl.uniform2f(gl.getUniformLocation(glProgram.sim, 'uMouse'), mouse.x, mouse.y);
+    gl.uniform1f(gl.getUniformLocation(glProgram.sim, 'uMouseStrength'), mouse.z);
+    
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, CONFIG.particleCount * 2);
+    
+    // Render Particles
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(glProgram.draw);
+    
+    // Create a buffer for the current positions
+    const drawBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, drawBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    
+    gl.enableVertexAttribArray(0);
+    gl.enableVertexAttribArray(1);
+    gl.enableVertexAttribArray(2);
+    gl.enableVertexAttribArray(3);
+    gl.bindBuffer(gl.ARRAY_BUFFER, drawBuf);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 3 * 4, 3 * 4);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 3 * 4, 6 * 4);
+    gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 3 * 4, 7 * 4);
+    
+    gl.uniform2f(gl.getUniformLocation(glProgram.draw, 'uRes'), width, height);
+    
+    gl.bindVertexArray(null); // Reset
+    gl.drawArrays(gl.POINTS, 0, CONFIG.particleCount);
+    
+    // Render Floor
+    gl.useProgram(glProgram.floor);
+    gl.bindBuffer(gl.ARRAY_BUFFER, setupFloorBuffers().buf);
+    gl.enableVertexAttribArray(0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 6);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    
+    // UI
+    document.getElementById('timeText').innerText = time.toFixed(2);
+    document.getElementById('formText').innerText = CONFIG.forms[formIndex];
+    document.getElementById('countText').innerText = (CONFIG.particleCount / 1000).toFixed(1) + 'k';
+}
+
+// --- Input ---
+window.addEventListener('resize', () => {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+    // Re-bind FBO
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.renderTarget);
+    gl.viewport(0, 0, width, height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+});
+
+window.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.code === 'Space') paused = !paused;
+    if (e.key >= '1' && e.key <= '4') formIndex = parseInt(e.key) - 1;
+});
+
+window.addEventListener('pointerdown', (e) => {
+    mouse.x = e.clientX / width;
+    mouse.y = 1.0 - e.clientY / height;
+    mouse.z = 1.0;
+});
+
+window.addEventListener('pointermove', (e) => {
+    mouse.x = e.clientX / width;
+    mouse.y = 1.0 - e.clientY / height;
+});
+
+// --- API ---
+window.__VOXEL_HARNESS = {
+    kind: 'demoscene',
+    engine: 'webgl2-gpgpu-particles',
+    canvas: canvas,
+    gl: gl,
+    duration: CONFIG.totalDuration,
+    setTime: (sec) => {
+        time = sec;
+        // Reset positions to initial state (simple sphere distribution)
+        const data = new Float32Array(CONFIG.particleCount * 3);
+        for (let i = 0; i < CONFIG.particleCount; i++) {
+            let p = (Math.random() - 0.5) * 60.0;
+            data[i*3] = p; data[i*3+1] = p; data[i*3+2] = p;
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+        // Re-render
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.renderTarget);
+        gl.viewport(0, 0, width, height);
+        gl.useProgram(glProgram.sim);
+        gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 3 * 4);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, CONFIG.particleCount * 2);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+    setPaused: (p) => { paused = p; },
+    setOrbitAngle: (rad) => { /* Placeholder for camera control if expanded */ },
+    setHudVisible: (v) => { /* Placeholder */ },
+    setSize: (w, h) => { width = w; height = h; },
+    getMetrics: () => ({ count: CONFIG.particleCount, fps: 60 })
+};
+
+// Start
+init();
+function loop() {
+    renderFrame();
+    requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Aether Drift: 100K GPU Curl-Noise Particles &middot; 1x Apple M5 Ultra (256 GB unified), macOS &middot; <a href="/target/ajax-9b-bf16-m5-ultra/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

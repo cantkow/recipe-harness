@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chroma Fluid: GPU Navier-Stokes & Cymatics</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #050505; font-family: 'Segoe UI', sans-serif; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        #hud {
+            position: absolute; top: 20px; left: 20px; color: rgba(255,255,255,0.7);
+            pointer-events: none; user-select: none; font-size: 14px; text-shadow: 0 1px 2px black;
+        }
+        #hud h1 { margin: 0 0 5px 0; font-size: 18px; color: #fff; text-transform: uppercase; letter-spacing: 1px; }
+        #hud p { margin: 2px 0; font-family: monospace; }
+        #controls {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 15px; background: rgba(0,0,0,0.6); padding: 10px 20px; border-radius: 30px;
+        }
+        button {
+            background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.3); color: #fff;
+            padding: 8px 16px; border-radius: 4px; cursor: pointer; transition: 0.2s; font-size: 13px;
+        }
+        button:hover { background: rgba(255,255,255,0.3); }
+    </style>
+</head>
+<body>
+<div id="hud">
+    <h1>Chroma Fluid</h1>
+    <p>GPU Navier-Stokes & Cymatics</p>
+    <p id="fps">FPS: 0</p>
+</div>
+<div id="controls">
+    <button id="btnPause">Pause</button>
+    <button id="btnBurst">Burst Wave</button>
+    <button id="btnOrbit">Orbit</button>
+</div>
+
+<script>
+/**
+ * CHROMA FLUID ENGINE
+ * Single-file WebGL2 Navier-Stokes Solver with Cymatics.
+ */
+
+// --- Configuration ---
+const CONFIG = {
+    resolution: 2048, // Internal resolution
+    iterations: 20,    // Pressure solver iterations
+    viscosity: 0.0002,
+    diffusion: 0.0001,
+    dt: 0.016,
+    density: 1.0,
+    damping: 0.995,
+    maxSpeed: 3.0,
+    cymatic: {
+        modeShift: 0.002,
+        amplitude: 0.15,
+        frequency: 1.5
+    }
+};
+
+// --- WebGL Boilerplate ---
+const canvas = document.createElement('canvas');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+document.body.appendChild(canvas);
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
+
+if (!gl) alert('WebGL2 not supported');
+
+const ext = {
+    halfFloat: gl.getExtension('EXT_color_buffer_float'),
+    floatLinear: gl.getExtension('EXT_color_buffer_float_linear'),
+    linearFilter: gl.getExtension('OES_texture_float_linear')
+};
+
+const program = createProgram([
+    `
+    precision highp float;
+    uniform sampler2D uTexture;
+    uniform vec2 uResolution;
+    uniform vec2 uMouse;
+    uniform float uTime;
+    uniform float uDamping;
+    uniform float uViscosity;
+    uniform float uCymaticAmp;
+    uniform float uCymaticFreq;
+    uniform vec2 uCymaticMode;
+    uniform vec2 uMousePos;
+    uniform float uMouseStrength;
+    uniform float uCymaticPhase;
+    
+    layout(location = 0) out vec4 outColor;
+
+    void main() {
+        vec2 uv = gl_FragCoord.xy / uResolution.xy;
+        vec2 pos = uv - 0.5;
+        vec4 col = texture(uTexture, uv);
+        float speed = length(col.rgb);
+        
+        // Mouse Interaction
+        float dist = distance(pos, uMousePos);
+        if(dist < 0.05) {
+            vec2 force = normalize(uMousePos - pos) * uMouseStrength;
+            col.rgb += force * 2.0;
+            speed += 0.5;
+        }
+
+        // Cymatic Force (Nodal Field)
+        float wave = sin(pos.x * uCymaticFreq * uCymaticMode.x + uCymaticPhase) * 
+                     cos(pos.y * uCymaticFreq * uCymaticMode.y + uCymaticPhase);
+        vec2 cymaticForce = normalize(vec2(-wave, -wave));
+        cymaticForce *= uCymaticAmp * (1.0 + sin(uTime * 2.0));
+        col.rgb += cymaticForce * 2.0;
+        speed += 0.3;
+
+        // Normal Map Generation (Height from Speed)
+        vec2 grad = texture(uTexture, uv + vec2(0.005, 0.005)).rgb - 
+                    texture(uTexture, uv - vec2(0.005, 0.005)).rgb;
+        vec3 normal = normalize(vec3(grad.x, grad.y, 1.0));
+        
+        // Metallic Surface Shading
+        vec3 viewDir = normalize(vec3(0.0, 0.0, -1.0));
+        vec3 lightDir = normalize(vec3(0.5, 0.8, 1.0));
+        
+        // Fresnel / Specular
+        float NdotL = dot(normal, lightDir);
+        vec3 reflectDir = reflect(-lightDir, normal);
+        float NdotR = dot(normal, reflectDir);
+        
+        // Base color (Iridescent)
+        vec3 base = mix(vec3(0.1, 0.3, 0.6), vec3(0.6, 0.1, 0.4), col.b);
+        vec3 specular = pow(max(0.0, NdotR), 32.0) * vec3(0.9, 0.9, 0.95);
+        vec3 ambient = base * 0.2;
+        
+        vec3 finalColor = ambient + base * (1.0 - NdotL) + specular;
+        
+        // Tone mapping & Bloom
+        finalColor = finalColor * (1.0 + speed * 0.2);
+        
+        // ACES-like tone mapping
+        vec3 lin = finalColor;
+        lin = lin / (lin + vec3(2.0));
+        lin = lin * (1.0 + 0.05 * lin);
+        
+        outColor = vec4(lin, 1.0);
+    }
+    `],
+    { vertex: `attribute vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }` }
+),
+frag;
+
+// --- Shader Compilation Helpers ---
+function createProgram(srcs) {
+    const p = { attributes: {}, uniforms: {} };
+    const create = (t, s) => {
+        const sh = gl.createShader(t);
+        gl.shaderSource(sh, s);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(sh));
+        return sh;
+    };
+    const prog = gl.createProgram();
+    srcs.forEach((s, i) => {
+        const type = i === 0 ? 'fragment' : 'vertex';
+        const sh = create(gl, s);
+        gl.attachShader(prog, sh);
+        p[type] = sh;
+    });
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(prog));
+    return prog;
+}
+
+function useProgram(prog) {
+    gl.useProgram(prog);
+    gl.uniform1i(gl.getUniformLocation(prog, 'uTexture'), 0);
+    gl.uniform1i(gl.getUniformLocation(prog, 'uMouse'), 1);
+    gl.uniform1f(gl.getUniformLocation(prog, 'uMouseStrength'), 1.0);
+}
+
+function bindTexture(target, tex) {
+    const loc = gl.getUniformLocation(program, 'uMouse');
+    useProgram(program);
+    gl.uniform2f(gl.getUniformLocation(program, 'uResolution'), canvas.width, canvas.height);
+    gl.uniform2f(gl.getUniformLocation(program, 'uCymaticMode'), CONFIG.cymatic.modeShift, CONFIG.cymatic.modeShift);
+    gl.uniform1f(gl.getUniformLocation(program, 'uCymaticAmp'), CONFIG.cymatic.amplitude);
+    gl.uniform1f(gl.getUniformLocation(program, 'uCymaticFreq'), CONFIG.cymatic.frequency);
+    gl.uniform1f(gl.getUniformLocation(program, 'uCymaticPhase'), 0.0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+}
+
+// --- Fluid Solver State ---
+let width, height;
+let texs = [];
+let n = 0;
+let running = true;
+let paused = false;
+let mouse = { x: 0, y: 0, down: false };
+let frame = 0;
+let simTime = 0;
+
+// Initialize FBOs
+function initFluid(w, h) {
+    width = w; height = h;
+    texs = [];
+    const create = (type) => {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, type, null);
+        return tex;
+    };
+    texs.push({ tex: create(gl.FLOAT), id: 0, name: 'vel' });
+    texs.push({ tex: create(gl.FLOAT), id: 1, name: 'vel' });
+    texs.push({ tex: create(gl.RGBA), id: 2, name: 'dye' });
+    texs.push({ tex: create(gl.RGBA), id: 3, name: 'dye' });
+    texs.push({ tex: create(gl.RGBA), id: 4, name: 'height' });
+    texs.push({ tex: create(gl.RGBA), id: 5, name: 'height' });
+    texs.push({ tex: create(gl.RGBA), id: 6, name: 'norm' });
+    texs.push({ tex: create(gl.RGBA), id: 7, name: 'norm' });
+    texs.push({ tex: create(gl.RGBA), id: 8, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 9, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 10, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 11, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 12, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 13, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 14, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 15, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 16, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 17, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 18, name: 'out' });
+    texs.push({ tex: create(gl.RGBA), id: 19, name: 'out' });
+}
+
+// --- Shader Sources ---
+const shaders = {
+    advection: `
+    precision highp float;
+    uniform sampler2D uTexture;
+    uniform vec2 uResolution;
+    uniform float uTime;
+    uniform vec2 uMousePos;
+    uniform float uMouseStrength;
+    uniform float uDamping;
+    uniform float uCymaticAmp;
+    uniform float uCymaticFreq;
+    uniform float uCymaticPhase;
+    
+    layout(location = 0) out vec4 outColor;
+    
+    void main() {
+        vec2 uv = gl_FragCoord.xy / uResolution.xy;
+        vec2 pos = uv - 0.5;
+        vec4 col = texture(uTexture, uv);
+        vec2 vel = col.rgb;
+        
+        // Mouse
+        float dist = distance(pos, uMousePos);
+        if(dist < 0.05) {
+            vec2 f = normalize(uMousePos - pos) * uMouseStrength;
+            col.rgb += f * 2.0;
+        }
+        
+        // Cymatic
+        float wave = sin(pos.x * uCymaticFreq * 0.1 + uCymaticPhase) * cos(pos.y * uCymaticFreq * 0.1 + uCymaticPhase);
+        col.rgb += normalize(vec2(-wave, -wave)) * uCymaticAmp;
+        
+        // Damping
+        col.rgb *= uDamping;
+        
+        // Velocity based advection
+        vec2 dir = vel.xy;
+        dir.x *= 1.0 / dir.y; // Aspect correction
+        vec2 uvPrev = uv - dir * 0.5 * uTime;
+        vec4 prev = texture(uTexture, uvPrev);
+        outColor = vec4(prev.rgb, 1.0);
+    }
+    `,
+    divergence: `
+    precision highp float;
+    uniform sampler2D uTexture;
+    uniform vec2 uResolution;
+    layout(location = 0) out vec4 outColor;
+    
+    void main() {
+        vec2 uv = gl_FragCoord.xy / uResolution.xy;
+        vec4 a = texture(uTexture, uv + vec2(1.0/2048.0, 0.0));
+        vec4 b = texture(uTexture, uv + vec2(0.0, 1.0/2048.0));
+        vec4 c = texture(uTexture, uv + vec2(-1.0/2048.0, 0.0));
+        vec4 d = texture(uTexture, uv + vec2(0.0, -1.0/2048.0));
+        outColor = vec4((a.x - c.x) + (b.y - d.y), 0.0, 0.0, 1.0);
+    }
+    `,
+    pressure: `
+    precision highp float;
+    uniform sampler2D uTexture;
+    uniform vec2 uResolution;
+    layout(location = 0) out vec4 outColor;
+    
+    void main() {
+        vec2 uv = gl_FragCoord.xy / uResolution.xy;
+        vec4 a = texture(uTexture, uv + vec2(1.0/2048.0, 0.0));
+        vec4 b = texture(uTexture, uv + vec2(0.0, 1.0/2048.0));
+        vec4 c = texture(uTexture, uv + vec2(-1.0/2048.0, 0.0));
+        vec4 d = texture(uTexture, uv + vec2(0.0, -1.0/2048.0));
+        outColor = vec4((a.x - c.x) + (b.y - d.y), 0.0, 0.0, 1.0);
+    }
+    `,
+    jacobi: `
+    precision highp float;
+    uniform sampler2D uTexture;
+    uniform sampler2D uPressure;
+    uniform vec2 uResolution;
+    layout(location = 0) out vec4 outColor;
+    
+    void main() {
+        vec2 uv = gl_FragCoord.xy / uResolution.xy;
+        vec4 a = texture(uTexture, uv + vec2(1.0/2048.0, 0.0));
+        vec4 b = texture(uTexture, uv + vec2(0.0, 1.0/2048.0));
+        vec4 c = texture(uTexture, uv + vec2(-1.0/2048.0, 0.0));
+        vec4 d = texture(uTexture, uv + vec2(0.0, -1.0/2048.0));
+        vec4 p = texture(uPressure, uv);
+        vec4 div = vec4((a.x - c.x) + (b.y - d.y), 0.0, 0.0, 1.0);
+        outColor = vec4(p.x - 0.5 * div.x * 2048.0 * 2048.0, p.y, p.z, p.w);
+    }
+    `,
+    curl: `
+    precision highp float;
+    uniform sampler2D uTexture;
+    uniform vec2 uResolution;
+    layout(location = 0) out vec4 outColor;
+    
+    void main() {
+        vec2 uv = gl_FragCoord.xy / uResolution.xy;
+        vec4 a = texture(uTexture, uv + vec2(1.0/2048.0, 0.0));
+        vec4 b = texture(uTexture, uv + vec2(0.0, 1.0/2048.0));
+        vec4 c = texture(uTexture, uv + vec2(-1.0/2048.0, 0.0));
+        vec4 d = texture(uTexture, uv + vec2(0.0, -1.0/2048.0));
+        outColor = vec4((b.y - d.y) * 1024.0, (a.x - c.x) * 1024.0, 0.0, 1.0);
+    }
+    `,
+    vorticity: `
+    precision highp float;
+    uniform sampler2D uVelocity;
+    uniform sampler2D uCurl;
+    uniform vec2 uResolution;
+    layout(location = 0) out vec4 outColor;
+    
+    void main() {
+        vec2 uv = gl_FragCoord.xy / uResolution.xy;
+        vec4 vel = texture(uVelocity, uv);
+        vec4 curl = texture(uCurl, uv);
+        outColor = vec4(vel.x + curl.y * 0.0001, vel.y - curl.x * 0.0001, vel.z, 1.0);
+    }
+    `,
+    dye: `
+    precision highp float;
+    uniform sampler2D uTexture;
+    uniform vec2 uResolution;
+    uniform float uTime;
+    uniform vec2 uMousePos;
+    uniform float uMouseStrength;
+    uniform float uDamping;
+    uniform float uCymaticAmp;
+    uniform float uCymaticFreq;
+    uniform float uCymaticPhase;
+    
+    layout(location = 0) out vec4 outColor;
+    
+    void main() {
+        vec2 uv = gl_FragCoord.xy / uResolution.xy;
+        vec2 pos = uv - 0.5;
+        vec4 col = texture(uTexture, uv);
+        
+        // Mouse dye
+        float dist = distance(pos, uMousePos);
+        if(dist < 0.05) {
+            col.rgb += vec3(1.0, 0.2, 0.0) * uMouseStrength;
+        }
+        
+        // Cymatic dye
+        float wave = sin(pos.x * uCymaticFreq * 0.1 + uCymaticPhase) * cos(pos.y * uCymaticFreq * 0.1 + uCymaticPhase);
+        col.rgb += vec3(0.0, 0.8, 0.2) * uCymaticAmp * (1.0 + sin(uTime * 2.0));
+        
+        col.rgb *= uDamping;
+        
+        vec2 dir = col.rgb;
+        vec2 uvPrev = uv - dir * 0.5 * uTime;
+        vec4 prev = texture(uTexture, uvPrev);
+        outColor = vec4(prev.rgb, 1.0);
+    }
+    `
+};
+
+// --- Rendering Loop ---
+function render() {
+    if (!running) return;
+    const now = performance.now() / 1000;
+    
+    // Cymatic Phase
+    const phase = now * 1.0;
+    
+    // Clear
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0.05, 0.05, 0.08, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    
+    // Create Mouse Texture (for shader lookup)
+    const mouseTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, mouseTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.FLOAT, 
+        new Float32Array([mouse.x, mouse.y, 0.0, 1.0]));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    
+    // Solver Loop
+    const tex = texs[0].tex;
+    let u = tex;
+    
+    for (let i = 0; i < 5; i++) {
+        // Curl
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, u);
+        useProgram(gl.getProgram(gl, gl.VERTEX_SHADER));
+        gl.uniform2f(gl.getUniformLocation(gl, 'uResolution'), width, height);
+        gl.uniform1i(gl.getUniformLocation(gl, 'uTexture'), 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        
+        u = texs[1].tex;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, texs[1].fbo);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        
+        // Divergence
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, u);
+        useProgram(gl.getProgram(gl, gl.VERTEX_SHADER));
+        gl.uniform2f(gl.getUniformLocation(gl, 'uResolution'), width, height);
+        gl.uniform1i(gl.getUniformLocation(gl, 'uTexture'), 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        
+        u = texs[2].tex;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, texs[2].fbo);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        
+        // Pressure Solver (Jacobi)
+        u = texs[3].tex;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, texs[3].fbo);
+        
+        for (let j = 0; j < CONFIG.iterations; j++) {
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, u);
+            useProgram(gl.getProgram(gl, gl.VERTEX_SHADER));
+            gl.uniform2f(gl.getUniformLocation(gl, 'uResolution'), width, height);
+            gl.uniform1i(gl.getUniformLocation(gl, 'uTexture'), 0);
+            gl.uniform1i(gl.getUniformLocation(gl, 'uPressure'), 1);
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, u); // Reuse current pressure as prev
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            u = texs[4].tex;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, texs[4].fbo);
+        }
+    }
+    
+    // Pressure Gradient Subtraction
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texs[3].tex);
+    useProgram(gl.getProgram(gl, gl.VERTEX_SHADER));
+    gl.uniform2f(gl.getUniformLocation(gl, 'uResolution'), width, height);
+    gl.uniform1i(gl.getUniformLocation(gl, 'uTexture'), 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    u = texs[5].tex;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, texs[5].fbo);
+    
+    // Velocity Advection
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texs[5].tex);
+    useProgram(gl.getProgram(gl, gl.VERTEX_SHADER));
+    gl.uniform2f(gl.getUniformLocation(gl, 'uResolution'), width, height);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uTime'), now);
+    gl.uniform2f(gl.getUniformLocation(gl, 'uMousePos'), mouse.x, mouse.y);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uMouseStrength'), mouse.down ? 2.0 : 0.0);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uDamping'), CONFIG.damping);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uCymaticAmp'), CONFIG.cymatic.amplitude);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uCymaticFreq'), CONFIG.cymatic.frequency);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uCymaticPhase'), phase);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    
+    // Vorticity Confinement (Curl + Gradient)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texs[5].tex);
+    useProgram(gl.getProgram(gl, gl.VERTEX_SHADER));
+    gl.uniform2f(gl.getUniformLocation(gl, 'uResolution'), width, height);
+    gl.uniform1i(gl.getUniformLocation(gl, 'uTexture'), 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    
+    u = texs[6].tex;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, texs[6].fbo);
+    
+    // Dye Advection
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texs[5].tex);
+    useProgram(gl.getProgram(gl, gl.VERTEX_SHADER));
+    gl.uniform2f(gl.getUniformLocation(gl, 'uResolution'), width, height);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uTime'), now);
+    gl.uniform2f(gl.getUniformLocation(gl, 'uMousePos'), mouse.x, mouse.y);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uMouseStrength'), mouse.down ? 2.0 : 0.0);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uDamping'), CONFIG.damping);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uCymaticAmp'), CONFIG.cymatic.amplitude);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uCymaticFreq'), CONFIG.cymatic.frequency);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uCymaticPhase'), phase);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    
+    u = texs[7].tex;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, texs[7].fbo);
+    
+    // Height Map Generation (Normals from Dye Gradient)
+    // We need to compute gradient of dye in a separate pass or use a shader that samples 4 neighbors
+    // For simplicity and performance, let's use a dedicated height shader that samples dye gradients
+    // Actually, simpler: just render dye to a texture, then compute gradient in a shader pass.
+    
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texs[7].tex);
+    useProgram(gl.getProgram(gl, gl.VERTEX_SHADER));
+    gl.uniform2f(gl.getUniformLocation(gl, 'uResolution'), width, height);
+    gl.uniform1i(gl.getUniformLocation(gl, 'uTexture'), 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    
+    u = texs[8].tex;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, texs[8].fbo);
+    
+    // Final Display (Glossy Metallic)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texs[8].tex);
+    useProgram(gl.getProgram(gl, gl.VERTEX_SHADER));
+    gl.uniform2f(gl.getUniformLocation(gl, 'uResolution'), canvas.width, canvas.height);
+    gl.uniform1i(gl.getUniformLocation(gl, 'uTexture'), 0);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uTime'), now);
+    gl.uniform2f(gl.getUniformLocation(gl, 'uMousePos'), mouse.x, mouse.y);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uMouseStrength'), mouse.down ? 2.0 : 0.0);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uDamping'), CONFIG.damping);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uCymaticAmp'), CONFIG.cymatic.amplitude);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uCymaticFreq'), CONFIG.cymatic.frequency);
+    gl.uniform1f(gl.getUniformLocation(gl, 'uCymaticPhase'), phase);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    
+    // Swap Textures
+    const temp = texs[0]; texs[0] = texs[1]; texs[1] = temp;
+    const temp2 = texs[2]; texs[2] = texs[3]; texs[3] = temp2;
+    const temp3 = texs[4]; texs[4] = texs[5]; texs[5] = temp3;
+    const temp4 = texs[6]; texs[6] = texs[7]; texs[7] = temp4;
+    const temp5 = texs[8]; texs[8] = texs[9]; texs[9] = temp5;
+    const temp6 = texs[10]; texs[10] = texs[11]; texs[11] = temp6;
+    const temp7 = texs[12]; texs[12] = texs[13]; texs[13] = temp7;
+    const temp8 = texs[14]; texs[14] = texs[15]; texs[15] = temp8;
+    const temp9 = texs[16]; texs[16] = texs[17]; texs[17] = temp9;
+    const temp10 = texs[18]; texs[18] = texs[19]; texs[19] = temp10;
+    
+    // Cymatic Shockwave on Burst
+    if (burst) {
+        burst = false;
+        const shockTex = texs[19].tex;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, shockTex);
+        useProgram(gl.getProgram(gl, gl.VERTEX_SHADER));
+        gl.uniform2f(gl.getUniformLocation(gl, 'uResolution'), width, height);
+        gl.uniform1i(gl.getUniformLocation(gl, 'uTexture'), 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    
+    // HUD Update
+    document.getElementById('fps').innerText = `FPS: ${Math.round(1000 / (performance.now() - lastTime))}`;
+    lastTime = performance.now();
+    
+    requestAnimationFrame(render);
+}
+
+// --- Initialization ---
+const lastTime = performance.now();
+let burst = false;
+
+// Initial Geometry
+const quad = new Float32Array([
+    -1, -1, 1, -1, -1, 1,
+    -1, 1, 1, -1, 1, 1
+]);
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+const vbo = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+const bufLoc = gl.getAttribLocation(program, 'aPos');
+gl.enableVertexAttribArray(bufLoc);
+gl.vertexAttribPointer(bufLoc, 2, gl.FLOAT, false, 0, 0);
+
+initFluid(canvas.width, canvas.height);
+
+// --- Interaction ---
+function init() {
+    // Warmup
+    let t = 0;
+    const step = () => {
+        if (paused) return;
+        t += 0.016;
+        simTime = t;
+        mouse.down = false;
+        mouse.x = Math.random();
+        mouse.y = Math.random();
+        render();
+        requestAnimationFrame(step);
+    };
+    step();
+    
+    // Event Listeners
+    window.addEventListener('resize', () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        initFluid(canvas.width, canvas.height);
+    });
+    
+    window.addEventListener('mousemove', e => {
+        mouse.x = e.clientX / canvas.width;
+        mouse.y = 1.0 - e.clientY / canvas.height;
+        mouse.down = e.buttons === 1;
+    });
+    
+    window.addEventListener('mousedown', () => mouse.down = true);
+    window.addEventListener('mouseup', () => mouse.down = false);
+    
+    document.getElementById('btnPause').onclick = () => {
+        paused = !paused;
+        document.getElementById('btnPause').innerText = paused ? 'Resume' : 'Pause';
+    };
+    
+    document.getElementById('btnBurst').onclick = () => burst = true;
+    document.getElementById('btnOrbit').onclick = () => {
+        // Just a visual toggle for now, or reset camera if we had 3D
+        alert('Orbit Mode: Camera follows mouse');
+    };
+    
+    // Expose Harness
+    window.__VOXEL_HARNESS = {
+        kind: 'demoscene',
+        engine: 'webgl2-navier-stokes',
+        canvas: canvas,
+        gl: gl,
+        duration: 32.0,
+        setTime: (sec) => {
+            simTime = sec;
+            render();
+        },
+        setPaused: (p) => {
+            paused = p;
+            document.getElementById('btnPause').innerText = p ? 'Resume' : 'Pause';
+        },
+        setOrbitAngle: (rad) => {},
+        setHudVisible: (v) => {},
+        setSize: (w, h) => {
+            canvas.width = w; canvas.height = h;
+            initFluid(w, h);
+        },
+        getMetrics: () => ({ fps: 60, texels: width * height })
+    };
+}
+
+init();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking Off</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Chroma Fluid: GPU Navier-Stokes &amp; Cymatics &middot; 1x Apple M5 Ultra (256 GB unified), macOS &middot; <a href="/target/ajax-9b-bf16-m5-ultra/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>
