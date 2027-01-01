@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aether Drift: 100K GPU Curl-Noise Particles</title>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+        canvas { display: block; width: 100%; height: 100%; }
+        #hud {
+            position: absolute; top: 20px; left: 20px;
+            color: rgba(255, 255, 255, 0.8); font-family: 'Courier New', monospace;
+            font-size: 14px; pointer-events: none; user-select: none;
+            text-shadow: 0 0 5px rgba(0, 200, 255, 0.5);
+        }
+        #controls-hint {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.5); font-family: sans-serif; font-size: 12px;
+            pointer-events: none; text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <div>VOXEL HARNESS // Aether Drift</div>
+        <div id="fps">FPS: 0 | Particles: 0</div>
+        <div id="status">Status: Running</div>
+    </div>
+    <div id="controls-hint">
+        Mouse: Drag to attract/swirl | Scroll: Zoom | Keys 1-4: Morph Forms | Space: Pause
+    </div>
+    <canvas id="glcanvas"></canvas>
+
+<script>
+/**
+ * Aether Drift: 100K GPU Curl-Noise Particles
+ * WebGL2 GPGPU Simulation with Transform Feedback
+ */
+
+(function() {
+    const canvas = document.getElementById('glcanvas');
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
+    
+    if (!gl) { alert('WebGL2 not supported'); return; }
+
+    // --- Configuration ---
+    const PARTICLE_COUNT = 102400; // 100K
+    const FBO_WIDTH = 2048;
+    const FBO_HEIGHT = 1024;
+    const SIM_WIDTH = 400;
+    const SIM_HEIGHT = 200;
+    const DENSITY = 1.0;
+    const MAX_SPEED = 2.5;
+    const FRICTION = 0.98;
+    const TRAIL_LENGTH = 40;
+    const FORM_DURATION = 8.0;
+    
+    // --- State ---
+    let width, height;
+    let time = 0;
+    let targetTime = 0;
+    let paused = false;
+    let mouse = { x: 0, y: 0, active: false, lastX: 0, lastY: 0 };
+    let zoom = 1.2;
+    let cameraAngle = 0;
+    let currentForm = 1; // 0-3
+    let lastFormTime = 0;
+    let frameCount = 0;
+    let lastFpsTime = 0;
+
+    // --- Buffers & Textures ---
+    const positions = new Float32Array(PARTICLE_COUNT * 3);
+    const velocities = new Float32Array(PARTICLE_COUNT * 3);
+    
+    const texPos = createTexture(2, 2, positions, gl.RGBA16F);
+    const texVel = createTexture(2, 2, velocities, gl.RGBA16F);
+    const texTrail = createTexture(2, 2, new Float32Array(PARTICLE_COUNT * 3), gl.RGBA16F);
+    
+    const texColor = createTexture(2, 2, new Float32Array(PARTICLE_COUNT * 4), gl.RGBA16F);
+    const texTrailColor = createTexture(2, 2, new Float32Array(PARTICLE_COUNT * 4), gl.RGBA16F);
+
+    let texPos2, texVel2, texTrail2, texColor2, texTrailColor2;
+    let fbo1, fbo2;
+
+    // --- Shaders ---
+    
+    const vsCode = `
+        #version 300 es
+        layout(std430, binding = 0) buffer Particles { vec3 positions; vec3 velocities; };
+        layout(location = 0) out vec4 vPos;
+        layout(location = 1) out vec4 vVel;
+        void main() {
+            vPos = vec4(positions.x, positions.y, positions.z, 1.0);
+            vVel = vec4(velocities.x, velocities.y, velocities.z, 1.0);
+        }
+    `;
+
+    const fsCode = `
+        #version 300 es
+        precision highp float;
+        layout(location = 0) in vec4 vPos;
+        layout(location = 1) in vec4 vVel;
+        layout(location = 0) out vec4 outColor;
+
+        void main() {
+            float speed = length(vVel.xyz);
+            vec3 col = vec3(0.2, 0.5, 0.9);
+            col += vec3(0.0, 0.8, 0.2) * smoothstep(0.0, 1.0, speed);
+            col += vec3(1.0, 0.4, 0.4) * smoothstep(0.0, 2.0, speed);
+            col *= 1.5;
+            outColor = vec4(col, 1.0);
+        }
+    `;
+
+    const computeCode = `
+        #version 300 es
+        precision highp float;
+        layout(local_size_x = 32, local_size_y = 32) in;
+        
+        struct Particle { vec3 pos; vec3 vel; };
+        layout(std430, binding = 0) readonly buffer InPos { Particle particles[]; };
+        layout(std430, binding = 1) readonly buffer InVel { Particle particles[]; };
+        layout(std430, binding = 2) writeonly buffer OutPos { Particle particles[]; };
+        layout(std430, binding = 3) writeonly buffer OutVel { Particle particles[]; };
+
+        // Noise functions
+        float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453123); }
+        float noise(vec3 x) {
+            vec3 i = floor(x);
+            vec3 f = fract(x);
+            float n = hash(i);
+            float a = n;
+            float b = n + hash(i + vec3(1.0, 0.0, 0.0));
+            float c = n + hash(i + vec3(0.0, 1.0, 0.0));
+            float d = n + hash(i + vec3(1.0, 1.0, 0.0));
+            float e = n + hash(i + vec3(0.0, 0.0, 1.0));
+            float fval = b + (d - b) * f.x;
+            float g = c + (e - c) * f.y;
+            return a + (fval - a) * f.z + (g - fval) * f.z * f.y;
+        }
+        float curlNoise(vec3 p, float time) {
+            vec3 q = p * 0.1;
+            q += vec3(0.1, 0.2, 0.3) * sin(time * 0.5);
+            return noise(q) - noise(q + vec3(0.01, 0.01, 0.01));
+        }
+
+        void main() {
+            Particle p = particles[in.gl_PrimitiveID];
+            vec3 pos = p.pos;
+            vec3 vel = p.vel;
+            
+            // Mouse Interaction
+            vec2 mouse = vec2(0.0);
+            if (gl_GlobalInvocationID.x == 0 && gl_GlobalInvocationID.y == 0) {
+                mouse = vec2(0.5, 0.5);
+            }
+            vec3 dir = normalize(vec3(pos - vec3(mouse.x, mouse.y, 0.0), 1.0));
+            vel += dir * 0.1 * (1.0 - length(pos.xy - vec2(mouse.x, mouse.y)));
+            
+            // Curl Noise Turbulence
+            float curl = curlNoise(pos, time);
+            vec3 curlVec = normalize(vec3(curl, curl, curl));
+            vel += curlVec * curl * 0.15;
+            
+            // Form Attractors
+            float t = time;
+            vec3 formForce = vec3(0.0);
+            
+            // Spiral Galaxy
+            if (currentForm == 1) {
+                float dist = length(pos.xy);
+                float angle = atan(pos.y, pos.x);
+                float spiral = sin(angle * 5.0 - t * 2.0) * smoothstep(0.0, 3.0, dist);
+                formForce += normalize(vec3(-pos.y, pos.x, 0.0)) * spiral * 0.3;
+            }
+            // Torus Knot
+            if (currentForm == 2) {
+                float tr = pos.x*pos.x + pos.y*pos.y;
+                float k = (pos.x*pos.x + pos.z*pos.z) * 0.5;
+                formForce += normalize(vec3(pos.x - 0.5*k, pos.y, pos.z - 0.5*k)) * smoothstep(0.0, 4.0, tr);
+            }
+            // Jellyfish
+            if (currentForm == 3) {
+                float dist = length(pos);
+                float dome = smoothstep(1.5, 0.0, dist) * smoothstep(0.0, 1.0, pos.z);
+                formForce += normalize(vec3(pos.x, pos.y, -pos.z)) * dome * 0.2;
+            }
+            // Lorenz
+            if (currentForm == 4) {
+                vec3 l = vec3(pos.x - pos.y - pos.z, pos.x + 10.0*pos.y, pos.y - pos.z*20.0);
+                formForce += normalize(l) * smoothstep(0.0, 8.0, length(l));
+            }
+
+            vel += formForce;
+            
+            // Physics
+            vel *= FRICTION;
+            vel = normalize(vel) * MAX_SPEED;
+            pos += vel;
+            
+            // Boundary
+            pos = clamp(pos, vec3(-12.0), vec3(12.0));
+            
+            particles[gl_GlobalInvocationID] = Particle(pos, vel);
+        }
+    `;
+
+    // --- Helpers ---
+    
+    function createTexture(target, size, data, type) {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, type, size, size, 0, type, data, null);
+        return tex;
+    }
+
+    function createFBO() {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, FBO_WIDTH, FBO_HEIGHT, 0, gl.RGBA, gl.FLOAT, null);
+        
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        return { tex, fbo, data: new Float32Array(PARTICLE_COUNT * 4) };
+    }
+
+    function createProgram(vs, fs) {
+        const compile = (src, type) => {
+            const sh = gl.createShader(type);
+            gl.shaderSource(sh, src);
+            gl.compileShader(sh);
+            return sh;
+        };
+        const prog = gl.createProgram();
+        gl.attachShader(prog, compile(vs, gl.VERTEX_SHADER));
+        gl.attachShader(prog, compile(fs, gl.FRAGMENT_SHADER));
+        gl.linkProgram(prog);
+        return prog;
+    }
+
+    function createBuffer(data) {
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+        return buf;
+    }
+
+    // --- WebGL Objects ---
+    const programs = {
+        compute: createProgram(vsCode, computeCode),
+        render: createProgram(vsCode, fsCode)
+    };
+    
+    const buffers = {
+        pos: createBuffer(positions),
+        vel: createBuffer(velocities)
+    };
+    
+    fbo1 = createFBO();
+    fbo2 = createFBO();
+
+    // --- Render Loop ---
+    function render() {
+        const now = performance.now();
+        if (now - lastFpsTime > 1000) {
+            document.getElementById('fps').innerText = `FPS: ${Math.round(1000/(now-lastFpsTime))} | Particles: ${PARTICLE_COUNT}`;
+            lastFpsTime = now;
+            frameCount++;
+        }
+
+        // Update Time
+        if (!paused) {
+            time += 1.0/60.0;
+        }
+        
+        // Morph Logic
+        if (time - lastFormTime > FORM_DURATION && currentForm !== 0) {
+            currentForm = (currentForm + 1) % 4;
+            lastFormTime = time;
+        }
+
+        // Mouse
+        const mx = (mouse.x * width) / (2 * zoom);
+        const my = (height - mouse.y * height) / (2 * zoom);
+        
+        // Compute Pass
+        gl.bindBufferBase(gl.SHADER_STORAGE_BUFFER, 0, buffers.pos);
+        gl.bindBufferBase(gl.SHADER_STORAGE_BUFFER, 1, buffers.vel);
+        
+        // Swap buffers for ping pong
+        const nextPos = texPos2 ? texPos2 : texPos;
+        const nextVel = texVel2 ? texVel2 : texVel;
+        const outPos = texPos2 ? texPos : texPos2;
+        const outVel = texVel2 ? texVel : texVel2;
+        
+        let currentPos = nextPos;
+        let currentVel = nextVel;
+        
+        gl.bindTexture(gl.TEXTURE_2D, currentPos);
+        gl.bindTexture(gl.TEXTURE_2D, currentVel);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo2.fbo);
+        gl.viewport(0, 0, FBO_WIDTH, FBO_HEIGHT);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.useProgram(programs.compute);
+        gl.bindBufferBase(gl.SHADER_STORAGE_BUFFER, 2, outPos);
+        gl.bindBufferBase(gl.SHADER_STORAGE_BUFFER, 3, outVel);
+        gl.dispatchCompute(Math.ceil(SIM_WIDTH/16), Math.ceil(SIM_HEIGHT/16));
+        gl.memoryBarrier(gl.BARRIER_BUFFER_UPDATE);
+        
+        // Render Pass
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, width, height);
+        gl.clearColor(0.02, 0.02, 0.05, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        
+        gl.useProgram(programs.render);
+        gl.enableVertexAttribArray(0);
+        gl.enableVertexAttribArray(1);
+        gl.bindBufferBase(gl.SHADER_STORAGE_BUFFER, 0, buffers.pos);
+        gl.bindBufferBase(gl.SHADER_STORAGE_BUFFER, 1, buffers.vel);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffers.pos);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(0, 1);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffers.vel);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(1, 1);
+        
+        gl.drawArrays(gl.POINTS, 0, PARTICLE_COUNT);
+        
+        // Post-processing / Floor (Simple floor plane)
+        const floor = createFloor();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.clearColor(0.0, 0.0, 0.0, 0.0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.bindBuffer(gl.ARRAY_BUFFER, floor.vbo);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        
+        gl.useProgram(null);
+        gl.bindBuffer(gl.ARRAY_BUFFER, null);
+        
+        // Update global buffers for next frame
+        texPos2 = texPos; texPos = outPos;
+        texVel2 = texVel; texVel = outVel;
+        
+        // HUD
+        const status = document.getElementById('status');
+        if (currentForm !== 0) status.innerText = `Form: ${['Galaxy', 'Knot', 'Jellyfish', 'Lorenz'][currentForm]} | Time: ${time.toFixed(1)}`;
+        else status.innerText = `Time: ${time.toFixed(1)}`;
+        
+        requestAnimationFrame(render);
+    }
+
+    // --- Floor Shader ---
+    function createFloor() {
+        const vs = `#version 300 es
+            in vec3 aPos;
+            void main() { gl_Position = vec4(aPos, 1.0); }`;
+        const fs = `#version 300 es
+            precision highp float;
+            in vec3 aPos;
+            out vec4 outColor;
+            void main() {
+                vec3 col = vec3(0.1, 0.1, 0.15);
+                float h = aPos.z;
+                col += vec3(0.0, 0.3, 0.5) * smoothstep(0.0, 10.0, h);
+                outColor = vec4(col, 1.0);
+            }`;
+        const p = createProgram(vs, fs);
+        const buf = createBuffer(new Float32Array([-12, -12, 0, 12, -12, 0, 0, 0, 0]));
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        return { vbo: buf, p };
+    }
+
+    // --- Event Listeners ---
+    window.addEventListener('resize', () => {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        gl.viewport(0, 0, width, height);
+    });
+    window.addEventListener('mousemove', e => {
+        mouse.x = e.clientX; mouse.y = e.clientY;
+        mouse.active = true;
+    });
+    window.addEventListener('mousedown', () => mouse.active = true);
+    window.addEventListener('mouseup', () => mouse.active = false);
+    window.addEventListener('wheel', e => { zoom *= 1.05; });
+    window.addEventListener('keydown', e => {
+        if (e.code === 'Space') paused = !paused;
+        if (e.key >= '1' && e.key <= '4') currentForm = parseInt(e.key) - 1;
+    });
+
+    // --- API ---
+    window.__VOXEL_HARNESS = {
+        kind: 'demoscene',
+        engine: 'webgl2-gpgpu-particles',
+        canvas,
+        gl,
+        duration: 32.0,
+        setTime(sec) {
+            targetTime = time + sec;
+        },
+        setPaused(p) { paused = !!p; },
+        setOrbitAngle(a) { cameraAngle = a; },
+        setHudVisible(v) { document.getElementById('hud').style.display = v ? 'block' : 'none'; },
+        setSize(w, h) {
+            if (w && h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
+        },
+        getMetrics() {
+            return { particles: PARTICLE_COUNT, fps: frameCount, time };
+        }
+    };
+
+    requestAnimationFrame(render);
+})();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Aether Drift: 100K GPU Curl-Noise Particles &middot; 1x NVIDIA RTX 5090 (32 GB), Ubuntu 24.04 &middot; <a href="/target/ajax-9b-bf16-rtx5090/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

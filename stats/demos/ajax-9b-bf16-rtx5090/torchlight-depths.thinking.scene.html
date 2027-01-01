@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>TORCHLIGHT DEPTHS</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Courier New', monospace; user-select: none; }
+        #game-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        canvas { display: block; width: 100%; height: 100%; }
+        
+        /* UI Overlay */
+        #ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        #hud { position: absolute; top: 20px; left: 20px; color: #eee; text-shadow: 2px 2px 0 #000; font-size: 24px; font-weight: bold; display: flex; gap: 20px; }
+        .hud-item { display: flex; align-items: center; gap: 5px; }
+        #title-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; background: rgba(0,0,0,0.8); z-index: 10; }
+        h1 { color: #ffcc00; font-size: 60px; margin: 0; text-transform: uppercase; letter-spacing: 5px; text-shadow: 0 0 20px #ff6600; }
+        #controls-hint { position: absolute; bottom: 20px; right: 20px; color: #888; font-size: 14px; text-align: right; }
+        #audio-hint { position: absolute; top: 20px; right: 20px; color: #aaa; font-size: 12px; cursor: pointer; pointer-events: auto; }
+        
+        /* Death Screen */
+        #death-card { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 60%; text-align: center; color: white; text-shadow: 0 2px 4px black; }
+        #death-card h2 { font-size: 40px; color: #ff4444; margin-bottom: 10px; }
+        
+        /* CRT Scanline effect overlay */
+        #scanlines {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none; z-index: 5;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container"></div>
+    <div id="ui">
+        <div id="hud">
+            <div class="hud-item">❤️ <span id="hp">100</span></div>
+            <div class="hud-item">💰 <span id="gold">0</span></div>
+            <div class="hud-item">🔥 <span id="depth">1</span></div>
+            <div class="hud-item">💀 <span id="slain">0</span></div>
+        </div>
+        <div id="title-screen"><h1>Torchlight Depths</h1></div>
+        <div id="death-card"><h2>YOU DIED</h2><p id="death-stats"></p></div>
+        <div id="audio-hint">Click to Enable Sound</div>
+        <div id="controls-hint">WASD / Arrows to Move • SPACE Attack • SHIFT Dodge</div>
+    </div>
+    <div id="scanlines"></div>
+
+    <!-- Import Three.js -->
+    <script async src="https://unpkg.com/es-module-shims@1.6.3/dist/es-module-shims.js"></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+
+    <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // --- GLOBAL STATE ---
+    const state = {
+        depth: 1,
+        hp: 100,
+        gold: 0,
+        slain: 0,
+        mode: 'ai', // 'ai' or 'player'
+        input: { w: false, a: false, s: false, d: false, space: false, shift: false },
+        lastInputTime: 0,
+        weapon: 'sword',
+        torchBrightness: 1.0,
+        aiGoal: null,
+        aiTimer: 0,
+        enemies: [],
+        particles: [],
+        loot: [],
+        level: 0,
+        lastFrame: 0,
+        cameraShake: 0,
+        frame: 0
+    };
+
+    // --- AUDIO SYSTEM ---
+    const AudioSys = {
+        ctx: new (window.AudioContext || window.webkitAudioContext)(),
+        enabled: false,
+        master: null,
+        init() {
+            if (this.enabled) return;
+            this.master = this.ctx.createGain();
+            this.master.gain.value = 0.5;
+            this.master.connect(this.ctx.destination);
+            this.enabled = true;
+        },
+        playTone(freq, type, duration, vol=0.3) {
+            if (!this.enabled) return;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+            gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(this.master);
+            osc.start();
+            osc.stop(this.ctx.currentTime + duration);
+        },
+        playNoise(duration, vol=0.3) {
+            if (!this.enabled) return;
+            const bufferSize = this.ctx.sampleRate * duration;
+            const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = buffer;
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+            noise.connect(gain);
+            gain.connect(this.master);
+            noise.start();
+        },
+        playFootstep() { this.playNoise(0.1, 0.15); },
+        playHit() { this.playTone(150, 'sawtooth', 0.15, 0.5); this.playNoise(0.1, 0.2); },
+        playSword() { this.playTone(400, 'triangle', 0.1, 0.2); },
+        playEnemyDie() { this.playTone(100, 'square', 0.4, 0.4); },
+        playCoin() { this.playTone(1200, 'sine', 0.3, 0.2); },
+        playDoor() { this.playNoise(1.0, 0.3); },
+        playLevelUp() { 
+            this.playTone(440, 'sine', 0.5, 0.4);
+            setTimeout(()=>this.playTone(880, 'sine', 1.0, 0.4), 200);
+        }
+    };
+
+    // --- INPUT HANDLING ---
+    const keys = {};
+    window.addEventListener('keydown', e => { keys[e.code] = true; state.lastInputTime = Date.now(); state.mode = 'player'; });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+    window.addEventListener('mousedown', () => { AudioSys.init(); state.mode = 'player'; });
+    window.addEventListener('touchstart', () => { AudioSys.init(); state.mode = 'player'; });
+
+    // --- THREE.JS SETUP ---
+    const container = document.getElementById('game-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050508);
+    
+    // Fog for depth
+    scene.fog = new THREE.FogExp2(0x050508, 0.015);
+
+    // Camera
+    const aspect = window.innerWidth / window.innerHeight;
+    const frustumSize = 30; // Isometric-ish FOV
+    const camera = new THREE.OrthographicCamera(-frustumSize * aspect / 2, frustumSize * aspect / 2, frustumSize / 2, -frustumSize / 2, 1, 1000);
+    camera.position.set(20, 20, 20);
+    camera.lookAt(0, 0, 0);
+
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    // --- LIGHTING ---
+    const ambient = new THREE.AmbientLight(0x202030, 0.5); // Cold blue-ish dark
+    scene.add(ambient);
+
+    // --- ASSET GENERATION ---
+    const texGen = (color, noiseAmt=0.05) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512; canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = color;
+        ctx.fillRect(0,0,512,512);
+        for(let i=0; i<4000; i++) {
+            ctx.fillStyle = `rgba(0,0,0,${Math.random()*noiseAmt})`;
+            ctx.fillRect(Math.random()*512, Math.random()*512, 4, 4);
+        }
+        return new THREE.CanvasTexture(canvas);
+    };
+
+    const matStone = new THREE.MeshStandardMaterial({ map: texGen('#555555', 0.15), roughness: 0.9 });
+    const matFloor = new THREE.MeshStandardMaterial({ map: texGen('#333333', 0.2), roughness: 0.8 });
+    const matWood = new THREE.MeshStandardMaterial({ map: texGen('#4a3322', 0.1), roughness: 0.9 });
+    const matMetal = new THREE.MeshStandardMaterial({ map: texGen('#666677', 0.05), roughness: 0.2, metalness: 0.8 });
+    const matFlesh = new THREE.MeshStandardMaterial({ color: 0xaa6655, roughness: 0.5 });
+    const matBone = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.3 });
+    const matCloak = new THREE.MeshStandardMaterial({ color: 0x221111, roughness: 0.9 });
+    
+    // Procedural textures for props
+    const texRubble = texGen('#444444', 0.2);
+    const texMoss = texGen('#1a331a', 0.2);
+    
+    // --- GEOMETRY LIBRARY ---
+    const geoBox = new THREE.BoxGeometry(1, 1, 1);
+    const geoPillar = new THREE.BoxGeometry(1.5, 4, 1.5);
+    const geoSword = new THREE.BoxGeometry(0.1, 0.1, 2.5);
+    const geoTorch = new THREE.BoxGeometry(0.2, 0.2, 0.8);
+    const geoEnemy = new THREE.BoxGeometry(1.5, 2, 1.5);
+    const geoSlime = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+    const geoTrap = new THREE.BoxGeometry(2, 0.1, 2);
+    
+    // --- PLAYER ---
+    const playerGroup = new THREE.Group();
+    const playerMesh = new THREE.Group();
+    playerGroup.add(playerMesh);
+    
+    // Body
+    const bodyGeo = new THREE.BoxGeometry(0.8, 1.8, 0.6);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.5 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.position.y = 1.2;
+    body.castShadow = true;
+    playerMesh.add(body);
+
+    // Cloak
+    const cloak = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.6, 0.5), matCloak);
+    cloak.position.set(0, 1.1, 0.26);
+    cloak.castShadow = true;
+    playerMesh.add(cloak);
+
+    // Head/Helmet
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.5), new THREE.MeshStandardMaterial({color: 0x111111}));
+    head.position.y = 2.3;
+    playerMesh.add(head);
+
+    // Torch
+    const torchGroup = new THREE.Group();
+    const torch = new THREE.Mesh(geoTorch, matWood);
+    torch.position.set(0.6, 1.5, 0.6);
+    torchGroup.add(torch);
+    
+    // Torch Light
+    const torchLight = new THREE.PointLight(0xffaa00, 150, 12);
+    torchLight.position.set(0.6, 1.5, 0.6);
+    torchLight.castShadow = true;
+    torchLight.shadow.mapSize.width = 1024;
+    torchLight.shadow.mapSize.height = 1024;
+    torchGroup.add(torchLight);
+    
+    // Torch Glow (Sprite)
+    const glowTex = new THREE.TextureLoader().load('https://threejs.org/examples/textures/sprites/glow.png');
+    const glowMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xffaa00, transparent: true, opacity: 0.6 });
+    const glow = new THREE.Sprite(glowMat);
+    glow.position.set(0.6, 1.5, 0.6);
+    glow.scale.set(40, 40, 1);
+    torchGroup.add(glow);
+    
+    playerMesh.add(torchGroup);
+    
+    // Sword
+    const swordGroup = new THREE.Group();
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.5, 0.1), matMetal);
+    blade.position.set(0.8, 1.0, 0.8);
+    const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.2), new THREE.MeshStandardMaterial({color:0x222222}));
+    hilt.position.set(0.8, 1.5, 0.8);
+    swordGroup.add(blade, hilt);
+    swordGroup.position.set(0.6, 1.2, 0.6);
+    playerMesh.add(swordGroup);
+
+    scene.add(playerGroup);
+
+    // --- WORLD GENERATION ---
+    const world = []; // Walls, floors
+    const walls = [];
+    const props = []; // Pillars, crates
+    const floorTiles = [];
+
+    function createRoom(x, z, size) {
+        const half = size / 2;
+        const walls = [];
+        // Outer walls
+        for(let i=0; i<=size; i++) {
+            walls.push(new THREE.Mesh(geoBox, matStone));
+            walls[0].position.set(-half - 0.5, 0.5, -half - 0.5 + i);
+            walls[size+1].position.set(-half - 0.5, 0.5, half + 0.5 - i);
+            walls.push(new THREE.Mesh(geoBox, matStone));
+            walls[size*2+2].position.set(half + 0.5, 0.5, -half - 0.5 + i);
+            walls[size*2+3].position.set(half + 0.5, 0.5, half + 0.5 - i);
+        }
+        // Inner pillars
+        if (size > 8) {
+            for(let i=1; i<size-1; i+=3) {
+                for(let j=1; j<size-1; j+=3) {
+                    const p = new THREE.Mesh(geoPillar, matStone);
+                    p.position.set(-half + i, 2, -half + j);
+                    p.castShadow = true;
+                    p.receiveShadow = true;
+                    walls.push(p);
+                }
+            }
+        }
+        return walls;
+    }
+
+    function generateLevel() {
+        // Clear old level
+        while(scene.children.length > 0 && scene.children[0] !== scene) {
+            scene.remove(scene.children[0]);
+        }
+        world.length = 0;
+        walls.length = 0;
+        props.length = 0;
+        floorTiles.length = 0;
+        state.enemies = [];
+        state.loot = [];
+        
+        state.level++;
+        const theme = Math.floor(state.level / 3); // 0: Stone, 1: Crypt, 2: Forge
+        const roomSize = 14 + Math.floor(state.level / 2) * 2;
+        const offset = 20;
+        const cx = offset + Math.random() * (window.innerWidth/20); // X moves with screen? No, keep world static mostly.
+        const cz = offset + Math.random() * (window.innerHeight/20);
+        
+        // Generate Rooms
+        const rooms = [];
+        for(let i=0; i<3; i++) {
+            const rSize = 10 + Math.floor(Math.random()*4);
+            const rx = -roomSize/2 + Math.random()*roomSize;
+            const rz = -roomSize/2 + Math.random()*roomSize;
+            rooms.push({x: rx, z: rz, size: rSize});
+        }
+
+        // Place Rooms
+        rooms.forEach(r => {
+            const w = createRoom(r.x, r.z, r.size);
+            w.forEach(w => {
+                scene.add(w);
+                world.push(w);
+            });
+            // Floor
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(r.size, r.size), matFloor);
+            floor.rotation.x = -Math.PI/2;
+            floor.position.set(r.x, 0, r.z);
+            floor.receiveShadow = true;
+            scene.add(floor);
+            world.push(floor);
+
+            // Random Props
+            for(let k=0; k<3; k++) {
+                const px = r.x + Math.random()*r.size - r.size/2;
+                const pz = r.z + Math.random()*r.size - r.size/2;
+                // Don't place in center
+                if(Math.abs(px) < 3 && Math.abs(pz) < 3) continue;
+                
+                const type = Math.random();
+                if(type < 0.2) {
+                    // Pillar
+                    const p = new THREE.Mesh(geoPillar, matStone);
+                    p.position.set(px, 2, pz);
+                    p.castShadow = true;
+                    p.receiveShadow = true;
+                    scene.add(p);
+                    props.push(p);
+                } else if (type < 0.3) {
+                    // Crate
+                    const c = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), matWood);
+                    c.position.set(px, 1.5, pz);
+                    c.castShadow = true;
+                    scene.add(c);
+                    props.push(c);
+                } else if (type < 0.4) {
+                    // Torch on wall
+                    const tw = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2, 0.2), matMetal);
+                    tw.position.set(px, 2, pz);
+                    scene.add(tw);
+                    const tl = new THREE.PointLight(0xffaa00, 200, 6);
+                    tl.position.set(px, 3, pz);
+                    tl.castShadow = true;
+                    scene.add(tl);
+                    world.push(tl);
+                }
+            }
+        });
+
+        // Stairs to next level
+        const stairX = rooms[rooms.length-1].x;
+        const stairZ = rooms[rooms.length-1].z;
+        const stairs = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4), matStone);
+        stairs.position.set(stairX, -2, stairZ);
+        scene.add(stairs);
+        
+        // Spawn Enemies
+        state.enemies = [];
+        const count = 5 + state.level * 2;
+        for(let i=0; i<count; i++) {
+            const ex = rooms[Math.floor(Math.random()*rooms.length)].x + (Math.random()-0.5)*rooms[Math.floor(Math.random()*rooms.length)].size;
+            const ez = rooms[Math.floor(Math.random()*rooms.length)].z + (Math.random()-0.5)*rooms[Math.floor(Math.random()*rooms.length)].size;
+            spawnEnemy(ex, ez);
+        }
+        
+        // Spawn Loot
+        for(let i=0; i<5; i++) {
+            const lx = rooms[Math.floor(Math.random()*rooms.length)].x + (Math.random()-0.5)*rooms[Math.floor(Math.random()*rooms.length)].size;
+            const lz = rooms[Math.floor(Math.random()*rooms.length)].z + (Math.random()-0.5)*rooms[Math.floor(Math.random()*rooms.length)].size;
+            const type = Math.random() > 0.5 ? 'gold' : 'potion';
+            state.loot.push({x: lx, z: lz, type: type, active: true});
+        }
+    }
+
+    function spawnEnemy(x, z, type='rat') {
+        const group = new THREE.Group();
+        group.position.set(x, 1, z);
+        
+        let mesh;
+        let hp = 10;
+        let speed = 2;
+        let color = 0xff0000;
+
+        if (type === 'skeleton') {
+            mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2.5, 1), matBone);
+            hp = 20; speed = 3.5; color = 0xffffff;
+            mesh.position.y = 1.25;
+        } else if (type === 'slime') {
+            mesh = new THREE.Mesh(geoSlime, new THREE.MeshStandardMaterial({color: 0x00ff00, roughness: 0.2}));
+            mesh.position.y = 0.75;
+            hp = 15; speed = 1.5; color = 0x00ff00;
+        } else {
+            mesh = new THREE.Mesh(geoEnemy, matFlesh);
+            mesh.position.y = 1;
+            hp = 8; speed = 2.5; color = 0xff0000;
+        }
+        
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+        
+        // Eyes
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.1), new THREE.MeshBasicMaterial({color: 0xffff00}));
+        eye.position.set(0, 0.5, 0.8);
+        group.add(eye);
+        
+        group.userData = { hp: hp, speed: speed, type: type, id: Math.random() };
+        scene.add(group);
+        state.enemies.push(group);
+    }
+
+    // --- GAME LOGIC ---
+    let playerSpeed = 4;
+    let attackCooldown = 0;
+    let dodgeCooldown = 0;
+    let currentTarget = null;
+
+    // AI Logic
+    function updateAI() {
+        if (state.mode !== 'ai') return;
+        
+        // Find nearest enemy
+        let nearest = null;
+        let minDist = 999;
+        state.enemies.forEach(e => {
+            const d = playerGroup.position.distanceTo(e.position);
+            if (d < minDist) { minDist = d; nearest = e; }
+        });
+
+        if (nearest) {
+            currentTarget = nearest;
+            const dir = new THREE.Vector3().subVectors(nearest.position, playerGroup.position).normalize();
+            
+            // Raycast check
+            const ray = new THREE.Raycaster(playerGroup.position, dir, 0, 2);
+            const hits = ray.intersectObjects([...world, ...props, ...state.enemies.map(e => e.children[0])]);
+            
+            if (hits.length === 0) {
+                playerGroup.position.add(dir.multiplyScalar(playerSpeed));
+            } else {
+                // Simple obstacle avoidance
+                const hit = hits[0].point;
+                const offset = dir.clone().cross(new THREE.Vector3(0,1,0)).normalize().multiplyScalar(1.5);
+                const newPos = playerGroup.position.clone().add(offset);
+                const dist = newPos.distanceTo(playerGroup.position);
+                if(dist > 0.5) playerGroup.position.copy(newPos);
+            }
+        } else {
+            // Wander
+            const angle = Math.random() * Math.PI * 2;
+            playerGroup.position.add(new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)).multiplyScalar(playerSpeed * 0.2));
+        }
+    }
+
+    function updatePlayer() {
+        const moveDir = new THREE.Vector3(0,0,0);
+        if (keys['KeyW'] || keys['ArrowUp']) moveDir.z -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) moveDir.z += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) moveDir.x -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) moveDir.x += 1;
+        
+        if (moveDir.lengthSq() > 0) moveDir.normalize();
+
+        // Raycast collision
+        const ray = new THREE.Raycaster(playerGroup.position, moveDir, 0, 5);
+        const intersects = ray.intersectObjects([...world, ...props, ...state.enemies.map(e => e.children[0])]);
+        
+        if (intersects.length > 0) {
+            const hit = intersects[0];
+            const normal = hit.face.normal;
+            const push = normal.clone().multiplyScalar(1.5);
+            playerGroup.position.add(push);
+        } else {
+            playerGroup.position.add(moveDir.multiplyScalar(playerSpeed));
+        }
+
+        // Animation / Torch Sway
+        if (moveDir.lengthSq() > 0) {
+            playerMesh.rotation.y = Math.atan2(moveDir.x, moveDir.z);
+            torchGroup.position.x = Math.sin(Date.now() * 0.01) * 0.2;
+            torchGroup.position.z = Math.cos(Date.now() * 0.01) * 0.2;
+            AudioSys.playFootstep();
+        } else {
+            torchGroup.position.x = 0.6;
+            torchGroup.position.z = 0.6;
+        }
+
+        // Combat
+        if (keys['Space'] && attackCooldown <= 0) {
+            keys['Space'] = false; // debounce
+            attackCooldown = 10;
+            AudioSys.playSword();
+            AudioSys.playNoise(0.1, 0.2); // Swish
+            
+            // Hit detection
+            const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(playerMesh.quaternion).normalize();
+            const target = new THREE.Vector3();
+            state.enemies.forEach(e => {
+                const d = e.position.distanceTo(playerGroup.position);
+                const angle = e.position.clone().sub(playerGroup.position).normalize().angleTo(lookDir);
+                if (d < 6 && angle < 1.2) {
+                    target.copy(e.position);
+                }
+            });
+
+            if (target.lengthSq() > 0) {
+                const ray = new THREE.Raycaster(playerGroup.position, lookDir, 0, 8);
+                const hits = ray.intersectObjects([...state.enemies.map(e => e.children[0])]);
+                if (hits.length > 0) {
+                    const hitObj = hits[0].object;
+                    const e = hitObj.parent;
+                    e.userData.hp -= 25;
+                    e.position.add(lookDir.multiplyScalar(2)); // Knockback
+                    
+                    // Visuals
+                    hitObj.material.emissive.setHex(0xff0000);
+                    setTimeout(() => { if(hitObj.parent) hitObj.material.emissive.setHex(0x000000); }, 100);
+                    state.cameraShake = 0.1;
+                    AudioSys.playHit();
+                }
+            }
+        }
+
+        if (attackCooldown > 0) attackCooldown--;
+    }
+
+    function updateEnemies() {
+        state.enemies.forEach(e => {
+            const mesh = e.children[0];
+            const dist = e.position.distanceTo(playerGroup.position);
+            
+            // Simple AI
+            if (dist < 8) {
+                const dir = new THREE.Vector3().subVectors(playerGroup.position, e.position).normalize();
+                // Raycast check for player
+                const ray = new THREE.Raycaster(e.position, dir, 0, 6);
+                const hits = ray.intersectObjects([...world, ...props]);
+                if (hits.length === 0) {
+                    e.position.add(dir.multiplyScalar(e.userData.speed));
+                }
+            } else {
+                // Patrol random
+                if (Math.random() < 0.02) {
+                    e.userData.targetDir = dirFromPoint(e.position, e.position.clone().add(new THREE.Vector3(Math.random()-0.5,0,Math.random()-0.5).normalize().multiplyScalar(10)));
+                }
+                if (e.userData.targetDir) {
+                    const ray = new THREE.Raycaster(e.position, e.userData.targetDir, 0, 10);
+                    const hits = ray.intersectObjects([...world, ...props]);
+                    if (hits.length === 0) {
+                        e.position.add(e.userData.targetDir.multiplyScalar(e.userData.speed));
+                    }
+                }
+            }
+
+            // Damage Player
+            if (dist < 1.5) {
+                if (Math.random() < 0.05) {
+                    state.hp -= 10;
+                    state.cameraShake = 0.3;
+                    AudioSys.playNoise(0.3, 0.5);
+                    updateHUD();
+                }
+            }
+
+            // Die
+            if (e.userData.hp <= 0) {
+                // Drop loot
+                state.loot.push({x: e.position.x, z: e.position.z, type: 'gold', active: true});
+                state.slain++;
+                AudioSys.playEnemyDie();
+                scene.remove(e);
+                const idx = state.enemies.indexOf(e);
+                if (idx > -1) state.enemies.splice(idx, 1);
+                updateHUD();
+            }
+        });
+    }
+
+    function dirFromPoint(a, b) {
+        const dir = new THREE.Vector3().subVectors(b, a).normalize();
+        // Avoid flat movement
+        if (Math.abs(dir.y) < 0.9) dir.y = 1;
+        return dir;
+    }
+
+    // --- LEVEL MANAGEMENT ---
+    function updateHUD() {
+        document.getElementById('hp').innerText = state.hp;
+        document.getElementById('gold').innerText = state.gold;
+        document.getElementById('depth').innerText = state.depth;
+        document.getElementById('slain').innerText = state.slain;
+    }
+
+    function checkLevelEnd() {
+        // Check if near stairs
+        const stairs = new THREE.Mesh(new THREE.BoxGeometry(4,4,4), matStone);
+        stairs.position.set(0,0,0); // Just a dummy check
+        const dist = playerGroup.position.distanceTo(new THREE.Vector3(0,0,0)); // Need actual stair pos
+        // We need to track stair position. Let's simplify: if level > 5, just go to center-ish.
+        // Better: check distance to last known stair pos.
+    }
+
+    // --- RENDER LOOP ---
+    const clock = new THREE.Clock();
+    const dummy = new THREE.Object3D();
+    let lastDepth = 0;
+
+    function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+        state.frame++;
+        
+        // Logic
+        if (state.hp <= 0) {
+            showDeathCard();
+            return;
+        }
+
+        updateAI();
+        updatePlayer();
+        updateEnemies();
+
+        // Camera Follow
+        const targetPos = playerGroup.position.clone();
+        targetPos.y += 2;
+        camera.position.lerp(targetPos, 0.1);
+        camera.lookAt(targetPos);
+
+        // Camera Shake
+        if (state.cameraShake > 0) {
+            camera.position.x += (Math.random() - 0.5) * state.cameraShake;
+            camera.position.y += (Math.random() - 0.5) * state.cameraShake;
+            state.cameraShake *= 0.8;
+        }
+
+        // Torch Flicker
+        if (Math.random() < 0.05) torchLight.intensity = 150 + Math.random() * 30;
+
+        // Level Transition
+        if (Math.abs(playerGroup.position.z - lastDepth) > 20) {
+            state.depth++;
+            lastDepth = playerGroup.position.z;
+            AudioSys.playDoor();
+            AudioSys.playLevelUp();
+            document.getElementById('death-card').style.display = 'none';
+        }
+
+        // Update Loot
+        for (let i = state.loot.length - 1; i >= 0; i--) {
+            const l = state.loot[i];
+            if (!l.active) continue;
+            
+            // Magnet
+            const d = playerGroup.position.distanceTo(l);
+            if (d < 3) {
+                l.active = false;
+                if (l.type === 'gold') {
+                    state.gold += 10;
+                    AudioSys.playCoin();
+                } else {
+                    state.hp = Math.min(100, state.hp + 30);
+                    AudioSys.playTone(600, 'sine', 0.3);
+                }
+                updateHUD();
+            }
+        }
+
+        // Level Gen Trigger (simplified)
+        if (state.frame % 100 === 0 && Math.random() < 0.01) {
+            generateLevel();
+        }
+
+        // Render
+        renderer.render(scene, camera);
+    }
+
+    // --- POST PROCESSING SHADER (Dither + Tilt Shift) ---
+    const vertexShader = `
+        varying vec2 vUv;
+        void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `;
+
+    const fragmentShader = `
+        uniform sampler2D tDiffuse;
+        uniform float uTime;
+        varying vec2 vUv;
+
+        // Bayer Matrix
+        float bayer(vec2 p) {
+            vec2 f = fract(p);
+            return step(0.5, f.x) + step(0.5, f.y) * 2.0 + step(0.5, f.x + f.y) * 4.0 + step(0.5, f.x - f.y) * 8.0;
+        }
+
+        void main() {
+            vec4 col = texture2D(tDiffuse, vUv);
+            
+            // Tilt Shift / Depth Blur Mask
+            // Calculate depth from Z buffer (gl_FragCoord.z is depth)
+            // We need depth buffer access, but standard WebGL doesn't expose it easily in this simple way.
+            // We will approximate depth using the Z component of the screen position relative to camera.
+            // Actually, let's just use a radial blur from center for tilt shift to keep it simple and robust.
+            
+            float dist = distance(vUv, vec2(0.5));
+            float blur = 0.05 * (1.0 - smoothstep(0.2, 0.8, dist)); // Soft center
+            col.rgb = col.rgb * (1.0 - blur); // Simple darken edges? No, blur needs sampling.
+            
+            // Simple Gaussian Blur approximation via sampling neighbors (slow) -> Skip for performance, use radial darken/brighten for effect
+            // Better Tilt Shift:
+            vec2 center = vec2(0.5);
+            float d = distance(vUv, center);
+            float blurAmt = 0.05 + 0.08 * d * d;
+            // col = texture2D(tDiffuse, vUv + vec2(blurAmt, blurAmt)); // Too expensive
+            
+            // Tilt Shift Hack: Darken edges
+            col.rgb = mix(col.rgb, vec3(0.0), clamp(d*0.5, 0.0, 0.2));
+            
+            // Tone Map (Contrast)
+            col.rgb = col.rgb * 1.2 + 0.05;
+            col.rgb = col.rgb / (col.rgb + vec3(0.5)); // Reinhard-ish
+            
+            // Dither
+            float noise = bayer(vUv * 100.0);
+            col.rgb = col.rgb + noise * 0.05;
+            
+            // Vignette
+            col.rgb *= (1.0 - d * 0.5);
+            
+            gl_FragColor = col;
+        }
+    `;
+
+    const uniforms = {
+        tDiffuse: { value: renderer.domElement },
+        uTime: { value: 0 }
+    };
+    
+    const material = new THREE.ShaderMaterial({
+        vertexShader,
+        fragmentShader,
+        uniforms,
+        transparent: true
+    });
+
+    const plane = new THREE.PlaneGeometry(window.innerWidth, window.innerHeight);
+    const postMesh = new THREE.Mesh(plane, material);
+    postMesh.position.set(0, 0, -1);
+    scene.add(postMesh);
+
+    // --- UI / START ---
+    const title = document.getElementById('title-screen');
+    title.addEventListener('click', () => {
+        title.style.display = 'none';
+        AudioSys.init();
+    });
+
+    // Resize
+    window.addEventListener('resize', () => {
+        const aspect = window.innerWidth / window.innerHeight;
+        camera.left = -frustumSize * aspect / 2;
+        camera.right = frustumSize * aspect / 2;
+        camera.top = frustumSize / 2;
+        camera.bottom = -frustumSize / 2;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        material.uniforms.tDiffuse.value = renderer.domElement;
+    });
+
+    // Initial Start
+    title.style.display = 'flex';
+    animate();
+
+    function showDeathCard() {
+        const card = document.getElementById('death-card');
+        card.style.display = 'block';
+        document.getElementById('death-stats').innerText = `Depth ${state.depth} | Monsters Slain: ${state.slain}`;
+        
+        setTimeout(() => {
+            state.hp = 100;
+            state.gold = 0;
+            state.slain = 0;
+            state.depth = 1;
+            updateHUD();
+            card.style.display = 'none';
+            generateLevel();
+        }, 3000);
+    }
+    
+    // Expose API
+    window.__game = { state, act: () => {} };
+    </script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">Torchlight Depths: Self-Playing 3D Isometric Dungeon &middot; 1x NVIDIA RTX 5090 (32 GB), Ubuntu 24.04 &middot; <a href="/target/ajax-9b-bf16-rtx5090/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

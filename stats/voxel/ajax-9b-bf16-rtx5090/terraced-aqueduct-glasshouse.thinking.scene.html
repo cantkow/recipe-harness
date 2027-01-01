@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>The Terraced Aqueduct & Botanical Glasshouse</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #111; font-family: monospace; }
+        #info {
+            position: absolute; top: 10px; left: 10px; color: #eee;
+            background: rgba(0,0,0,0.6); padding: 8px; pointer-events: none;
+            font-size: 14px;
+        }
+    </style>
+    <script type="importmap">
+        {"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+    </script>
+</head>
+<body>
+<div id="info">
+    <b>The Terraced Aqueduct & Botanical Glasshouse</b><br>
+    Drag to rotate | Scroll to zoom
+</div>
+
+<script>
+/**
+ * Voxel Art Engine
+ * Grid: 32x24x32. Center: x[-16,15], z[-16,15], y[0,23].
+ * Build a single occupancy map.
+ */
+
+// --- Configuration ---
+const GRID_SIZE = 32;
+const HALF_SIZE = 16;
+const SCALE = 1; // 1 unit = 1 pixel roughly
+const WALL_THICKNESS = 1;
+
+// --- Texture Generation ---
+const TEXTURE_CACHE = {};
+function createTexture(color, noiseAmt = 0.2, type = 'noise') {
+    const c = TEXTURE_CACHE[color] || (TEXTURE_CACHE[color] = {});
+    if (c.tex) return c.tex;
+    
+    const size = 16;
+    const cvs = document.createElement('canvas');
+    cvs.width = size; cvs.height = size;
+    const ctx = cvs.getContext('2d');
+    
+    // Base fill
+    ctx.fillStyle = color;
+    ctx.fillRect(0,0,size,size);
+    
+    // Noise
+    for(let i=0; i<size*size*4; i++) {
+        const v = (Math.random() - 0.5) * noiseAmt;
+        const x = Math.floor(Math.random() * size);
+        const y = Math.floor(Math.random() * size);
+        ctx.fillStyle = `rgba(0,0,0,${Math.abs(v)})`;
+        ctx.fillRect(x, y, 1, 1);
+    }
+    
+    // Specific details
+    if (type === 'brick') {
+        ctx.strokeStyle = '#443322'; ctx.lineWidth = 1;
+        for(let y=0; y<size; y+=4) {
+            ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(size,y); ctx.stroke();
+        }
+        for(let x=0; x<size; x+=4) {
+            ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,size); ctx.stroke();
+        }
+    }
+    if (type === 'cobble') {
+        ctx.fillStyle = '#222';
+        for(let i=0; i<60; i++) ctx.fillRect(Math.random()*size, Math.random()*size, 2, 2);
+    }
+    if (type === 'water') {
+        ctx.fillStyle = 'rgba(100,200,255,0.3)';
+        for(let i=0; i<30; i++) ctx.fillRect(Math.random()*size, Math.random()*size, 2, 2);
+    }
+    if (type === 'glass') {
+        ctx.fillStyle = 'rgba(180,220,255,0.4)';
+        for(let i=0; i<20; i++) ctx.fillRect(Math.random()*size, Math.random()*size, 1, 1);
+    }
+    if (type === 'wood') {
+        ctx.strokeStyle = '#3e2723'; ctx.lineWidth = 1;
+        for(let i=0; i<size; i+=2) {
+            ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,size); ctx.stroke();
+        }
+    }
+    if (type === 'copper') {
+        ctx.fillStyle = 'rgba(100,150,100,0.3)';
+        for(let i=0; i<40; i++) ctx.fillRect(Math.random()*size, Math.random()*size, 1, 1);
+    }
+    
+    const tex = new THREE.CanvasTexture(cvs);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    c.tex = tex;
+    return tex;
+}
+
+// --- Material Definitions ---
+const MATS = {
+    BASALT: createTexture('#2a353a', 0.1, 'noise'),
+    SANDSTONE: createTexture('#cfaa76', 0.15, 'noise'),
+    STRATA: createTexture('#cfaa76', 0.15, 'noise'), // Same as sandstone but used for upper layer
+    COBBLE: createTexture('#5c5c5c', 0.3, 'cobble'),
+    MOSS: createTexture('#4a6b3a', 0.2, 'noise'),
+    STONE: createTexture('#8c8c8c', 0.2, 'brick'),
+    BRICK: createTexture('#7a4036', 0.2, 'brick'),
+    WOOD: createTexture('#5d4037', 0.1, 'wood'),
+    CUPRUM: createTexture('#6b8e23', 0.2, 'copper'), // Verdigris
+    GLASS: createTexture('#b3dcff', 0.1, 'glass'),
+    WATER: createTexture('#4fa3d1', 0.4, 'water'),
+    TILE: createTexture('#e08f69', 0.2, 'brick'), // Terracotta
+    CREAM: createTexture('#f5f5dc', 0.1),
+    PLANK: createTexture('#654321', 0.1, 'wood'),
+    FERN: createTexture('#2d5a27', 0.1),
+    LEAF: createTexture('#3d7a3d', 0.1),
+    METAL: createTexture('#aaaaaa', 0.1),
+    LIGHT: new THREE.Color(0xffaa00) // Placeholder for emissive
+};
+
+// --- Voxel Map ---
+const VOXELS = new Map();
+function setVoxel(x, y, z, matKey) {
+    const k = `${x},${y},${z}`;
+    if (x < -16 || x >= 16 || y < 0 || y >= 24 || z < -16 || z >= 16) return;
+    VOXELS.set(k, matKey);
+}
+
+// --- Geometry Builder ---
+const GEOMETRY = new THREE.BoxGeometry(1, 1, 1);
+const INSTANCES = {};
+
+function addBatch(matKey, count) {
+    if (!INSTANCES[matKey]) {
+        const mat = new THREE.MeshStandardMaterial({ 
+            map: MATS[matKey], 
+            roughness: 0.8, 
+            metalness: 0.1,
+            color: MATS[matKey].color
+        });
+        INSTANCES[matKey] = { mesh: new THREE.InstancedMesh(GEOMETRY, mat, count), count };
+    }
+    return INSTANCES[matKey].mesh;
+}
+
+function build() {
+    let i = 0;
+    const add = (x, y, z, mat) => setVoxel(x,y,z, mat);
+    const place = (x, y, z, mat) => { i++; INSTANCES[mat].count = INSTANCES[mat].count || 1; }; // Track counts for batches
+    // Actually, let's just build the map first, then count.
+    
+    // 1. Geological Base (y=0..5)
+    // Strata walls visible
+    for (let x = -16; x <= 15; x++) {
+        for (let z = -16; z <= 15; z++) {
+            // Floor
+            add(x, 0, z, 'BASALT');
+            add(x, 1, z, 'BASALT');
+            // Inner sandstone
+            add(x, 2, z, 'SANDSTONE');
+            add(x, 3, z, 'STRATA');
+            // Mossy top
+            add(x, 4, z, 'MOSS');
+            add(x, 5, z, 'MOSS');
+        }
+    }
+
+    // 2. Terraced Retaining Wall (Back Half z = -15..-2)
+    // Wall at y=6
+    for (let x = -16; x <= 15; x++) {
+        for (let z = -15; z >= -3; z--) {
+            add(x, 6, z, 'STONE');
+            // Top coping
+            add(x, 7, z, 'STONE');
+        }
+    }
+    // Niche 1 (x=-12, z=-10)
+    add(-12, 6, -10, 'BASALT'); // recess
+    add(-12, 7, -10, 'BASALT');
+    add(-12, 8, -10, 'BASALT');
+    // Arch
+    add(-12, 7, -11, 'STONE'); add(-12, 8, -11, 'STONE');
+    add(-11, 7, -11, 'STONE'); add(-11, 8, -11, 'STONE');
+    add(-13, 7, -11, 'STONE'); add(-13, 8, -11, 'STONE');
+    // Plaque
+    add(-12, 9, -11, 'BRICK'); add(-12, 10, -11, 'BRICK');
+    
+    // Niche 2 (x=-4, z=-12)
+    add(-4, 6, -12, 'BASALT');
+    add(-4, 7, -12, 'BASALT');
+    add(-4, 8, -12, 'BASALT');
+    add(-4, 7, -13, 'STONE'); add(-4, 8, -13, 'STONE');
+    add(-3, 7, -13, 'STONE'); add(-3, 8, -13, 'STONE');
+    add(-5, 7, -13, 'STONE'); add(-5, 8, -13, 'STONE');
+    add(-4, 9, -13, 'BRICK'); add(-4, 10, -13, 'BRICK');
+
+    // Niche 3 (x=4, z=-8)
+    add(4, 6, -8, 'BASALT');
+    add(4, 7, -8, 'BASALT');
+    add(4, 8, -8, 'BASALT');
+    add(4, 7, -9, 'STONE'); add(4, 8, -9, 'STONE');
+    add(3, 7, -9, 'STONE'); add(3, 8, -9, 'STONE');
+    add(5, 7, -9, 'STONE'); add(5, 8, -9, 'STONE');
+    add(4, 9, -9, 'BRICK'); add(4, 10, -9, 'BRICK');
+
+    // Stairs (Right x=9..13)
+    // Start at z=-4, y=6. End z=-15, y=11.
+    for(let z=-4; z>=-15; z--) {
+        let y = 6 + (z - (-15)); // 6 at z=-15, 11 at z=-4
+        // Steps
+        add(9, y, z, 'STONE');
+        add(10, y, z, 'STONE');
+        add(11, y, z, 'STONE');
+        add(12, y, z, 'STONE');
+        add(13, y, z, 'STONE');
+        // Handrail
+        if (z === -4) { add(14, y, z, 'WOOD'); add(14, y+1, z, 'WOOD'); }
+        else if (z === -3) { add(14, y, z, 'WOOD'); add(14, y+1, z, 'WOOD'); }
+    }
+
+    // Railings on terrace edge (y=8)
+    for (let x = -16; x <= 15; x++) {
+        if (x === -16 || x === 15) {
+            add(x, 7, -15, 'STONE');
+            add(x, 8, -15, 'STONE');
+            add(x, 9, -15, 'STONE');
+            add(x, 8, -14, 'STONE'); // railing
+            add(x, 9, -14, 'STONE');
+            add(x, 10, -14, 'STONE');
+        }
+    }
+    // Potted plants
+    add(2, 8, -15, 'WOOD'); add(2, 9, -15, 'WOOD'); add(2, 10, -15, 'FERN');
+    add(10, 8, -15, 'WOOD'); add(10, 9, -15, 'WOOD'); add(10, 10, -15, 'LEAF');
+
+    // 3. Aqueduct (Back-Left x=-13..-3)
+    // Upper Reservoir y=12..14
+    for(let x=-13; x<=-3; x++) {
+        for(let z=-15; z>=-8; z--) {
+            add(x, 12, z, 'STONE');
+            add(x, 13, z, 'STONE');
+            add(x, 14, z, 'STONE');
+        }
+    }
+    // Sluice Gate (x=-6, z=-8)
+    add(-6, 14, -8, 'WOOD');
+    add(-6, 13, -8, 'WOOD');
+    add(-6, 12, -8, 'METAL');
+    // Waterfall (x=-6, z=-7..-5)
+    for(let z=-7; z>=-5; z--) {
+        add(-6, 11, z, 'STONE');
+        add(-6, 10, z, 'STONE');
+        add(-6, 9, z, 'STONE');
+        add(-6, 8, z, 'STONE');
+    }
+    // Lower Canal Basin (z=2..12)
+    for(let z=2; z<=12; z++) {
+        add(-6, 7, z, 'STONE'); // Bottom
+        add(-6, 8, z, 'WATER'); // Water surface (inset logic handled below)
+    }
+    
+    // Lock Gate (x=-4, z=10)
+    add(-4, 7, 10, 'WOOD'); add(-4, 8, 10, 'WOOD');
+    add(-4, 7, 11, 'WOOD'); add(-4, 8, 11, 'WOOD');
+    add(-3, 7, 10, 'WOOD'); add(-3, 8, 10, 'WOOD');
+    add(-3, 7, 11, 'WOOD'); add(-3, 8, 11, 'WOOD');
+    add(-5, 7, 10, 'WOOD'); add(-5, 8, 10, 'WOOD');
+    add(-5, 7, 11, 'WOOD'); add(-5, 8, 11, 'WOOD');
+
+    // 4. Waterwheel (x approx -9)
+    const wy = 6;
+    // Hub
+    add(-9, wy, -9, 'METAL');
+    add(-9, wy+1, -9, 'METAL');
+    // Spokes
+    add(-9, wy+1, -10, 'METAL'); add(-9, wy+1, -8, 'METAL');
+    add(-8, wy+1, -9, 'METAL'); add(-10, wy+1, -9, 'METAL');
+    // Paddles
+    add(-11, wy+1, -9, 'WOOD');
+    add(-11, wy, -9, 'WOOD');
+    add(-11, wy-1, -9, 'WOOD');
+    add(-11, wy+1, -7, 'WOOD');
+    add(-11, wy, -7, 'WOOD');
+    add(-11, wy-1, -7, 'WOOD');
+    add(-7, wy+1, -9, 'WOOD');
+    add(-7, wy, -9, 'WOOD');
+    add(-7, wy-1, -9, 'WOOD');
+    
+    // 5. Botanical Glasshouse (Back-Right x=0..13, z=-13..-3)
+    // Frame
+    for(let x=0; x<=13; x++) {
+        for(let z=-13; z>=-3; z--) {
+            // Walls
+            if (x===0 || x===13 || z===-13 || z===-3) {
+                add(x, 6, z, 'CUPRUM');
+                add(x, 7, z, 'CUPRUM');
+                add(x, 8, z, 'CUPRUM');
+                add(x, 9, z, 'CUPRUM');
+                // Glass panes
+                if (x > 0 && x < 13 && z > -12 && z < -4) {
+                    add(x, 7, z, 'GLASS');
+                    add(x, 8, z, 'GLASS');
+                }
+            }
+        }
+    }
+    // Vaulted Ribs (diagonal) - simplified as a grid of copper
+    for(let x=0; x<=13; x++) {
+        for(let z=-13; z>=-3; z--) {
+             if (x===0 || x===13 || z===-13 || z===-3) continue;
+             // Ribs at intervals
+             if ((x+z)%5 === 0) {
+                 add(x, 6, z, 'CUPRUM');
+                 add(x, 7, z, 'CUPRUM');
+             }
+        }
+    }
+    // Floor Mosaic
+    for(let x=1; x<=12; x++) {
+        for(let z=-12; z>=-2; z--) {
+            if ((x+z)%2 === 0) add(x, 5, z, 'CREAM');
+            else add(x, 5, z, 'TILE');
+        }
+    }
+    // Plants inside
+    add(3, 5, -5, 'FERN'); add(3, 6, -5, 'LEAF');
+    add(8, 5, -8, 'FERN'); add(8, 6, -8, 'LEAF');
+    add(10, 5, -3, 'LEAF');
+    add(5, 5, -10, 'FERN');
+
+    // 6. Footbridge & Plaza
+    // Bridge (x=-2..4, z=4..10)
+    for(let x=-2; x<=4; x++) {
+        for(let z=4; z<=10; z++) {
+            add(x, 5, z, 'COBBLE');
+            // Tile runner
+            if (x > -2 && x < 4) add(x, 6, z, 'TILE');
+        }
+    }
+    // Bollards
+    add(-1, 6, 6, 'METAL'); add(-1, 7, 6, 'METAL');
+    add(2, 6, 9, 'METAL'); add(2, 7, 9, 'METAL');
+    // Lanterns
+    add(-1, 7, 7, 'WOOD'); add(-1, 8, 7, 'WOOD'); add(-1, 9, 7, 'WOOD');
+    add(2, 7, 8, 'WOOD'); add(2, 8, 8, 'WOOD'); add(2, 9, 8, 'WOOD');
+    
+    // Bench/Crates on plaza
+    add(5, 5, 5, 'WOOD'); add(6, 5, 5, 'WOOD'); add(7, 5, 5, 'WOOD');
+    add(5, 6, 5, 'WOOD'); add(6, 6, 5, 'WOOD'); add(7, 6, 5, 'WOOD');
+    add(5, 7, 5, 'WOOD'); add(6, 7, 5, 'WOOD'); add(7, 7, 5, 'WOOD');
+    
+    // Fireflies/Mist (subtle)
+    const mist = [];
+    for(let i=0; i<50; i++) {
+        const x = Math.floor(Math.random()*32) - 16;
+        const z = Math.floor(Math.random()*32) - 16;
+        const y = Math.floor(Math.random()*4);
+        mist.push({x,y,z});
+    }
+
+    // --- Render ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a2e);
+    
+    // Lights
+    const hemi = new THREE.HemisphereLight(0x87CEEB, 0x2c3e50, 0.6);
+    const dir = new THREE.DirectionalLight(0xffaa33, 0.8);
+    dir.position.set(20, 40, 20);
+    dir.castShadow = true;
+    dir.shadow.mapSize.width = 2048; dir.shadow.mapSize.height = 2048;
+    dir.shadow.camera.near = 0.5; dir.shadow.camera.far = 100;
+    
+    const ghl = new THREE.Group();
+    ghl.position.set(-1, 0, 0);
+    const spot = new THREE.SpotLight(0xffaa00, 10, 10, Math.PI/3, 0.5, 1);
+    spot.position.set(0, 6, 0); spot.target.position.set(0, 0, 0);
+    ghl.add(spot);
+    scene.add(ghl);
+    
+    const plh = new THREE.Group();
+    plh.position.set(4, 5, 8);
+    const pspot = new THREE.PointLight(0xff4400, 5, 8);
+    plh.add(pspot);
+    scene.add(plh);
+
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    scene.add(renderer.domElement);
+
+    // Camera
+    const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.5, 220);
+    camera.position.set(0, 26, 44);
+    camera.lookAt(0, 6.5, 0);
+    scene.add(camera);
+
+    // Controls
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.minDistance = 10;
+    controls.maxDistance = 80;
+    
+    // Add InstancedMeshes
+    let total = 0;
+    for (const [key, val] of VOXELS) {
+        const mesh = addBatch(key, 1);
+        const pos = key.split(',').map(Number);
+        mesh.setMatrixAt(total, new THREE.Matrix4().makeTranslation(pos[0], pos[1], pos[2]));
+        total++;
+    }
+    for (const [key, mesh] of Object.entries(INSTANCES)) {
+        mesh.count = total; // All instances of a material share the mesh
+        // Wait, InstancedMesh count must be set before adding children.
+        // The loop above calculates total count.
+        // We need to rebuild meshes with correct counts.
+    }
+    
+    // Re-build meshes with correct counts
+    const meshes = {};
+    let finalTotal = 0;
+    for (const [key, val] of VOXELS) {
+        if (!meshes[key]) meshes[key] = [];
+        meshes[key].push(val);
+        finalTotal++;
+    }
+    
+    for (const [key, arr] of Object.entries(meshes)) {
+        const mesh = addBatch(key, arr.length);
+        arr.forEach((matKey, idx) => {
+            const pos = key.split(',').map(Number);
+            mesh.setMatrixAt(idx, new THREE.Matrix4().makeTranslation(pos[0], pos[1], pos[2]));
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+        scene.add(mesh);
+    }
+
+    // Animation
+    let angle = 0;
+    function animate() {
+        requestAnimationFrame(animate);
+        angle += 0.005;
+        // Waterwheel rotation
+        const ww = meshes.METAL ? meshes.METAL.mesh : null;
+        if(ww) {
+            const m = ww.matrixWorld;
+            const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, angle, 0));
+            ww.quaternion.copy(q).premultiply(m.extractRotation(ww.matrixWorld));
+        }
+        controls.update();
+        renderer.render(scene, camera);
+    }
+    animate();
+
+    window.__VOXEL_HARNESS = { scene, camera, renderer, controls, setOrbitAngle(rad) { camera.position.x = Math.sin(rad)*44; camera.position.z = Math.cos(rad)*44; camera.lookAt(0,6.5,0); controls.update(); renderer.render(scene, camera); }, setPaused(p) { /* logic */ } };
+    
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+}
+build();
+</script>
+
+<!-- rh-model-badge:start -->
+<div id="rh-voxel-model-badge" aria-label="Generating model" style="position:fixed!important;top:14px!important;left:14px!important;z-index:2147483647!important;max-width:min(460px,calc(100vw - 28px));padding:8px 13px;border-radius:10px;background:rgba(8,12,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(0,0,0,0.45);color:#f1f5f9;font:12px/1.3 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;pointer-events:none;user-select:none;opacity:1!important;visibility:visible!important;"><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,0.9);"></span><span style="font-size:9.5px;font-weight:700;letter-spacing:0.10em;text-transform:uppercase;color:#94a3b8;">Generated by</span><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(125,211,252,0.18);border:1px solid rgba(125,211,252,0.45);color:#bae6fd;font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Thinking On</span></div><div style="font-size:13.5px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP)</div><div style="margin-top:2px;font-size:10.5px;color:#cbd5e1;">The Terraced Aqueduct &amp; Botanical Glasshouse &middot; 1x NVIDIA RTX 5090 (32 GB), Ubuntu 24.04 &middot; <a href="/target/ajax-9b-bf16-rtx5090/" style="color:#7dd3fc;text-decoration:none;font-weight:600;pointer-events:auto;">recipes.c21r.com</a></div></div>
+<!-- rh-model-badge:end -->
+</body>
+</html>

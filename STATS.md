@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2027-01-01 14:53 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2027-01-01 15:30 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -10,7 +10,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 |---|---|---:|---:|---|---:|---:|---:|---|---|
 | [ACE-Music-V1-Flash](https://github.com/cantkow/ace-music-v1-flash-bf16-m5-ultra) | BF16 | 12.7 GiB | 12.7 GiB | 1x Apple M5 Ultra (256 GB), macOS | 1.32x RT |  |  | music 3/3 | 2026-12-12 |
 | Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP) | BF16 | 18.2 GiB | 18.4 GiB | 1x Apple M5 Ultra (256 GB unified), macOS | 54/63/64/65 | 2: 73/204/202/241 | 0.10 / 0.14-0.27 | logic 10/10 -> 7/10, gsm8k 49/50, mmlu 44/57, vis 4/6, voxel FAIL (0px), gpu-demos 0/6 | 2027-01-01 |
-| Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP) | BF16 | 18.2 GiB | 18.4 GiB | 1x NVIDIA RTX 5090 (32 GB), Ubuntu 24.04 | 72/85/83/91 | 2: 138/171/160/198 | 0.04 / 0.06-0.07 | logic 9/10 -> 7/10, gsm8k 49/50, mmlu 45/57, vis 4/6 | 2027-01-01 |
+| Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP) | BF16 | 18.2 GiB | 18.4 GiB | 1x NVIDIA RTX 5090 (32 GB), Ubuntu 24.04 | 72/85/83/91 | 2: 138/171/160/198 | 0.04 / 0.06-0.07 | logic 9/10 -> 7/10, gsm8k 49/50, mmlu 45/57, vis 4/6, voxel FAIL (0px), gpu-demos 0/6 | 2027-01-01 |
 | [Amazon Ergo (1.1T / 55B active), EXL3 4.0 bpw mcg + Q4_64 dense + Ergo-dspark](https://github.com/cantkow/ergo-exl3-2x-m5-ultra) | EXL3 4.0bpw | 552.3 GiB | 558.3 GiB | 2x Apple M5 Ultra (512 GB unified each), Thunderbolt 5 RDMA (MCDMA), macOS | 34/37/40/33 | 2: 40/43/41/43 | 0.15 / 0.23-0.41 | logic 9/10 -> 10/10 | 2026-12-08 |
 | [Bimo-7B-CyberAgent, bf16](https://github.com/cantkow/bimo-7b-cyberagent-bf16-m5-ultra) | BF16 | 14.2 GiB | 14.2 GiB | 1x Apple M5 Ultra (256 GB unified), macOS | 56/55/56/55 | 2: 111/103/111/114 | 0.07 / 0.11-0.11 |  | 2026-11-24 |
 | [Bimo-7B-CyberAgent, bf16](https://github.com/cantkow/bimo-7b-cyberagent-bf16-m5-ultra) | BF16 | 14.2 GiB | 14.2 GiB | 1x Apple M5 Ultra (256 GB unified), macOS | 53/54/56/56 |  | 0.07 |  | 2026-11-24 |
@@ -394,35 +394,37 @@ Engine rounds (ruler-after):
 
 ## Ajax-9B (Official Weights BF16 + PEFT LoRA + MTP) on 1x NVIDIA RTX 5090 (32 GB), Ubuntu 24.04
 
-Target `ajax-9b-bf16-rtx5090`: pewdsiepie/Ajax-9B (Official Weights BF16 rev 9a1334a670f8 + runtime PEFT LoRA ajax-adapter r=32 scale=2.0 + MTP + vision, 65,536 context, 2 streams) on TensorFold native CUDA sm_120 (RTX 5090). Engine: TensorFold native, CUDA sm_120 (qwen3_5 BF16 + runtime PEFT LoRA + MTP + vision); served as `Ajax-9B`. Weights: BF16 + PEFT LoRA (Official), 9B params, 18.2 GiB weights, 18.4 GiB disk (18.06 GiB BF16 base+vision+MTP + 0.16 GiB packed BF16 ajax-adapter (0.32 GiB F32 on disk)). Latest: run `20270101-145053-speed` (2027-01-01 14:50, plan speed, done).
+Target `ajax-9b-bf16-rtx5090`: pewdsiepie/Ajax-9B (Official Weights BF16 rev 9a1334a670f8 + runtime PEFT LoRA ajax-adapter r=32 scale=2.0 + MTP + vision, 65,536 context, 2 streams) on TensorFold native CUDA sm_120 (RTX 5090). Engine: TensorFold native, CUDA sm_120 (qwen3_5 BF16 + runtime PEFT LoRA + MTP + vision); served as `Ajax-9B`. Weights: BF16 + PEFT LoRA (Official), 9B params, 18.2 GiB weights, 18.4 GiB disk (18.06 GiB BF16 base+vision+MTP + 0.16 GiB packed BF16 ajax-adapter (0.32 GiB F32 on disk)). Latest: run `20270101-152628-voxel-demo94` (2027-01-01 15:26, plan voxel-demo94, done).
 
-Serving: engine_commit `c8fd9f93fd`; served_model `{"object": "list", "data": [{"id": "Ajax-9B", "object": "model", "created": 1798815053, "o`; suite_commit `9d39dccadad6`
+Serving: engine_commit `c8fd9f93fd`; served_model `{"object": "list", "data": [{"id": "Ajax-9B", "object": "model", "created": 1798817188, "o`; suite_commit `9d39dccadad6`
 
-### ruler-fresh
+### voxel
 
-| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 71.6 (71.6) | 85.2 (85.2) | 83.3 (83.3) | 90.6 (90.6) | 0.04-0.05 s |
-| 2 | 137.5 (68.7) | 170.9 (85.5) | 159.9 (80.0) | 198.5 (99.2) | 0.06-0.07 s |
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 5/6 | 0 | 0 | 0 | 0.0 | 366.8 |
 
-### ruler-after
+![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/ajax-9b-bf16-rtx5090/second-voxelity-94.hero.png)
 
-| streams | prose total (a stream) | code total (a stream) | structured total (a stream) | list total (a stream) | first token |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 71.5 (71.5) | 84.6 (84.6) | 83.8 (83.8) | 90.4 (90.4) | 0.04-0.05 s |
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/ajax-9b-bf16-rtx5090/second-voxelity-94.scene.html) · [local scene html](stats/voxel/ajax-9b-bf16-rtx5090/second-voxelity-94.scene.html) · [turntable / storyboard](stats/voxel/ajax-9b-bf16-rtx5090/second-voxelity-94.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
 
 ### checks
 
 | check | result |
 |---|---|
-| memory-idle | measured: gpu: 25208 MiB, 32607 MiB |
-| turns | pass: resumed == again: True; cold (padded): True; cached 4096 of 5567; ttft resumed 0.488s, cold 0.486s |
-| memory-busy | measured: gpu: 25222 MiB, 32607 MiB |
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 1/2 rendered (366.8 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: TypeError: Failed to execute 'shaderSource' on 'WebGL2RenderingContext': parameter 1 is not of type 'WebGLShader'.; at compile (voxel-second-voxelity-94.direct.scene.html:335:8); at voxel-second-voxelity-94.direct.scene.html:342:23); thinking: JS exception: ReferenceError: usLoc is not defined; at render (voxel-second-voxelity-94.thinking.scene.html:506:25); at voxel-second-voxelity-94.thinking.scene.html:591:5, demo timeline did not animate (min_orbit_delta=0.0), repaired on attempt 2/3 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: ReferenceError: normalize is not defined; at Object.lookAt (voxel-sec) |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2027-01-01 15:26 | voxel-demo94 | done |  |  |  |  |
+| 2027-01-01 15:22 | voxel-coral | done |  |  |  |  |
+| 2027-01-01 15:19 | voxel | done |  |  |  |  |
+| 2027-01-01 15:12 | torchlight-depths | done |  |  |  |  |
+| 2027-01-01 14:53 | demo-suite | done |  |  |  |  |
 | 2027-01-01 14:50 | speed | done | 85.2 |  |  |  |
 | 2027-01-01 11:21 | tools | done |  |  |  |  |
 | 2027-01-01 11:19 | structured | done |  |  |  |  |
