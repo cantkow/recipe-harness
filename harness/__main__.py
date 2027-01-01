@@ -490,7 +490,12 @@ def cmd_voxel(a) -> int:
 
     now_utc = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
     stamp = now_utc.strftime("%Y%m%d-%H%M%S")
-    run_dir = a.out or (ROOT / "runs" / target.name / f"{stamp}-voxel")
+    plan_name = {
+        "terraced-aqueduct-glasshouse": "voxel-aqueduct",
+        "sunken-coral-metro": "voxel-coral",
+        "second-voxelity-94": "voxel-demo94",
+    }.get(a.scene, f"voxel-{a.scene}")
+    run_dir = a.out or (ROOT / "runs" / target.name / f"{stamp}-{plan_name}")
     run_dir.mkdir(parents=True, exist_ok=True)
     spec = {
         "scene": a.scene,
@@ -530,7 +535,7 @@ def cmd_voxel(a) -> int:
     meta = {
         "target": target.name,
         "model": target.model,
-        "plan": "voxel",
+        "plan": plan_name,
         "started": stamp,
         "started_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "finished": stamp,

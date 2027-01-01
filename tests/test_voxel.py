@@ -277,7 +277,7 @@ class VoxelUnitTests(unittest.TestCase):
         self.assertIn("voxel", REGISTRY)
         self.assertIn("terraced-aqueduct-glasshouse", voxel.SCENES)
         self.assertIn("sunken-coral-metro", voxel.SCENES)
-        plan = load_plan("voxel")
+        plan = load_plan("voxel-aqueduct")
         self.assertEqual(plan["checks"][0]["type"], "voxel")
         self.assertEqual(plan["checks"][0]["scene"], "terraced-aqueduct-glasshouse")
         self.assertFalse(plan.get("restart", True))

@@ -421,7 +421,7 @@ class LogicCheckEndToEndTest(unittest.TestCase):
         )
 
         # Standalone and optional deeper plans parse cleanly
-        for pname in ("structured", "tools", "vision-check", "speculative", "mmlu", "gsm8k", "voxel", "voxel-coral", "quick", "quick-soak", "quality-off", "thinking", "full"):
+        for pname in ("structured", "tools", "vision-check", "speculative", "mmlu", "gsm8k", "voxel-aqueduct", "voxel-coral", "voxel-demo94", "quick", "quick-soak", "quality-off", "thinking", "full"):
             p = config.load_plan(pname)
             self.assertTrue(p.get("checks"), f"{pname} has no checks")
         quick_types = [c["type"] for c in config.load_plan("quick")["checks"]]

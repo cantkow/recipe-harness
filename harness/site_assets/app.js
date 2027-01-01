@@ -956,6 +956,7 @@
       const targetObj = state.byId[r.target];
       const isGamePlan = r.plan === "torchlight-depths" || r.plan === "demo-torchlight-depths";
       const isDemoPlan = r.plan === "gpu-demo" || r.plan === "demo-suite" || String(r.plan || "").startsWith("demo-");
+      const isVoxelPlan = r.plan === "voxel" || String(r.plan || "").startsWith("voxel-");
       let quickGameUrl = "";
       if (Array.isArray(r.games) && r.games.length) {
         const gOk = r.games.filter((g) => g && g.ok).length;
@@ -964,7 +965,7 @@
         const gCls = gOk > 0 ? "pill-pass" : (gRend ? "pill-warn" : "pill-fail");
         pills.push(`<span class="pill ${gCls}">Torchlight Depths: ${gOk > 0 ? "PASS" : (gRend ? "Rendered" : "FAIL")}</span>`);
       }
-      if (targetObj && (isGamePlan || isDemoPlan || r.plan === "voxel" || !pills.length)) {
+      if (targetObj && (isGamePlan || isDemoPlan || isVoxelPlan || !pills.length)) {
         const gm = getTargetGames(targetObj);
         const gd = getTargetGpuShaders(targetObj);
         const vx = getTargetVoxels(targetObj);
@@ -986,7 +987,7 @@
           const cls = score.isRef ? "pill-ref" : (score.totalPassModes > 0 ? "pill-pass" : (score.totalRenderedModes > 0 ? "pill-warn" : "pill-fail"));
           pills.push(`<span class="pill ${cls}">${esc(lbl)}</span>`);
         }
-        if (vx.length && (r.plan === "voxel" || !pills.length)) {
+        if (vx.length && (isVoxelPlan || !pills.length)) {
           const vScore = scoreTargetAcrossSuite(targetObj, vx);
           const vLbl = vScore.isRef
             ? `3D Voxels: ${vx.length}/${vx.length} Ref`
