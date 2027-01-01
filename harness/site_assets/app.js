@@ -3405,6 +3405,7 @@
         ok: Boolean(dm.ok),
         rendered: dm.rendered !== undefined && dm.rendered !== null ? Boolean(dm.rendered) : Boolean(dm.hero_png),
         repaired: Boolean(dm.repaired),
+        repaired_clean: dm.repaired_clean,
         attempts: dm.attempts || 1,
         hero_png: dm.hero_png,
         turntable_png: dm.turntable_png,
@@ -3419,6 +3420,7 @@
         theme_score: dm.theme_score,
         theme_total: dm.theme_total,
         min_orbit_delta: dm.min_orbit_delta,
+        min_unique_colors: dm.min_unique_colors,
         decode_tps: dm.avg_tps,
         avg_tps: dm.avg_tps,
         completion_tokens: dm.completion_tokens,
@@ -3429,9 +3431,10 @@
 
     const isDual = modes.length > 1;
     const isModeRendered = (m) => m.rendered === true || ((m.rendered === undefined || m.rendered === null) && Boolean(m.hero_png));
+    const isModeRepairedClean = (m) => !m.ok && m.repaired && isModeRendered(m) && m.repaired_clean !== false;
     const passModes = modes.filter((m) => m.ok === true);
     const renderedModes = modes.filter((m) => isModeRendered(m));
-    const repairedCleanModes = modes.filter((m) => !m.ok && m.repaired && isModeRendered(m));
+    const repairedCleanModes = modes.filter((m) => isModeRepairedClean(m));
     const passCount = passModes.length;
     const modeCount = modes.length;
     const renderedCount = renderedModes.length;
@@ -3448,13 +3451,26 @@
     const playablePool = withHtml.length ? withHtml : modes.filter((m) => m.html_file);
     let bestMode = null;
     if (playablePool.length) {
+      const modePlayTier = (m) => {
+        if (m.ok) return 5;
+        const r = isModeRendered(m);
+        if (r && m.repaired_clean === true) return 4;
+        const mot = Number(m.min_orbit_delta || 0);
+        const col = m.min_unique_colors !== undefined && m.min_unique_colors !== null ? Number(m.min_unique_colors) : 64;
+        if (r && mot >= 2 && col >= 64) return 3;
+        if (r && mot > 0 && col >= 64) return 2;
+        return r ? 1 : 0;
+      };
       const sortedPlay = [...playablePool].sort((a, b) => {
-        const ao = a.ok ? 2 : (isModeRendered(a) ? 1 : 0);
-        const bo = b.ok ? 2 : (isModeRendered(b) ? 1 : 0);
-        if (bo !== ao) return bo - ao;
+        const bt = modePlayTier(b);
+        const at = modePlayTier(a);
+        if (bt !== at) return bt - at;
         const am = Number(a.min_orbit_delta || 0);
         const bm = Number(b.min_orbit_delta || 0);
         if (bm !== am) return bm - am;
+        const ac = Number(a.min_unique_colors || 0);
+        const bc = Number(b.min_unique_colors || 0);
+        if (bc !== ac) return bc - ac;
         return (b.key === "thinking" ? 1 : 0) - (a.key === "thinking" ? 1 : 0);
       });
       bestMode = sortedPlay[0];
@@ -3717,7 +3733,7 @@
     let badgeHtml = `<span class="pill pill-fail">FAIL</span>`;
     if (m.ok) {
       badgeHtml = `<span class="pill pill-pass">PASS</span>`;
-    } else if (m.repaired && modeRendered) {
+    } else if (m.repaired && modeRendered && m.repaired_clean !== false) {
       badgeHtml = `<span class="pill pill-warn">Repaired (${Number(m.attempts || 2)} tries)</span>`;
     } else if (modeRendered) {
       badgeHtml = `<span class="pill pill-info">Rendered</span>`;

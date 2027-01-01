@@ -1,6 +1,53 @@
 # Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned, 3.5 bpw mul1 routed + 4.0 bpw mcg dense, 160.09 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 3.5bpw + d4 + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Weights: EXL3 3.5bpw + 4bpw dense, 422B-A24B params, 160.1 GiB weights. Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra). Rendered from `stats/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5.json` (7 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned, 3.5 bpw mul1 routed + 4.0 bpw mcg dense, 160.09 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 3.5bpw + d4 + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Weights: EXL3 3.5bpw + 4bpw dense, 422B-A24B params, 160.1 GiB weights. Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra). Rendered from `stats/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5.json` (8 runs); aggregate tok/s, total (a stream).
+
+## 2027-01-01 21:23: run `20270101-212348-logic`
+
+Plan logic, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pruned`.
+
+Serving: engine_commit `b897df64b2`; binary_sha256 `70bc3d72273871e9506832d447954781056daccce71c123b810dfc7cb5f219a0`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pr`; chip `Apple M5 Ultra; 549755813888`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 50/57 |
+| gsm8k | 49/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 80.7 | 16384 | 481.4 | 0.0 | 5.96 | river-capacity |
+| thinking on | 10/10 (100.0%) | 80.0 | 50176 | 512.1 | 1345.4 | 6.4 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 24.3 | 23.5 | 0.97 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 84.9 | 49.2 | 1.73x | 4/4 | 3.30 tok/rnd (37%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: river-capacity); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1345 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 50/57 (87.7%, 57 subj x 1); 0 errors, 1 cut, 62.3 tok/s (128s) |
+| gsm8k | measured: gsm8k (thinking off): 49/50 (98.0%); 0 errors, 0 cut, 83.3 tok/s (154s) |
+| prefill | pass: 4423 tokens 1566.2 tok/s (2.824 s), 17546 tokens 1786.2 tok/s (9.823 s), 34947 tokens 1817.3 tok/s (19.23 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21175 tokens; turn1 11733 tok @ 1486.3 tok/s (7.894s), warm cache 88.5% (avg ttft 1.67s), 17.0 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 24.3 tok/s |
+| speculative | pass: drafted 84.9 vs plain 49.2 tok/s (1.73x); greedy parity 4/4 exact; engine 3.30 tok/rnd, 37% accept, 38.9 ms/rnd |
 
 ## 2027-01-01 16:52: run `20270101-165255-voxel-demo94`
 
@@ -36,7 +83,7 @@ Serving: engine_commit `bf8385c215`; binary_sha256 `5d20eef6eb10774091e56f85d86a
 
 | scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| The Sunken Coral Metro Station | both | FAIL | 6/6 | 1031 | 1037 | 15 | 35.9 | 128.6 |
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 1031 | 1037 | 15 | 33.3 | 128.6 |
 
 ![The Sunken Coral Metro Station](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/sunken-coral-metro.hero.png)
 
@@ -111,10 +158,10 @@ Serving: engine_commit `bf8385c215`; binary_sha256 `5d20eef6eb10774091e56f85d86a
 | demo | category | mode | status | themes | shader errors | motion delta | tok/s |
 |---|---|---|---|---:|---:|---:|---:|
 | Event Horizon: Relativistic Black Hole | Relativistic Raytracing | both | PASS | 6/6 | 0 | 6.8 | 78.9 |
-| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | FAIL | 6/6 | 0 | 0.0 | 139.7 |
+| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | FAIL | 6/6 | 0 | 36.3 | 139.7 |
 | Aether Drift: 100K GPU Curl-Noise Particles | GPGPU Particle Simulation | both | FAIL | 6/6 | 0 | 4.3 | 142.2 |
 | Mercuria '94: Liquid Chrome & Prismatic Glass | PBR Raytraced Reflections & Dispersion | both | PASS | 6/6 | 0 | 33.7 | 86.9 |
-| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | FAIL | 6/6 | 0 | 0.8 | 123.5 |
+| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | FAIL | 6/6 | 0 | 4.7 | 123.5 |
 
 ![Event Horizon: Relativistic Black Hole](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/black-hole-lensing.hero.png)
 

@@ -1,6 +1,53 @@
 # Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned) on 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux
 
-Target `nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-4xspark`: Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned, 3.5 bpw mul1 routed + 4.0 bpw mcg dense, 160.09 GiB, TP=4+EP=4 over 200 GbE RoCE RDMA, upstream-native MXFP8 KV cache, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (4x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 3.5bpw + d4 + dead-neuron-pruned EP=4 MoE + TP=4 RoCE RDMA + MXFP8 KV + lossless LBF11 BF16, MTP, Tekken v15). Weights: MXFP8 (Official), 422B-A24B params, 160.1 GiB weights. Rendered from `stats/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-4xspark.json` (6 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-4xspark`: Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned, 3.5 bpw mul1 routed + 4.0 bpw mcg dense, 160.09 GiB, TP=4+EP=4 over 200 GbE RoCE RDMA, upstream-native MXFP8 KV cache, bit-exact MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native CUDA SM12.1 (4x NVIDIA DGX Spark). Engine: TensorFold native, CUDA SM12.1 (nemochonk EXL3 3.5bpw + d4 + dead-neuron-pruned EP=4 MoE + TP=4 RoCE RDMA + MXFP8 KV + lossless LBF11 BF16, MTP, Tekken v15). Weights: MXFP8 (Official), 422B-A24B params, 160.1 GiB weights. Rendered from `stats/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-4xspark.json` (7 runs); aggregate tok/s, total (a stream).
+
+## 2027-01-01 21:23: run `20270101-212349-logic`
+
+Plan logic, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pruned`.
+
+Serving: engine_commit `b897df64b2`; binary_sha256 `bf9f0c713ea5714d6e09520d481e40bd317b627a36923d7e8b71fa077186d221`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pr`; gpu_rank0 `NVIDIA GB10, 580.196.07`; gpu_rank1 `NVIDIA GB10, 580.196.07`; gpu_rank2 `NVIDIA GB10, 580.196.07`; gpu_rank3 `NVIDIA GB10, 580.196.07`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 51/57 |
+| gsm8k | 48/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 10/10 (100.0%) | 53.2 | 16384 | 747.8 | 0.0 | 14.06 | - |
+| thinking on | 10/10 (100.0%) | 48.3 | 50176 | 436.5 | 1150.2 | 9.04 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 25.5 | 22.2 | 0.87 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 56.3 | 31.8 | 1.77x | 4/4 | 2.57 tok/rnd (63%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | pass: logic (thinking off): 10/10 right; 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1150 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 51/57 (89.5%, 57 subj x 1); 0 errors, 0 cut, 44.8 tok/s (115s) |
+| gsm8k | measured: gsm8k (thinking off): 48/50 (96.0%); 0 errors, 1 cut, 54.6 tok/s (232s) |
+| prefill | pass: 4410 tokens 1042.6 tok/s (4.23 s), 17502 tokens 1254.9 tok/s (13.947 s), 35008 tokens 1195.8 tok/s (29.275 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21141 tokens; turn1 11698 tok @ 921.5 tok/s (12.695s), warm cache 88.3% (avg ttft 2.25s), 25.7 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 25.5 tok/s |
+| speculative | pass: drafted 56.3 vs plain 31.8 tok/s (1.77x); greedy parity 4/4 exact; engine 2.57 tok/rnd, 63% accept, 45.7 ms/rnd |
 
 ## 2027-01-01 18:28: run `20270101-182803-voxel-demo94`
 

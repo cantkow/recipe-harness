@@ -3570,6 +3570,35 @@ def _attempt_rank(attempt: dict) -> tuple:
     )
 
 
+def _case_primary_rank(case: dict) -> tuple[int, int, int, int, int, int, int, int]:
+    """Rank a demo/voxel case for primary hero/HTML selection (higher is better)."""
+    live = case.get("live") if isinstance(case.get("live"), dict) else {}
+    rendered = bool(case.get("rendered"))
+    motion = float(live.get("min_orbit_delta") or 0.0)
+    colors_raw = live.get("min_unique_colors")
+    colors = int(colors_raw) if colors_raw is not None else 0
+    return (
+        1 if case.get("ok") else 0,
+        1 if (rendered and case.get("repaired_clean") is True) else 0,
+        1 if (rendered and motion >= 2.0 and colors >= 64) else 0,
+        1 if (rendered and motion > 0.0 and colors >= 64) else 0,
+        1 if (rendered and case.get("first_shot_rendered")) else 0,
+        1 if rendered else 0,
+        1 if live.get("hero_png") else 0,
+        1 if case.get("html_file") else 0,
+    )
+
+
+def _select_primary_case(cases: list[dict]) -> dict:
+    """Pick the cleanest rendered mode as the primary card hero and default HTML."""
+    if not cases:
+        return {}
+    return max(
+        enumerate(cases),
+        key=lambda ic: (*_case_primary_rank(ic[1]), -ic[0]),
+    )[1]
+
+
 def run(
     target: Target,
     spec: dict,
@@ -3729,14 +3758,7 @@ def run(
         encoding="utf-8",
     )
 
-    primary_case = (
-        next((c for c in cases if c.get("ok")), None)
-        or next((c for c in cases if c.get("rendered") and c.get("first_shot_rendered")), None)
-        or next((c for c in cases if c.get("rendered")), None)
-        or next((c for c in cases if isinstance(c.get("live"), dict) and c["live"].get("hero_png")), None)
-        or next((c for c in cases if c.get("html_file")), None)
-        or (cases[-1] if cases else {})
-    )
+    primary_case = _select_primary_case(cases)
     primary_live = (primary_case.get("live") or {}) if isinstance(primary_case, dict) else {}
     primary_static = (primary_case.get("static") or {}) if isinstance(primary_case, dict) else {}
 

@@ -813,6 +813,107 @@ class VoxelThinkingBudgetDefaultsTest(unittest.TestCase):
             self.assertTrue(res["repaired"])
             self.assertFalse(res["first_shot_ok"])
 
+    def test_select_primary_case_prefers_repaired_clean_and_animated_over_broken_render(self) -> None:
+        from harness import site
+
+        # Case 1: failed black direct repair vs clean repaired thinking (fractal-golden-cathedral pattern)
+        direct_black = {
+            "mode": "direct",
+            "ok": False,
+            "rendered": True,
+            "repaired": True,
+            "repaired_clean": False,
+            "first_shot_rendered": False,
+            "html_file": "d.html",
+            "live": {"hero_png": "d.png", "min_orbit_delta": 0.0, "min_unique_colors": 54},
+        }
+        thinking_clean = {
+            "mode": "thinking",
+            "ok": False,
+            "rendered": True,
+            "repaired": True,
+            "repaired_clean": True,
+            "first_shot_rendered": False,
+            "html_file": "t.html",
+            "live": {"hero_png": "t.png", "min_orbit_delta": 36.26, "min_unique_colors": 1009},
+        }
+        self.assertEqual(voxel._select_primary_case([direct_black, thinking_clean])["mode"], "thinking")
+
+        # Case 2: clean repaired direct vs broken first-shot rendered thinking (navier-stokes / sunken-coral pattern)
+        direct_repaired = {
+            "mode": "direct",
+            "ok": False,
+            "rendered": True,
+            "repaired": True,
+            "repaired_clean": True,
+            "first_shot_rendered": False,
+            "html_file": "d.html",
+            "live": {"hero_png": "d.png", "min_orbit_delta": 4.74, "min_unique_colors": 635},
+        }
+        thinking_static = {
+            "mode": "thinking",
+            "ok": False,
+            "rendered": True,
+            "repaired": False,
+            "repaired_clean": None,
+            "first_shot_rendered": True,
+            "html_file": "t.html",
+            "live": {"hero_png": "t.png", "min_orbit_delta": 0.76, "min_unique_colors": 72},
+        }
+        self.assertEqual(voxel._select_primary_case([direct_repaired, thinking_static])["mode"], "direct")
+
+        # Case 3: first-shot pass still beats repaired_clean
+        thinking_pass = {
+            "mode": "thinking",
+            "ok": True,
+            "rendered": True,
+            "repaired": False,
+            "repaired_clean": None,
+            "first_shot_rendered": True,
+            "html_file": "t.html",
+            "live": {"hero_png": "t.png", "min_orbit_delta": 12.87, "min_unique_colors": 120},
+        }
+        self.assertEqual(voxel._select_primary_case([direct_repaired, thinking_pass])["mode"], "thinking")
+
+        # Case 4: site._apply_best_demo_mode mirrors the exact same ranking on existing ledger entries
+        rec = {
+            "scene_id": "fractal-golden-cathedral",
+            "ok": False,
+            "hero_png": "bad.png",
+            "html_file": "bad.html",
+            "min_orbit_delta": 0.0,
+            "min_unique_colors": 54,
+            "modes": {
+                "direct": {
+                    "ok": False,
+                    "rendered": True,
+                    "repaired": True,
+                    "repaired_clean": False,
+                    "first_shot_rendered": False,
+                    "hero_png": "direct.png",
+                    "html_file": "direct.html",
+                    "min_orbit_delta": 0.0,
+                    "min_unique_colors": 54,
+                },
+                "thinking": {
+                    "ok": False,
+                    "rendered": True,
+                    "repaired": True,
+                    "repaired_clean": True,
+                    "first_shot_rendered": False,
+                    "hero_png": "thinking.png",
+                    "html_file": "thinking.html",
+                    "min_orbit_delta": 36.26,
+                    "min_unique_colors": 1009,
+                },
+            },
+        }
+        norm = site._apply_best_demo_mode(rec)
+        self.assertEqual(norm["hero_png"], "thinking.png")
+        self.assertEqual(norm["html_file"], "thinking.html")
+        self.assertEqual(norm["min_orbit_delta"], 36.26)
+        self.assertEqual(norm["min_unique_colors"], 1009)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1207,13 +1207,13 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
     for r in runs:
         if isinstance(r.get("voxel"), dict) and r["voxel"].get("scene_id"):
             ident = r.get("identity") or {}
-            vrec = {
+            vrec = _apply_best_demo_mode({
                 **r["voxel"],
                 "run": r["run"],
                 "date": _day(_run_stamp(r)),
                 "model": r.get("model") or last.get("model") or "",
                 "engine_commit": ident.get("engine_commit") or None,
-            }
+            })
             voxel_latest = vrec
             voxel_by_scene[str(vrec["scene_id"])] = vrec
     voxels_list = list(reversed(list(voxel_by_scene.values())))
@@ -1227,13 +1227,13 @@ def _build_target(book: dict, root: Path = ROOT) -> tuple[dict, dict]:
             for dm in raw_demos:
                 if not isinstance(dm, dict) or not dm.get("scene_id"):
                     continue
-                drec = {
+                drec = _apply_best_demo_mode({
                     **dm,
                     "run": r["run"],
                     "date": _day(_run_stamp(r)),
                     "model": r.get("model") or last.get("model") or "",
                     "engine_commit": ident.get("engine_commit") or None,
-                }
+                })
                 gpu_demo_by_scene[str(drec["scene_id"])] = drec
     scene_order = list(gpu_demo_check.SCENES.keys())
     gpu_demos_list = [gpu_demo_by_scene[sid] for sid in scene_order if sid in gpu_demo_by_scene]
@@ -1384,6 +1384,75 @@ def _is_game_demo(dm: dict | None) -> bool:
     return bool(spec and spec.get("kind") == "game")
 
 
+def _demo_mode_rendered(m: dict) -> bool:
+    if m.get("rendered") is True:
+        return True
+    return m.get("rendered") is None and bool(m.get("hero_png"))
+
+
+def _demo_mode_rank(m: dict) -> tuple[int, int, int, int, int, int, int, int]:
+    """Rank a demo/voxel mode dict (higher is better), matching voxel._case_primary_rank."""
+    rendered = _demo_mode_rendered(m)
+    motion = float(m.get("min_orbit_delta") or 0.0)
+    colors_raw = m.get("min_unique_colors")
+    colors = int(colors_raw) if colors_raw is not None else 0
+    return (
+        1 if m.get("ok") else 0,
+        1 if (rendered and m.get("repaired_clean") is True) else 0,
+        1 if (rendered and motion >= 2.0 and colors >= 64) else 0,
+        1 if (rendered and motion > 0.0 and colors >= 64) else 0,
+        1 if (rendered and m.get("first_shot_rendered")) else 0,
+        1 if rendered else 0,
+        1 if m.get("hero_png") else 0,
+        1 if m.get("html_file") else 0,
+    )
+
+
+def _select_best_demo_mode(rec: dict, *, require_html: bool = False) -> dict | None:
+    """Pick the cleanest rendered mode from rec['modes'] (preferring direct on exact ties)."""
+    modes = rec.get("modes") if isinstance(rec.get("modes"), dict) else {}
+    if not modes:
+        return None
+    ordered: list[dict] = []
+    for k in ("direct", "thinking"):
+        if isinstance(modes.get(k), dict):
+            ordered.append(modes[k])
+    for k, v in modes.items():
+        if k not in ("direct", "thinking") and isinstance(v, dict):
+            ordered.append(v)
+    if require_html:
+        ordered = [m for m in ordered if m.get("html_file")]
+    if not ordered:
+        return None
+    return max(
+        enumerate(ordered),
+        key=lambda im: (*_demo_mode_rank(im[1]), -im[0]),
+    )[1]
+
+
+def _apply_best_demo_mode(rec: dict) -> dict:
+    """Normalize top-level hero/HTML display fields from the cleanest mode in rec['modes']."""
+    best_m = _select_best_demo_mode(rec)
+    if not best_m:
+        return rec
+    out = dict(rec)
+    for fld in (
+        "hero_png",
+        "html_file",
+        "turntable_png",
+        "heatmap_png",
+        "min_orbit_delta",
+        "min_unique_colors",
+        "game",
+        "theme_score",
+        "theme_total",
+        "shader_errors",
+    ):
+        if best_m.get(fld) is not None:
+            out[fld] = best_m[fld]
+    return out
+
+
 def _summarize_game_entry(target_obj: dict, dm: dict) -> dict:
     """Compact summary of a target's playable 3D game benchmark for model-level aggregation."""
     modes = dm.get("modes") if isinstance(dm.get("modes"), dict) else {}
@@ -1395,29 +1464,22 @@ def _summarize_game_entry(target_obj: dict, dm: dict) -> dict:
         if k not in ("thinking", "direct") and isinstance(v, dict):
             cand_modes.append((k, v))
 
-    def _mode_rendered(m: dict) -> bool:
-        if m.get("rendered") is True:
-            return True
-        return m.get("rendered") is None and bool(m.get("hero_png"))
-
     best_m: dict | None = None
-    best_key = (-1, -1, -1.0)
-    for k, m in cand_modes:
+    best_key: tuple | None = None
+    for idx, (_k, m) in enumerate(cand_modes):
         if not m.get("html_file"):
             continue
-        r_flag = 1 if _mode_rendered(m) else 0
-        ok_flag = 1 if m.get("ok") else 0
         g_m = m.get("game") if isinstance(m.get("game"), dict) else {}
         fps_v = float(g_m.get("approx_fps") or 0.0)
-        rank = (ok_flag, r_flag, fps_v)
-        if rank > best_key:
+        rank = (*_demo_mode_rank(m), fps_v, -idx)
+        if best_key is None or rank > best_key:
             best_key = rank
             best_m = m
 
     src = best_m or dm
     ginfo = src.get("game") if isinstance(src.get("game"), dict) else (dm.get("game") if isinstance(dm.get("game"), dict) else {})
     rendered = bool(
-        (best_m and _mode_rendered(best_m))
+        (best_m and _demo_mode_rendered(best_m))
         or dm.get("rendered") is True
         or bool(src.get("hero_png") or dm.get("hero_png"))
     )
