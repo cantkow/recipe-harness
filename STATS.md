@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2027-01-02 00:37 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2027-01-02 04:58 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -119,7 +119,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | [MiniMax-M3.1-Flash, NVFP4 (15 MoE layers) + 3-bit refit, dense NVFP4, MXFP8 head, 32k context](https://github.com/cantkow/minimax-m31-flash-nvfp4-2x-dgx-sparks) | NVFP4 mix | - | 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE | 27/45/33/37 |  | 0.47 | gsm8k 242/250 | 2026-10-26 |
 | [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 2.5bpw + d3 Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra) | EXL3 2.5bpw | 117.8 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | spec 89.7 (1.74x) |  |  | logic 8/10 -> 10/10, gsm8k 49/50, mmlu 46/57, vis 6/6 | 2027-01-01 |
 | [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 2.5bpw + d3 Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-2x-dgx-sparks) | MXFP8 | 117.8 GiB | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 36.8 (1.61x) |  |  | logic 8/10 -> 10/10, gsm8k 49/50, mmlu 47/57, vis 6/6 | 2027-01-01 |
-| [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra) | EXL3 3.5bpw | 160.1 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | spec 84.9 (1.73x) |  |  | logic 9/10 -> 10/10, gsm8k 49/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/6 | 2027-01-01 |
+| [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra) | EXL3 3.5bpw | 160.1 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | spec 90.0 (1.78x) |  |  | logic 9/10 -> 10/10, gsm8k 49/50, mmlu 50/57, vis 6/6, voxel FAIL (0px), gpu-demos 1/6 | 2027-01-02 |
 | [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-2x-dgx-sparks) | MXFP8 | 160.1 GiB | 2x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 36.1 (1.66x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 51/57, vis 6/6 | 2027-01-01 |
 | Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned) | MXFP8 | 160.1 GiB | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), 200 GbE RoCE RDMA, Ubuntu Linux | spec 56.3 (1.77x) |  |  | logic 10/10 -> 10/10, gsm8k 48/50, mmlu 51/57, vis 6/6, voxel FAIL (0px), gpu-demos 2/6 | 2027-01-01 |
 | [Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d6 Pruned)](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra) | EXL3 3.5bpw | 163.0 GiB | 1x Apple M5 Ultra (512 GB unified), macOS | spec 78.9 (1.86x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 48/57, vis 6/6 | 2027-01-01 |
@@ -7068,15 +7068,15 @@ Serving: engine_commit `b897df64b2`; binary_sha256 `bf9f0c713ea5714d6e09520d481e
 
 ## Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned, 3.5 bpw mul1 routed + 4.0 bpw mcg dense, 160.09 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 3.5bpw + d4 + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pruned`. Weights: EXL3 3.5bpw + 4bpw dense, 422B-A24B params, 160.1 GiB weights. Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra). Latest: run `20270101-234020-voxel-demo94` (2027-01-01 23:40, plan voxel-demo94, done).
+Target `nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned, 3.5 bpw mul1 routed + 4.0 bpw mcg dense, 160.09 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 3.5bpw + d4 + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15); served as `NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pruned`. Weights: EXL3 3.5bpw + 4bpw dense, 422B-A24B params, 160.1 GiB weights. Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra). Latest: run `20270102-042849-voxel-demo94` (2027-01-02 04:28, plan voxel-demo94, done).
 
-Serving: engine_commit `b897df64b2`; binary_sha256 `70bc3d72273871e9506832d447954781056daccce71c123b810dfc7cb5f219a0`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pr`; chip `Apple M5 Ultra; 549755813888`
+Serving: engine_commit `f98a6d356e`; binary_sha256 `53f25c279cdf01090f5c544b7ef2eb6676392730775b6ff4f02bd884a51a37a6`; chip `Apple M5 Ultra; 549755813888`
 
 ### voxel
 
 | scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | 17.7 | 133.1 |
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | 15.6 | 144.8 |
 
 ![Second Voxelity '94 (90s Voxel Demoscene)](stats/voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/second-voxelity-94.hero.png)
 
@@ -7088,12 +7088,18 @@ Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-
 
 | check | result |
 |---|---|
-| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 2/2 rendered (133.1 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 3/3 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile failed: ERROR: 0:227: 'fbm' : no matching overload); thinking: repaired on attempt 2/2 (attempt 1: missing 3D orbital rotation or timeline choreography logic) |
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 2/2 rendered (144.8 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.0), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: SyntaxError: Unexpected identifier 'prog')); thinking: repaired on attempt 3/3 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: SyntaxError: Missing catch or finally after try)) |
 
 ### history
 
 | run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
 |---|---|---|---:|---:|---:|---|
+| 2027-01-02 04:28 | voxel-demo94 | done |  |  |  |  |
+| 2027-01-02 04:10 | voxel-coral | done |  |  |  |  |
+| 2027-01-02 03:44 | voxel-aqueduct | done |  |  |  |  |
+| 2027-01-02 03:06 | torchlight-depths | done |  |  |  |  |
+| 2027-01-02 01:59 | demo-suite | done |  |  |  |  |
+| 2027-01-02 01:50 | logic | done |  |  |  | 99/107 |
 | 2027-01-01 23:40 | voxel-demo94 | done |  |  |  |  |
 | 2027-01-01 23:24 | voxel-coral | done |  |  |  |  |
 | 2027-01-01 23:08 | voxel-aqueduct | done |  |  |  |  |
