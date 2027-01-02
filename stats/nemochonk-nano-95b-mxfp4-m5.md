@@ -1,6 +1,53 @@
 # Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4) on 1x Apple M5 Ultra (256 GB unified), macOS
 
-Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Metal 4.1 NAX Q4a/Q8 decode, GPU sampler, coupled MTP-3 + copy_drafts M=1..16, 1M DSA NAX + parallel top-k, double-buffered MoE NAX64, shared-KV Pixtral vision, xgrammar structured output, prompt caching, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4.1 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4.1 NAX (mistral5 MXFP4/BF16, NAX Q4a/Q8 decode, GPU sampler, coupled MTP-3+copies, 1M DSA NAX, Pixtral vision, Tekken v15). Weights: MXFP4 (Official), 95B-A7B params, 58.9 GiB weights. Recipe: [github.com/cantkow/nemochonk-nano-95b-mxfp4-m5-ultra](https://github.com/cantkow/nemochonk-nano-95b-mxfp4-m5-ultra). Rendered from `stats/nemochonk-nano-95b-mxfp4-m5.json` (16 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-nano-95b-mxfp4-m5`: Mistral 5 Nano Preview (NemoChonk-95B-A7B MXFP4/BF16 + Metal 4.1 NAX Q4a/Q8 decode, GPU sampler, coupled MTP-3 + copy_drafts M=1..16, 1M DSA NAX + parallel top-k, double-buffered MoE NAX64, shared-KV Pixtral vision, xgrammar structured output, prompt caching, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4.1 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4.1 NAX (mistral5 MXFP4/BF16, NAX Q4a/Q8 decode, GPU sampler, coupled MTP-3+copies, 1M DSA NAX, Pixtral vision, Tekken v15). Weights: MXFP4 (Official), 95B-A7B params, 58.9 GiB weights. Recipe: [github.com/cantkow/nemochonk-nano-95b-mxfp4-m5-ultra](https://github.com/cantkow/nemochonk-nano-95b-mxfp4-m5-ultra). Rendered from `stats/nemochonk-nano-95b-mxfp4-m5.json` (17 runs); aggregate tok/s, total (a stream).
+
+## 2027-01-02 00:33: run `20270102-003306-logic`
+
+Plan logic, done; served as `NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL`.
+
+Serving: engine_commit `efae7cbff9`; binary_sha256 `2f25533afb2688b0f87acc659d84beff377fa02b96dae3ff642299d91846907d`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Nano.95BA7B.MXFP4-MiSTRAL", "object": "`; chip `Apple M5 Ultra; 274877906944`
+
+### suite
+
+| check | passed |
+|---|---:|
+| mmlu | 43/57 |
+| gsm8k | 48/50 |
+
+### logic
+
+| mode | score | tok/s | budget | avg tok | avg think chars | avg s | missed |
+|---|---:|---:|---:|---:|---:|---:|---|
+| thinking off | 9/10 (90.0%) | 161.3 | 16384 | 706.5 | 0.0 | 4.38 | scheduling-csp |
+| thinking on | 10/10 (100.0%) | 144.3 | 50176 | 618.4 | 1924.3 | 4.29 | - |
+
+### vision
+
+| score | tok/s | avg tok | avg s | missed |
+|---:|---:|---:|---:|---|
+| 6/6 (100.0%) | 43.8 | 10.3 | 0.24 | - |
+
+### speculative
+
+| drafted tok/s | plain tok/s | speedup | greedy parity | engine rounds |
+|---:|---:|---:|---|---|
+| 164.1 | 108.9 | 1.51x | 4/4 | 2.65 tok/rnd (27%) |
+
+### checks
+
+| check | result |
+|---|---|
+| logic-off | FAIL: logic (thinking off): 9/10 right (missed: scheduling-csp); 0 errors, 0 cut at 16384 tok |
+| logic-thinking | pass: logic (thinking on): 10/10 right; 0 errors, 0 cut at 50176 tok, 10/10 reasoned (avg 1924 chars), 0 leaks |
+| mmlu | measured: mmlu (thinking off): 43/57 (75.4%, 57 subj x 1); 0 errors, 0 cut, 140.5 tok/s (29s) |
+| gsm8k | measured: gsm8k (thinking off): 48/50 (96.0%); 0 errors, 1 cut, 176.8 tok/s (77s) |
+| prefill | pass: 4391 tokens 6391.6 tok/s (0.687 s), 17543 tokens 6207.7 tok/s (2.826 s), 34958 tokens 7108.2 tok/s (4.918 s) |
+| agentic-hermes | pass: right; 6 replies, 4/4 trail modules read, 0 repeat reads, longest identical run 1, peak prompt 21191 tokens; turn1 11760 tok @ 5201.2 tok/s (2.261s), warm cache 88.5% (avg ttft 0.47s), 5.8 s |
+| structured | pass: 18/18 obey, drafted == plain 12/12; a bad regex -> 400 |
+| tools | pass: 5/5 tool cases right |
+| vision | pass: vision: 6/6 right; 0 errors, 0 cut, 43.8 tok/s |
+| speculative | pass: drafted 164.1 vs plain 108.9 tok/s (1.51x); greedy parity 4/4 exact; engine 2.65 tok/rnd, 27% accept, 16.2 ms/rnd |
 
 ## 2026-12-19 18:15: run `20261219-181510-prefill-1m`
 
