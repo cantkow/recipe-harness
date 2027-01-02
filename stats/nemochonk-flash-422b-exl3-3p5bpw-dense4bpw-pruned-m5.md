@@ -1,6 +1,160 @@
 # Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned) on 1x Apple M5 Ultra (512 GB unified), macOS
 
-Target `nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned, 3.5 bpw mul1 routed + 4.0 bpw mcg dense, 160.09 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 3.5bpw + d4 + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Weights: EXL3 3.5bpw + 4bpw dense, 422B-A24B params, 160.1 GiB weights. Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra). Rendered from `stats/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5.json` (8 runs); aggregate tok/s, total (a stream).
+Target `nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5`: Mistral 5 Flash (NemoChonk-422B-A24B EXL3 3.5bpw + d4 Pruned, 3.5 bpw mul1 routed + 4.0 bpw mcg dense, 160.09 GiB, bit-exact Tree-MTP speculative decoding, Pixtral vision, xgrammar structured output, prompt caching, thinking_budget, --no-thinking default, 1M native context, 1 stream) on TensorFold native Metal 4 NAX (Apple M5 Ultra). Engine: TensorFold native, Metal 4 NAX (nemochonk EXL3 3.5bpw + d4 + dead-neuron-pruned MoE + lossless LBF11 BF16, Tree-MTP, Pixtral vision, Tekken v15). Weights: EXL3 3.5bpw + 4bpw dense, 422B-A24B params, 160.1 GiB weights. Recipe: [github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra](https://github.com/cantkow/nemochonk-flash-422b-exl3-m5-ultra). Rendered from `stats/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5.json` (13 runs); aggregate tok/s, total (a stream).
+
+## 2027-01-01 23:40: run `20270101-234020-voxel-demo94`
+
+Plan voxel-demo94, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pruned`.
+
+Serving: engine_commit `b897df64b2`; binary_sha256 `70bc3d72273871e9506832d447954781056daccce71c123b810dfc7cb5f219a0`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pr`; chip `Apple M5 Ultra; 549755813888`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Second Voxelity '94 (90s Voxel Demoscene) | both | FAIL | 6/6 | 0 | 0 | 0 | 17.7 | 133.1 |
+
+![Second Voxelity '94 (90s Voxel Demoscene)](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/second-voxelity-94.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/second-voxelity-94.scene.html) · [local scene html](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/second-voxelity-94.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/second-voxelity-94.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene second-voxelity-94 --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-second-voxelity-94 | FAIL: 0/2 voxel 'second-voxelity-94' clean, 2/2 rendered (133.1 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 3/3 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile failed: ERROR: 0:227: 'fbm' : no matching overload); thinking: repaired on attempt 2/2 (attempt 1: missing 3D orbital rotation or timeline choreography logic) |
+
+## 2027-01-01 23:24: run `20270101-232419-voxel-coral`
+
+Plan voxel-coral, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pruned`.
+
+Serving: engine_commit `b897df64b2`; binary_sha256 `70bc3d72273871e9506832d447954781056daccce71c123b810dfc7cb5f219a0`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pr`; chip `Apple M5 Ultra; 549755813888`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Sunken Coral Metro Station | both | FAIL | 6/6 | 42 | 61 | 55 | 35.0 | 84.2 |
+
+![The Sunken Coral Metro Station](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/sunken-coral-metro.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/sunken-coral-metro.scene.html) · [local scene html](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/sunken-coral-metro.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/sunken-coral-metro.turntable.png) · [z-fighting heatmap](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/sunken-coral-metro.zfight-heatmap.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene sunken-coral-metro --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-sunken-coral-metro | FAIL: 0/2 voxel 'sunken-coral-metro' clean, 2/2 rendered (84.2 tok/s); z-fighting worst=55px, coplanar=61, dup_voxels=42; failed: direct: repetition loop in content, duplicate/overlapping voxels (2 > 0), coplanar z-fighting face pairs (16 = 16 same-normal + 0 doubleside-opposing > 0), repaired on attempt 2/3 (attempt 1: missing 3D voxel/mesh geometry or WebGL shader renderer); thinking: duplicate/overlapping voxels (42 > 0), coplanar z-fighting face pairs (61 = 61 same-normal + 0 doubleside-opposing > 0), visual z-fighting detected during 3D rotation (worst angle 55 px across 5 patches, threshold 32 px) |
+
+## 2027-01-01 23:08: run `20270101-230813-voxel-aqueduct`
+
+Plan voxel-aqueduct, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pruned`.
+
+Serving: engine_commit `b897df64b2`; binary_sha256 `70bc3d72273871e9506832d447954781056daccce71c123b810dfc7cb5f219a0`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pr`; chip `Apple M5 Ultra; 549755813888`
+
+### voxel
+
+| scene | mode | status | themes | dup voxels | coplanar | max z-fight (px) | orbit delta | tok/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| The Terraced Aqueduct & Botanical Glasshouse | both | FAIL | 6/6 | 1 | 56 | 0 | 26.2 | 127.4 |
+
+![The Terraced Aqueduct & Botanical Glasshouse](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/terraced-aqueduct-glasshouse.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/terraced-aqueduct-glasshouse.scene.html) · [local scene html](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/terraced-aqueduct-glasshouse.scene.html) · [turntable / storyboard](voxel/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/terraced-aqueduct-glasshouse.turntable.png).
+
+Run yourself: `python3 -m harness voxel <target-or-url> --scene terraced-aqueduct-glasshouse --open`
+
+### checks
+
+| check | result |
+|---|---|
+| voxel-terraced-aqueduct | FAIL: 0/2 voxel 'terraced-aqueduct-glasshouse' clean, 2/2 rendered (127.4 tok/s); z-fighting worst=0px, coplanar=56, dup_voxels=1; failed: direct: duplicate/overlapping voxels (1 > 0), coplanar z-fighting face pairs (56 = 56 same-normal + 0 doubleside-opposing > 0), repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: TypeError: THREE.Hemlight is not a constructor; at voxel-terraced-aqu); thinking: duplicate/overlapping voxels (1 > 0), coplanar z-fighting face pairs (29 = 29 same-normal + 0 doubleside-opposing > 0) |
+
+## 2027-01-01 22:46: run `20270101-224624-torchlight-depths`
+
+Plan torchlight-depths, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pruned`.
+
+Serving: engine_commit `b897df64b2`; binary_sha256 `70bc3d72273871e9506832d447954781056daccce71c123b810dfc7cb5f219a0`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pr`; chip `Apple M5 Ultra; 549755813888`
+
+### 3d game benchmarks
+
+| game | category | mode | status | themes | live fps | hero dist | handover | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---|---:|---:|
+| Torchlight Depths: Self-Playing 3D Isometric Dungeon | 3D Isometric Action Game (Three.js) | both | FAIL | 8/8 | 55.0 | 34.7 | OK | 12.6 | 122.1 |
+
+![Torchlight Depths: Self-Playing 3D Isometric Dungeon](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/torchlight-depths.hero.png)
+
+Artifacts: [play live game](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/torchlight-depths.scene.html) · [local game html](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/torchlight-depths.scene.html) · [8-frame gameplay storyboard](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/torchlight-depths.turntable.png).
+
+Prompt credit: [@loktar00](https://x.com/loktar00/status/2135188103421657434)
+
+Run yourself: `python3 -m harness run <target> --plan torchlight-depths --no-restart`
+
+### checks
+
+| check | result |
+|---|---|
+| demo-torchlight-depths | FAIL: 1/2 gpu-demo 'torchlight-depths' clean, 2/2 rendered (122.1 tok/s); game live fps=58.1, hero_dist=50.13, motion=12.6; failed: direct: repaired on attempt 2/2 (attempt 1: game did not render a WebGL canvas within 30s (exceptions: SyntaxError: Invalid or unexpected token)) |
+
+## 2027-01-01 21:42: run `20270101-214251-demo-suite`
+
+Plan demo-suite, done; served as `NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pruned`.
+
+Serving: engine_commit `b897df64b2`; binary_sha256 `70bc3d72273871e9506832d447954781056daccce71c123b810dfc7cb5f219a0`; served_model `{"object": "list", "data": [{"id": "NemoChonk.2026.Flash.422BA24B.EXL3-3.5bpw-dense4bpw-Pr`; chip `Apple M5 Ultra; 549755813888`
+
+### gpu demos
+
+| demo | category | mode | status | themes | shader errors | motion delta | tok/s |
+|---|---|---|---|---:|---:|---:|---:|
+| Event Horizon: Relativistic Black Hole | Relativistic Raytracing | both | PASS | 6/6 | 0 | 21.3 | 79.5 |
+| Aurelia: Infinite Fractal Cathedral | SDF Fractal Raymarching | both | FAIL | 6/6 | 0 | 26.9 | 93.7 |
+| Aether Drift: 100K GPU Curl-Noise Particles | GPGPU Particle Simulation | both | FAIL | 6/6 | 0 | 5.7 | 83.6 |
+| Mercuria '94: Liquid Chrome & Prismatic Glass | PBR Raytraced Reflections & Dispersion | both | FAIL | 6/6 | 0 | 47.3 | 131.5 |
+| Chroma Fluid: GPU Navier-Stokes & Cymatics | GPU PDE Fluid Dynamics | both | FAIL | 6/6 | 0 | 3.9 | 132.8 |
+
+![Event Horizon: Relativistic Black Hole](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/black-hole-lensing.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/black-hole-lensing.scene.html) · [local demo html](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/black-hole-lensing.scene.html) · [8-frame storyboard](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/black-hole-lensing.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene black-hole-lensing --open`
+
+![Aurelia: Infinite Fractal Cathedral](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/fractal-golden-cathedral.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/fractal-golden-cathedral.scene.html) · [local demo html](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/fractal-golden-cathedral.scene.html) · [8-frame storyboard](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/fractal-golden-cathedral.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene fractal-golden-cathedral --open`
+
+![Aether Drift: 100K GPU Curl-Noise Particles](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/gpu-curl-particles.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/gpu-curl-particles.scene.html) · [local demo html](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/gpu-curl-particles.scene.html) · [8-frame storyboard](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/gpu-curl-particles.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene gpu-curl-particles --open`
+
+![Mercuria '94: Liquid Chrome & Prismatic Glass](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/chrome-glass-kinetics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/chrome-glass-kinetics.scene.html) · [local demo html](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/chrome-glass-kinetics.scene.html) · [8-frame storyboard](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/chrome-glass-kinetics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene chrome-glass-kinetics --open`
+
+![Chroma Fluid: GPU Navier-Stokes & Cymatics](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/navier-stokes-cymatics.hero.png)
+
+Artifacts: [run live demo](https://recipes.c21r.com/demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/navier-stokes-cymatics.scene.html) · [local demo html](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/navier-stokes-cymatics.scene.html) · [8-frame storyboard](demos/nemochonk-flash-422b-exl3-3p5bpw-dense4bpw-pruned-m5/navier-stokes-cymatics.turntable.png).
+
+Run yourself: `python3 -m harness demo <target-or-url> --scene navier-stokes-cymatics --open`
+
+### checks
+
+| check | result |
+|---|---|
+| demo-black-hole-lensing | pass: 2/2 gpu-demo 'black-hole-lensing' clean, 2/2 rendered (79.5 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0 |
+| demo-fractal-golden-cathedral | FAIL: 0/2 gpu-demo 'fractal-golden-cathedral' clean, 2/2 rendered (93.7 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.0); thinking: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: SyntaxError: Unexpected identifier 'console')) |
+| demo-gpu-curl-particles | FAIL: 1/2 gpu-demo 'gpu-curl-particles' clean, 2/2 rendered (83.6 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: console error: FBO incomplete: 0x8cd6, demo timeline did not animate (min_orbit_delta=0.4) |
+| demo-chrome-glass-kinetics | FAIL: 1/2 gpu-demo 'chrome-glass-kinetics' clean, 2/2 rendered (131.5 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: repaired on attempt 2/2 (attempt 1: scene did not expose window.__VOXEL_HARNESS within 30s (exceptions: Error: Shader compile failed: ERROR: 0:244: 'sdBox' : no matching overlo) |
+| demo-navier-stokes-cymatics | FAIL: 1/2 gpu-demo 'navier-stokes-cymatics' clean, 2/2 rendered (132.8 tok/s); z-fighting worst=0px, coplanar=0, dup_voxels=0; failed: direct: demo timeline did not animate (min_orbit_delta=0.43), repaired on attempt 2/2 (attempt 1: JS exception: ReferenceError: TAU is not defined; at currentModeA (demo-navier-stokes-cymatics.direct.scene.html:1024:50); at stepSimu) |
 
 ## 2027-01-01 21:23: run `20270101-212348-logic`
 
