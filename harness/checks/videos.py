@@ -29,6 +29,7 @@ OWN = (
     "expect_channels",
     "min_peak_db",
     "repeat",
+    "timeout",
 )
 
 BENCHMARK_VIDEO_PROMPTS: dict[str, dict] = {
@@ -290,7 +291,8 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
             if k in body:
                 entry[k] = body[k]
 
-        r = api.videos(target.url, body, timeout=900)
+        case_timeout = float(case.get("timeout", spec.get("timeout", 900)))
+        r = api.videos(target.url, body, timeout=case_timeout)
         entry["status"] = r["status"]
         entry["s"] = r["s"]
         if r.get("id"):
@@ -363,7 +365,7 @@ def run(target: Target, spec: dict, run_dir: Path, name: str) -> dict:
                 entry["web_mp4"] = h264_name
 
         if case.get("repeat"):
-            r2 = api.videos(target.url, body, timeout=900)
+            r2 = api.videos(target.url, body, timeout=case_timeout)
             entry["repeat_s"] = r2["s"]
             entry["repeat_identical"] = r2["status"] == 200 and bool(r2["mp4"]) and r2["mp4"] == raw
             if r2["status"] == 200 and r2["mp4"] and not entry["repeat_identical"]:

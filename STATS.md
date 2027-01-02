@@ -1,6 +1,6 @@
 # Served stats
 
-Rendered 2027-01-02 06:13 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
+Rendered 2027-01-02 14:13 UTC from `stats/*.json`, the ledger every `harness run` and `harness export` adds to (`python3 -m harness stats` renders it again). Aggregate tok/s, greedy, 256-token replies, the recipe's own ruler; engine rounds from the server's own counters.
 
 ## Overview: by model and hardware
 
@@ -111,6 +111,7 @@ Aggregate tok/s as prose/code/structured/list; first token in seconds (one strea
 | Ling-3.3-flash (FITQ2 2.5bpw fq2p5 + DSpark) | FITQ2 2.5bpw | 177.9 GiB | 4x NVIDIA DGX Spark (GB10 SM12.1, 128 GB unified each), TP=4/EP=4 over dual-rail 200 GbE RoCE RDMA, Ubuntu Linux | spec 50.4 (2.28x) |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-28 |
 | Ling-3.3-flash Official Weights (FP8 + DSpark) | FP8 | 527.8 GiB | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | spec 35.1 (3.55x) |  |  | logic 10/10 -> 10/10, gsm8k 50/50, mmlu 51/57, vis 6/6 | 2026-12-25 |
 | Ling-3.3-flash Official Weights (FP8) | FP8 | 527.8 GiB | 2x Apple M5 Ultra (512 GB unified, TB5 RDMA), macOS | logic 9.0 |  |  | logic 10/10 -> 10/10, gsm8k 49/50, mmlu 51/57, vis 6/6 | 2026-12-25 |
+| MAGI-2 | BF16 | 951.5 GiB | 1x Apple M5 Ultra (512 GB), macOS | 1437.68 s (896x512 21f) |  |  | videos 3/3 | 2027-01-02 |
 | [MOSS-Image-SFT](https://github.com/cantkow/moss-image-base-bf16-m5-ultra) | BF16 | 25.3 GiB | 1x Apple M5 Ultra (256 GB), macOS | 46.18 s (50-step) |  |  | images 12/12 | 2026-12-22 |
 | [Magenta RealTime 3 (mrt3_base)](https://github.com/cantkow/magenta-rt3-m5-ultra) | BF16 | 9.14 GiB | 1x Apple M5 Ultra (512 GB), macOS | 1.84x RT |  |  | music 4/4 | 2026-12-10 |
 | [MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 256k context](https://github.com/cantkow/minimax-m31-flash-exl3-m5-ultra) | EXL3 3.06bpw | 158.9 GiB | 1x Apple M5 Ultra (256 GB unified), macOS | 32/34/31/32 | 2: 30/39/31/45 | 1.46 / 2.19-2.33 |  | 2026-10-29 |
@@ -5335,6 +5336,54 @@ Serving: engine_commit `7cae8b66`; binary_sha256 `292436fffaf3b8f67284ac3e108f15
 |---|---|---|---:|---:|---:|---|
 | 2026-12-10 08:44 | music | done |  |  |  |  |
 | 2026-12-10 08:42 | music | done |  |  |  |  |
+
+## MAGI-2 on 1x Apple M5 Ultra (512 GB), macOS
+
+Target `magi2-bf16-m5-ultra-512`: MAGI-2 Official BF16 (482B MoE joint audio-video DiT + Qwen3.5-27B + TurboVAED + 44.1 kHz stereo EAR-VAE), TensorFold native Metal on 1x Apple M5 Ultra (512 GB). Engine: TensorFold native, Metal; served as `MAGI-2`. Weights: BF16 (Official), 482B MoE DiT + 27B Qwen3.5 params, 951.5 GiB weights (898.81 GiB 482B MoE DiT (15/36 layers UBC-cached + 21/36 SSD-streamed) + 51.75 GiB Qwen3.5-27B (phase-unloaded) + 0.95 GiB TurboVAED/EAR-VAE). Latest: run `20270102-130128-videos-magi2` (2027-01-02 13:01, plan videos-magi2, done).
+
+Serving: engine_commit `2d0a2eb67d`; binary_sha256 `13c7107355efb176f186b6aac5d2cf322522d68d08295551c46b9e4907d41aff`; served_model `{"object": "list", "data": [{"id": "MAGI-2", "object": "model", "created": 1798894891, "ow`; chip `Apple M5 Ultra; 549755813888; 27.2.1`
+
+### videos
+
+| case | kind | size | frames | wall (s) | codecs | audio | determinism | sha256 |
+|---|---|---|---:|---:|---|---|---|---|
+| bench-golden-beach | qual | 896x512 | 21 | 1437.68 | av1+aac | 44.1k/2ch -30.1 dB | - | `26a3f599b0f1836c` |
+| bench-neon-rain | qual | 896x512 | 21 | 1431.28 | av1+aac | 44.1k/2ch -35.2 dB | - | `b763bd4045e8272b` |
+| bench-alpine-steam | qual | 896x512 | 21 | 1433.51 | av1+aac | 44.1k/2ch -26.7 dB | - | `36954af809829a6c` |
+
+### reference videos
+
+**Golden Retriever on Sunny Beach** (`bench-golden-beach`, 896x512, 21f @ 12.5fps, 1437.68 s). Prompt: `A golden retriever running on a sunny beach with waves crashing`
+
+- Video MP4: [bench-golden-beach.mp4](stats/videos/magi2-bf16-m5-ultra-512/bench-golden-beach.mp4)
+
+![Golden Retriever on Sunny Beach](stats/videos/magi2-bf16-m5-ultra-512/bench-golden-beach.poster.png)
+
+**Rainy Neon Tokyo Street** (`bench-neon-rain`, 896x512, 21f @ 12.5fps, 1431.28 s). Prompt: `Cinematic wide shot of a neon-lit Tokyo street at night in steady rain, glowing red and cyan reflections on wet asphalt, steady rainfall and distant city ambiance`
+
+- Video MP4: [bench-neon-rain.mp4](stats/videos/magi2-bf16-m5-ultra-512/bench-neon-rain.mp4)
+
+![Rainy Neon Tokyo Street](stats/videos/magi2-bf16-m5-ultra-512/bench-neon-rain.poster.png)
+
+**Alpine Steam Viaduct** (`bench-alpine-steam`, 896x512, 21f @ 12.5fps, 1433.51 s). Prompt: `A vintage black steam locomotive crossing a stone viaduct in snowy alpine mountains, billowing white steam rising into crisp air, rhythmic chugging and echoing mountain wind`
+
+- Video MP4: [bench-alpine-steam.mp4](stats/videos/magi2-bf16-m5-ultra-512/bench-alpine-steam.mp4)
+
+![Alpine Steam Viaduct](stats/videos/magi2-bf16-m5-ultra-512/bench-alpine-steam.poster.png)
+
+### checks
+
+| check | result |
+|---|---|
+| memory-idle | measured: mac: System-wide memory free percentage: 95%; total = 1024.00M  us; engine: {"schema_version": 1, "context_fitted": false, "process": {" |
+| videos | pass: 3/3 videos generated; 896x512 21f 1437.68 s; refusals 4/4 |
+| memory-after | measured: mac: System-wide memory free percentage: 91%; total = 1024.00M  us; engine: {"schema_version": 1, "context_fitted": false, "process": {" |
+
+### history
+
+| run | plan | status | 1 stream code | 16 streams code | 16 streams first token | suite |
+|---|---|---|---:|---:|---:|---|
+| 2027-01-02 13:01 | videos-magi2 | done |  |  |  |  |
 
 ## MiniMax-M3.1-Flash, EXL3 3.06 bpw (Mia-AiLab EAQ v1), 32k context on 2x NVIDIA DGX Spark (GB10, 128 GB unified each), TP=2 over RoCE
 

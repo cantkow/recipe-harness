@@ -1224,7 +1224,9 @@ def _run_lines(r: dict, h: str, img_prefix: str = "stats/") -> list[str]:
                 codecs = "+".join(x for x in (cv.get("video_codec"), cv.get("audio_codec")) if x) or "-"
                 aud_bits = []
                 if cv.get("sample_rate") and cv.get("channels"):
-                    aud_bits.append(f"{cv['sample_rate'] // 1000}k/{cv['channels']}ch")
+                    sr = cv["sample_rate"]
+                    sr_s = f"{sr // 1000}k" if sr % 1000 == 0 else f"{sr / 1000:.1f}k"
+                    aud_bits.append(f"{sr_s}/{cv['channels']}ch")
                 if cv.get("mean_volume_db") is not None:
                     aud_bits.append(f"{cv['mean_volume_db']:.1f} dB")
                 det = "repeat exact" if cv.get("repeat_identical") is True else (

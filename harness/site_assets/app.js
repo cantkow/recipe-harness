@@ -2336,7 +2336,7 @@
               </div>
               <div class="img-compare-prompt-box"><div><strong style="color:var(--ink)">Prompt:</strong> ${esc(bp.prompt)}</div></div>
               <div class="vid-gallery-grid">
-                ${entries.map(({ t, item }) => renderVideoCaseTile(item, { targetBadge: `${t.hw_short || t.hardware}`, hidePrompt: true })).join("")}
+                ${entries.map(({ t, item }) => renderVideoCaseTile(item, { targetBadge: `${t.model_name || t.target} · ${t.hw_short || t.hardware}`, hidePrompt: true })).join("")}
               </div>
             </div>`;
           })
@@ -2344,24 +2344,24 @@
 
         panel.innerHTML = `<section class="kpi-grid">
             <div class="kpi-card">
-              <span class="kpi-label">Verified Platforms</span>
+              <span class="kpi-label">Verified Targets</span>
               <span class="kpi-value">${videoTargets.length}</span>
               <span class="kpi-sub">Metal + CUDA sm_120 / sm_121</span>
             </div>
             <div class="kpi-card">
               <span class="kpi-label">Playable Clips</span>
               <span class="kpi-value" style="color:var(--c-m5)">${totalVideoClips}<span class="kpi-unit">MP4s</span></span>
-              <span class="kpi-sub">synchronized 48 kHz stereo AAC</span>
+              <span class="kpi-sub">synchronized stereo AAC audio</span>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Fastest 512x320 25f</span>
+              <span class="kpi-label">Fastest Qual Clip</span>
               <span class="kpi-value" style="color:var(--c-pass)">${Number.isFinite(fastestBase) ? fmt(fastestBase, 2) + `<span class="kpi-unit">s</span>` : "-"}</span>
               <span class="kpi-sub">official lossless BF16</span>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Fastest 768x512 49f</span>
+              <span class="kpi-label">Fastest Showcase Demo</span>
               <span class="kpi-value" style="color:var(--c-draft)">${Number.isFinite(fastestDemo) ? fmt(fastestDemo, 2) + `<span class="kpi-unit">s</span>` : "-"}</span>
-              <span class="kpi-sub">two-stage showcase demo</span>
+              <span class="kpi-sub">high-res showcase demo</span>
             </div>
           </section>
 
@@ -2369,7 +2369,7 @@
             <div class="card-header">
               <div>
                 <h3 class="card-title">Audio-Video Generation Cross-Hardware Summary</h3>
-                <p class="card-sub">Official lossless BF16 LTX-2.5 served natively over <code>POST /v1/videos</code> across Metal and CUDA.</p>
+                <p class="card-sub">Official lossless BF16 LTX-2.5 and MAGI-2 served natively over <code>POST /v1/videos</code> across Metal and CUDA.</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -2378,8 +2378,8 @@
                   <tr>
                     <th>Target</th>
                     <th>Hardware</th>
-                    <th class="num">512x320 25f</th>
-                    <th class="num">768x512 49f Demo</th>
+                    <th class="num">Qual Clip</th>
+                    <th class="num">Showcase Demo</th>
                     <th class="num">Playable Clips</th>
                     <th class="num">Gates</th>
                     <th>Dossier</th>
@@ -2392,8 +2392,8 @@
                       return `<tr>
                         <td><strong>${esc(t.model_name)}</strong><div class="mono" style="font-size:11px;color:var(--ink-muted)">${esc(t.target)}</div></td>
                         <td><span class="hw-chip" style="border-color:${C.hwColor(t.hw_key)}"><span class="hw-dot" style="background:${C.hwColor(t.hw_key)}"></span>${esc(t.hw_short)}</span></td>
-                        <td class="num mono" style="font-weight:700">${vd.base_s ? fmt(vd.base_s, 2) + " s" : "-"}</td>
-                        <td class="num mono">${vd.demo_s ? fmt(vd.demo_s, 2) + " s" : "-"}</td>
+                        <td class="num mono" style="font-weight:700">${vd.base_s ? fmt(vd.base_s, 2) + " s" : "-"}${vd.base_label ? `<div style="font-size:11px;font-weight:400;color:var(--ink-muted)">${esc(vd.base_label)}</div>` : ""}</td>
+                        <td class="num mono">${vd.demo_s ? fmt(vd.demo_s, 2) + " s" : "-"}${vd.demo_label && vd.demo_s ? `<div style="font-size:11px;color:var(--ink-muted)">${esc(vd.demo_label)}</div>` : ""}</td>
                         <td class="num mono">${vd.gallery_count || 0}</td>
                         <td class="num"><span class="pill ${vd.ok ? "pill-pass" : "pill-fail"}">${vd.cases_passed}/${vd.cases_total}</span></td>
                         <td><a class="btn btn-xs" href="#/target/${encodeURIComponent(t.target)}">Open &rarr;</a></td>
@@ -2409,7 +2409,7 @@
             <div class="card-header">
               <div>
                 <h3 class="card-title">Side-by-Side Qualification &amp; Demo Videos</h3>
-                <p class="card-sub">Identical prompts, resolutions, frame counts, and seeds played inline with synchronized 48 kHz stereo audio.</p>
+                <p class="card-sub">Standardized benchmark prompts and seeds played inline with synchronized stereo audio.</p>
               </div>
             </div>
             ${chaptersHtml}
@@ -4709,7 +4709,7 @@
     const rawRel = it.video_mp4;
     const posterRel = it.poster_webp || it.poster_png;
     const codecText = [it.video_codec, it.audio_codec].filter(Boolean).join("+").toUpperCase();
-    const audioText = it.sample_rate ? `${Math.round(it.sample_rate / 1000)} kHz ${it.channels === 2 ? "stereo" : it.channels + "ch"}` : "";
+    const audioText = it.sample_rate ? `${it.sample_rate % 1000 === 0 ? it.sample_rate / 1000 : (it.sample_rate / 1000).toFixed(1)} kHz ${it.channels === 2 ? "stereo" : it.channels + "ch"}` : "";
     const pills = [];
     if (opts.targetBadge) pills.push(`<span class="pill pill-info">${esc(opts.targetBadge)}</span>`);
     pills.push(`<span class="pill ${it.kind === "demo" ? "pill-draft" : "pill-pass"}">${it.kind === "demo" ? "Showcase Demo" : "Qual Clip"}</span>`);
@@ -4765,7 +4765,7 @@
             ${refusals.length ? `<span class="pill ${refOk === refusals.length ? "pill-pass" : "pill-fail"}">Refusals ${refOk}/${refusals.length}</span>` : ""}
           </div>
           <h3 class="card-title">${esc(headingPrefix ? `${headingPrefix}: ` : "")}Qualification &amp; Demo Videos</h3>
-          <p class="card-sub">Verified MP4 outputs with synchronized 48 kHz stereo AAC audio from run <code>${esc(vd.run || "")}</code> on <strong>${esc(t.hw_short || t.hardware || "")}</strong>.</p>
+          <p class="card-sub">Verified MP4 outputs with synchronized stereo AAC audio from run <code>${esc(vd.run || "")}</code> on <strong>${esc(t.hw_short || t.hardware || "")}</strong>.</p>
         </div>
         ${!opts.hideCompareBtn ? `<a class="btn btn-subtle btn-sm" href="#/modalities/video">Compare All Video Platforms &rarr;</a>` : ""}
       </div>

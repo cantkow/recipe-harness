@@ -851,16 +851,25 @@ def _collect_video_thumbs(
 
 
 def _video_kpis(vd: dict, accent: tuple[int, int, int]) -> list[tuple[str, str, str, tuple[int, int, int]]]:
-    """Build 4-KPI row for an audio-video generation target (e.g. LTX-2.5)."""
+    """Build 4-KPI row for an audio-video generation target (e.g. LTX-2.5, MAGI-2)."""
     refs = vd.get("refusals") or {}
     ref_ok = sum(1 for v in refs.values() if isinstance(v, dict) and v.get("status") == v.get("expected"))
-    ref_sub = f"refusals {ref_ok}/{len(refs)} PASS" if refs else "48 kHz stereo AAC"
+    cases = vd.get("cases") or {}
+    sr = next((int(v["sample_rate"]) for v in cases.values() if isinstance(v, dict) and v.get("sample_rate")), 48000)
+    sr_lbl = f"{sr // 1000} kHz" if sr % 1000 == 0 else f"{sr / 1000:.1f} kHz"
+    audio_lbl = f"{sr_lbl} stereo AAC"
+    ref_sub = f"refusals {ref_ok}/{len(refs)} PASS" if refs else audio_lbl
     base_s = vd.get("base_s")
     demo_s = vd.get("demo_s")
+    second_kpi = (
+        ("SHOWCASE DEMO", _fmt_num(demo_s, " s", 2), str(vd.get("demo_label") or "768x512 49f"), C_5090)
+        if demo_s
+        else ("AUDIO TRACK", sr_lbl, "synchronized stereo AAC", C_5090)
+    )
     return [
         ("QUAL CLIP", _fmt_num(base_s, " s", 2), str(vd.get("base_label") or "512x320 25f"), accent),
-        ("SHOWCASE DEMO", _fmt_num(demo_s, " s", 2) if demo_s else "VERIFIED", str(vd.get("demo_label") or "768x512 49f"), C_5090),
-        ("PLAYABLE CLIPS", f"{vd.get('gallery_count', 0)}", "MP4 + 48 kHz stereo AAC", C_SPARK),
+        second_kpi,
+        ("PLAYABLE CLIPS", f"{vd.get('gallery_count', 0)}", f"MP4 + {audio_lbl}", C_SPARK),
         ("VIDEO GATES", f"{vd.get('cases_passed', 0)}/{vd.get('cases_total', 0)}", ref_sub, C_PASS),
     ]
 
@@ -2107,7 +2116,7 @@ def _render_recipe(
         modality = "llm"
     if "drama" in slug_l or "text-to-speech" in desc.lower():
         modality = "speech"
-    elif "ltx-2" in slug_l or "ltx2" in slug_l or "audio-video" in desc.lower():
+    elif "ltx-2" in slug_l or "ltx2" in slug_l or "magi-2" in slug_l or "magi2" in slug_l or "audio-video" in desc.lower():
         modality = "video"
     elif "moss-image" in slug_l or "ideogram" in slug_l or "text-to-image" in desc.lower():
         modality = "image"
@@ -2979,16 +2988,16 @@ def _render_modality_section(
         _draw_title_block(
             draw,
             "Audio-Video Generation & Demo Gallery",
-            "Playable LTX-2.5 official BF16 qualification and showcase MP4 videos with 48 kHz stereo AAC audio.",
+            "Playable LTX-2.5 and MAGI-2 official BF16 MP4 videos with synchronized stereo AAC audio.",
             y=104,
             max_lines=2,
         )
         _draw_kpi_row(
             draw,
             [
-                ("PLATFORMS", f"{len(vid_ts)}", "M5 Ultra + RTX 5090 + Spark", C_M5),
-                ("PLAYABLE CLIPS", f"{total_clips}", "MP4 + 48 kHz stereo AAC", C_INFO),
-                ("FASTEST 512x320", _fmt_num(best_base, " s", 2), "25f 24fps two-stage BF16", C_5090),
+                ("TARGETS", f"{len(vid_ts)}", "M5 Ultra + RTX 5090 + Spark", C_M5),
+                ("PLAYABLE CLIPS", f"{total_clips}", "MP4 + stereo AAC audio", C_INFO),
+                ("FASTEST QUAL", _fmt_num(best_base, " s", 2), "official lossless BF16", C_5090),
                 ("API ENDPOINT", "/v1/videos", "OpenAI-style async jobs", C_PASS),
             ],
             y=252,
